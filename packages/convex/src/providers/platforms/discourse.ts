@@ -3,6 +3,7 @@ import {
   discourseItemOf,
   forumHost,
   type AccountReach,
+  type DiscussionPost,
   type Forum,
   type ImportedPost,
   type ItemCounts,
@@ -118,6 +119,8 @@ const postSchema = z.object({
   reads: z.number(),
   reply_count: z.number(),
   reply_to_post_number: z.number().nullish(),
+  // Only a forum with the solved plugin says this.
+  accepted_answer: z.boolean().optional(),
   actions_summary: z.array(z.object({ id: z.number(), count: z.number().optional() })).optional(),
   hidden: z.boolean().optional(),
   user_deleted: z.boolean().optional(),
@@ -153,11 +156,18 @@ const ACTIVITY_ITEMS = 90
 /** How many of a hidden profile's posts the reader counts likes on, a search page at a time. */
 const LIKES_POSTS = 200
 
+/** How long the reader waits between two searches for a name. */
+const NAMED_SEARCH_GAP_MS = 3000
+
 /** How many posts one page of a search lists. */
 const SEARCH_PAGE = 50
 
 /** The most of a found topic's first post the classifier and the writer read: a pasted workflow can run to tens of thousands of characters. */
 const THREAD_TEXT_MAX = 6000
+
+/** How many posts of a discussion the writer reads, the oldest first, and the most of each. */
+const DISCUSSION_POSTS = 12
+const DISCUSSION_TEXT_MAX = 1500
 
 /** How many pages of posts after the last one read a comment poll reads in one topic, twenty a page. */
 const COMMENT_PAGES = 3
@@ -166,7 +176,7 @@ const COMMENT_PAGES = 3
 const FETCH_BATCH = 4
 
 /** The longest a read waits when the forum asks it to slow down, before it tries once more; a longer wait fails the read. */
-const RATE_LIMIT_WAIT_MAX_S = 15
+const RATE_LIMIT_WAIT_MAX_S = 60
 
 /**
  * A Discourse forum, read through the public JSON every page of it has, as
@@ -269,53 +279,66 @@ export function discourseReader(forum: Forum): PlatformReader {
   return {
     platform: 'forum',
     name: 'discourse',
-    searchIgnoresTerms: true,
 
     /**
-     * Every topic started since the query's time, newest first, with no
-     * term: a product's forum is the niche already, and its questions rarely
-     * say the words of a pillar ("my scenario won't trigger"), which
-     * Discourse would all have to find. The classifier judges what is worth
-     * answering, so the query's terms are not searched and a found topic
-     * names no pillar.
+     * Two searches, by what the query asks. For an account's own terms:
+     * every topic started since the query's time, newest first, with no
+     * term, since a product's forum is the niche already and its questions
+     * rarely say the words of a pillar ("my scenario won't trigger"); the
+     * classifier judges what is worth answering, and a found topic names no
+     * pillar. For the names of the sponsor's profile (`named`): each name as
+     * a phrase, in topics and in the answers under them, so a post that
+     * recommends a competitor is found where it is said; it is the post a
+     * reply answers, and it carries the name among its topics.
      */
     async search(query: SearchQuery): Promise<FoundThread[]> {
-      // Discourse filters by the day only, so a topic from earlier that day is left out here.
+      // Discourse filters by the day only, so a post from earlier that day is left out here.
       const after = new Date(query.since).toISOString().slice(0, 10)
       const kept = query.communities === null ? null : new Set(query.communities.map((name) => name.toLowerCase()))
-      const parsed = await searched(`after:${after} in:first order:latest`)
-      const topics = new Map(parsed.topics.map((topic) => [topic.id, topic]))
+      const listings = query.named
+        ? await inTurn(query.terms, async (term) => ({ term, listed: await searched(`"${term}" after:${after} order:latest`) }))
+        : [{ term: null, listed: await searched(`after:${after} in:first order:latest`) }]
       const found: FoundThread[] = []
-      const firstPosts = new Map<string, number>()
-      for (const post of parsed.posts) {
-        const topic = topics.get(post.topic_id)
-        const postedAt = Date.parse(post.created_at)
-        if (post.post_number !== 1 || topic === undefined || postedAt < query.since) continue
-        // Nothing is left to answer where the forum takes no more posts or the asker accepted an answer.
-        if (query.open && (topic.closed === true || topic.archived === true || topic.has_accepted_answer === true)) continue
-        const community = await categoryName(topic.category_id)
-        if (kept !== null && (community === null || !kept.has(community.toLowerCase()))) continue
-        firstPosts.set(discourseItemId(topic.id, 1), post.id)
-        found.push({
-          externalId: discourseItemId(topic.id, 1),
-          url: itemUrl(topic.slug, topic.id, 1),
-          title: topic.title,
-          text: htmlText(post.blurb),
-          postedAt,
-          author: { handle: post.username, name: post.name || post.username },
-          reach: post.like_count,
-          community,
-          comments: topic.posts_count - 1,
-          topics: [],
-        })
+      const postIds = new Map<string, number>()
+      for (const { term, listed } of listings) {
+        const topics = new Map(listed.topics.map((topic) => [topic.id, topic]))
+        for (const post of listed.posts) {
+          const topic = topics.get(post.topic_id)
+          const postedAt = Date.parse(post.created_at)
+          if (topic === undefined || postedAt < query.since) continue
+          // A sweep of the new topics reads first posts; a name is heard in any post.
+          if (term === null && post.post_number !== 1) continue
+          // Nothing is left to answer where the forum takes no more posts or the asker accepted an answer.
+          if (query.open && (topic.closed === true || topic.archived === true || topic.has_accepted_answer === true)) continue
+          const community = await categoryName(topic.category_id)
+          if (kept !== null && (community === null || !kept.has(community.toLowerCase()))) continue
+          const externalId = discourseItemId(topic.id, post.post_number)
+          postIds.set(externalId, post.id)
+          found.push({
+            externalId,
+            url: itemUrl(topic.slug, topic.id, post.post_number),
+            title: topic.title,
+            text: htmlText(post.blurb),
+            postedAt,
+            author: { handle: post.username, name: post.name || post.username },
+            reach: post.like_count,
+            community,
+            comments: topic.posts_count - 1,
+            topics: term === null ? [] : [term],
+          })
+        }
       }
-      // The search shows the start of a first post only; the ones kept are read whole, since a question is answered from all of it.
+      // The search shows the start of a post only; the ones kept are read whole, since a question is answered from all of it.
       const whole = await inBatches(rankFound(found, query.limit), async (thread): Promise<FoundThread | null> => {
-        const id = firstPosts.get(thread.externalId)
+        const id = postIds.get(thread.externalId)
         const post = id === undefined ? null : await wholePost(id)
-        // A topic deleted since the search listed it.
+        // A post deleted since the search listed it.
         if (post === null) return null
-        return { ...thread, text: cutShort(htmlText(post.cooked), THREAD_TEXT_MAX) }
+        const text = htmlText(post.cooked)
+        // Discourse matches a word's other forms too ("tallies" for Tally): a post that does not say a name as written was not found by it.
+        const said = thread.topics.filter((term) => saysName(text, term) || saysName(thread.title ?? '', term))
+        if (thread.topics.length > 0 && said.length === 0) return null
+        return { ...thread, topics: said, text: cutShort(text, THREAD_TEXT_MAX) }
       })
       return whole.flatMap((thread) => (thread === null ? [] : [thread]))
     },
@@ -433,6 +456,31 @@ export function discourseReader(forum: Forum): PlatformReader {
       return own ? `${await guidelines()}\n\n${category?.name}: ${own}` : guidelines()
     },
 
+    async text(externalId: string): Promise<string | null> {
+      const item = discourseItemOf(externalId)
+      if (item === null) return null
+      const post = await postBy(read, `/posts/by_number/${item.topicId}/${item.postNumber}.json`)
+      return post === null ? null : cutShort(htmlText(post.cooked), THREAD_TEXT_MAX)
+    },
+
+    /** The other posts of the item's topic, the forum's own notes and hidden posts aside: a topic's page shows its first twenty. */
+    async discussion(externalId: string): Promise<DiscussionPost[] | null> {
+      const item = discourseItemOf(externalId)
+      // A link to another page of the forum names no topic, so there is no discussion to read.
+      if (item === null) return []
+      const page = await read(`/t/${item.topicId}.json`)
+      if (page === null) return null
+      return topicSchema
+        .parse(page)
+        .post_stream.posts.filter((post) => post.post_number !== item.postNumber && post.post_type === REGULAR_POST && post.hidden !== true)
+        .slice(0, DISCUSSION_POSTS)
+        .map((post) => ({
+          author: post.username,
+          text: cutShort(htmlText(post.cooked), DISCUSSION_TEXT_MAX),
+          accepted: post.accepted_answer === true,
+        }))
+    },
+
     // A link names its topic, never its category: the topic says.
     async community(externalId: string): Promise<string | null> {
       const item = discourseItemOf(externalId)
@@ -525,6 +573,22 @@ function cutShort(text: string, max: number): string {
   const cut = text.slice(0, max)
   const end = cut.lastIndexOf(' ')
   return `${cut.slice(0, end > 0 ? end : max).trimEnd()}…`
+}
+
+/** Whether a text says a name as written, whatever its case: as whole words, not inside another. */
+function saysName(text: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'iu').test(text)
+}
+
+/** Each item read one after the other, NAMED_SEARCH_GAP_MS apart: a forum limits how many searches a visitor makes a minute. */
+async function inTurn<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  for (const [index, item] of items.entries()) {
+    if (index > 0) await new Promise((resolve) => setTimeout(resolve, NAMED_SEARCH_GAP_MS))
+    out.push(await read(item))
+  }
+  return out
 }
 
 /** Each item read in order, FETCH_BATCH at a time. */

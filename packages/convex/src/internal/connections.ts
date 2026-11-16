@@ -79,6 +79,8 @@ export function actionReader(
     counts: guard(reader.counts),
     account: guard(reader.account),
     rules: guard(reader.rules),
+    discussion: guard(reader.discussion),
+    text: guard(reader.text),
     community: guard(reader.community),
   }
 }

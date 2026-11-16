@@ -17,8 +17,7 @@ import { refusal } from '../lib/errors'
  * An account's memory (docs/plan.md, v0.2 item 10): what the writer reads of
  * it, what the operator adds and retires, and the one rule for an entry that
  * replaces an older one. Briefs and problems are written in core/research.ts,
- * learnings of decisions in core/experiments.ts, and the strategy review's
- * learnings and goal notes in core/strategy.ts.
+ * and the strategy review's learnings and goal notes in core/strategy.ts.
  */
 
 type Reader = { db: QueryCtx['db'] }

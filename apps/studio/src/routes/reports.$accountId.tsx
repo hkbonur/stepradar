@@ -1,25 +1,14 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import {
-  EXPERIMENT_KIND_LABELS,
-  EXPERIMENT_METRIC_LABELS,
-  isReplyExperimentKind,
-  rateText,
-  ITEM_REACH_LABELS,
-  METRIC_LABELS,
-  SPONSOR_SEGMENT_LABELS,
-  ACCOUNT_REACH_LABELS,
-  countsSource,
-  placeOf,
-} from '@stepradar/shared'
+import { ITEM_REACH_LABELS, METRIC_LABELS, SPONSOR_SEGMENT_LABELS, ACCOUNT_REACH_LABELS, countsSource, placeOf } from '@stepradar/shared'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Funnel, MetricStrip, ReachLine, Trend, reportStrip } from '@/components/charts'
 import { ItemNumbers, notReadText } from '@/components/item-numbers'
 import { AccountFrame } from '@/components/account-frame'
-import { Alert, AttributionNote, Card, CardList, Empty, LinkButton, MockNote, Pill, Skeleton } from '@/components/ui'
-import { formatCount, formatDate, formatDay, formatKnown, plural } from '@/lib/format'
+import { Alert, AttributionNote, Card, Empty, LinkButton, MockNote, Skeleton } from '@/components/ui'
+import { formatCount, formatDate, formatDay, formatKnown } from '@/lib/format'
 
 export const Route = createFileRoute('/reports/$accountId')({ component: ReportPage })
 
@@ -50,8 +39,8 @@ function ReportPage() {
 /**
  * The account's report (DESIGN.md, Report), as cards: where it leaks first,
  * then its numbers with where they come from, its reach line and how it
- * posted as planned, the funnel and the days, its experiments, and every item
- * that went out.
+ * posted as planned, the funnel and the days, and every item that went
+ * out.
  */
 function ReportBody(props: { report: Report }) {
   const { report } = props
@@ -117,42 +106,6 @@ function ReportBody(props: { report: Report }) {
           <Trend points={trend} reachLabel={reachLabel} />
         </Card>
       </div>
-
-      <Card title="Experiments" count={report.experiments.length} flush>
-        {report.experiments.length === 0 && <p className="card-x py-4 text-sm text-ash">No experiments for this account.</p>}
-        <CardList>
-          {report.experiments.map((experiment) => (
-            <li key={experiment._id} className="text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Link to="/experiments" className="font-medium hover:underline">
-                  {experiment.name}
-                </Link>
-                <Pill tint={experiment.status === 'running' ? 'field-green' : experiment.status === 'decided' ? 'ink' : 'fog'}>
-                  {experiment.status}
-                </Pill>
-                <span className="text-xs text-ash">
-                  {EXPERIMENT_KIND_LABELS[experiment.kind]} on {EXPERIMENT_METRIC_LABELS[experiment.metric]}
-                </span>
-              </div>
-              <div className="tabular mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-graphite">
-                {experiment.stats.map((stat) => (
-                  <span key={stat.key}>
-                    {experiment.variants.find((variant) => variant.key === stat.key)?.label ?? stat.key}{' '}
-                    <span className="text-ink">{stat.items > 0 ? rateText(experiment.metric, stat.rate) : 'no data'}</span>{' '}
-                    <span className="text-ash">
-                      · {stat.items}{' '}
-                      {isReplyExperimentKind(experiment.kind)
-                        ? plural(stat.items, 'reply', 'replies')
-                        : plural(stat.items, 'post', 'posts')}
-                    </span>
-                  </span>
-                ))}
-              </div>
-              {experiment.decision && <p className="mt-1 text-xs text-ash">{experiment.decision.note}</p>}
-            </li>
-          ))}
-        </CardList>
-      </Card>
 
       <Card title="What went out" count={report.posted.length} flush>
         {report.posted.length === 0 && (

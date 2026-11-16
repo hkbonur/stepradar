@@ -1,9 +1,7 @@
 import { v } from 'convex/values'
-import { variantRate } from '@stepradar/shared'
 import { query } from '../_generated/server'
 import { REPORT_DAYS, WHAT_WORKS_DAYS, latestReach, reportFunnel, reportWindow, sumFunnels, whatWorks } from '../core/report'
 import { requireWorkspace } from '../core/workspace'
-import { variantStatsFor } from '../core/experiments'
 import { accountRefOf } from '../core/accounts'
 import { leakOf, leakText, postingWeeks } from '../core/growth'
 
@@ -12,8 +10,8 @@ const POSTING_WEEKS = 4
 
 /**
  * One screen per account (CONTEXT.md, "Report"): its reach line, the funnel
- * and trend of the window, its open experiments, and what it posted with
- * what each brought back.
+ * and trend of the window, and what it posted with what each brought
+ * back.
  */
 export const forAccount = query({
   args: { accountId: v.id('accounts') },
@@ -25,15 +23,6 @@ export const forAccount = query({
     const window = await reportWindow(ctx, account, REPORT_DAYS, now)
     const leak = await leakOf(ctx, account, now)
 
-    const experiments = []
-    for (const experiment of await ctx.db
-      .query('experiments')
-      .withIndex('by_account_status', (q) => q.eq('accountId', account._id))
-      .collect()) {
-      const stats = await variantStatsFor(ctx, experiment)
-      experiments.push({ ...experiment, stats: stats.map((stat) => ({ ...stat, rate: variantRate(stat) })) })
-    }
-
     return {
       account,
       windowDays: REPORT_DAYS,
@@ -41,7 +30,6 @@ export const forAccount = query({
       trend: window.trend,
       reachLine: window.reachLine,
       reads: window.reads,
-      experiments,
       posted: window.posted,
       // How it posted as planned, week by week (core/growth.ts), and where its funnel leaks now.
       posting: await postingWeeks(ctx, account, now, POSTING_WEEKS),

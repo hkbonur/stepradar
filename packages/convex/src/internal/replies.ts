@@ -12,6 +12,8 @@ import {
   REPLY_FRESH_MS,
   postsToMetCommunity,
   placeOf,
+  placeLabel,
+  type DiscussionPost,
   type HeardThread,
   writingTells,
 } from '@stepradar/shared'
@@ -41,7 +43,7 @@ import { heardFitValidator, heardThreadValidator, threadLinkValidator, writtenRe
 import { cannotRead, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
 import { llmProvider, type PostedLately, type ReplyBrief, type ReplyDraft } from '../providers/llm'
-import type { BriefVariant, LlmProvider } from '../providers/llm/types'
+import type { LlmProvider } from '../providers/llm/types'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import { actionReader } from './connections'
 import { refusal } from '../lib/errors'
@@ -50,7 +52,6 @@ import { postedLately } from '../core/history'
 import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type DisclosureContext } from '../core/disclosure'
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
-import { variantsOf } from '../core/variants'
 
 /**
  * Replies: the listener's sweep (the researcher), the writer's
@@ -61,10 +62,16 @@ import { variantsOf } from '../core/variants'
 /** How many threads one query of a sweep keeps over all its terms, the ones that move most first. */
 const LISTEN_SEARCH_LIMIT = 10
 
-/** A found thread as the listener hears it: found by search, matched to the first pillar among its topics. */
-function heardOf(thread: FoundThread, pillars: string[]): HeardThread {
+/** A found thread as the listener hears it: found by search, matched to the first pillar among its topics, and to the first name of the sponsor's profile that found it. */
+function heardOf(thread: FoundThread, pillars: string[], profile: string[]): HeardThread {
   const { topics, ...heard } = thread
-  return { ...heard, origin: 'search', pillar: topics.find((topic) => pillars.includes(topic)) ?? null }
+  const names = topics.find((topic) => profile.includes(topic))
+  return {
+    ...heard,
+    origin: 'search',
+    pillar: topics.find((topic) => pillars.includes(topic)) ?? null,
+    ...(names === undefined ? {} : { names }),
+  }
 }
 
 /** The communities the account's Reddit or forum search keeps to (core/communities.ts `searchedCommunities`). */
@@ -88,8 +95,15 @@ async function sweepSearch(
   return mixSweep(inOwn, everywhere, limit)
 }
 
-/** What one pass of the listener's path did: the rows it kept or passed on, and the communities whose rules it could not read. */
-export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[] }
+/** How many of the threads the classifier dropped a pass names in its result, each with why. */
+const DROPPED_SHOWN = 10
+
+/**
+ * What one pass of the listener's path did: the rows it kept or passed on,
+ * the communities whose rules it could not read, how many threads the
+ * classifier read, and the first of the ones it dropped, each with why.
+ */
+export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: string[] }
 
 /** The listener's sweep: what is said in the account's pillars and in the words of the sponsor's profile, kept where it is worth answering. Mentions and comments come through the comment poll (internal/comments.ts). */
 export const listen = internalAction({
@@ -108,13 +122,12 @@ export const listen = internalAction({
     // A found thread is fresh for less long than a mention, so the search looks only that far back: older ones would crowd out what can be answered.
     const query = { since: Date.now() - REPLY_FRESH_MS.search, sponsorName: workspace.sponsorName, open: true as const }
     // The pillars, then what the sponsor's profile adds: a thread that names a competitor or says a search term, found by no pillar.
-    const found = await searchTermGroups(reader, { own: account.pillars, profile: profileSearchTerms(workspace.sponsorProfile) }, (terms) =>
-      sweepSearch(search, { ...query, terms }, own)
-    )
+    const profile = profileSearchTerms(workspace.sponsorProfile)
+    const found = await searchTermGroups({ own: account.pillars, profile }, (group) => sweepSearch(search, { ...query, ...group }, own))
     return judgeAndStore(
       ctx,
       { account, workspace, reader, keys },
-      found.map((thread) => heardOf(thread, account.pillars))
+      found.map((thread) => heardOf(thread, account.pillars, profile))
     )
   },
 })
@@ -149,7 +162,7 @@ export async function judgeAndStore(
   })
   // Rules first: storing what was heard queues the writer, which reads them.
   const met = judged
-    .filter(({ fit }) => fitVerdict(fit).kind !== 'drop')
+    .filter(({ post, fit }) => fitVerdict(fit, post.origin).kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
   const { unread } = await readCommunityRules(ctx, { account, reader, keys }, met)
   const kept = judged.filter(
@@ -160,7 +173,12 @@ export async function judgeAndStore(
     heard: kept,
     mock: providersMode() === 'mock',
   })
-  return { ...outcome, rulesUnread: unread }
+  // What the classifier dropped is said too: a sweep that kept nothing read the place all the same.
+  const dropped = judged.flatMap(({ post, fit }) => {
+    const verdict = fitVerdict(fit, post.origin)
+    return verdict.kind === 'drop' ? [`${post.title ?? post.text.slice(0, 60)}: ${verdict.reason}`] : []
+  })
+  return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.slice(0, DROPPED_SHOWN) }
 }
 
 /** The heard posts the rules keep or pass on with a reason; what they drop unseen is left out. */
@@ -173,13 +191,6 @@ export const ruledIn = internalQuery({
     return ruled.filter(({ verdict }) => verdict.kind !== 'drop').map(({ post }) => post)
   },
 })
-
-/** What a reply is written to on each reply dimension the writer reads: its style, its length, and the sponsor mention in force. */
-interface ReplyVariants {
-  style: BriefVariant
-  length: BriefVariant
-  sponsorMention: BriefVariant
-}
 
 /** Keeps what the listener heard and, when anything is worth answering, queues the writer. */
 export const storeHeardMutation = internalMutation({
@@ -203,6 +214,8 @@ interface WritingContext {
   account: Doc<'accounts'>
   sponsorName: string
   sponsorPitch: string
+  /** The products people compare the sponsor with (the sponsor's profile). */
+  competitors: string[]
   /** The replies posted within the disclosure window, and how many named the sponsor (core/disclosure.ts, rule 4). */
   week: { posted: number; named: number }
   /** The account's communities by name, with their rules as last read. */
@@ -211,14 +224,13 @@ interface WritingContext {
   memory: WriterMemory
   posted: PostedLately
   /**
-   * The heard threads to write, at most REPLY_WRITES_PER_RUN, each with the
-   * reply style it is written in: the ones the operator asked for (pasted,
-   * or asked for again) and the answers to comments and mentions first and
+   * The heard threads to write, at most REPLY_WRITES_PER_RUN: the ones the
+   * operator asked for (pasted, or asked for again) and the answers to comments and mentions first and
    * outside the budget (shared `answersFirst`), then the others by rank (shared `draftRank`),
    * within what is left of today's reply budget. The rest wait for tomorrow's
    * budget, or go stale.
    */
-  heard: { reply: Doc<'replies'>; variants: ReplyVariants }[]
+  heard: Doc<'replies'>[]
   /** More threads that come first wait than this run writes: the writer queues another run. */
   more: boolean
 }
@@ -243,18 +255,14 @@ export const writingContext = internalQuery({
     const first = waiting.filter(answersFirst)
     // The budget goes to the threads that deserve it most (shared `draftRank`), not to the ones heard first.
     const now = Date.now()
-    const rest = waiting.filter((reply) => !answersFirst(reply)).sort((a, b) => draftRank(b, now) - draftRank(a, now))
+    // A found thread heard before the fit floor was set, or under a lower one, gets no draft either (shared REPLY_FIT_MIN); it goes stale.
+    const rest = waiting
+      .filter((reply) => !answersFirst(reply) && fitVerdict(reply.fit, reply.origin).kind === 'keep')
+      .sort((a, b) => draftRank(b, now) - draftRank(a, now))
     const heard = [
       ...first.slice(0, REPLY_WRITES_PER_RUN),
       ...rest.slice(0, Math.min(Math.max(0, REPLY_WRITES_PER_RUN - first.length), left)),
     ]
-    const styled: WritingContext['heard'] = []
-    for (const reply of heard) {
-      // The variants a reply experiment gave the reply when it was heard, else the ones in force.
-      const variantOf = await variantsOf(ctx, reply, account)
-      const variants = { style: variantOf('reply_style'), length: variantOf('reply_length'), sponsorMention: variantOf('sponsor_mention') }
-      styled.push({ reply, variants })
-    }
     const posted = (await postedReplies(ctx, account._id)).filter((reply) => wentOutAt(reply) >= Date.now() - DISCLOSURE_WINDOW_MS)
     // A draft that waits for the operator counts as posted, naming the sponsor or not: once posted, it is in the dial's week.
     const drafts = await repliesWithStatus(ctx, account._id, 'draft')
@@ -264,6 +272,7 @@ export const writingContext = internalQuery({
       account,
       sponsorName: workspace.sponsorName,
       sponsorPitch: workspace.sponsorPitch,
+      competitors: workspace.sponsorProfile.competitors,
       week: {
         posted: posted.length + drafts.length,
         named: posted.filter((reply) => namesSponsor(reply.text, workspace.sponsorName)).length + naming.length,
@@ -272,7 +281,7 @@ export const writingContext = internalQuery({
       directives: directives.map((directive) => directive.text),
       memory: await writerMemory(ctx, account._id, workspace.sponsorName),
       posted: await postedLately(ctx, account._id, 'reply'),
-      heard: styled,
+      heard,
     }
   },
 })
@@ -291,13 +300,20 @@ export const writeReplies = internalAction({
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const llm = llmProvider(keys)
+    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const readDiscussion = actionReader(ctx, account, connection, keys).discussion
     const outcome = { drafts: 0, skipped: 0 }
     // The week grows with each draft this run writes, so a run of drafts cannot pass the dial together.
     let week = context.week
-    for (const { reply, variants } of context.heard) {
+    for (const reply of context.heard) {
       const community = communityOf(context, reply)
-      const disclosure = disclosureFor(context, reply, community, week, variants)
-      const written = await writeOne(llm, briefFor(context, reply, community, variants, disclosure), disclosure)
+      const disclosure = disclosureFor(context, reply, community, week)
+      // Read just before writing, so the reply repeats nothing said since the thread was heard.
+      const discussion = readDiscussion ? await readDiscussion(reply.inReplyTo) : 'unread'
+      const written: WrittenReply =
+        discussion === null
+          ? { kind: 'skip', reason: `The thread is gone from ${placeLabel(placeOf(account))}.` }
+          : await writeOne(llm, briefFor(context, reply, community, disclosure, discussion === 'unread' ? null : discussion), disclosure)
       const status = await ctx.runMutation(internal.internal.replies.storeWrittenMutation, { replyId: reply._id, written })
       if (status === 'draft') outcome.drafts += 1
       else if (status === 'skipped') outcome.skipped += 1
@@ -330,8 +346,7 @@ function disclosureFor(
   context: WritingContext,
   reply: Doc<'replies'>,
   community: Doc<'communities'> | null,
-  week: DisclosureContext['week'],
-  variants: ReplyVariants
+  week: DisclosureContext['week']
 ): DisclosureContext {
   return {
     platform: context.account.platform,
@@ -341,7 +356,6 @@ function disclosureFor(
     week,
     sponsorDial: context.account.sponsorDial,
     operatorAsked: reply.operatorAsked,
-    sponsorMention: variants.sponsorMention.key,
   }
 }
 
@@ -349,8 +363,8 @@ function briefFor(
   context: WritingContext,
   reply: Doc<'replies'>,
   community: Doc<'communities'> | null,
-  variants: ReplyVariants,
-  disclosure: DisclosureContext
+  disclosure: DisclosureContext,
+  discussion: DiscussionPost[] | null
 ): ReplyBrief {
   const { account } = context
   return {
@@ -363,31 +377,63 @@ function briefFor(
     sponsorPitch: context.sponsorPitch,
     affiliationLine: account.affiliationLine,
     mayNameSponsor: mayNameSponsor(disclosure),
+    names: reply.names === undefined ? null : { term: reply.names, competitor: context.competitors.includes(reply.names) },
     community: community === null ? null : { name: community.name, rules: community.rulesText },
     operatorAsked: reply.operatorAsked,
-    style: variants.style,
-    length: variants.length,
     memory: context.memory,
     directives: context.directives,
     voice: voiceBriefOf(account),
     posted: context.posted,
+    discussion,
     problems: [],
   }
 }
 
+/**
+ * One reply, written and judged: a draft that keeps the rules is read by
+ * the judge against its thread (providers/llm `judgeReply`), and one the
+ * judge finds not worth posting goes back to the writer once with the
+ * judge's fix. A second miss passes on the thread with the judge's reason,
+ * since a weak reply costs the operator's name more than a missed thread;
+ * a reply the operator asked for is kept, with the judge's doubt said.
+ */
 async function writeOne(llm: LlmProvider, brief: ReplyBrief, disclosure: DisclosureContext): Promise<WrittenReply> {
+  const first = await judged(llm, brief, disclosure)
+  if (first.kind === 'done') return first.written
+  const second = await judged(llm, { ...brief, problems: [first.fix] }, disclosure)
+  if (second.kind === 'done') return second.written
+  if (brief.operatorAsked) return { kind: 'reply', text: second.text, note: `The judge still doubts it: ${second.fix}` }
+  return { kind: 'skip', reason: `The judge found it not worth posting: ${second.fix}` }
+}
+
+/** A draft that keeps the rules (internal/drafting.ts), then the judge's read of it: done, or weak with what to fix. */
+async function judged(
+  llm: LlmProvider,
+  brief: ReplyBrief,
+  disclosure: DisclosureContext
+): Promise<{ kind: 'done'; written: WrittenReply } | { kind: 'weak'; text: string; fix: string }> {
   const { draft, problems } = await draftChecked((asked) => llm.writeReply(asked), brief, {
     problemsOf: (written: ReplyDraft) =>
       written.kind === 'skip' ? [] : [...replyProblems(written.text, brief.platform), ...disclosureProblems(written.text, disclosure)],
     tellsOf: (written: ReplyDraft) => (written.kind === 'skip' ? [] : writingTells(written.text, [brief.affiliationLine])),
   })
-  if (problems.length === 0) return draft
-  return { kind: 'skip', reason: `The writer missed the rules twice: ${problems.join(' ')}` }
+  if (problems.length > 0)
+    return { kind: 'done', written: { kind: 'skip', reason: `The writer missed the rules twice: ${problems.join(' ')}` } }
+  if (draft.kind === 'skip') return { kind: 'done', written: draft }
+  const judgment = await llm.judgeReply({ account: brief.account, thread: brief.thread, discussion: brief.discussion, draft: draft.text })
+  if (judgment.passes) return { kind: 'done', written: { kind: 'reply', text: draft.text, note: judgment.note } }
+  return { kind: 'weak', text: draft.text, fix: judgment.fix }
 }
 
 export const storeWrittenMutation = internalMutation({
   args: { replyId: v.id('replies'), written: writtenReplyValidator },
   handler: async (ctx, args) => storeWritten(ctx, args.replyId, args.written, Date.now()),
+})
+
+/** A signal by its id, for the reply the operator asks for on it (private/replies.ts `answerSignal`); null once it aged out. */
+export const signalOf = internalQuery({
+  args: { signalId: v.id('signals') },
+  handler: async (ctx, args): Promise<Doc<'signals'> | null> => ctx.db.get(args.signalId),
 })
 
 export const storePastedMutation = internalMutation({

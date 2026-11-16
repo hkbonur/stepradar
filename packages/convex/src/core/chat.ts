@@ -3,7 +3,6 @@ import {
   AGENT_ROLE_LABELS,
   JOB_KINDS,
   JOB_KIND_LABELS,
-  MODELED_KEY,
   WEEKDAYS,
   WEEKDAY_LABELS,
   isChatTask,
@@ -186,7 +185,7 @@ async function resolveTarget(ctx: Reader, account: Doc<'accounts'>, target: Post
 
 /**
  * The target is killed and a new idea takes its day: the same kind, sponsor
- * segment, slot, intent, length, community and variant, the pillar kept, with the concept the
+ * segment, slot, intent, length and community, the pillar kept, with the concept the
  * operator asked for. No signal feeds it. The writer gets it as any idea, the
  * day before it is due (core `queueWriteIfDue`), and the reply says when.
  *
@@ -210,12 +209,6 @@ async function replacePost(ctx: MutationCtx, account: Doc<'accounts'>, target: P
     community: old.community,
     sponsorSegment: old.sponsorSegment,
     signalIds: [],
-    // It takes the slot, so it keeps the variant the slot carried, and on a posting time test the hour the variant moved it to.
-    // A modeled post's variant under a post model test is the standout it was modeled on, which the operator's words replace:
-    // the replacement leaves the test, as a post kind the placement changed does.
-    ...(old.experimentId === undefined || old.variantKey === undefined || (old.variantKey === MODELED_KEY && old.basis?.kind === 'model')
-      ? {}
-      : { experiment: { experimentId: old.experimentId, variantKey: old.variantKey } }),
   })
   await killPost(ctx, old._id)
   const when = (await postBeingWritten(ctx, postId))

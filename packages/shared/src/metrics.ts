@@ -13,3 +13,8 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
  * spent within the week.
  */
 export const MEASUREMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
+/** A whole number with thousands separators, written out here so the text never depends on the runtime's locale. */
+export function grouped(value: number): string {
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}

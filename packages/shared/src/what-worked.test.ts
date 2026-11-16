@@ -1,32 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { repeatedShare } from './similarity'
-import { asksSomething, roundupOf, standouts } from './what-worked'
-import type { SignalSource } from './signals'
-
-const thread = (id: string, source: SignalSource, score: number) => ({ id, source, score })
-
-describe('standouts', () => {
-  it('picks the threads that moved at least twice the median of the others of their source, the most out of line first', () => {
-    const found = [
-      thread('r1', 'reddit', 380),
-      thread('r2', 'reddit', 107),
-      thread('r3', 'reddit', 90),
-      thread('h1', 'hackernews', 150),
-      thread('h2', 'hackernews', 60),
-      thread('h3', 'hackernews', 50),
-      thread('h4', 'hackernews', 55),
-    ]
-    expect(standouts(found).map((standout) => standout.id)).toEqual(['r1', 'h1'])
-  })
-
-  it('compares a thread only within its source and with enough others, and never reads suggestions or comments', () => {
-    // A forum read and a Reddit point are no common unit: 900 forum reads stand out among nothing on Reddit.
-    expect(standouts([thread('f1', 'forum', 900), thread('r1', 'reddit', 10), thread('r2', 'reddit', 12)])).toEqual([])
-    expect(standouts([thread('s1', 'search', 90), thread('s2', 'search', 5), thread('s3', 'search', 5)])).toEqual([])
-    // Among threads nobody answered, one anyone answered stands out.
-    expect(standouts([thread('x1', 'x', 3), thread('x2', 'x', 0), thread('x3', 'x', 0)]).map((standout) => standout.id)).toEqual(['x1'])
-  })
-})
+import { asksSomething, roundupOf } from './what-worked'
 
 describe('roundupOf', () => {
   const question = (id: string, pillar: string, score: number) => ({ id, pillar, score })

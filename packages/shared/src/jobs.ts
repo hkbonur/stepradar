@@ -36,6 +36,8 @@ export const JOB_KINDS = {
   research_brief: { role: 'researcher' },
   comment_digest: { role: 'researcher' },
   analytics_summary: { role: 'analyst' },
+  // The discussion the operator asks for (shared suggestions.ts): the researcher, the analyst and the writer in turn, then the suggestions.
+  suggest: { role: 'researcher' },
 } as const satisfies Record<string, { role: AgentRole }>
 
 export type JobKind = keyof typeof JOB_KINDS
@@ -60,4 +62,5 @@ export const JOB_KIND_LABELS: Record<JobKind, string> = {
   research_brief: 'Research brief',
   comment_digest: 'Comment digest',
   analytics_summary: 'Analytics summary',
+  suggest: 'Discuss suggestions',
 }

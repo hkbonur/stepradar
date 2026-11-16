@@ -1,15 +1,10 @@
 import {
   DEFAULT_LENGTH_MIX,
-  POST_INTENTS,
   allocatePillars,
-  postingTimeOffset,
-  leastAssigned,
   hackerNewsCommunity,
   postsToMetCommunity,
   postPlacingOf,
   MET_COMMUNITY_NOUNS,
-  MODELED_KEY,
-  effectiveVariant,
   PLATFORM_IN_WORDS,
   type MetCommunityPlatform,
   type Platform,
@@ -20,7 +15,6 @@ import {
   postSlotHours,
   type LengthMix,
   type PillarWeight,
-  type PostExperimentKind,
   type PostIntent,
   type PostKind,
   type PostLength,
@@ -30,7 +24,7 @@ import {
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import { activeCommunities } from './communities'
-import type { BasisThread, PostBasis } from '../lib/validators'
+import type { PostBasis } from '../lib/validators'
 import { addDays, dayKey, instantAt, weekStart } from './dates'
 import type { PlannedPostInput } from './posts'
 
@@ -112,12 +106,6 @@ export function planWeek(args: {
   })
 }
 
-/** A standout thread a post can be modeled on, as the post keeps it, and the pillar it is about (core/niche.ts). */
-export interface PlannerStandout {
-  thread: BasisThread
-  pillar: string
-}
-
 /** The questions about one pillar a round-up answers, as the post keeps them (core/niche.ts). */
 export type PlannerRoundup = Extract<PostBasis, { kind: 'roundup' }>
 
@@ -151,12 +139,6 @@ export interface PostSlotsInput {
   /** The communities the account has met, with their rules' read and their weight: where a Reddit or forum post goes, which needs one (`noMetCommunity`). */
   communities: PlannerCommunity[]
   signals: PlannerSignal[]
-  /** The running post experiment, whose variants the slots take in turn; null when none runs. */
-  experiment: PostExperimentPlan | null
-  /** The decided post kinds still remembered, each with the kind it beat, whose turns in the rotation it takes. */
-  kindSwaps: readonly KindSwap[]
-  /** The standouts a post can be modeled on, the most out of line first (core/niche.ts). */
-  standouts: readonly PlannerStandout[]
   /** The round-up the account's questions make; null when they make none (core/niche.ts). */
   roundup: PlannerRoundup | null
   now: number
@@ -189,15 +171,8 @@ function planSlots(args: PostSlotsInput, weekly: readonly WeeklyPost[]): Planned
   const open = (day: string, hour: number) =>
     cadenceDays.has(day) && !args.posts.some((post) => post.plannedFor === day) && instantAt(day, hour, args.account.timezone) > args.now
   const slots: (PlannedDay & { hour: number })[] = []
-  // A decided post model, while no post model test runs: every evergreen post takes a standout while one is left.
-  const modelsInForce =
-    args.experiment?.kind !== 'post_model' && effectiveVariant('post_model', {}, args.account.strategy?.defaults).key === MODELED_KEY
-  const modeling = args.experiment?.kind === 'post_model' || modelsInForce
-  // A standout a post may be modeled on, or a question a round-up answers, is no reactive signal of the same plan.
-  const drawnOn = new Set<Id<'signals'>>([
-    ...(modeling ? args.standouts.map((standout) => standout.thread.signalId) : []),
-    ...weekly.flatMap((post) => (post.kind === 'roundup' ? post.questions.map((question) => question.signalId) : [])),
-  ])
+  // A question a round-up answers is no reactive signal of the same plan.
+  const drawnOn = new Set<Id<'signals'>>(weekly.flatMap((post) => post.questions.map((question) => question.signalId)))
   let signals = args.signals.filter((signal) => !drawnOn.has(signal.id))
   const weights = pillarWeights(args.account.pillars, args.account.strategy?.pillarWeights)
   const since = addDays(dayKey(args.now, args.account.timezone), -PILLAR_HISTORY_DAYS)
@@ -233,27 +208,17 @@ function planSlots(args: PostSlotsInput, weekly: readonly WeeklyPost[]): Planned
     singlesSoFar: args.posts.filter((post) => post.kind !== 'thread').length,
   })
   const met = postsToMetCommunity(platform) ? communitiesFor(args.communities, args.posts, slots.length, since) : []
-  const experiment = args.experiment
-  // A post kind is balanced over every post, and set before the post is placed: it decides where the post goes.
-  const kindCounts = experiment === null ? {} : sumCounts(experiment.assigned.sponsored, experiment.assigned.plain)
   const placed = slots.map((slot, index) => {
-    const rotated = shapes[index]
-    if (!rotated) throw new Error(`post slot ${index} has no shape`)
-    const kindTag = experiment?.kind === 'post_kind' ? nextVariant(experiment, kindCounts) : null
-    const intent = kindTag === null ? kindInForce(rotated.intent, args.kindSwaps) : postIntentOf(kindTag.variantKey)
-    const shape = { ...rotated, intent }
-    return { slot, shape, kindTag, place: placementOf(platform, intent, met[index] ?? null) }
+    const shape = shapes[index]
+    if (!shape) throw new Error(`post slot ${index} has no shape`)
+    return { slot, shape, place: placementOf(platform, shape.intent, met[index] ?? null) }
   })
   const sponsored = sponsoredSlots(
     placed.map(({ shape, place }) => ({ mayCarry: mayCarrySponsor(shape, place), show: shape.intent === 'show' })),
     { dial: args.account.sponsorDial, rampLeft: Math.max(0, args.account.sponsorRampPosts - args.posts.length) }
   )
-  // A hook or a call to action is balanced within the posts that carry the sponsor and within the ones that do not, so its link favours neither.
-  const groupCounts = { sponsored: { ...experiment?.assigned.sponsored }, plain: { ...experiment?.assigned.plain } }
-  const days = experiment?.kind === 'posting_time' ? postingDays(experiment, slots, args.account.timezone, args.now) : null
-  const standoutsLeft = [...args.standouts]
   const weeklyLeft = [...weekly]
-  return placed.map(({ slot, shape, kindTag, place }, index) => {
+  return placed.map(({ slot, shape, place }, index) => {
     const { signalId, hour, ...day } = slot
     const carries = sponsored.has(index)
     // A show is the operator's own work: one the dial leaves without the sponsor is a share, and on Hacker News goes to the front page.
@@ -263,48 +228,20 @@ function planSlots(args: PostSlotsInput, weekly: readonly WeeklyPost[]): Planned
     const evergreen = signalId === undefined
     // The week's round-up, in the first evergreen post that can hold it.
     const weeklyPost = holdsDrawnPost(platform, { ...shape, intent }, evergreen) ? weeklyLeft.shift() : undefined
-    const tagOf = () => {
-      if (experiment === null) return null
-      // A post kind variant that placement changed is no longer the variant: the post leaves the experiment.
-      if (experiment.kind === 'post_kind') return intent === shape.intent ? kindTag : null
-      if (days !== null) return days.get(day.plannedFor) ?? null
-      const counts = groupCounts[carries ? 'sponsored' : 'plain']
-      if (experiment.kind !== 'post_model') return nextVariant(experiment, counts)
-      // A round-up is drawn from what worked but modeled on nothing: it is neither variant, and leaves the test.
-      if (weeklyPost !== undefined) return null
-      return modelTag(experiment, counts, evergreen && standoutsLeft.length > 0)
-    }
-    const tag = tagOf()
-    const modeled =
-      experiment?.kind === 'post_model' ? tag?.variantKey === MODELED_KEY : modelsInForce && evergreen && weeklyPost === undefined
-    const standout = modeled ? standoutsLeft.shift() : undefined
-    const drawn = drawnOf({ signalId, standout, weeklyPost })
     return {
       ...day,
       ...shape,
       intent,
       sponsorSegment: carries ? 'mention' : 'none',
       ...(community === null ? {} : { community }),
-      ...(tag === null ? {} : { experiment: tag }),
-      publishHour: days !== null && tag !== null ? hour + postingTimeOffset(tag.variantKey) : hour,
-      ...drawnFields(drawn, day),
+      publishHour: hour,
+      ...drawnFields(weeklyPost ?? { kind: 'plan', signalId }, day),
     }
   })
 }
 
-/** What a post is drawn from: the week's plan (its pillar, or its reactive signal), a standout, or one of the week's own posts. */
-type DrawnFrom = { kind: 'plan'; signalId: Id<'signals'> | undefined } | { kind: 'model'; standout: PlannerStandout } | WeeklyPost
-
-/** The one thing a slot is drawn from, of the ones it was given: the week's own post first. */
-function drawnOf(slot: {
-  signalId: Id<'signals'> | undefined
-  standout: PlannerStandout | undefined
-  weeklyPost: WeeklyPost | undefined
-}): DrawnFrom {
-  if (slot.weeklyPost !== undefined) return slot.weeklyPost
-  if (slot.standout !== undefined) return { kind: 'model', standout: slot.standout }
-  return { kind: 'plan', signalId: slot.signalId }
-}
+/** What a post is drawn from: the week's plan (its pillar, or its reactive signal), or one of the week's own posts. */
+type DrawnFrom = { kind: 'plan'; signalId: Id<'signals'> | undefined } | WeeklyPost
 
 /** The concept, pillar, signals and basis a post takes from what it is drawn from; anything but the plan replaces the slot's own concept. */
 function drawnFields(
@@ -314,13 +251,6 @@ function drawnFields(
   switch (drawn.kind) {
     case 'plan':
       return { concept: day.concept, pillar: day.pillar, signalIds: drawn.signalId === undefined ? [] : [drawn.signalId] }
-    case 'model':
-      return {
-        concept: `Modeled on "${drawn.standout.thread.title}"`,
-        pillar: drawn.standout.pillar,
-        signalIds: [],
-        basis: { kind: 'model', thread: drawn.standout.thread },
-      }
     case 'roundup':
       return {
         concept: `Round-up: what people asked about ${drawn.pillar}`,
@@ -347,113 +277,6 @@ function holdsDrawnPost(platform: Platform, shape: PostShape, evergreen: boolean
   if (!DRAWN_INTENTS.includes(shape.intent)) return false
   if (platform === 'x') return shape.length === 'long'
   return shape.length !== 'short'
-}
-
-/**
- * A post model test's variant for one post, in turn (shared
- * `leastAssigned`): modeled only where the post can be (an evergreen slot,
- * with a standout left), else the other variant, so a week without
- * standouts never holds up the control.
- */
-function modelTag(
-  experiment: PostExperimentPlan,
-  counts: Record<string, number>,
-  canModel: boolean
-): { experimentId: Id<'experiments'>; variantKey: string } {
-  const turn = leastAssigned(experiment.keys, counts)
-  const other = experiment.keys.find((key) => key !== MODELED_KEY)
-  if (other === undefined) throw new Error(`post model experiment ${experiment.experimentId} has no variant besides ${MODELED_KEY}`)
-  const variantKey = turn === MODELED_KEY && !canModel ? other : turn
-  counts[variantKey] = (counts[variantKey] ?? 0) + 1
-  return { experimentId: experiment.experimentId, variantKey }
-}
-
-/**
- * A posting time test's variant for each day of the week: a whole day's
- * posts move by one, so they keep their spacing, and the variants take the
- * days in turn, balanced by the posts each has. A day where any variant
- * would move a post into an hour already gone stays out of the test, so no
- * variant is left only the days that suit it. The test starts only where
- * every variant fits the day (shared `postingTimeFits`).
- */
-function postingDays(
-  experiment: PostExperimentPlan,
-  slots: readonly { plannedFor: string; hour: number }[],
-  timezone: string,
-  now: number
-): Map<string, { experimentId: Id<'experiments'>; variantKey: string } | null> {
-  const counts = sumCounts(experiment.assigned.sponsored, experiment.assigned.plain)
-  const days = new Map<string, { experimentId: Id<'experiments'>; variantKey: string } | null>()
-  for (const day of new Set(slots.map((slot) => slot.plannedFor))) {
-    const hours = slots.filter((slot) => slot.plannedFor === day).map((slot) => slot.hour)
-    const ahead = experiment.keys.every((key) => hours.every((hour) => instantAt(day, hour + postingTimeOffset(key), timezone) > now))
-    if (!ahead) {
-      days.set(day, null)
-      continue
-    }
-    const variantKey = leastAssigned(experiment.keys, counts)
-    counts[variantKey] = (counts[variantKey] ?? 0) + hours.length
-    days.set(day, { experimentId: experiment.experimentId, variantKey })
-  }
-  return days
-}
-
-/**
- * The running post experiment as the planner tags slots with it: its
- * dimension, its variants and the posts each already has, apart for the
- * ones that carry the sponsor and the ones that do not.
- */
-export interface PostExperimentPlan {
-  experimentId: Id<'experiments'>
-  kind: PostExperimentKind
-  keys: string[]
-  assigned: { sponsored: Readonly<Record<string, number>>; plain: Readonly<Record<string, number>> }
-}
-
-/** A decided post kind (`to`) and the kind it beat (`from`): the winner takes the loser's turns in the cadence's rotation. */
-export interface KindSwap {
-  from: PostIntent
-  to: PostIntent
-}
-
-/**
- * The kind a slot of the rotation is planned as: a decided post kind takes
- * the turns of the kind it beat, and a later decision on the winner passes
- * them on, so the rotation keeps its other kinds. `swaps` come oldest first;
- * a newer decision on the same kind wins.
- */
-function kindInForce(intent: PostIntent, swaps: readonly KindSwap[]): PostIntent {
-  const next = new Map(swaps.map((swap) => [swap.from, swap.to]))
-  const seen = new Set<PostIntent>([intent])
-  let current = intent
-  for (let to = next.get(current); to !== undefined && !seen.has(to); to = next.get(current)) {
-    seen.add(to)
-    current = to
-  }
-  return current
-}
-
-/** The next variant in turn (shared `leastAssigned`), counted in `counts`. */
-function nextVariant(
-  experiment: PostExperimentPlan,
-  counts: Record<string, number>
-): { experimentId: Id<'experiments'>; variantKey: string } {
-  const variantKey = leastAssigned(experiment.keys, counts)
-  counts[variantKey] = (counts[variantKey] ?? 0) + 1
-  return { experimentId: experiment.experimentId, variantKey }
-}
-
-function sumCounts(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): Record<string, number> {
-  const sum: Record<string, number> = { ...a }
-  for (const [key, count] of Object.entries(b)) sum[key] = (sum[key] ?? 0) + count
-  return sum
-}
-
-/** A post kind's key as the intent it is; `startExperiment` takes only the cadence's intents, so another is a bug. */
-export function postIntentOf(key: string): PostIntent {
-  const intent = POST_INTENTS.find((candidate) => candidate === key)
-  if (intent === undefined) throw new Error(`"${key}" is no post intent`)
-  return intent
 }
 
 /** Why a Reddit or forum account plans no post: it posts only where the listener has met a community. */

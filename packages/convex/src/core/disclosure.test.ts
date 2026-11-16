@@ -11,7 +11,6 @@ const CONTEXT: DisclosureContext = {
   week: { posted: 19, named: 1 },
   sponsorDial: 0.1,
   operatorAsked: false,
-  sponsorMention: 'mention',
 }
 
 describe('the ground rules on a reply draft', () => {

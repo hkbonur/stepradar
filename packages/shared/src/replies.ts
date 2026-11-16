@@ -22,7 +22,7 @@ export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
   mention: 'Mentioned the account',
   comment: 'Answered its post',
   search: 'Found by the listener',
-  pasted: 'Pasted by you',
+  pasted: 'Picked by you',
 }
 
 /**
@@ -80,13 +80,6 @@ export const REPLIES_PER_DAY_DEFAULT = 5
 
 /** On X, a found post needs an author with this many followers: a reply under a post nobody reads brings nobody back. */
 export const REPLY_REACH_MIN = 1000
-
-/** Under the standout reply target, a found post's author on X has fewer followers than this, where a reply stands out. */
-export const REPLY_PEER_MAX = 10_000
-
-/** Under the standout reply target, a thread on Reddit or Hacker News is younger than this when heard, with at most STANDOUT_COMMENTS_MAX comments. */
-export const STANDOUT_AGE_MS = 2 * 3_600_000
-export const STANDOUT_COMMENTS_MAX = 5
 
 const HOUR_MS = 3_600_000
 
@@ -214,6 +207,8 @@ export interface HeardThread extends ReplyThread {
   pillar: string | null
   /** The comments under it when heard, where the search says; null for a mention, a comment or a paste. */
   comments: number | null
+  /** The name or phrase of the sponsor's profile a search found it by (a competitor someone names, what people call what the sponsor does); absent when none did. */
+  names?: string
 }
 
 /** What a thread's reach counts on each platform, as the replies page names it. */
@@ -253,14 +248,33 @@ export interface HeardFit {
 }
 
 /**
- * A post the rules keep stays kept only when the classifier finds it on the
- * account's topic and worth an answer; otherwise it is dropped unseen, with
- * the classifier's reason.
+ * The least the classifier scores a found thread for it to be kept: a draft
+ * costs the operator's attention and a place in the day's budget, so a loose
+ * fit gets none. What is said to the account (a comment, a mention, a pasted
+ * thread) is answered whatever it scores.
  */
-export function fitVerdict(fit: HeardFit): HeardVerdict {
+export const REPLY_FIT_MIN = 0.6
+
+/**
+ * A post the rules keep stays kept only when the classifier finds it on the
+ * account's topic and worth an answer, and a found thread only when it fits
+ * well enough (REPLY_FIT_MIN); otherwise it is dropped unseen, with the
+ * classifier's reason.
+ */
+export function fitVerdict(fit: HeardFit, origin: ReplyOrigin): HeardVerdict {
   if (!fit.relevant) return { kind: 'drop', reason: `off topic: ${fit.reason}` }
   if (!fit.replyWorthy) return { kind: 'drop', reason: `nothing worth saying back: ${fit.reason}` }
+  if (origin === 'search' && fit.score < REPLY_FIT_MIN) return { kind: 'drop', reason: `a loose fit: ${fit.reason}` }
   return { kind: 'keep' }
+}
+
+/** One post of the discussion a reply joins, as its platform's reader reads it for the writer and the judge. */
+export interface DiscussionPost {
+  /** Who wrote it, by handle. */
+  author: string
+  text: string
+  /** The thread's author accepted it as the answer, where the platform says so. */
+  accepted: boolean
 }
 
 export function heardVerdict(

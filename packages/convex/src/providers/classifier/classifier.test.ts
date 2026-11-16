@@ -11,6 +11,8 @@ const BRIEF: ClassifyBrief = {
   pillars: ['n8n tutorials', 'webhook retries'],
   sponsorName: 'Formstep',
   sponsorPitch: 'Forms that workflows send to one customer.',
+  competitors: [],
+  searchTerms: [],
   posts: [
     { origin: 'search', text: 'My n8n webhook retries twice, why?' },
     { origin: 'search', text: 'Best pizza in Oslo tonight' },

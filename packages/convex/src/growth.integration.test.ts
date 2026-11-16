@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { instantAt } from './core/dates'
@@ -22,7 +22,7 @@ async function linkedPost(ctx: MutationCtx, account: Doc<'accounts'>, postedAt: 
 }
 
 describe('growth', () => {
-  it("asks an account that fell behind its week's posts to post, and counts a skipped post as due", async () => {
+  it("counts the week's posts due so far and how many went out, a skipped post as due", async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(THURSDAY)
     const t = setup()
@@ -45,35 +45,26 @@ describe('growth', () => {
     const page = await t.query(api.private.accounts.get, { accountId: account._id })
     // Thursday's post is due at its hour, not before.
     expect(page?.numbers.posting).toEqual({ weekStart: '2026-10-19', due: 3, posted: 1 })
-    const steps = (await t.query(api.private.today.view, { now: THURSDAY })).nextSteps
-    expect(steps.find((step) => step.kind === 'consistency')?.text).toBe(
-      '@ada_automates posted 1 of the 3 posts due this week: an account that posts on schedule keeps growing. Its drafts wait on its page.'
-    )
   })
 
-  it('finds where fewer of the people reached click through, says so, and aims the next test at it', async () => {
+  it('finds where fewer of the people reached click through, and says so on the report and as a next step', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(THURSDAY)
     const t = setup()
     const account = await t.run(async (ctx) => {
       const account = await insertAccount(ctx)
-      // Four weeks ago, 1% of 10,000 clicked through; in the last four weeks 0.2% of 20,000 did: still 40 clicks, enough to
-      // decide a test on clicks.
+      // Four weeks ago, 1% of 10,000 clicked through; in the last four weeks 0.2% of 20,000 did.
       for (const back of [40, 45]) await linkedPost(ctx, account, THURSDAY - back * DAY, 5_000, 50)
       for (const back of [5, 10]) await linkedPost(ctx, account, THURSDAY - back * DAY, 10_000, 20)
       return account
     })
     const report = await t.query(api.private.report.forAccount, { accountId: account._id })
     expect(report?.leak).toMatchObject({ rate: 0.002, before: 0.01 })
-    expect(report?.leak?.text).toBe(
-      '0.20% of the people the linked posts of @ada_automates reached in 28 days clicked through against 1.00% in the 28 days before. The strategy review tests how its posts open and end on that next. Mock numbers.'
-    )
-    const review = await t.mutation(internal.internal.analyst.reviewStrategy, { accountId: account._id })
-    const startedId = review.startedExperimentId
-    if (startedId === undefined) throw new Error('the review started no experiment')
-    const started = await t.run((ctx) => ctx.db.get(startedId))
-    expect(['hook', 'call_to_action']).toContain(started?.kind)
-    expect(started?.metric).not.toBe('reach')
+    const text =
+      '0.20% of the people the linked posts of @ada_automates reached in 28 days clicked through against 1.00% in the 28 days before. Look at how its posts open and end: that is what moves who clicks. Mock numbers.'
+    expect(report?.leak?.text).toBe(text)
+    const steps = (await t.query(api.private.today.view, { now: THURSDAY })).nextSteps
+    expect(steps.find((step) => step.kind === 'leak')).toMatchObject({ text, url: `/reports/${account._id}` })
   })
 
   it('reads no leak where posts link straight to the sponsor, since no click is counted', async () => {
@@ -103,6 +94,6 @@ describe('growth', () => {
     })
     const overview = await t.query(api.private.home.overview, {})
     // This week counts from the last read before it: 104 to 115.
-    expect(overview.growth.accounts).toMatchObject([{ gained: 11, clicks: 2, before: { gained: 4, clicks: 3 }, mock: true, testing: null }])
+    expect(overview.growth.accounts).toMatchObject([{ gained: 11, clicks: 2, before: { gained: 4, clicks: 3 }, mock: true }])
   })
 })

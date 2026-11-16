@@ -27,9 +27,8 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob, markFailed } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import type { PostBasis } from '../lib/validators'
-import { dayKey, instantAt, weekdayOf } from './dates'
+import { dayKey, hourAt, instantAt, weekdayOf } from './dates'
 import { applyEvent, assertTransition } from './pipeline'
-import { postingTimeOf, slotHourOf } from './variants'
 
 /**
  * Post rules: how an idea is planned and when its draft is written, how a
@@ -55,9 +54,7 @@ export type PlannedPostInput = {
   publishHour: number
   intent: PostIntent
   length: PostLength
-  /** The variant of the running post experiment the planner gave it. */
-  experiment?: { experimentId: Id<'experiments'>; variantKey: string }
-  /** The standout it is modeled on, or the questions it rounds up (core/niche.ts). */
+  /** The questions it rounds up (core/niche.ts), or the launch it announces (core/launch.ts). */
   basis?: PostBasis
 }
 
@@ -131,7 +128,6 @@ export async function createIdea(ctx: MutationCtx, account: Doc<'accounts'>, inp
     signalIds: input.signalIds,
     pillar: input.pillar,
     community: input.community,
-    ...(input.experiment === undefined ? {} : { experimentId: input.experiment.experimentId, variantKey: input.experiment.variantKey }),
     ...(input.basis === undefined ? {} : { basis: input.basis }),
     createdAt: now,
     updatedAt: now,
@@ -407,10 +403,7 @@ export async function reschedulePost(ctx: MutationCtx, postId: Id<'posts'>, plan
   const post = await postOf(ctx, postId)
   if (!textEditable(post.status)) throw refusal(`A post at "${POST_STATUS_LABELS[post.status]}" cannot be moved.`)
   const account = await accountOf(ctx, post)
-  // A posting time test moves a whole day by one variant, so a post moved to another day leaves it, back at its slot's hour.
-  const postingTime = await postingTimeOf(ctx, post)
-  const scheduledAt = instantAt(plannedFor, slotHourOf(post, postingTime, account.timezone), account.timezone)
-  const untested = postingTime === null ? {} : { experimentId: undefined, variantKey: undefined }
-  await ctx.db.patch(postId, { plannedFor, scheduledAt, ...untested, updatedAt: Date.now() })
+  const scheduledAt = instantAt(plannedFor, hourAt(post.scheduledAt, account.timezone), account.timezone)
+  await ctx.db.patch(postId, { plannedFor, scheduledAt, updatedAt: Date.now() })
   await queueWriteIfDue(ctx, account, { _id: post._id, status: post.status, plannedFor }, Date.now())
 }

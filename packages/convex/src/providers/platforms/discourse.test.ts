@@ -236,6 +236,57 @@ describe('the Discourse search', () => {
   })
 })
 
+describe("the Discourse search for a name of the sponsor's profile", () => {
+  it('finds the post that says the name, a reply as itself, read whole, and leaves out a post that only says another form of the word', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const listed = (id: number, topicId: number, postNumber: number, blurb: string) => ({
+      id,
+      username: 'kai',
+      name: 'Kai',
+      created_at: new Date(NOW - 600_000).toISOString(),
+      like_count: 1,
+      blurb,
+      post_number: postNumber,
+      topic_id: topicId,
+    })
+    const asked = stubForum({
+      '/categories.json': CATEGORIES,
+      '/search.json': {
+        posts: [listed(704, 41, 4, 'Just use Tally for that...'), listed(710, 42, 1, 'It tallies the rows...')],
+        topics: [
+          { id: 41, title: 'Which form tool for client intake?', slug: 'which-form-tool', posts_count: 5, category_id: 12 },
+          { id: 42, title: 'Counting rows', slug: 'counting-rows', posts_count: 1, category_id: 12 },
+        ],
+      },
+      '/posts/704.json': post(4, { id: 704, username: 'kai', cooked: '<p>Just use Tally for that, it has file uploads.</p>' }),
+      '/posts/710.json': post(1, { id: 710, cooked: '<p>It tallies the rows at the end.</p>' }),
+    })
+    const search = discourseReader(FORUM).search
+    if (!search) throw new Error('the Discourse reader searches')
+    const found = await search({
+      terms: ['Tally'],
+      named: true,
+      since: NOW - 86_400_000,
+      limit: 5,
+      communities: null,
+      sponsorName: 'Formstep',
+    })
+    expect(found).toEqual([
+      expect.objectContaining({
+        externalId: '41/4',
+        url: 'https://community.n8n.io/t/which-form-tool/41/4',
+        title: 'Which form tool for client intake?',
+        text: 'Just use Tally for that, it has file uploads.',
+        author: { handle: 'kai', name: 'Kai' },
+        topics: ['Tally'],
+      }),
+    ])
+    expect(asked.filter((path) => path.startsWith('/search.json')).map(decodeURIComponent)).toEqual([
+      '/search.json?q="Tally" after:2026-10-22 order:latest',
+    ])
+  })
+})
+
 describe('a user whose profile a visitor cannot open', () => {
   /** One of the user's posts as the search lists it. */
   const listed = (id: number, topicId: number, postNumber: number, fields: Record<string, unknown> = {}) => ({
@@ -484,6 +535,37 @@ describe('a forum that asks the reader to slow down', () => {
     const failed = expect(limited).rejects.toThrow('n8n Community limits how fast a visitor reads it; the next read tries again.')
     await vi.advanceTimersByTimeAsync(2_000)
     await failed
+  })
+})
+
+describe('the discussion a reply joins', () => {
+  it("reads the other posts of the item's topic, an accepted answer marked, the forum's notes and hidden posts aside, and says a topic gone", async () => {
+    stubForum({
+      '/t/41.json': {
+        id: 41,
+        slug: 'form-webhook-runs-twice',
+        posts_count: 5,
+        category_id: 7,
+        post_stream: {
+          posts: [
+            post(1, { username: 'dana', cooked: '<p>The webhook runs twice.</p>' }),
+            post(2, { username: 'kai', cooked: '<p>Turn off the retry.</p>', accepted_answer: true }),
+            post(3, { post_type: 3, cooked: '<p>Moved to Questions.</p>' }),
+            post(4, { hidden: true }),
+            post(5, { username: 'mira', cooked: `<p>${'word '.repeat(600)}</p>` }),
+          ],
+        },
+      },
+    })
+    const discussion = discourseReader(FORUM).discussion
+    if (!discussion) throw new Error('the Discourse reader reads a discussion')
+    const answers = await discussion('41')
+    expect(answers?.slice(0, 1)).toEqual([{ author: 'kai', text: 'Turn off the retry.', accepted: true }])
+    expect(answers?.map((answer) => answer.author)).toEqual(['kai', 'mira'])
+    expect(answers?.[1]?.text.length).toBeLessThanOrEqual(1500)
+    // A comment's discussion is its topic without itself: the first post and the other answers.
+    expect((await discussion('41/2'))?.map((answer) => answer.author)).toEqual(['dana', 'mira'])
+    expect(await discussion('99')).toBeNull()
   })
 })
 

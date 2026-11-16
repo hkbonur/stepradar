@@ -67,7 +67,7 @@ export async function todayView(ctx: Reader, now: number) {
 
   // Every draft shows once: an answer with its comment, the rest in the list.
   const answers = new Set(waiting.flatMap(({ answer }) => (answer?.status === 'draft' ? [answer._id] : [])))
-  const rows = new Map((await replyRowsOf(ctx, drafts, now)).map((row) => [row._id, row]))
+  const rows = new Map(replyRowsOf(drafts, now).map((row) => [row._id, row]))
   const rowOf = (replyId: Id<'replies'>) => {
     const row = rows.get(replyId)
     if (!row) throw new Error(`draft ${replyId} has no row`)

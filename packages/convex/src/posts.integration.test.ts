@@ -196,27 +196,12 @@ describe('posts on Reddit', () => {
     expect(await t.run((ctx) => ctx.db.query('links').collect())).toEqual([])
   })
 
-  it('gives a sponsored post on X one tracked link, which counts the click and redirects with its variant', async () => {
+  it('gives a sponsored post on X one tracked link, which counts the click and redirects with its attribution', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     const postId = await t.run(async (ctx) => {
       const post = await insertPost(ctx, account, { status: 'idea', plannedFor: addDays(dayKey(Date.now(), TIMEZONE), 1) })
-      const experimentId = await ctx.db.insert('experiments', {
-        accountId: account._id,
-        name: 'Hook: Question vs Plain statement',
-        hypothesis: 'A question opens more clicks.',
-        kind: 'hook',
-        metric: 'clicks',
-        variants: [
-          { key: 'statement', label: 'Plain statement', description: 'Open on what the post gives.', isControl: true },
-          { key: 'question', label: 'Question', description: 'Open on a question.', isControl: false },
-        ],
-        minItems: 15,
-        minConfidence: 0.9,
-        status: 'running',
-        createdAt: Date.now(),
-      })
-      await ctx.db.patch(post._id, { intent: 'share', length: 'medium', sponsorSegment: 'mention', experimentId, variantKey: 'question' })
+      await ctx.db.patch(post._id, { intent: 'share', length: 'medium', sponsorSegment: 'mention' })
       return post._id
     })
     await t.action(internal.internal.writer.writePost, { postId })
@@ -234,11 +219,7 @@ describe('posts on Reddit', () => {
 
     const clicked = await t.mutation(api.public.links.click, { slug: link.slug })
     const target = new URL(clicked?.target ?? '')
-    expect([
-      target.searchParams.get('utm_source'),
-      target.searchParams.get('utm_campaign'),
-      target.searchParams.get('utm_content'),
-    ]).toEqual([account.handle, post?.slug, 'question'])
+    expect([target.searchParams.get('utm_source'), target.searchParams.get('utm_campaign')]).toEqual([account.handle, post?.slug])
     expect(await t.run((ctx) => ctx.db.query('linkClicks').collect())).toHaveLength(1)
   })
 })

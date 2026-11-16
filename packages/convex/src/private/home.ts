@@ -7,8 +7,8 @@ import { GROWTH_DAYS, growthOver } from '../core/growth'
 
 /**
  * The bottom of Today: what the accounts changed on their own this week,
- * what each account's last week brought against the week before and what it
- * tests now, and what each earned over the report's window. What waits on
+ * what each account's last week brought against the week before, and what
+ * each earned over the report's window. What waits on
  * the operator is Today itself (core/today.ts).
  */
 
@@ -55,15 +55,9 @@ export const overview = query({
       })
     }
 
-    // What the last week brought against the week before, and what each account tests now (core/growth.ts).
+    // What the last week brought against the week before (core/growth.ts).
     const growth = []
-    for (const account of accounts) {
-      const running = await ctx.db
-        .query('experiments')
-        .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'running'))
-        .first()
-      growth.push({ account: who(account._id), ...(await growthOver(ctx, account, now, GROWTH_DAYS)), testing: running?.name ?? null })
-    }
+    for (const account of accounts) growth.push({ account: who(account._id), ...(await growthOver(ctx, account, now, GROWTH_DAYS)) })
 
     return {
       changes: {

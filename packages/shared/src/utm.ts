@@ -5,7 +5,6 @@ export interface Attribution {
   /** Where the link was made for, as utm_medium names it (shared `utmMediumOf`): the platform, or a forum's host. */
   medium: string
   postSlug?: string
-  variantKey?: string
 }
 
 /**
@@ -48,7 +47,6 @@ export function buildAttributedUrl(target: string, attribution: Attribution): st
   url.searchParams.set('utm_source', attribution.accountHandle)
   url.searchParams.set('utm_medium', attribution.medium)
   if (attribution.postSlug) url.searchParams.set('utm_campaign', attribution.postSlug)
-  if (attribution.variantKey) url.searchParams.set('utm_content', attribution.variantKey)
   return url.toString()
 }
 

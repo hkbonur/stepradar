@@ -27,15 +27,14 @@ import { ADA_VOICE_TEXT, SEEDED_REPLIES, SPONSOR_PROFILE, adaXHistory } from './
 
 /**
  * The demo workspace: two X accounts and Ada's account on the n8n Community
- * forum, with the two categories she takes part in, a planned week, a running reply
- * experiment, signals, a post at every status the operator meets (an idea,
- * a draft to post, one posted, a month of measured ones), the X account Ada
- * took over with its history and learned voice, and her replies by where
- * they stand, so Today, the reports and the replies page show something on
- * first open. Ada's memory holds a fact the operator told her in the chat and
- * rules added on the memory page, and a review a week ago left her goal note
- * and started her reply experiment. Max has neither. `pnpm seed` runs this;
- * it is idempotent by workspace name.
+ * forum, with the two categories she takes part in, a planned week, signals,
+ * a post at every status the operator meets (an idea, a draft to post, one
+ * posted, a month of measured ones), the X account Ada took over with its
+ * history and learned voice, and her replies by where they stand, so Today,
+ * the reports and the replies page show something on first open. Ada's
+ * memory holds a fact the operator told her in the chat and rules added on
+ * the memory page, and a review a week ago left her goal note. Max has
+ * neither. `pnpm seed` runs this; it is idempotent by workspace name.
  */
 
 const TIMEZONE = 'Europe/Oslo'
@@ -205,23 +204,20 @@ export const run = internalMutation({
     for (const example of await topOriginalsOf(ctx, adaId, 5)) await ctx.db.patch(example._id, { example: true })
     await ctx.db.patch(adaId, { voice: { ...ADA_VOICE_TEXT, ...voiceStats(adaHistory.map(voicedPostOf)), learnedAt: now - 3 * DAY_MS } })
 
-    // A week ago her analyst reviewed the strategy: it left a goal note and started the next reply experiment.
-    const reviewed = await requireAccount(ctx, adaId)
-    const review = await reviewStrategy(ctx, reviewed, now - 6 * DAY_MS)
-    const experiment = review.startedExperimentId === undefined ? null : await ctx.db.get(review.startedExperimentId)
+    // A week ago her analyst reviewed the strategy: it left a goal note.
+    await reviewStrategy(ctx, await requireAccount(ctx, adaId), now - 6 * DAY_MS)
 
     // Whom Ada does not answer, and her replies by where they stand: drafts for the operator, replies the
     // operator posted this week with what they brought back, and posts passed on, one naming the sponsor and
-    // one her rule covers. The replies heard since the review carry the experiment's variants in turn.
+    // one her rule covers.
     const replyRule = await rememberFromOperator(
       ctx,
       { _id: adaId },
       { kind: 'rule', text: 'never reply to politics', now: now - 5 * DAY_MS }
     )
     if (replyRule.status !== 'stored') throw new Error(`the seeded reply rule was not stored: ${replyRule.status}`)
-    for (const [index, reply] of SEEDED_REPLIES.entries()) {
+    for (const reply of SEEDED_REPLIES) {
       const heardAt = now - reply.hoursAgo * HOUR_MS
-      const variantKey = experiment && reply.status !== 'skipped' ? experiment.variants[index % experiment.variants.length]?.key : undefined
       await ctx.db.insert('replies', {
         accountId: adaId,
         origin: reply.origin,
@@ -245,7 +241,6 @@ export const run = internalMutation({
           confidence: 0.7,
           reason: reply.pillar ? `about ${reply.pillar}` : 'spoken to the account',
         },
-        ...(experiment && variantKey !== undefined ? { experimentId: experiment._id, variantKey } : {}),
         status: reply.status,
         text: reply.text,
         ...(reply.status === 'skipped' ? { skipReason: reply.skipReason } : {}),
@@ -562,7 +557,7 @@ async function seedPostedPost(
   })
   if (post.sponsorSegment !== 'none') {
     // The tracked link the writer would have made, through the same path, at the end of what was posted.
-    const link = await sponsorLinkOf(ctx, { _id: postId, slug, variantKey: undefined }, account, await workspaceOf(ctx, account))
+    const link = await sponsorLinkOf(ctx, { _id: postId, slug }, account, await workspaceOf(ctx, account))
     if (link.kind !== 'tracked') throw new Error('a seeded X post got no tracked link')
     const linkId = link.linkId
     await ctx.db.patch(postId, { sponsorLink: link.url, parts: parts.map((part) => `${part} ${link.url}`) })
@@ -672,7 +667,7 @@ const TABLES = {
   linkClicks: true,
   replies: true,
   signals: true,
-  experiments: true,
+  suggestionRounds: true,
   journal: true,
   memories: true,
   directives: true,

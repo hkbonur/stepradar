@@ -22,13 +22,13 @@ export type SponsorLink = { kind: 'tracked'; url: string; linkId: Id<'links'> } 
 /** The link a sponsored post carries; a rewrite of the post keeps its tracked link, and the clicks it counted. */
 export async function sponsorLinkOf(
   ctx: MutationCtx,
-  post: Pick<Doc<'posts'>, '_id' | 'slug' | 'variantKey'>,
+  post: Pick<Doc<'posts'>, '_id' | 'slug'>,
   account: Doc<'accounts'>,
   workspace: Doc<'workspaces'>
 ): Promise<SponsorLink> {
   if (SPONSOR_LINKS[account.platform].kind === 'direct') {
     const medium = utmMediumOf(placeOf(account))
-    const attribution = { accountHandle: account.handle, medium, postSlug: post.slug, variantKey: post.variantKey }
+    const attribution = { accountHandle: account.handle, medium, postSlug: post.slug }
     return { kind: 'direct', url: buildAttributedUrl(workspace.sponsorUrl, attribution) }
   }
   const existing = await ctx.db

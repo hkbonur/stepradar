@@ -5,12 +5,9 @@ import {
   placePost,
   planPostSlots,
   planWeek,
-  type KindSwap,
   type PlannerCommunity,
   type PlannerRoundup,
   type PlannerSignal,
-  type PlannerStandout,
-  type PostExperimentPlan,
   planWaits,
   POSTING_OFF,
 } from './planner'
@@ -87,9 +84,6 @@ describe('planPostSlots', () => {
 
   it('shares the post slots out by the account’s weights, counting its recent posts', () => {
     const posts = planPostSlots({
-      experiment: null,
-      kindSwaps: [],
-      standouts: [],
       roundup: null,
       weekStart: '2026-10-19',
       account: {
@@ -104,7 +98,6 @@ describe('planPostSlots', () => {
             { pillar: 'a', weight: 0.75 },
             { pillar: 'b', weight: 0.25 },
           ],
-          defaults: [],
         },
         publishHour: format.publishHour,
         cadence: format.cadence,
@@ -127,9 +120,6 @@ describe('planPostSlots', () => {
   it('plans only the weekdays of the cadence, and nothing for an account that only replies', () => {
     const slots = (postDays: number, postsPerDay: number) =>
       planPostSlots({
-        experiment: null,
-        kindSwaps: [],
-        standouts: [],
         roundup: null,
         weekStart: '2026-10-19',
         account: {
@@ -163,13 +153,10 @@ describe('planPostSlots', () => {
       sponsorRampPosts: 0,
       timezone: 'UTC',
       voice: undefined,
-      strategy: { pillarWeights: [], defaults: [] },
+      strategy: { pillarWeights: [] },
     }
     const week = (cadence: XCadence) =>
       planPostSlots({
-        experiment: null,
-        kindSwaps: [],
-        standouts: [],
         roundup: null,
         weekStart: '2026-10-19',
         account: { ...plainAccount, publishHour: format.publishHour, cadence },
@@ -218,7 +205,7 @@ describe('where a post goes', () => {
 })
 
 describe('the sponsor over a week', () => {
-  const strategy: NonNullable<Doc<'accounts'>['strategy']> = { pillarWeights: [], defaults: [] }
+  const strategy: NonNullable<Doc<'accounts'>['strategy']> = { pillarWeights: [] }
   /** A thread as a post keeps it. */
   const thread = (signalId: string, title: string) => ({
     signalId: signalId as Id<'signals'>,
@@ -226,7 +213,6 @@ describe('the sponsor over a week', () => {
     summary: 'r/a, 400 points.',
     url: `https://www.reddit.com/r/a/comments/${signalId}/`,
   })
-  const MODELED = { key: 'modeled', label: 'Modeled on what worked', description: 'Post on what people answered most.' }
   const base = {
     pillars: ['a'],
     sponsorDial: 0.4,
@@ -240,18 +226,12 @@ describe('the sponsor over a week', () => {
     overrides: Partial<typeof base> & {
       platform: Platform
       intents: PostIntent[]
-      experiment?: PostExperimentPlan
-      kindSwaps?: KindSwap[]
-      standouts?: PlannerStandout[]
       roundup?: PlannerRoundup
       signals?: PlannerSignal[]
     },
     posts: { plannedFor: string; kind: 'text'; basis?: PlannerRoundup }[] = []
   ) =>
     planPostSlots({
-      experiment: overrides.experiment ?? null,
-      kindSwaps: overrides.kindSwaps ?? [],
-      standouts: overrides.standouts ?? [],
       roundup: overrides.roundup ?? null,
       weekStart: '2026-10-19',
       account: {
@@ -283,93 +263,6 @@ describe('the sponsor over a week', () => {
     expect(quiet.every((post) => post.intent === 'share' && post.community === 'Hacker News')).toBe(true)
   })
 
-  it('gives the slots a running post experiment’s variants in turn, and a post kind as the slot’s intent before it is placed', () => {
-    const experimentId = 'e1' as Id<'experiments'>
-    const hooks = week({
-      platform: 'x',
-      intents: ['teach'],
-      experiment: { experimentId, kind: 'hook', keys: ['statement', 'question'], assigned: { sponsored: {}, plain: { statement: 2 } } },
-    })
-    expect(hooks.every((post) => post.intent === 'teach')).toBe(true)
-    // Balanced within the posts that carry the sponsor and within the ones that do not, so the link favours neither variant.
-    const keysOf = (sponsored: boolean) =>
-      hooks.filter((post) => (post.sponsorSegment !== 'none') === sponsored).map((post) => post.experiment?.variantKey)
-    expect(new Set(keysOf(true))).toEqual(new Set(['statement', 'question']))
-    // The plain posts start with the variant that has fewer, then go in turn.
-    expect(keysOf(false).slice(0, 3)).toEqual(['question', 'question', 'statement'])
-
-    const kinds = week({
-      platform: 'hackernews',
-      intents: ['teach', 'ask'],
-      experiment: { experimentId, kind: 'post_kind', keys: ['teach', 'ask'], assigned: { sponsored: {}, plain: {} } },
-    })
-    for (const post of kinds) {
-      expect(post.intent).toBe(post.experiment?.variantKey)
-      // Placed by the kind it was given: a question goes to Ask HN.
-      expect(post.community).toBe(post.intent === 'ask' ? 'Ask HN' : 'Hacker News')
-    }
-  })
-
-  it('leaves a post out of the experiment when placement changed the kind it was given, and gives a decided kind the turns of the one it beat', () => {
-    const experimentId = 'e1' as Id<'experiments'>
-    // With the dial at 0 a show cannot carry the sponsor, so it goes out as a share: no longer the variant it tests.
-    const shows = week({
-      platform: 'hackernews',
-      intents: ['teach', 'show'],
-      sponsorDial: 0,
-      experiment: { experimentId, kind: 'post_kind', keys: ['teach', 'show'], assigned: { sponsored: {}, plain: {} } },
-    })
-    expect(shows.filter((post) => post.intent === 'share').every((post) => post.experiment === undefined)).toBe(true)
-    expect(shows.filter((post) => post.intent === 'teach').every((post) => post.experiment?.variantKey === 'teach')).toBe(true)
-
-    // A decided question takes the turns of the how-to it beat; the stories keep theirs.
-    const swapped = week({ platform: 'x', intents: ['teach', 'share'], kindSwaps: [{ from: 'teach', to: 'ask' }] })
-    expect(new Set(swapped.map((post) => post.intent))).toEqual(new Set(['ask', 'share']))
-    // A later decision on the winner passes the turns on, and the kind that lost first does not come back.
-    const chained = week({
-      platform: 'x',
-      intents: ['teach', 'share'],
-      kindSwaps: [
-        { from: 'teach', to: 'ask' },
-        { from: 'ask', to: 'share' },
-      ],
-    })
-    expect(chained.every((post) => post.intent === 'share')).toBe(true)
-  })
-
-  it('models a post on each standout in turn under a post model test, and plans the rest as usual once none is left', () => {
-    const standouts: PlannerStandout[] = [
-      { thread: thread('s1', 'I replaced three tools with one flow'), pillar: 'a' },
-      { thread: thread('s2', 'What broke when we self-hosted'), pillar: 'a' },
-    ]
-    const experiment: PostExperimentPlan = {
-      experimentId: 'e1' as Id<'experiments'>,
-      kind: 'post_model',
-      keys: ['planned', 'modeled'],
-      assigned: { sponsored: {}, plain: {} },
-    }
-    const posts = week({ platform: 'x', intents: ['teach'], sponsorDial: 0, experiment, standouts })
-    expect(posts.map((post) => [post.experiment?.variantKey, post.basis?.kind === 'model' ? post.basis.thread.signalId : null])).toEqual([
-      ['planned', null],
-      ['modeled', 's1'],
-      ['planned', null],
-      ['modeled', 's2'],
-      // No standout left: the modeled turn goes to the control, which never waits on the niche.
-      ['planned', null],
-      ['planned', null],
-      ['planned', null],
-    ])
-    expect(posts[1]).toMatchObject({ concept: 'Modeled on "I replaced three tools with one flow"', pillar: 'a', signalIds: [] })
-    // The post keeps the thread itself: a signal can be dismissed and age out while its post waits.
-    expect(posts[1]?.basis).toEqual({ kind: 'model', thread: thread('s1', 'I replaced three tools with one flow') })
-
-    // A decided post model has every post take a standout while one is left.
-    const modeledWon = { pillarWeights: [], defaults: [{ ...MODELED, kind: 'post_model' as const, since: 0 }] }
-    const decided = week({ platform: 'x', intents: ['teach'], standouts, strategy: modeledWon })
-    expect(decided.map((post) => post.basis?.kind ?? null)).toEqual(['model', 'model', null, null, null, null, null])
-    expect(decided.every((post) => post.experiment === undefined)).toBe(true)
-  })
-
   it("puts the week's round-up in its first full post that answers, and nowhere it cannot fit", () => {
     const roundup: PlannerRoundup = { kind: 'roundup', pillar: 'a', questions: ['q1', 'q2', 'q3', 'q4'].map((id) => thread(id, `${id}?`)) }
     const posts = week({ platform: 'linkedin', intents: ['teach'], roundup })
@@ -389,15 +282,14 @@ describe('the sponsor over a week', () => {
     expect(week({ platform: 'x', intents: ['teach'], roundup }).some((post) => post.basis !== undefined)).toBe(false)
   })
 
-  it('draws a post from what worked only in an evergreen slot, so a reactive one keeps its signal', () => {
+  it('draws the round-up only in an evergreen slot, so a reactive post keeps its signal', () => {
     const fresh = { id: 'sig1' as Id<'signals'>, title: 'A thread from this morning', score: 90, topics: ['a'] }
-    const modeledWon = { pillarWeights: [], defaults: [{ ...MODELED, kind: 'post_model' as const, since: 0 }] }
-    const standouts: PlannerStandout[] = [{ thread: thread('s1', 'I replaced three tools with one flow'), pillar: 'a' }]
-    const posts = week({ platform: 'linkedin', intents: ['teach'], standouts, strategy: modeledWon, signals: [fresh] })
+    const roundup: PlannerRoundup = { kind: 'roundup', pillar: 'a', questions: ['q1', 'q2', 'q3', 'q4'].map((id) => thread(id, `${id}?`)) }
+    const posts = week({ platform: 'linkedin', intents: ['teach'], roundup, signals: [fresh] })
     expect(posts.filter((post) => post.signalIds.includes(fresh.id))).toHaveLength(1)
-    const modeled = posts.filter((post) => post.basis?.kind === 'model')
-    expect(modeled).toHaveLength(1)
-    expect(modeled[0]?.signalIds).toEqual([])
+    const rounded = posts.filter((post) => post.basis?.kind === 'roundup')
+    expect(rounded).toHaveLength(1)
+    expect(rounded[0]?.signalIds).toEqual([])
   })
 
   it('gives the questions of a round-up no week can hold back to the reactive posts', () => {
@@ -412,17 +304,8 @@ describe('the sponsor over a week', () => {
     expect(held.some((post) => post.basis !== undefined)).toBe(false)
   })
 
-  it("moves each day's posts by one posting time variant, the days in turn, and leaves out a day where a variant would move a post into the past", () => {
-    const experiment: PostExperimentPlan = {
-      experimentId: 'e1' as Id<'experiments'>,
-      kind: 'posting_time',
-      keys: ['usual', 'earlier'],
-      assigned: { sponsored: {}, plain: {} },
-    }
+  it("plans each day's posts at the account's slot hours, three hours apart from its publish hour", () => {
     const posts = planPostSlots({
-      experiment,
-      kindSwaps: [],
-      standouts: [],
       roundup: null,
       weekStart: '2026-10-19',
       account: {
@@ -434,34 +317,17 @@ describe('the sponsor over a week', () => {
       posts: [],
       communities: [],
       signals: [],
-      // Monday 09:30: Monday's 10:00 post is still ahead, but two hours earlier it would be gone.
-      now: Date.UTC(2026, 9, 19, 9, 30),
+      // Monday 10:30: Monday's 10:00 post is gone, its 13:00 post is still ahead.
+      now: Date.UTC(2026, 9, 19, 10, 30),
     })
-    const byDay = new Map<string, typeof posts>()
-    for (const post of posts) byDay.set(post.plannedFor, [...(byDay.get(post.plannedFor) ?? []), post])
-    expect(byDay.get('2026-10-19')?.map((post) => [post.publishHour, post.experiment])).toEqual([
-      [10, undefined],
-      [13, undefined],
-    ])
-    for (const [day, dayPosts] of byDay) {
-      if (day === '2026-10-19') continue
-      // A whole day moves by one variant, so its posts keep their three hours apart.
-      const [key] = new Set(dayPosts.map((post) => post.experiment?.variantKey))
-      expect(new Set(dayPosts.map((post) => post.experiment?.variantKey)).size).toBe(1)
-      expect(dayPosts.map((post) => post.publishHour)).toEqual(key === 'earlier' ? [8, 11] : [10, 13])
-    }
-    // The variants take the days in turn: three days each.
-    const keys = [...byDay.values()].flatMap((dayPosts) => (dayPosts[0]?.experiment ? [dayPosts[0].experiment.variantKey] : []))
-    expect(keys.filter((key) => key === 'usual')).toHaveLength(3)
-    expect(keys.filter((key) => key === 'earlier')).toHaveLength(3)
+    const hoursOn = (day: string) => posts.filter((post) => post.plannedFor === day).map((post) => post.publishHour)
+    expect(hoursOn('2026-10-19')).toEqual([13])
+    expect(hoursOn('2026-10-20')).toEqual([10, 13])
   })
 
   it('plans Reddit posts into the subreddits the account met, by their weights and their recent posts', () => {
     const plan = (communities: PlannerCommunity[], posts: { plannedFor: string; kind: 'text'; community: string }[] = []) =>
       planPostSlots({
-        experiment: null,
-        kindSwaps: [],
-        standouts: [],
         roundup: null,
         weekStart: '2026-10-19',
         account: {

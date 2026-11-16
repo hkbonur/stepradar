@@ -71,7 +71,7 @@ function Moved(props: { now: number; before: number | null; unit: string; signed
   )
 }
 
-/** Each account's clicks and karma or followers gained in the last week against the week before, and the test it runs now. */
+/** Each account's clicks and karma or followers gained in the last week against the week before. */
 function Growth(props: { growth: Overview['growth'] }) {
   const { growth } = props
   return (
@@ -94,7 +94,6 @@ function Growth(props: { growth: Overview['growth'] }) {
               )}
               {row.clicks === null && row.gained === null && <span className="text-ash">Nothing read yet.</span>}
             </p>
-            <p className="truncate text-xs text-ash">{row.testing === null ? 'Testing nothing now.' : `Testing "${row.testing}".`}</p>
           </li>
         ))}
       </ul>

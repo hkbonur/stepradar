@@ -6,14 +6,16 @@ import {
   SIGNAL_SOURCES,
   SIGNAL_SOURCE_LABELS,
   isCold,
+  isThreadSource,
   signalFreshness,
   type SignalSource,
   accountInWords,
 } from '@stepradar/shared'
 import { createFileRoute } from '@tanstack/react-router'
-import { useMutation, useQuery } from 'convex/react'
+import { useAction, useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { z } from 'zod'
+import { SuggestionsCard } from '@/components/suggestions-card'
 import { Button, Card, Collapsible, Empty, ErrorLine, Input, MockNote, Mono, PageHeader, Pill, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
@@ -91,6 +93,11 @@ function SignalsPage() {
           </FilterChip>
         ))}
       </div>
+      {accountId ? (
+        <SuggestionsCard accountId={accountId} />
+      ) : (
+        <p className="mb-4 text-sm text-ash">Pick an account to ask its agents what to answer or post next.</p>
+      )}
       {!signals && <Skeleton className="h-40 rounded-xl" />}
       {signals && rows.length === 0 && <Empty>No signals here. The researcher polls every hour; poll now to see it work.</Empty>}
       {rows.length > 0 && (
@@ -160,6 +167,8 @@ function sinceWords(signal: SignalRowData, now: number): string {
 function SignalRow(props: { signal: SignalRowData; freshness: number; now: number; showAccount: boolean }) {
   const dismiss = useMutation(api.private.signals.dismiss)
   const makePost = useMutation(api.private.signals.makePost)
+  const answerSignal = useAction(api.private.replies.answerSignal)
+  const [asked, setAsked] = React.useState(false)
   const [picking, setPicking] = React.useState(false)
   const [day, setDay] = React.useState(addDays(todayKey(), 1))
   const [error, setError] = React.useState<string | null>(null)
@@ -171,6 +180,18 @@ function SignalRow(props: { signal: SignalRowData; freshness: number; now: numbe
     try {
       await makePost({ signalId: signal._id, plannedFor: day })
       setPicking(false)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const answer = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await answerSignal({ signalId: signal._id })
+      setAsked(true)
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
@@ -241,6 +262,13 @@ function SignalRow(props: { signal: SignalRowData; freshness: number; now: numbe
           </>
         ) : (
           <>
+            {/* A thread someone started, or a comment under the account's own post, can be answered: the writer drafts the reply from the whole thread, and the judge reads it. */}
+            {(isThreadSource(signal.source) || signal.source === 'comments') && !asked && (
+              <Button size="sm" variant="primary" busy={busy} onClick={answer}>
+                Draft a reply
+              </Button>
+            )}
+            {asked && <span className="self-center text-xs text-ash">Its draft comes on Today.</span>}
             <Button size="sm" onClick={() => setPicking(true)}>
               Make a post
             </Button>

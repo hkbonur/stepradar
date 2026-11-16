@@ -10,6 +10,9 @@ export interface ClassifyBrief {
   pillars: string[]
   sponsorName: string
   sponsorPitch: string
+  /** The products people compare the sponsor with, and what people call what it does (the sponsor's profile). */
+  competitors: string[]
+  searchTerms: string[]
   posts: { origin: ReplyOrigin; text: string }[]
 }
 

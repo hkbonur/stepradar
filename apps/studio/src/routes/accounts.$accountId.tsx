@@ -11,6 +11,7 @@ import {
   SELF_PROMOTION_LABELS,
   communityLabel,
   fellBehind,
+  accountTitle,
 } from '@stepradar/shared'
 import { CaretRightIcon } from '@phosphor-icons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -21,6 +22,7 @@ import { ChecklistAction, ChecklistCheckbox } from '@/components/checklist-item'
 import { AccountChat } from '@/components/account-chat'
 import { AccountFrame } from '@/components/account-frame'
 import { AccountSettings, ProfileCard } from '@/components/account-profile'
+import { DeleteAccount } from '@/components/delete-account'
 import { ResearchCard } from '@/components/account-research'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { JobDot, PostKindIcon, StatusPill } from '@/components/status'
@@ -163,6 +165,7 @@ function AccountPage() {
       {data !== undefined && (
         <>
           {settings && <AccountSettings account={data.account} onDone={() => setSettings(false)} />}
+          {settings && <DeleteAccount accountId={accountId} title={accountTitle(data.account)} />}
           <Overview data={data} today={today} />
         </>
       )}
@@ -291,8 +294,8 @@ function CommunitiesCard(props: { account: Doc<'accounts'>; communities: Account
 
 /**
  * The account's own pages, each with the one line that says whether it is
- * worth opening now: what waits in the replies, what is being tested, what the
- * account keeps, and its voice.
+ * worth opening now: what waits in the replies, when the strategy was last
+ * reviewed, what the account keeps, and its voice.
  */
 function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['replies'] }) {
   const accountId = props.account._id
@@ -352,18 +355,10 @@ function RepliesLine(props: { replies: AccountData['replies'] }) {
   )
 }
 
-/** What the account tests now; when it was last reviewed is on hover, the strategy page says it in full. */
+/** When the analyst last reviewed the strategy; the strategy page says what the review changed. */
 function StrategyLine(props: { account: Doc<'accounts'> }) {
-  const experiments = useQuery(api.private.experiments.list, { accountId: props.account._id })
-  // The strategy review keeps one experiment running per account, so the first running one is the one.
-  const running = experiments?.find((experiment) => experiment.status === 'running')
   const reviewedAt = props.account.strategy?.reviewedAt
-  if (experiments === undefined) return <Skeleton className="ml-auto h-3 w-32" />
-  return (
-    <span title={reviewedAt === undefined ? 'Not reviewed yet' : `Reviewed ${formatDate(reviewedAt)}`}>
-      {running ? `Testing ${running.name}` : 'Nothing being tested'}
-    </span>
-  )
+  return <>{reviewedAt === undefined ? 'Not reviewed yet' : `Reviewed ${formatDate(reviewedAt)}`}</>
 }
 
 /** How many rules, facts and learnings the account holds. */

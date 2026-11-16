@@ -6,8 +6,7 @@ type Story = { title: string; summary: string; topics: string[] }
 
 /**
  * How many answered each story, by its place in the list: the first drew a
- * crowd, so a source with three stories has one that stands out (shared
- * `standouts`), and the order the stories move in stays their order.
+ * crowd, and the order the stories move in stays their order.
  */
 const COMMENTS = [140, 30, 9]
 

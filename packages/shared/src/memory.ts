@@ -7,8 +7,8 @@
  */
 
 /**
- * What an entry is: a learning (from a decided experiment or a change the
- * strategy review made), the morning's research brief, a problem the account
+ * What an entry is: a learning (from a change the strategy review made),
+ * the morning's research brief, a problem the account
  * met, a fact or a rule the operator told it, and the goal note each strategy
  * review leaves (where the account stands against the workspace's goal).
  */

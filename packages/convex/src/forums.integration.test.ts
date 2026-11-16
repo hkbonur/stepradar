@@ -141,7 +141,7 @@ describe('a forum account', () => {
     expect(comments.every((comment) => comment.community === 'Questions')).toBe(true)
   })
 
-  it('plans no post until the listener has met a category, says why, and plans the first weeks once it has', async () => {
+  it('plans no post until the listener has met a category, says why, and plans once the operator asks after it has', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
     const week = weekStart(dayKey(Date.now(), TIMEZONE))
@@ -157,22 +157,22 @@ describe('a forum account', () => {
     ).toEqual([x._id])
     expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: noMetCommunity('forum') })
 
-    // The sweep meets the categories, and their first one plans the weeks the account waited for: nobody presses Plan this week.
+    // The sweep meets the categories; no post is planned for it on its own (ADR 0006).
     await t.mutation(api.private.replies.listenNow, { accountId: account._id })
     await t.finishAllScheduledFunctions(() => {})
+    const postsOf = async () => (await t.run((ctx) => ctx.db.query('posts').collect())).filter((post) => post.accountId === account._id)
+    expect(await postsOf()).toEqual([])
+    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: null })
+    // Asked now, the plan places its posts among the categories met.
+    await t.mutation(api.private.accounts.planWeek, { accountId: account._id })
+    await t.finishAllScheduledFunctions(() => {})
     const met = new Set((await t.run((ctx) => ctx.db.query('communities').collect())).map((community) => community.name))
-    const posts = (await t.run((ctx) => ctx.db.query('posts').collect())).filter((post) => post.accountId === account._id)
+    const posts = await postsOf()
     expect(posts.length).toBeGreaterThan(0)
     expect(posts.every((post) => post.community !== undefined && met.has(post.community))).toBe(true)
-    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: null })
-    // One plan of two weeks, once every category of the sweep is stored.
-    const plans = (await t.run((ctx) => ctx.db.query('jobs').collect())).filter(
-      (job) => job.kind === 'plan_week' && job.accountId === account._id
-    )
-    expect(plans).toHaveLength(2)
   })
 
-  it('plans again once the operator looks at the only category, which had removed a reply', async () => {
+  it('can plan again once the operator looks at the only category, which had removed a reply', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
     const itemId = await t.run(async (ctx) => {
@@ -197,7 +197,7 @@ describe('a forum account', () => {
     })
     expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: noMetCommunity('forum') })
     await t.mutation(api.private.checklist.complete, { itemId })
-    const plans = (await t.run((ctx) => ctx.db.query('jobs').collect())).filter((job) => job.kind === 'plan_week')
-    expect(plans).toHaveLength(2)
+    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: null })
+    expect((await t.run((ctx) => ctx.db.query('jobs').collect())).filter((job) => job.kind === 'plan_week')).toEqual([])
   })
 })

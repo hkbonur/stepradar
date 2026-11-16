@@ -108,8 +108,11 @@ async function pollSources(ctx: ActionCtx, account: Doc<'accounts'>, workspace: 
     const reader = platformReader(place, null, keys)
     const search = reader.search
     if (!search) continue
-    // The account's own terms, then what the sponsor's profile adds, each query with its own limit.
-    const threads = await searchTermGroups(reader, { own: query.terms, profile }, (terms) => search({ ...query, terms }))
+    // The account's own terms, then what the sponsor's profile adds, each query with its own limit. A forum limits how
+    // many searches a visitor makes a minute, and there the listener already hears the profile's names every hour, so the
+    // research asks a forum for the new topics only.
+    const asked = { own: query.terms, profile: place.platform === 'forum' ? [] : profile }
+    const threads = await searchTermGroups(asked, (group) => search({ ...query, ...group }))
     found.push(...threads.map((thread) => signalOf(place, thread)))
   }
   // What people type into Google about the account's terms, read like a thread: a job seeker's search is no signal.

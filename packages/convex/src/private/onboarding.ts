@@ -15,7 +15,7 @@ import type { Infer } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { action, internalQuery, mutation, query, type QueryCtx } from '../_generated/server'
-import { createAccount, planTwoWeeks, accountRefOf } from '../core/accounts'
+import { createAccount, accountRefOf } from '../core/accounts'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { formatFields, forumValidator, platformValidator } from '../lib/validators'
@@ -157,7 +157,6 @@ export const create = mutation({
       affiliationLine: args.affiliationLine.trim(),
       sponsorRampPosts: SPONSOR_RAMP_POSTS,
     })
-    await planTwoWeeks(ctx, account, Date.now())
     return account._id
   },
 })

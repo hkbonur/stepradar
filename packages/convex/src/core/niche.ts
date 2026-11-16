@@ -1,27 +1,21 @@
-import { asksSomething, isThreadSource, namesSponsor, roundupOf, standouts } from '@stepradar/shared'
+import { asksSomething, isThreadSource, namesSponsor, roundupOf } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import type { BasisThread } from '../lib/validators'
-import { matchedPillar, pillarFor, type PlannerRoundup, type PlannerStandout } from './planner'
+import { matchedPillar, type PlannerRoundup } from './planner'
 import { workspaceOf } from './workspace'
 
 /**
  * What worked in the account's niche, as the planner draws on it (shared
- * what-worked.ts): the standouts among the threads the researcher found and
- * nobody used yet, and the round-up its questions make. A question a round-up
- * takes is no standout of the same plan. A thread that names the sponsor is
- * one to answer, never to draw a post from: a post modeled on "has anyone
- * tried <the sponsor>?" would be a planted question (docs/plan.md, ground
- * rule 5), and a round-up the dial leaves without the sponsor could not
- * answer it.
+ * what-worked.ts): the round-up the questions make among the threads the
+ * researcher found and nobody used yet. A thread that names the sponsor is
+ * one to answer, never to draw a post from: a round-up the dial leaves
+ * without the sponsor could not answer it.
  */
 
 type Reader = { db: QueryCtx['db'] }
 
-export async function whatWorked(
-  ctx: Reader,
-  account: Doc<'accounts'>
-): Promise<{ standouts: PlannerStandout[]; roundup: PlannerRoundup | null }> {
+export async function nicheRoundup(ctx: Reader, account: Doc<'accounts'>): Promise<PlannerRoundup | null> {
   const { sponsorName } = await workspaceOf(ctx, account)
   const threads = (
     await ctx.db
@@ -35,16 +29,8 @@ export async function whatWorked(
     return pillar === null ? [] : [{ signal, pillar, score: signal.score }]
   })
   const roundup = roundupOf(asked)
-  const rounded = new Set(roundup?.questions.map(({ signal }) => signal._id))
-  return {
-    standouts: standouts(threads)
-      .filter((signal) => !rounded.has(signal._id))
-      .map((signal) => ({ thread: threadOf(signal), pillar: pillarFor(signal.topics, account.pillars) })),
-    roundup:
-      roundup === null
-        ? null
-        : { kind: 'roundup', pillar: roundup.pillar, questions: roundup.questions.map(({ signal }) => threadOf(signal)) },
-  }
+  if (roundup === null) return null
+  return { kind: 'roundup', pillar: roundup.pillar, questions: roundup.questions.map(({ signal }) => threadOf(signal)) }
 }
 
 /** A signal as a post keeps the thread it is drawn from. */

@@ -8,12 +8,11 @@ import { postBeingWritten, dropIdeasOffCadence } from '../core/posts'
 import { assertFormat } from '../core/formats'
 import { workingAccountIds } from '../core/jobs'
 import { replySummary } from '../core/replies'
-import { assertAffiliation, createAccount, planWaitsOf } from '../core/accounts'
+import { assertAffiliation, createAccount, deleteAccountPage, planWaitsOf } from '../core/accounts'
 import { accountReader, connectionOf, connectionViewOf } from '../core/connections'
 import { reportFunnel } from '../core/report'
 import { requireWorkspace } from '../core/workspace'
 import { enqueueJob } from '../jobs/queue'
-import { assertHoursKept } from '../core/experiments'
 import { formatFields } from '../lib/validators'
 import { refusal } from '../lib/errors'
 import { waitingCount, waitingOn } from '../core/waiting'
@@ -167,7 +166,6 @@ export const update = mutation({
     const account = await ctx.db.get(accountId)
     if (!account) throw new Error('account not found')
     assertFormat({ platform: account.platform, publishHour: fields.publishHour, cadence: fields.cadence })
-    await assertHoursKept(ctx, account, fields)
     assertAffiliation(fields.affiliationLine, (await workspaceOf(ctx, account)).sponsorName)
     // The classifier read the signals against the niche and pillars they had: what is still new is read again.
     if (fields.niche !== account.niche || fields.pillars.join('\n') !== account.pillars.join('\n')) {
@@ -185,6 +183,24 @@ export const setPaused = mutation({
   args: { accountId: v.id('accounts'), paused: v.boolean() },
   handler: async (ctx, args) => {
     await ctx.db.patch(args.accountId, { paused: args.paused })
+  },
+})
+
+/**
+ * Delete an account and everything Stepradar keeps of it: its drafts, posts,
+ * replies, comments, signals, history, memory, chat and numbers. It is
+ * paused first, so no cron queues work for it, then deleted page by page
+ * (core/accounts.ts `deleteAccountPage`). Nothing on its platform is touched,
+ * and it cannot be undone.
+ */
+export const remove = mutation({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args): Promise<void> => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) throw refusal('This account is already deleted.')
+    await ctx.db.patch(account._id, { paused: true })
+    const page = await deleteAccountPage(ctx, account._id)
+    if (page.more) await ctx.scheduler.runAfter(0, internal.internal.data.deleteAccountPage, { accountId: account._id })
   },
 })
 

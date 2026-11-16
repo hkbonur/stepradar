@@ -490,25 +490,25 @@ function StepError(props: { message: string | null }) {
 }
 
 /**
- * What a new account's first plan waits for where its posts do not go
+ * What a plan of posts waits for where an account's posts do not go
  * anywhere from the start (shared `postPlacingOf`, core/planner `planWaits`);
- * null where it plans at once.
+ * null where it can be planned at once.
  */
 function planWaitLine(placing: PostPlacing): string | null {
   switch (placing.kind) {
     case 'anywhere':
       return null
     case 'met':
-      return `On ${PLATFORM_IN_WORDS[placing.platform]}, the first two weeks are planned once the listener meets a ${MET_COMMUNITY_NOUNS[placing.platform].one}.`
+      return `It starts with replies: the listener looks for threads worth answering. On ${PLATFORM_IN_WORDS[placing.platform]}, you can ask for posts once it meets a ${MET_COMMUNITY_NOUNS[placing.platform].one}.`
     case 'nowhere':
       return `On ${placing.forumName}, Stepradar plans no post: it cannot read the forum's categories or their rules.`
   }
 }
 
-/** What creating the account plans: two weeks at once, or what its first plan waits for. */
+/** What a new account starts with: replies, and posts only when the operator asks (ADR 0006), or what a plan of posts waits for. */
 function firstPlanLine(place: PlatformPlace | null): string {
   const waits = place === null ? null : planWaitLine(postPlacingOf(place))
-  return waits ?? 'Creating it plans the rest of this week and next week.'
+  return waits ?? 'It starts with replies: the listener looks for threads worth answering. Posts are planned only when you ask.'
 }
 
 /** Each place's wait among the accounts the run built, once each, after Done's line. */

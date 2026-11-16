@@ -1,6 +1,6 @@
 # Stepradar
 
-The ubiquitous language of Stepradar. Stepradar is the operator's engagement desk: it listens on Reddit, Hacker News, X, LinkedIn and product forums for the conversations where the operator's future customers talk, drafts replies and posts in the operator's voice, and the operator posts them by hand from their own accounts. Stepradar then matches what went out, measures it, notifies the operator about comments, runs experiments and recommends what to do next, so the operator's product, the sponsor, gets attention and customers.
+The ubiquitous language of Stepradar. Stepradar is the operator's engagement desk: it listens on Reddit, Hacker News, X, LinkedIn and product forums for the conversations where the operator's future customers talk, drafts replies and posts in the operator's voice, and the operator posts them by hand from their own accounts. Stepradar then matches what went out, measures it, notifies the operator about comments and recommends what to do next, so the operator's product, the sponsor, gets attention and customers.
 
 This file is a glossary only: it defines what each term _is_, not how it is implemented. When several words exist for one concept, the canonical word is the heading and the rejected ones are listed under _Avoid_.
 
@@ -25,7 +25,7 @@ _Avoid_: profile on its own (an account's profile is its page on its platform), 
 ## Accounts
 
 **Account**:
-One of the operator's own accounts on one platform: its platform, its handle, its niche and audience, its content pillars, its communities, its affiliation line, its sponsor dial, its reply budget and cadence, its voice and its strategy. An account owns its signals, drafts, posts, replies, comments, experiments, memory, chat and report, and it is the unit the operator compares in reports. The operator connects as many as they have, several on one platform if they like. It shows as its platform's logo and its handle.
+One of the operator's own accounts on one platform: its platform, its handle, its niche and audience, its content pillars, its communities, its affiliation line, its sponsor dial, its reply budget and cadence, its voice and its strategy. An account owns its signals, drafts, posts, replies, comments, memory, chat and report, and it is the unit the operator compares in reports. The operator connects as many as they have, several on one platform if they like. It shows as its platform's logo and its handle.
 _Avoid_: persona, profile, bot, channel (fine casually for a platform account, never as the term).
 
 **Platform**:
@@ -45,7 +45,7 @@ The first run (`/setup`): what Stepradar does, the product, then the operator's 
 _Avoid_: wizard, onboarding (that was the persona roster), signup.
 
 **Agent**:
-A worker of the workspace with one role, serving every account. Four agents: the **researcher** finds signals, listens for threads worth answering, reads the comments under the operator's posted items and writes each account's morning brief and problem log; the **writer** turns a heard post, a comment or an idea into a draft; the **judge** reads each written post as a reader would before it waits for the operator (Judgment); the **analyst** matches what the operator posted, pulls metrics, decides experiments, reviews each account's strategy every week and names the next steps. Each takes jobs from its own queue, and the Agents page shows what each is doing now, what waits in its queue and what it did last.
+A worker of the workspace with one role, serving every account. Four agents: the **researcher** finds signals, listens for threads worth answering, reads the comments under the operator's posted items and writes each account's morning brief and problem log; the **writer** turns a heard post, a comment or an idea into a draft; the **judge** reads each written post as a reader would, and each written reply as the thread's author would, before it waits for the operator (Judgment); the **analyst** matches what the operator posted, pulls metrics, reviews each account's strategy every week and names the next steps. Asked for suggestions, the researcher, the analyst and the writer discuss in turn (Discussion). Each takes jobs from its own queue, and the Agents page shows what each is doing now, what waits in its queue and what it did last.
 _Avoid_: bot, assistant, sub-agent, worker (fine in copy; never as the term, since the Cloudflare Worker is a process).
 
 **Directive**:
@@ -87,7 +87,7 @@ Text the writer wrote for the operator to post: a post's or a reply's, in the ac
 _Avoid_: suggestion, template, script (that was the video's spoken text).
 
 **Judgment**:
-The judge's reading of a written post from the reader's side, before the operator sees it: why someone would read on, comment, like and follow, each answered from how people read and act (an open question invites answers, a tip worth keeping earns a like, a reason to expect more earns a follow), never from how other posts did and never why the account should post it. A post that gives a reason to read on and to comment, and to like or to follow, engages. When a post's first judgment finds too few reasons, it sends the post back to the writer at once, with what was missing and what would give it; a later judgment only says so, on the post page and the post card. An edit by the operator is judged again and never sent back. Replies are not judged.
+The judge's reading of a written post from the reader's side, before the operator sees it: why someone would read on, comment, like and follow, each answered from how people read and act (an open question invites answers, a tip worth keeping earns a like, a reason to expect more earns a follow), never from how other posts did and never why the account should post it. A post that gives a reason to read on and to comment, and to like or to follow, engages. When a post's first judgment finds too few reasons, it sends the post back to the writer at once, with what was missing and what would give it; a later judgment only says so, on the post page and the post card. An edit by the operator is judged again and never sent back. Replies are not judged. A written reply is judged too, as the thread's author and the place's regulars would read it: whether it answers what the thread asks, adds something the discussion does not hold, and claims nothing a careful practitioner would not stand behind. A reply that fails goes back to the writer once with the judge's fix; a second miss passes on the thread with the judge's reason. A reply that passes carries one sentence on what it adds.
 _Avoid_: score, rating, review (that is the strategy review), critique.
 
 **Draft shape**:
@@ -95,7 +95,7 @@ What a draft looks like on its platform. On X and LinkedIn, ready-to-post text (
 _Avoid_: format (fine casually), template.
 
 **Post**:
-An original post on one account, from its idea to its numbers: a concept, a community, a title where the platform has one, its parts, the experiment variant it carries, its plan day, the draft, and once the match finds it, what the operator actually posted, its URL and its numbers. Its status is one of **idea** (planned, no words yet), **draft** (waiting for the operator), **posted** (the match found it), **measured** (its measurement window closed), **skipped** (the operator passed on it or its day passed), **killed** (the operator withdrew it) or **failed** (an agent run gave up; the error is on the post).
+An original post on one account, from its idea to its numbers: a concept, a community, a title where the platform has one, its parts, its plan day, the draft, and once the match finds it, what the operator actually posted, its URL and its numbers. Its status is one of **idea** (planned, no words yet), **draft** (waiting for the operator), **posted** (the match found it), **measured** (its measurement window closed), **skipped** (the operator passed on it or its day passed), **killed** (the operator withdrew it) or **failed** (an agent run gave up; the error is on the post).
 _Avoid_: episode, publication, content, piece, submission (Reddit's word).
 
 **Post kind**:
@@ -103,15 +103,27 @@ What a post sets out to be: a **question** about a problem readers have (asked o
 _Avoid_: post format, post type.
 
 **Reply**:
-A draft answer to someone else's post or comment, from the post the listener heard or the comment someone left under the operator's own item, to its numbers: the thread and the parent it answers, its community, where it came from (the listener's search, a mention, a comment, or a thread the operator pasted), the draft, the variant it carries, and once posted the operator's own text, its URL and what it brought back. Its status is one of **heard** (being written), **draft** (waiting for the operator), **posted**, **measured**, **skipped** (with the reason: the writer passed, a rule covers it, the community forbids the sponsor, the operator skipped it, or the draft went stale after a day) or **failed**.
+A draft answer to someone else's post or comment, from the post the listener heard or the comment someone left under the operator's own item, to its numbers: the thread and the parent it answers, its community, where it came from (the listener's search, a mention, a comment, or a thread the operator pasted), the draft, what the judge found it adds, and once posted the operator's own text, its URL and what it brought back. Its status is one of **heard** (being written), **draft** (waiting for the operator), **posted**, **measured**, **skipped** (with the reason: the writer passed, a rule covers it, the community forbids the sponsor, the operator skipped it, or the draft went stale after a day) or **failed**.
 _Avoid_: comment (that is someone's answer to the operator), engagement (the whole practice), interaction, response.
+
+**Fit**:
+The classifier's read of a heard thread for one account: whether it is on the account's niche, what its author wants, whether an answer would add something, and a score from 0 to 1. A found thread is kept only at `REPLY_FIT_MIN` or above; what is said to the account (a comment, a mention, a thread the operator picked) is answered whatever it scores.
+_Avoid_: relevance, match (that is finding what the operator posted), rank.
+
+**Discussion** (of a thread):
+The other posts of the thread a reply joins, as the platform's reader reads them just before the writer writes: the answers it already has, the accepted one marked. The writer repeats none of it, and the judge reads the draft against it.
+_Avoid_: context, history, comments (those are answers to the operator).
+
+**Suggestion**:
+One thing the agents propose the operator do next, on request: a reply to a thread, or a post. It cites a stored signal, says why in a sentence or two, and creates nothing until the operator takes it. Suggestions are drawn, at most five, from a **discussion** the operator asks for, in which the researcher says what people need, the analyst what the account already said and what came back, and the writer what is worth writing.
+_Avoid_: recommendation, idea (a post's first status), next step (that is Today's rule-based list), tip.
 
 **Concept**:
 The one-sentence idea of a post ("How do you retry a webhook that fails at 3 a.m.?"). A concept comes from a signal, a directive or the account's content pillars.
 _Avoid_: topic (that is a signal's tag), idea (fine casually; it is a post's first status), title (that is the posted name).
 
 **Hook**:
-The first line of a post or a reply, written to keep a reader reading. It is read from the draft, never written apart from it. Hooks are a usual unit of an experiment.
+The first line of a post or a reply, written to keep a reader reading. It is read from the draft, never written apart from it.
 _Avoid_: intro, opener, teaser.
 
 **Just-in-time draft**:
@@ -127,7 +139,7 @@ How much of a ready-to-post draft the operator changed before posting it, from 0
 _Avoid_: diff, edit distance (fine as the mechanism), accuracy.
 
 **Measurement window**:
-The seven days after an item is posted during which the analyst snapshots its numbers before marking it measured and feeding its experiment.
+The seven days after an item is posted during which the analyst snapshots its numbers before marking it measured.
 _Avoid_: attribution window, cooldown.
 
 ## Listening and research
@@ -218,85 +230,25 @@ _Avoid_: brief (that is the researcher's note), summary, newsletter.
 The workspace's window in which no notification is pushed; what arrives in it waits in Today's list and goes out as one when the window ends.
 _Avoid_: do not disturb, mute, pause (that is an account's kill switch).
 
-## Experiments
-
-**Experiment**:
-A question an account tests across its drafts ("Do one-line replies beat a paragraph on score?"): a hypothesis, a metric, two or more variants on one dimension, and a decision rule. An account runs one at a time, picked by its strategy review from the experiment catalog or set up by the operator. A reply is given a variant when it is heard, a post when it is planned; the analyst compares the variants' means per item, counting only items past their measurement window and leaving out one its community removed, once every variant has the experiment's minimum; a test with no clear winner then stops.
-_Avoid_: A/B test (fine in conversation), split test, campaign, trial.
-
-**Variant**:
-One arm of an experiment, with a key and a description the writer follows. The **control** is what the account did before on that dimension: its default.
-_Avoid_: option, arm (fine in statistics), treatment, version.
+## Numbers
 
 **Metric**:
-What an experiment is decided on, per item: `clicks` or `reach`, the goal metric ladder. Reach comes from the platforms, clicks from tracked links. A report shows these and the comments under the items.
+What an item is measured on: `clicks` or `reach`. Reach comes from the platforms, clicks from tracked links. A report shows these and the comments under the items.
 _Avoid_: KPI, goal, stat.
 
 **Reach**:
 What an item earned on its platform before anyone clicked: its impressions on X, its points on Reddit and on a Hacker News story, how many read it on a forum. A Hacker News comment has none, since comment scores are not public there, and LinkedIn's are not read. Reach is counted the way each platform counts it, so it is never added up across platforms. An account's reach over time is its karma, its followers, or on a forum the likes it received: its reach line.
 _Avoid_: engagement (the whole practice), virality, traction.
 
-**Decision**:
-The analyst's verdict on an experiment once a variant leads with enough confidence: which variant won and by how much. The winner becomes the account's default on the experiment's dimension, and the decision leaves a learning. The operator can decide a running experiment themselves instead, with their reason. An experiment is decided once.
-_Avoid_: result, winner (fine in copy), outcome.
-
 ## Strategy
 
 **Strategy**:
-What an account does by default and what it tests next: a default per dimension, the weight each content pillar and each community gets, a posting hour, and the one experiment it runs. The analyst changes it in the strategy review, the listener, the planner and the writer follow it, and every change is written to the journal with its reason.
+What an account leans on: the weight each content pillar and each community gets. The analyst changes it in the strategy review, the listener, the planner and the writer follow it, and every change is written to the journal with its reason.
 _Avoid_: plan (that is the week's posts), playbook, settings (those are the operator's), config.
 
 **Strategy review**:
-The analyst's weekly look at one account (Monday morning, before the week is planned, or when the operator asks): it shifts weight toward the pillars whose readers click through most, and the communities whose posts reach most, moves a posting hour that another hour clearly beats, re-tests a default that later data contradicts, and starts the next experiment when none runs: where the account's funnel leaks at the click step, a hook or call to action test it can decide past reach first, else the dimension it knows least about. Every rule is fixed and needs no model; a review that finds nothing to change changes nothing.
+The analyst's weekly look at one account (Monday morning, or when the operator asks): it shifts weight toward the pillars whose readers click through most and the communities whose posts reach most. Every rule is fixed and needs no model; a review that finds nothing to change leaves only its goal note.
 _Avoid_: audit, retro, optimization.
-
-**Dimension**:
-One thing an experiment varies. For replies: reply style, reply target, reply length and sponsor mention. For posts: post kind, hook, call to action, posting time and post model. Each has its variants in the experiment catalog and one default per account.
-_Avoid_: axis, factor, lever, kind (its name in code only, `experiment.kind`).
-
-**Reply style** (dimension):
-How a reply adds something of the operator's own: one concrete tip (the control), a short question back, or what happened when they hit the same thing.
-_Avoid_: reply tone, reply template.
-
-**Reply target** (dimension):
-Which threads the listener keeps: the ones that reach the most, the highest-scored threads on Reddit and Hacker News and big authors on X (the control); or only where a reply stands out, threads under two hours old with few comments on Reddit and Hacker News and authors under 10,000 followers on X.
-_Avoid_: audience, segment, niche.
-
-**Reply length** (dimension):
-One or two sentences (the control) or a paragraph or more.
-_Avoid_: size, verbosity.
-
-**Sponsor mention** (dimension):
-Whether a reply names the sponsor where the community allows it and the sponsor dial has room, with the affiliation line, when it truly helps the reader (the control), or never.
-_Avoid_: plug, promo, placement.
-
-**Call to action** (dimension):
-How a post ends: without asking the readers anything (the control), or on a question they can answer in a comment.
-_Avoid_: CTA (fine in conversation), closer.
-
-**Hook** (dimension):
-How a post opens: a plain statement of what it gives (the control), a question the reader has asked themselves, or a number from the operator's own work.
-_Avoid_: opener, headline.
-
-**Posting time** (dimension):
-When a post is due against the account's usual hour: at it, two hours earlier or two hours later. A test moves a whole day's posts by one variant, so they stay three hours apart, and starts only where every variant keeps them within the day; while it runs the account's hours stay as they are. The operator posts by hand, so a post counts for its variant only if the match found it within 45 minutes of the hour it was planned for; a platform whose own posts Stepradar cannot read cannot run the test. A decided test moves the account's posting hour and keeps no default, and the strategy review does not test the posting time again within 180 days.
-_Avoid_: schedule, slot.
-
-**Post model** (dimension):
-Whether a post is planned from the pillars and the news as usual, or modeled on a standout. Only an evergreen post can be modeled: a reactive one keeps its signal. Under a test the posts take the variants in turn, and a modeled post takes the next standout, the most out of line first; where none is left, or the post is reactive, the turn goes to the control, and a round-up leaves the test. A post counts as modeled only when it was modeled on a standout. The test starts only once something stood out, takes only the catalog's two variants, and the analyst stops it when its modeled variant got no post for 14 days with nothing standing out. A decided "Modeled on what worked" has every evergreen post take a standout while one is left. Today proposes the test while the account is free to run one and has not tested it within 180 days, since the strategy review would reach it last.
-_Avoid_: copy test, remix.
-
-**Experiment catalog**:
-The variants an account can test on each dimension, each with the instruction the writer follows. The first variant of each dimension is its control. The strategy review picks experiments from it, the dimension the account knows least about first.
-_Avoid_: library, menu, templates, playbook.
-
-**Default**:
-What an account does on one dimension when no experiment varies it: the winning variant of the last experiment decided on that dimension, or the catalog's control until one is. A default that later data contradicts is tested again.
-_Avoid_: preference, setting, baseline (that is the control), winner (fine in copy).
-
-**Goal metric**:
-The metric the strategy review gives a new experiment: on posts, clicks once the posts brought thirty in four weeks, else the platform's reach; on replies, which carry no link, and on post kinds, which decide where a post goes, reach. No test aims at reach where no reader reads it, nor a reply test where a reply shows no reach (Hacker News).
-_Avoid_: KPI, north star, objective, target.
 
 **Journal**:
 An account's dated record of every change to its strategy, and of every concept a last check swapped: what changed, the reason with its numbers, the evidence, and who made it (the analyst, the researcher or the operator). Never edited.
@@ -323,21 +275,21 @@ The memory entry every strategy review leaves: the account's clicks and karma or
 _Avoid_: status report, scorecard, progress note.
 
 **Learning**:
-The memory entry a decision or a review's change leaves: on which dimension which variant beat which, on which metric, by how much and how surely, or what a review moved and why.
+The memory entry a review's change leaves: what the review moved and why, with the numbers behind it.
 _Avoid_: insight, lesson, finding, takeaway.
 
 **Next step**:
-One of at most three recommendations on Today, derived by rules from the accounts' state and each with its numbers and where it is done, in this order: comments waiting, a new account's first post while no draft of it has gone out, an account that fell behind its posts this week (consistency), a thread the operator took part in that is taking off, a draft about to go stale, where an account's funnel leaks, an experiment one item short of a decision, what the latest decision changes, or a test of posts modeled on a standout. The morning digest leads with the first after the comments.
+One of at most three recommendations on Today, derived by rules from the accounts' state and each with its numbers and where it is done, in this order: comments waiting, a new account's first draft while none of it has gone out, a thread the operator took part in that is taking off, a draft about to go stale, or where an account's funnel leaks. The morning digest leads with the first after the comments.
 _Avoid_: tip, suggestion, insight, action item.
 
 ## Attribution
 
 **Tracked link**:
-A short link (`/go/<slug>`) a sponsored post on X or LinkedIn carries. The worker counts each click and redirects to the sponsor's website with UTM parameters naming the account, the post, its variant and the platform, so the sponsor's own analytics can tie a visit back to it. On Reddit, Hacker News and forums a sponsored post links to the sponsor's website directly with the same UTM parameters, since those communities distrust redirect domains, so its clicks are not counted; on Hacker News that link is the submission's URL. A reply carries no link. Each account also has one **bio link**, which names no post, for the operator to put on its profile: a tracked link where its posts carry them, sending readers on with `utm_campaign=bio`, else the sponsor's website with the UTM parameters, so what the profile brings counts for the account.
+A short link (`/go/<slug>`) a sponsored post on X or LinkedIn carries. The worker counts each click and redirects to the sponsor's website with UTM parameters naming the account, the post and the platform, so the sponsor's own analytics can tie a visit back to it. On Reddit, Hacker News and forums a sponsored post links to the sponsor's website directly with the same UTM parameters, since those communities distrust redirect domains, so its clicks are not counted; on Hacker News that link is the submission's URL. A reply carries no link. Each account also has one **bio link**, which names no post, for the operator to put on its profile: a tracked link where its posts carry them, sending readers on with `utm_campaign=bio`, else the sponsor's website with the UTM parameters, so what the profile brings counts for the account.
 _Avoid_: affiliate link, short URL, redirect.
 
 **Report**:
-The page that answers "is this working?": per account, its reach line (karma or followers), the funnel from reach to replies and clicks (its bio link's among them) with where it leaks, how it posted as planned over the last four weeks, its posted items and its open experiments; across accounts, the same added up with one row per account and what works. Every number says where it comes from.
+The page that answers "is this working?": per account, its reach line (karma or followers), the funnel from reach to replies and clicks (its bio link's among them) with where it leaks, how it posted as planned over the last four weeks, and its posted items; across accounts, the same added up with one row per account and what works. Every number says where it comes from.
 _Avoid_: dashboard (fine casually), analytics (that is the data), insights.
 
 **What works**:
@@ -363,7 +315,7 @@ The provider for one platform, read only: search (for the listener and the resea
 _Avoid_: scraper, client, API (fine as the mechanism).
 
 **Plan**:
-An account's posts for the coming week: which ideas on which days, which variant each carries. The planner job writes it; the operator edits it on Today's week or with a chat change.
+An account's posts for the coming week: which ideas on which days. The planner job writes it when the operator asks (ADR 0006); the operator edits it on Today's week or with a chat change.
 _Avoid_: schedule, roadmap, queue.
 
 **Pause**:

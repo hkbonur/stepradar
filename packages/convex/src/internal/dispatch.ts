@@ -35,6 +35,7 @@ const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unk
   research_brief: (ctx, job) => ctx.runAction(internal.internal.chat.runTask, { jobId: job._id }),
   comment_digest: (ctx, job) => ctx.runAction(internal.internal.chat.runTask, { jobId: job._id }),
   analytics_summary: (ctx, job) => ctx.runAction(internal.internal.chat.runTask, { jobId: job._id }),
+  suggest: (ctx, job) => ctx.runAction(internal.internal.suggestions.discuss, { accountId: job.accountId }),
 }
 
 function weekStartOf(job: Doc<'jobs'>): string {

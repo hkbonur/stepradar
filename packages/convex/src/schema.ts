@@ -1,6 +1,9 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import {
+  discussionTurnValidator,
+  storedSuggestionValidator,
+  suggestionRoundStatusValidator,
   accountPostSourceValidator,
   accountReachValidator,
   itemRefValidator,
@@ -16,7 +19,6 @@ import {
   connectionStatusValidator,
   providerKeyValidator,
   checklistStatusValidator,
-  decisionValidator,
   postBasisValidator,
   judgmentValidator,
   postPartsValidator,
@@ -27,15 +29,12 @@ import {
   notificationStatusValidator,
   quietHoursValidator,
   judgedWordsValidator,
-  experimentKindValidator,
-  experimentStatusValidator,
   jobKindValidator,
   jobStatusValidator,
   journalKindValidator,
   journalNumberValidator,
   memoryKindValidator,
   memoryStatusValidator,
-  experimentMetricValidator,
   formatFields,
   forumValidator,
   postIntentValidator,
@@ -48,7 +47,6 @@ import {
   sponsorProfileValidator,
   sponsorSegmentValidator,
   strategyValidator,
-  variantValidator,
   voiceCountsValidator,
   voiceValidator,
 } from './lib/validators'
@@ -98,8 +96,8 @@ export default defineSchema({
     // How the X account this account took over writes, learned from its imported posts (accountPosts) and
     // edited by the operator. Absent until the analyst learns it, and again once the history is cleared.
     voice: v.optional(voiceValidator),
-    // Pillar weights and the default per experiment dimension (docs/plan.md, v0.2 item 8). Absent until the
-    // first decision or review; absent reads as equal pillar shares and every dimension's catalog control.
+    // The pillar weights the weekly review keeps (core/strategy.ts). Absent until the first review; absent reads as
+    // equal pillar shares.
     strategy: v.optional(strategyValidator),
     createdAt: v.number(),
   })
@@ -129,8 +127,8 @@ export default defineSchema({
     plannedFor: v.string(),
     scheduledAt: v.number(),
     signalIds: v.array(v.id('signals')),
-    // What the post is drawn from besides its pillar: a standout it is modeled on, the questions a round-up answers, or
-    // what a launch announces (core/launch.ts); absent otherwise.
+    // What the post is drawn from besides its pillar: the questions a round-up answers, what a launch announces
+    // (core/launch.ts), or on an older post the thread it was modeled on; absent otherwise.
     basis: v.optional(postBasisValidator),
     // The judge's latest reading of its words (internal/judge.ts); absent until the judge read it.
     judgment: v.optional(judgmentValidator),
@@ -151,16 +149,12 @@ export default defineSchema({
     removedAt: v.optional(v.number()),
     // The link to the sponsor a sponsored draft carries, as the writer was given it (core/links.ts).
     sponsorLink: v.optional(v.string()),
-    // The variant of the post experiment that ran when it was planned (core/planner.ts).
-    experimentId: v.optional(v.id('experiments')),
-    variantKey: v.optional(v.string()),
     // The status a failed post failed from: a retry returns it there (shared POST_EVENTS).
     failedFrom: v.optional(postStatusValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index('by_account', ['accountId'])
-    .index('by_experiment', ['experimentId'])
     .index('by_account_day', ['accountId', 'plannedFor'])
     .index('by_account_posted', ['accountId', 'posted.at'])
     .index('by_account_status', ['accountId', 'status'])
@@ -285,28 +279,8 @@ export default defineSchema({
     .index('by_account_external', ['accountId', 'source', 'externalId'])
     .index('by_found', ['foundAt']),
 
-  experiments: defineTable({
-    accountId: v.id('accounts'),
-    name: v.string(),
-    hypothesis: v.string(),
-    kind: experimentKindValidator,
-    metric: experimentMetricValidator,
-    variants: v.array(variantValidator),
-    status: experimentStatusValidator,
-    // The items each variant needs before the analyst decides (shared `decideExperiment`).
-    minItems: v.number(),
-    minConfidence: v.number(),
-    decision: v.optional(decisionValidator),
-    // Who set it up: the analyst's strategy review or the operator. Absent on rows from before the review
-    // existed, which the operator made.
-    createdBy: v.optional(actorValidator),
-    // A re-test of a default that stopped beating what it beat: the experiment that made it the default.
-    retestOf: v.optional(v.id('experiments')),
-    createdAt: v.number(),
-  }).index('by_account_status', ['accountId', 'status']),
-
   // Every change to an account's strategy, by the review or the operator, with why and the numbers behind it
-  // (core/strategy.ts, core/experiments.ts). Never edited; the strategy page reads it newest first.
+  // (core/strategy.ts). Never edited; the strategy page reads it newest first.
   journal: defineTable({
     accountId: v.id('accounts'),
     kind: journalKindValidator,
@@ -316,7 +290,6 @@ export default defineSchema({
     // Why, with the numbers.
     reason: v.string(),
     evidence: v.object({
-      experimentId: v.optional(v.id('experiments')),
       postIds: v.array(v.id('posts')),
       // The signals a last check swapped between (core/research.ts); empty on every other entry.
       signalIds: v.array(v.id('signals')),
@@ -325,20 +298,17 @@ export default defineSchema({
     createdAt: v.number(),
   }).index('by_account_time', ['accountId', 'createdAt']),
 
-  // What an account knows (shared memory.ts): learnings from decided experiments and from the strategy review's
-  // changes, the morning's research brief, the problems it met, the operator's facts and rules, and the goal note
-  // each review leaves. A newer entry on the same subject supersedes the older one, and the operator can retire a
+  // What an account knows (shared memory.ts): learnings from the strategy review's changes, the morning's research
+  // brief, the problems it met, the operator's facts and rules, and the goal note each review leaves. A newer entry on the same subject supersedes the older one, and the operator can retire a
   // fact, a rule or a problem; either way the row stays, so the memory page can show what changed.
   memories: defineTable({
     accountId: v.id('accounts'),
     kind: memoryKindValidator,
     text: v.string(),
     // Who wrote it: the analyst (learnings, goal notes), the researcher (briefs, problems) or the operator (facts,
-    // rules, and the learning of an experiment they decided themselves).
+    // rules).
     actor: actorValidator,
-    dimension: v.optional(experimentKindValidator),
     evidence: v.object({
-      experimentId: v.optional(v.id('experiments')),
       postIds: v.array(v.id('posts')),
       // The signals a brief names or a problem was logged from; empty on a learning.
       signalIds: v.array(v.id('signals')),
@@ -371,15 +341,16 @@ export default defineSchema({
     thread: replyThreadValidator,
     // The pillar a search matched the post on; absent on a mention or a reply.
     pillar: v.optional(v.string()),
+    // The name or phrase of the sponsor's profile the search found the thread by (a competitor, a search term); absent when none did.
+    names: v.optional(v.string()),
     // The classifier's read of the post when the listener heard it; Today ranks drafts by it (docs/plan.md, slice 7).
     fit: heardFitValidator,
-    // The reply experiment that gave it a variant when it was heard, and which; a reply heard in none carries neither.
-    experimentId: v.optional(v.id('experiments')),
-    variantKey: v.optional(v.string()),
     status: replyStatusValidator,
     // The reply as written, then as the operator edited it; empty until the writer writes it, and on a post passed on.
     text: v.string(),
-    // Why it was passed on: the writer's reason, the rule it broke, the sponsor filter, a stale draft or the operator.
+    // What the judge found the draft adds to its thread, in one sentence for the operator; absent on a draft written before replies were judged.
+    judgeNote: v.optional(v.string()),
+    // Why it was passed on: the writer's reason, the rule it broke, the judge's read, the sponsor filter, a stale draft or the operator.
     skipReason: v.optional(v.string()),
     // The operator asked for this reply (Write a reply on a skipped post), so it may name the sponsor.
     operatorAsked: v.boolean(),
@@ -398,7 +369,6 @@ export default defineSchema({
     mock: v.boolean(),
   })
     .index('by_account_status', ['accountId', 'status'])
-    .index('by_experiment', ['experimentId'])
     .index('by_account_target', ['accountId', 'inReplyTo'])
     .index('by_account_written', ['accountId', 'writtenAt'])
     .index('by_account_posted', ['accountId', 'posted.at'])
@@ -451,7 +421,9 @@ export default defineSchema({
     mock: v.boolean(),
   })
     .index('by_status_due', ['status', 'dueAt'])
-    .index('by_tag', ['tag']),
+    .index('by_tag', ['tag'])
+    // Deleting an account deletes its notifications (core/accounts.ts `deleteAccountPage`).
+    .index('by_account', ['accountId']),
 
   // One row per device the operator turned notifications on in (the browser's push subscription).
   pushSubscriptions: defineTable({
@@ -500,6 +472,23 @@ export default defineSchema({
     value: v.string(),
     setAt: v.number(),
   }).index('by_name', ['name']),
+
+  // One ask for suggestions (shared suggestions.ts, ADR 0006): what each agent said in the discussion, and the
+  // suggestions drawn from it, each on a stored signal. Nothing is created until the operator takes one.
+  suggestionRounds: defineTable({
+    accountId: v.id('accounts'),
+    askedAt: v.number(),
+    status: suggestionRoundStatusValidator,
+    turns: v.array(discussionTurnValidator),
+    suggestions: v.array(
+      v.object({
+        ...storedSuggestionValidator.fields,
+        // When the operator took it: made its post or asked for its reply.
+        takenAt: v.optional(v.number()),
+      })
+    ),
+    mock: v.boolean(),
+  }).index('by_account', ['accountId', 'askedAt']),
 
   // A subreddit or Hacker News where an account takes part: met by the listener, with its rules as last read.
   communities: defineTable({

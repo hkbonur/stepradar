@@ -240,9 +240,7 @@ export async function insertPostedReply(
     impressions: number
     follows: number
     origin?: ReplyOrigin
-    experimentId?: Id<'experiments'>
-    variantKey?: string
-    /** Measured once its window closed, the only replies an experiment counts; posted by default. */
+    /** Measured once its window closed; posted by default. */
     status?: 'posted' | 'measured'
   }
 ): Promise<Id<'replies'>> {
@@ -261,7 +259,6 @@ export async function insertPostedReply(
       community: null,
     },
     fit: HEARD_FIT,
-    ...(fields.experimentId === undefined ? {} : { experimentId: fields.experimentId, variantKey: fields.variantKey }),
     status: fields.status ?? 'posted',
     text: 'A reply.',
     operatorAsked: false,

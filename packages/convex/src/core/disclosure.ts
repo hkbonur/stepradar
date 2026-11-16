@@ -37,21 +37,17 @@ export interface DisclosureContext {
    */
   week: { posted: number; named: number }
   sponsorDial: number
-  /** The operator asked for this reply: the dial and the sponsor mention in force leave it to them, the other rules hold. */
+  /** The operator asked for this reply: the dial leaves it to them, the other rules hold. */
   operatorAsked: boolean
-  /** The sponsor mention in force for the reply (shared EXPERIMENT_CATALOG.sponsor_mention): `never` names the sponsor in no reply. */
-  sponsorMention: string
 }
 
 /**
  * Whether a draft may name the sponsor here at all: the community does not
- * forbid it, and the operator asked, or the sponsor mention in force allows
- * it and the dial has room.
+ * forbid it, and the operator asked or the dial has room.
  */
 export function mayNameSponsor(context: DisclosureContext): boolean {
   if (context.community?.selfPromotion === 'forbidden') return false
   if (context.operatorAsked) return true
-  if (context.sponsorMention === 'never') return false
   return dialHasRoom(context)
 }
 

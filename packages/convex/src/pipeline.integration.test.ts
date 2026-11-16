@@ -167,8 +167,6 @@ describe('post pipeline', () => {
     expect(report?.trend.length).toBe(28)
     // The followers the analyst read each day: the reach line climbs over the month.
     expect(report?.reachLine?.change).toBeGreaterThan(0)
-    const experiments = await t.query(api.private.experiments.list, { accountId: ada._id })
-    expect(experiments.map((experiment) => [experiment.kind, experiment.status])).toEqual([['reply_style', 'running']])
   })
 
   it('shows an account as working while one of its jobs is queued or running', async () => {

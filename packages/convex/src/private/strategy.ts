@@ -6,7 +6,7 @@ import { strategyView } from '../core/strategy'
 import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 
-/** What the strategy page reads beside the account and its experiments: its learnings, its journal and its newest review job. */
+/** What the strategy page reads beside the account: its learnings, its journal and its newest review job. */
 export const get = query({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args) => {

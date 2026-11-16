@@ -1,12 +1,11 @@
 import { v, type Infer, type Validator } from 'convex/values'
 import {
+  DISCUSSION_AGENTS,
+  SUGGESTION_KINDS,
   ACCOUNT_POST_SOURCES,
   AGENT_ROLES,
   CHECKLIST_STATUSES,
   POST_STATUSES,
-  EXPERIMENT_KINDS,
-  EXPERIMENT_METRICS,
-  EXPERIMENT_STATUSES,
   HABITS,
   JOB_KIND_LIST,
   JOB_STATUSES,
@@ -73,9 +72,6 @@ export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
 export const signalSourceValidator = literals(SIGNAL_SOURCES)
 export const signalStatusValidator = literals(SIGNAL_STATUSES)
-export const experimentMetricValidator = literals(EXPERIMENT_METRICS)
-export const experimentKindValidator = literals(EXPERIMENT_KINDS)
-export const experimentStatusValidator = literals(EXPERIMENT_STATUSES)
 export const checklistStatusValidator = literals(CHECKLIST_STATUSES)
 export const postKindValidator = literals(POST_KINDS)
 export const postIntentValidator = literals(POST_INTENTS)
@@ -129,10 +125,11 @@ export const replyThreadValidator = v.object(replyThreadFields)
 const basisThreadValidator = v.object({ signalId: v.id('signals'), title: v.string(), summary: v.string(), url: v.string() })
 
 /**
- * What a post is drawn from besides its pillar: a standout thread it is
- * modeled on, the questions about one pillar a round-up answers (shared
- * what-worked.ts), or what the sponsor just shipped, which every account announces on the day the operator picks
- * (core/launch.ts).
+ * What a post is drawn from besides its pillar: the questions about one
+ * pillar a round-up answers (shared what-worked.ts), or what the sponsor just
+ * shipped, which every account announces on the day the operator picks
+ * (core/launch.ts). No post is modeled on a thread any more; the kind stays
+ * for the posts that were.
  */
 export const postBasisValidator = v.union(
   v.object({ kind: v.literal('model'), thread: basisThreadValidator }),
@@ -180,6 +177,7 @@ export const heardThreadValidator = v.object({
   externalId: v.string(),
   pillar: v.union(v.string(), v.null()),
   comments: v.union(v.number(), v.null()),
+  names: v.optional(v.string()),
 })
 
 /** A comment or a mention the comment poll heard (core/comments.ts `HeardComment`). */
@@ -195,7 +193,7 @@ export const heardCommentValidator = v.object({
 
 /** What the writer made of a heard post (core/replies.ts `WrittenReply`). */
 export const writtenReplyValidator = v.union(
-  v.object({ kind: v.literal('reply'), text: v.string() }),
+  v.object({ kind: v.literal('reply'), text: v.string(), note: v.string() }),
   v.object({ kind: v.literal('skip'), reason: v.string() })
 )
 
@@ -316,53 +314,12 @@ export const importedPostValidator = v.object({
 /** A post's parts as written, what the operator posts on X; shared `postProblems` says whether X takes them. */
 export const postPartsValidator = v.array(v.string())
 
-/** One arm of an experiment (shared `CatalogVariant`). */
-export const variantValidator = v.object({
-  key: v.string(),
-  label: v.string(),
-  description: v.string(),
-  isControl: v.boolean(),
-})
-
-/**
- * How an experiment was decided. The winner's and the runner-up's rates at the
- * decision let the strategy review notice when the default stops beating what
- * it beat (shared `contradicts`), and the runner-up's key is what a re-test
- * runs against; an operator's override has none of them. Decisions from before
- * the key was stored have the rates without it.
- */
-export const decisionValidator = v.object({
-  winnerKey: v.string(),
-  lift: v.number(),
-  confidence: v.number(),
-  note: v.string(),
-  decidedAt: v.number(),
-  byOperator: v.boolean(),
-  winnerRate: v.optional(v.number()),
-  runnerUpRate: v.optional(v.number()),
-  runnerUpKey: v.optional(v.string()),
-})
-
-/** What an account does on one dimension since an experiment decided it (shared `StrategyDefault`). */
-export const strategyDefaultValidator = v.object({
-  kind: experimentKindValidator,
-  key: v.string(),
-  label: v.string(),
-  description: v.string(),
-  experimentId: v.optional(v.id('experiments')),
-  since: v.number(),
-})
-
 /** A stored pillar weight. Read only through shared `pillarWeights`, which drops removed pillars and normalizes. */
 export const pillarWeightValidator = v.object({ pillar: v.string(), weight: v.number() })
 
-/**
- * An account's strategy, kept by the weekly review (core/strategy.ts) and by
- * decided experiments (core/experiments.ts).
- */
+/** An account's strategy, kept by the weekly review (core/strategy.ts). */
 export const strategyValidator = v.object({
   pillarWeights: v.array(pillarWeightValidator),
-  defaults: v.array(strategyDefaultValidator),
   reviewedAt: v.optional(v.number()),
 })
 
@@ -399,4 +356,22 @@ export const connectionStatusValidator = v.union(
     connectedAt: v.number(),
   }),
   v.object({ kind: v.literal('revoked'), error: v.string(), at: v.number() })
+)
+
+/** What one agent said in a suggestion discussion (shared `DiscussionTurn`). */
+export const discussionTurnValidator = v.object({ agent: literals(DISCUSSION_AGENTS), text: v.string() })
+
+/** A suggestion as its round keeps it (core/suggestions.ts `StoredSuggestion`). */
+export const storedSuggestionValidator = v.object({
+  kind: literals(SUGGESTION_KINDS),
+  signalId: v.id('signals'),
+  title: v.string(),
+  why: v.string(),
+})
+
+/** Where a suggestion round stands: the agents are discussing, the suggestions are ready, or the discussion failed with why. */
+export const suggestionRoundStatusValidator = v.union(
+  v.object({ kind: v.literal('discussing') }),
+  v.object({ kind: v.literal('ready') }),
+  v.object({ kind: v.literal('failed'), error: v.string() })
 )

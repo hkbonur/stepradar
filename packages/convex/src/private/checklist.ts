@@ -1,6 +1,6 @@
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
-import { accountRefOf, endsWait, planTwoWeeks } from '../core/accounts'
+import { accountRefOf } from '../core/accounts'
 import { ticksOffByHand } from '@stepradar/shared'
 import { lookedAt } from '../core/communities'
 import { refusal } from '../lib/errors'
@@ -36,11 +36,7 @@ export const complete = mutation({
     if (!ticksOffByHand(item)) throw refusal('Connect the account to tick this off; it closes once the account is connected.')
     const now = Date.now()
     await ctx.db.patch(item._id, { status: 'done', doneAt: now })
-    // A removal's item: the operator looked, so the community is taken back, and an account that had no other plans again.
-    const communityId = item.communityId
-    if (communityId === undefined) return
-    const account = await ctx.db.get(item.accountId)
-    if (!account) throw new Error(`account ${item.accountId} of checklist item ${item._id} not found`)
-    if (await endsWait(ctx, account, () => lookedAt(ctx, communityId))) await planTwoWeeks(ctx, account, now)
+    // A removal's item: the operator looked, so the community is taken back.
+    if (item.communityId !== undefined) await lookedAt(ctx, item.communityId)
   },
 })

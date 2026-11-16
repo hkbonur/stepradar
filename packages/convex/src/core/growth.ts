@@ -12,14 +12,13 @@ import {
 import type { Doc } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { addDays, dayKey, instantAt, weekStart } from './dates'
-import { percentText } from './experiments'
 import { REPORT_DAYS } from './report'
 
 /**
  * What moves users next, read per account (shared growth.ts): whether it
  * posts as planned, where its funnel leaks, and what a span brought against
- * the span before. Today, the digest, the report and the strategy review
- * read them.
+ * the span before. The account page, Today, the digest, the report and the
+ * strategy review's goal note read them.
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -67,6 +66,11 @@ async function postingBetween(ctx: Reader, account: Doc<'accounts'>, from: strin
   return { due: due.length, posted: due.filter((post) => post.posted !== undefined).length }
 }
 
+/** A proportion as a percentage with two decimals: "0.26%". */
+export function percentText(rate: number): string {
+  return `${(rate * 100).toFixed(2)}%`
+}
+
 /** Where an account's funnel leaks, with whether any number it read was mock. */
 export type AccountLeak = Leak & { mock: boolean }
 
@@ -109,19 +113,14 @@ export async function leakOf(ctx: Reader, account: Doc<'accounts'>, now: number)
   return { ...leak, mock: linked.some((post) => post.numbers?.mock === true) }
 }
 
-/** Where an account's funnel leaks, in words: fewer clicks is the posts', which the strategy review tests next. */
+/** Where an account's funnel leaks, in words, and where the operator looks: how the posts open and end is what moves who clicks. */
 export function leakText(account: Pick<Doc<'accounts'>, 'platform' | 'forum' | 'handle'>, leak: AccountLeak): string {
   const who = accountInWords(account)
   // A dry step let nothing through, which no rate before makes better or worse.
   const share = leak.rate === 0 ? 'None' : percentText(leak.rate)
   const was = leak.before === null || leak.rate === 0 ? '' : ` against ${percentText(leak.before)} in the ${LEAK_DAYS} days before`
   const mock = leak.mock ? ' Mock numbers.' : ''
-  return `${share} of the people the linked posts of ${who} reached in ${LEAK_DAYS} days clicked through${was}. The strategy review tests how its posts open and end on that next.${mock}`
-}
-
-/** Why the strategy review aimed its next test at a leak, as its journal says it. */
-export function leakReason(leak: AccountLeak): string {
-  return `${percentText(leak.rate)} of the people the account's linked posts reached clicked through in the last ${LEAK_DAYS} days${leak.before === null ? '' : `, against ${percentText(leak.before)} before`}, and this dimension moves that.`
+  return `${share} of the people the linked posts of ${who} reached in ${LEAK_DAYS} days clicked through${was}. Look at how its posts open and end: that is what moves who clicks.${mock}`
 }
 
 /**

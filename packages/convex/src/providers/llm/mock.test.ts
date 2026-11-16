@@ -1,10 +1,9 @@
 import {
   sponsorProblems,
-  EXPERIMENT_CATALOG,
   PLATFORM_LABELS,
   POST_INTENTS,
   POST_LENGTHS,
-  catalogControl,
+  WRITING_DEFAULTS,
   postLengthOf,
   postProblems,
   replyProblems,
@@ -52,8 +51,8 @@ function postBrief(overrides: Partial<PostBrief> & { length: PostLength }): Post
     community: null,
     affiliationLine: `I'm building ${SPONSOR}, so take this with salt.`,
     intent: 'teach',
-    hook: catalogControl('hook'),
-    callToAction: catalogControl('call_to_action'),
+    hook: WRITING_DEFAULTS.hook,
+    callToAction: WRITING_DEFAULTS.callToAction,
     voice: null,
     examples: [],
     posted: { texts: [], editShare: null },
@@ -159,14 +158,14 @@ describe('the mock reply writer', () => {
       sponsorPitch: PITCH,
       affiliationLine: `I'm building ${SPONSOR}, so take this with salt.`,
       mayNameSponsor: true,
+      names: null,
       community: null,
       operatorAsked: false,
-      style: catalogControl('reply_style'),
-      length: catalogControl('reply_length'),
       memory: { goal: 'Paying Formstep customers', standing: null, rules: ['Never reply to politics.'], facts: [], learnings: [] },
       directives: [],
       voice: null,
       posted: { texts: [], editShare: null },
+      discussion: null,
       problems: [],
       ...overrides,
     }
@@ -200,18 +199,16 @@ describe('the mock reply writer', () => {
     expect(answered.text).toContain(`I'm building ${SPONSOR}, so take this with salt. ${SPONSOR} does that`)
   })
 
-  it('answers in the reply style it is given', async () => {
-    const write = async (key: string) => {
-      const style = EXPERIMENT_CATALOG.reply_style.find((variant) => variant.key === key)
-      if (!style) throw new Error(`no reply style "${key}"`)
-      const draft = await mockLlm.writeReply(replyBrief({ style, memory: { ...replyBrief().memory, rules: [] } }))
+  it("answers a thread with its one tip, within X's rules", async () => {
+    const write = async () => {
+      const draft = await mockLlm.writeReply(replyBrief({ memory: { ...replyBrief().memory, rules: [] } }))
       if (draft.kind !== 'reply') throw new Error('the post was passed on')
-      expect(replyProblems(draft.text, 'x')).toEqual([])
       return draft.text
     }
-    expect(await write('question')).toMatch(/\?$/)
-    expect(await write('tip')).not.toMatch(/\?$/)
-    expect(await write('story')).not.toEqual(await write('tip'))
+    const text = await write()
+    expect(replyProblems(text, 'x')).toEqual([])
+    expect(text).toMatch(/^Been there\. /)
+    expect(await write()).toBe(text)
   })
 })
 

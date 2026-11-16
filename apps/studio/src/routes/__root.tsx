@@ -3,7 +3,6 @@ import type { Id } from '@stepradar/convex/_generated/dataModel'
 import {
   BroadcastIcon,
   ChartLineIcon,
-  FlaskIcon,
   ListChecksIcon,
   PlugsIcon,
   PlusIcon,
@@ -26,7 +25,6 @@ const NAV = [
   { to: '/', label: 'Today', icon: SunIcon, exact: true },
   { to: '/accounts', label: 'Accounts', icon: UsersThreeIcon, exact: true },
   { to: '/agents', label: 'Agents', icon: RobotIcon, exact: false },
-  { to: '/experiments', label: 'Experiments', icon: FlaskIcon, exact: false },
   { to: '/signals', label: 'Signals', icon: BroadcastIcon, exact: false },
   { to: '/checklist', label: 'Checklist', icon: ListChecksIcon, exact: false },
   { to: '/reports', label: 'Reports', icon: ChartLineIcon, exact: true },

@@ -94,9 +94,15 @@ describe('reply rules', () => {
 describe('fitVerdict', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
   it("keeps a post on topic and worth an answer, and drops the rest with the classifier's reason", () => {
-    expect(fitVerdict(fit)).toEqual({ kind: 'keep' })
-    expect(fitVerdict({ ...fit, relevant: false, reason: 'food' })).toEqual({ kind: 'drop', reason: 'off topic: food' })
-    expect(fitVerdict({ ...fit, replyWorthy: false, reason: 'thanks only' })).toEqual({
+    expect(fitVerdict(fit, 'search')).toEqual({ kind: 'keep' })
+    // A found thread that fits loosely gets no draft; what is said to the account is answered whatever it scores.
+    expect(fitVerdict({ ...fit, score: 0.45, reason: 'lead enrichment' }, 'search')).toEqual({
+      kind: 'drop',
+      reason: 'a loose fit: lead enrichment',
+    })
+    expect(fitVerdict({ ...fit, score: 0.45 }, 'comment')).toEqual({ kind: 'keep' })
+    expect(fitVerdict({ ...fit, relevant: false, reason: 'food' }, 'search')).toEqual({ kind: 'drop', reason: 'off topic: food' })
+    expect(fitVerdict({ ...fit, replyWorthy: false, reason: 'thanks only' }, 'search')).toEqual({
       kind: 'drop',
       reason: 'nothing worth saying back: thanks only',
     })

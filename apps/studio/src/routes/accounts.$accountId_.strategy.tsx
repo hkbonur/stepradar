@@ -1,14 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
-import {
-  EXPERIMENT_KINDS,
-  EXPERIMENT_KIND_LABELS,
-  JOURNAL_KIND_LABELS,
-  EXPERIMENT_METRIC_LABELS,
-  itemsNoun,
-  effectiveVariant,
-  pillarWeights,
-} from '@stepradar/shared'
+import { JOURNAL_KIND_LABELS, pillarWeights } from '@stepradar/shared'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -17,7 +9,7 @@ import { JobState } from '@/components/status'
 import { AccountFrame } from '@/components/account-frame'
 import { Button, Card, Collapsible, ErrorLine, Meter, Skeleton, Spinner } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
-import { formatCount, formatDate, formatDateTime, formatNumber } from '@/lib/format'
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import { ACTOR_WORDS, nextReviewAt, wholePercents } from '@/lib/strategy'
 import { useNow } from '@/lib/use-now'
 
@@ -29,40 +21,32 @@ export const Route = createFileRoute('/accounts/$accountId_/strategy')({ compone
  * Where the page reads from (docs/plan.md v0.2, slice 8):
  * - private.accounts.get: the account (its stored strategy, pillars, formats, timezone) and its posts, whose
  *   titles name the journal's evidence.
- * - private.experiments.list for the account: the running experiment with its per-variant stats and createdBy, and
- *   the names of the experiments a learning or a journal entry points at. The Experiments page shows the same rows.
  * - private.strategy.get: `goal`, the workspace's goal with the account's goal note in force (null before the first
  *   review), `learnings` (the account's learning rows in memory, active and superseded) and `journal` (its
  *   journal rows), which the page orders itself, newest first, `reviewJob`, the account's newest review_strategy
  *   job (null before the first), for Review now, and `signals`, the id and title of each signal a journal entry
  *   names as evidence (a swapped concept's two signals), so the entry can name them.
- * The pillar weights and the defaults in force are never read raw: they go through shared pillarWeights and
- * effectiveStyle, the one rule for each.
+ * The pillar weights are never read raw: they go through shared pillarWeights.
  */
 type AccountData = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>
 type StrategyData = NonNullable<FunctionReturnType<typeof api.private.strategy.get>>
 type Learning = StrategyData['learnings'][number]
 type JournalEntry = StrategyData['journal'][number]
-type ExperimentRow = FunctionReturnType<typeof api.private.experiments.list>[number]
-
-/** The names of the account's experiments by id, for the links of its learnings and its journal. */
-type ExperimentNames = Map<Id<'experiments'>, string>
 
 /**
  * An account's strategy (DESIGN.md, Strategy page), in the account's frame:
- * the goal and where the account stands against it, what it tests now and
- * the journal of every change with its reasons; beside them the pillar
- * weights the planner follows, what it does by default and what it learned.
+ * the goal and where the account stands against it, and the journal of
+ * every change with its reasons; beside them the pillar weights the planner
+ * follows and what it learned.
  */
 function StrategyPage() {
   const params = Route.useParams()
   const accountId = params.accountId as Id<'accounts'>
   const data = useQuery(api.private.accounts.get, { accountId })
   const strategy = useQuery(api.private.strategy.get, { accountId })
-  const experiments = useQuery(api.private.experiments.list, { accountId })
   const review = useReviewNow(accountId, strategy?.reviewJob ?? null)
   const now = useNow(60_000)
-  const loaded = data != null && strategy != null && experiments !== undefined
+  const loaded = data != null && strategy != null
   return (
     <AccountFrame
       accountId={accountId}
@@ -85,27 +69,23 @@ function StrategyPage() {
       }
     >
       {!loaded && <Skeleton className="h-96 rounded-xl" />}
-      {loaded && <StrategyBody data={data} strategy={strategy} experiments={experiments} />}
+      {loaded && <StrategyBody data={data} strategy={strategy} />}
     </AccountFrame>
   )
 }
 
-function StrategyBody(props: { data: AccountData; strategy: StrategyData; experiments: ExperimentRow[] }) {
-  const { data, strategy, experiments } = props
+function StrategyBody(props: { data: AccountData; strategy: StrategyData }) {
+  const { data, strategy } = props
   const account = data.account
-  const running = experiments.find((experiment) => experiment.status === 'running')
-  const names: ExperimentNames = new Map(experiments.map((experiment) => [experiment._id, experiment.name]))
   return (
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0 space-y-6">
         <Goal account={account} goal={strategy.goal} />
-        <NowTesting account={account} running={running === undefined ? null : running} />
-        <Journal entries={strategy.journal} posts={data.posts} signals={strategy.signals} names={names} />
+        <Journal entries={strategy.journal} posts={data.posts} signals={strategy.signals} />
       </div>
       <div className="min-w-0 space-y-6">
         <Pillars account={account} />
-        <Defaults account={account} learnings={strategy.learnings} runningKind={running?.kind} />
-        <Learnings account={account} learnings={strategy.learnings} names={names} />
+        <Learnings account={account} learnings={strategy.learnings} />
       </div>
     </div>
   )
@@ -176,7 +156,7 @@ function useReviewNow(accountId: Id<'accounts'>, reviewJob: Doc<'jobs'> | null) 
 /**
  * The one goal every account works toward, and the goal note the last review
  * left: the clicks and the karma or followers this span against the one
- * before, and what comes next.
+ * before.
  */
 function Goal(props: { account: Doc<'accounts'>; goal: StrategyData['goal'] }) {
   const note = props.goal.note
@@ -193,125 +173,6 @@ function Goal(props: { account: Doc<'accounts'>; goal: StrategyData['goal'] }) {
         </>
       )}
     </Card>
-  )
-}
-
-/**
- * The one experiment running: what it compares, on which metric, who chose
- * it, and how far each variant is from the items it needs before the
- * analyst can decide.
- */
-function NowTesting(props: { account: Doc<'accounts'>; running: ExperimentRow | null }) {
-  const running = props.running
-  if (running === null) {
-    return (
-      <Card title="Now testing">
-        <p className="text-sm text-ash">Nothing running. The next review picks one.</p>
-      </Card>
-    )
-  }
-  const denominator = itemsNoun(running.kind)
-  return (
-    <Card title="Now testing">
-      <h3 className="font-medium">{running.name}</h3>
-      <p className="mt-0.5 text-xs text-ash">
-        On {EXPERIMENT_METRIC_LABELS[running.metric]} ·{' '}
-        {running.createdBy === 'operator' ? 'set up by you' : `picked by ${props.account.name}`} ·{' '}
-        <Link to="/experiments" className="underline decoration-fog hover:text-ink hover:decoration-ink">
-          Experiments
-        </Link>
-      </p>
-      <ul className="mt-4 space-y-4">
-        {running.variants.map((variant) => {
-          // The backend counts every variant of the experiment, measured or not, so a missing row is a bug.
-          const stats = running.stats.find((stat) => stat.key === variant.key)
-          if (!stats) throw new Error(`experiment ${running._id} has no stats for its variant "${variant.key}"`)
-          const items = stats.items
-          return (
-            <li key={variant.key}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span>
-                  {variant.label}
-                  {variant.isControl && <span className="ml-1.5 text-xs text-ash">control</span>}
-                </span>
-                <span className="tabular font-mono text-[11px] text-ash">
-                  {items < running.minItems
-                    ? `${formatCount(items)} of ${formatCount(running.minItems)} ${denominator}`
-                    : `${formatCount(items)} ${denominator}, enough`}
-                </span>
-              </div>
-              <p className="text-xs text-ash">{variant.description}</p>
-              <Meter value={items} max={running.minItems} className="mt-1.5" />
-            </li>
-          )
-        })}
-      </ul>
-    </Card>
-  )
-}
-
-/**
- * What every reply does on each dimension unless its experiment varies it:
- * the account's default from a decided experiment, or the catalog's control,
- * "as before". A default names the day it took over and the learning behind it.
- */
-function Defaults(props: { account: Doc<'accounts'>; learnings: Learning[]; runningKind: ExperimentRow['kind'] | undefined }) {
-  const stored = props.account.strategy?.defaults
-  const rows = EXPERIMENT_KINDS.map((kind) => {
-    const testedNow = props.runningKind === kind
-    const variant = effectiveVariant(kind, {}, stored)
-    const decided = stored?.find((entry) => entry.kind === kind)
-    const learning =
-      decided?.experimentId === undefined
-        ? undefined
-        : props.learnings.find((entry) => entry.status === 'active' && entry.evidence.experimentId === decided.experimentId)
-    return {
-      kind,
-      changed: !variant.isControl,
-      testedNow,
-      row: (
-        <DefaultRow
-          key={kind}
-          label={EXPERIMENT_KIND_LABELS[kind]}
-          value={variant.isControl ? `${variant.label} (as before)` : variant.label}
-          since={decided?.since}
-          testedNow={testedNow}
-        >
-          {learning?.text}
-        </DefaultRow>
-      ),
-    }
-  })
-  // What a decision changed, or what a test puts in play, is what the operator reads; the rest is the catalog's usual.
-  const lead = rows.filter((entry) => entry.changed || entry.testedNow)
-  const usual = rows.filter((entry) => !entry.changed && !entry.testedNow)
-  return (
-    <Card title="Defaults" description="What every post and reply does unless a test varies it.">
-      {lead.length === 0 && <p className="mb-2 text-sm text-ash">Every dimension is at its usual setting.</p>}
-      {lead.length > 0 && <dl className="divide-y divide-mist">{lead.map((entry) => entry.row)}</dl>}
-      {usual.length > 0 && (
-        <Collapsible summary={lead.length === 0 ? 'Show them' : 'More as before'} count={usual.length} className="mt-2">
-          <dl className="divide-y divide-mist">{usual.map((entry) => entry.row)}</dl>
-        </Collapsible>
-      )}
-    </Card>
-  )
-}
-
-/** One dimension's row: its label, the variant in force with when it took over, and an ash line under it. */
-function DefaultRow(props: { label: string; value: string; since?: number; testedNow: boolean; children: React.ReactNode }) {
-  return (
-    <div className="py-2.5 text-sm">
-      <dt className="text-xs text-ash">{props.label}</dt>
-      <dd className="mt-0.5 min-w-0">
-        <p>
-          {props.value}
-          {props.since !== undefined && <span className="text-xs text-ash"> · since {formatDate(props.since)}</span>}
-          {props.testedNow && <span className="text-xs text-ash"> · being tested now</span>}
-        </p>
-        {props.children !== undefined && <p className="text-xs text-ash">{props.children}</p>}
-      </dd>
-    </div>
   )
 }
 
@@ -337,25 +198,23 @@ function Pillars(props: { account: Doc<'accounts'> }) {
 }
 
 /**
- * What the account learned from its decided experiments and from the changes
- * its reviews made, which the writer reads before every post and reply. A newer
+ * What the account learned from the changes its reviews made, which the
+ * writer reads before every post and reply. A newer
  * learning on the same subject supersedes an older one, which stays under
  * Earlier, so the account can show why it changed its mind. The rest of its
  * memory is on the Memory page.
  */
-function Learnings(props: { account: Doc<'accounts'>; learnings: Learning[]; names: ExperimentNames }) {
+function Learnings(props: { account: Doc<'accounts'>; learnings: Learning[] }) {
   const newestFirst = [...props.learnings].sort((a, b) => b.createdAt - a.createdAt)
   const active = newestFirst.filter((learning) => learning.status === 'active')
   const earlier = newestFirst.filter((learning) => learning.status === 'superseded')
   return (
     <Card title="Learnings" count={active.length}>
-      {active.length === 0 && (
-        <p className="text-sm text-ash">Nothing learned yet. Each decided experiment and each change a review makes leaves one.</p>
-      )}
+      {active.length === 0 && <p className="text-sm text-ash">Nothing learned yet. Each change a review makes leaves one.</p>}
       {active.length > 0 && (
         <ul className="space-y-3 text-sm">
           {active.map((learning) => (
-            <LearningRow key={learning._id} learning={learning} names={props.names} />
+            <LearningRow key={learning._id} learning={learning} />
           ))}
         </ul>
       )}
@@ -363,7 +222,7 @@ function Learnings(props: { account: Doc<'accounts'>; learnings: Learning[]; nam
         <Collapsible summary="Earlier" count={earlier.length} className="mt-3">
           <ul className="space-y-3 text-sm">
             {earlier.map((learning) => (
-              <LearningRow key={learning._id} learning={learning} names={props.names} />
+              <LearningRow key={learning._id} learning={learning} />
             ))}
           </ul>
         </Collapsible>
@@ -383,32 +242,13 @@ function Learnings(props: { account: Doc<'accounts'>; learnings: Learning[]; nam
   )
 }
 
-function LearningRow(props: { learning: Learning; names: ExperimentNames }) {
+function LearningRow(props: { learning: Learning }) {
   const learning = props.learning
   return (
     <li>
       <p>{learning.text}</p>
-      <p className="mt-0.5 text-[11px] text-ash">
-        {formatDate(learning.createdAt)}
-        {learning.evidence.experimentId !== undefined && (
-          <ExperimentLink experimentId={learning.evidence.experimentId} names={props.names} />
-        )}
-      </p>
+      <p className="mt-0.5 text-[11px] text-ash">{formatDate(learning.createdAt)}</p>
     </li>
-  )
-}
-
-/** An experiment named as evidence, linking the Experiments page, which has no page per experiment. */
-function ExperimentLink(props: { experimentId: Id<'experiments'>; names: ExperimentNames }) {
-  const name = props.names.get(props.experimentId)
-  if (name === undefined) return null
-  return (
-    <>
-      {' · '}
-      <Link to="/experiments" className="underline decoration-fog hover:text-ink hover:decoration-ink">
-        {name}
-      </Link>
-    </>
   )
 }
 
@@ -417,12 +257,7 @@ function ExperimentLink(props: { experimentId: Id<'experiments'>; names: Experim
  * numbers and the evidence it rests on, and who made it. Last on the page: it
  * explains the sections above it.
  */
-function Journal(props: {
-  entries: JournalEntry[]
-  posts: AccountData['posts']
-  signals: StrategyData['signals']
-  names: ExperimentNames
-}) {
+function Journal(props: { entries: JournalEntry[]; posts: AccountData['posts']; signals: StrategyData['signals'] }) {
   const newestFirst = [...props.entries].sort((a, b) => b.createdAt - a.createdAt)
   const titles = new Map(props.posts.map((post) => [post._id, post.title]))
   const signalTitles = new Map(props.signals.map((signal) => [signal._id, signal.title]))
@@ -441,7 +276,7 @@ function Journal(props: {
               </p>
               <p className="mt-0.5">{entry.text}</p>
               <p className="mt-0.5 text-xs text-ash">{entry.reason}</p>
-              <JournalDetails entry={entry} titles={titles} signalTitles={signalTitles} names={props.names} />
+              <JournalDetails entry={entry} titles={titles} signalTitles={signalTitles} />
             </li>
           ))}
         </ol>
@@ -454,15 +289,10 @@ function Journal(props: {
  * The numbers and the evidence an entry rests on, folded: the sentence and its
  * reason say what changed and why, and these are there to check it.
  */
-function JournalDetails(props: {
-  entry: JournalEntry
-  titles: Map<Id<'posts'>, string>
-  signalTitles: Map<Id<'signals'>, string>
-  names: ExperimentNames
-}) {
+function JournalDetails(props: { entry: JournalEntry; titles: Map<Id<'posts'>, string>; signalTitles: Map<Id<'signals'>, string> }) {
   const numbers = props.entry.evidence.numbers
-  const evidence = <EvidenceLinks entry={props.entry} titles={props.titles} signalTitles={props.signalTitles} names={props.names} />
-  if (numbers.length === 0 && !hasEvidence(props.entry, props.titles, props.signalTitles, props.names)) return null
+  const evidence = <EvidenceLinks entry={props.entry} titles={props.titles} signalTitles={props.signalTitles} />
+  if (numbers.length === 0 && !hasEvidence(props.entry, props.titles, props.signalTitles)) return null
   return (
     <details className="mt-1">
       <summary className="w-fit cursor-pointer text-[11px] text-ash hover:text-ink">Numbers and evidence</summary>
@@ -481,31 +311,16 @@ function JournalDetails(props: {
   )
 }
 
-function hasEvidence(
-  entry: JournalEntry,
-  titles: Map<Id<'posts'>, string>,
-  signalTitles: Map<Id<'signals'>, string>,
-  names: ExperimentNames
-): boolean {
-  const experimentId = entry.evidence.experimentId
-  if (experimentId !== undefined && names.has(experimentId)) return true
+function hasEvidence(entry: JournalEntry, titles: Map<Id<'posts'>, string>, signalTitles: Map<Id<'signals'>, string>): boolean {
   if (entry.evidence.postIds.some((postId) => titles.has(postId))) return true
   return entry.evidence.signalIds.some((signalId) => signalTitles.has(signalId))
 }
 
 /**
- * The experiment, the posts and the signals a journal entry rests on, as
- * links. A post or a signal no longer listed shows nothing. A signal links
+ * The posts and the signals a journal entry rests on, as links. A post or a signal no longer listed shows nothing. A signal links
  * the Signals page, filtered to the account, which has no page per signal.
  */
-function EvidenceLinks(props: {
-  entry: JournalEntry
-  titles: Map<Id<'posts'>, string>
-  signalTitles: Map<Id<'signals'>, string>
-  names: ExperimentNames
-}) {
-  const experimentId = props.entry.evidence.experimentId
-  const experimentName = experimentId === undefined ? undefined : props.names.get(experimentId)
+function EvidenceLinks(props: { entry: JournalEntry; titles: Map<Id<'posts'>, string>; signalTitles: Map<Id<'signals'>, string> }) {
   const posts = props.entry.evidence.postIds.flatMap((postId) => {
     const title = props.titles.get(postId)
     return title === undefined ? [] : [{ postId, title }]
@@ -514,15 +329,10 @@ function EvidenceLinks(props: {
     const title = props.signalTitles.get(signalId)
     return title === undefined ? [] : [{ signalId, title }]
   })
-  if (experimentName === undefined && posts.length === 0 && signals.length === 0) return null
+  if (posts.length === 0 && signals.length === 0) return null
   return (
     <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ash">
       <span>Evidence</span>
-      {experimentName !== undefined && (
-        <Link to="/experiments" className="underline decoration-fog hover:text-ink hover:decoration-ink">
-          {experimentName}
-        </Link>
-      )}
       {posts.map((post) => (
         <Link
           key={post.postId}

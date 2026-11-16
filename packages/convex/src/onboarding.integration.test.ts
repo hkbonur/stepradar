@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import { addDays, dayKey, weekStart } from './core/dates'
 import { noReadableCommunity } from './core/planner'
+import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const TIMEZONE = 'Europe/Oslo'
@@ -119,7 +120,7 @@ afterEach(() => {
 })
 
 describe('onboarding', () => {
-  it('builds an account once the product is set up and plans its first two weeks of posts', async () => {
+  it('builds an account once the product is set up, and plans no post until the operator asks', async () => {
     const t = await withProduct()
     expect(await roster(t)).toEqual([])
 
@@ -137,13 +138,52 @@ describe('onboarding', () => {
       sponsorRampPosts: 10,
       ...DEFAULT_FORMATS.x,
     })
-    // This week's remaining days and next week's.
+    // No post is planned on its own (ADR 0006): the week is planned when the operator asks, from today on.
+    expect(page?.posts).toEqual([])
+    await t.mutation(api.private.accounts.planWeek, { accountId })
+    await t.finishAllScheduledFunctions(() => {})
     const today = dayKey(Date.now(), TIMEZONE)
-    const nextWeekEnd = addDays(weekStart(today), 13)
-    const posts = page?.posts ?? []
-    expect(posts.length).toBeGreaterThanOrEqual(3)
-    expect(posts.every((post) => post.plannedFor >= today && post.plannedFor <= nextWeekEnd)).toBe(true)
-    expect(posts.some((post) => post.plannedFor > addDays(weekStart(today), 6))).toBe(true)
+    const posts = (await t.query(api.private.accounts.get, { accountId }))?.posts ?? []
+    expect(posts.length).toBeGreaterThan(0)
+    expect(posts.every((post) => post.plannedFor >= today && post.plannedFor <= addDays(weekStart(today), 6))).toBe(true)
+  })
+
+  it('deletes an account with everything kept of it, page by page, and leaves the others', async () => {
+    const t = await withProduct()
+    const { accountId } = await proposeAndCreate(t, NORA)
+    const other = await t.run((ctx) => insertAccount(ctx, { handle: 'kept' }))
+    await t.mutation(api.private.accounts.planWeek, { accountId })
+    await t.finishAllScheduledFunctions(() => {})
+    await t.run(async (ctx) => {
+      for (let index = 0; index < 450; index += 1) {
+        await ctx.db.insert('signals', {
+          accountId,
+          source: 'search',
+          externalId: `term ${index}`,
+          title: `term ${index}`,
+          url: 'https://example.com',
+          summary: '',
+          score: 1,
+          topics: [],
+          status: 'new',
+          foundAt: Date.now(),
+          mock: true,
+        })
+      }
+    })
+    await t.mutation(api.private.accounts.remove, { accountId })
+    await t.finishAllScheduledFunctions(() => {})
+    const left = await t.run(async (ctx) => ({
+      account: await ctx.db.get(accountId),
+      posts: (await ctx.db.query('posts').collect()).filter((row) => row.accountId === accountId).length,
+      signals: (await ctx.db.query('signals').collect()).filter((row) => row.accountId === accountId).length,
+      checklist: (await ctx.db.query('checklistItems').collect()).filter((row) => row.accountId === accountId).length,
+      jobs: (await ctx.db.query('jobs').collect()).filter((row) => row.accountId === accountId).length,
+      other: await ctx.db.get(other._id),
+    }))
+    expect(left).toMatchObject({ account: null, posts: 0, signals: 0, checklist: 0, jobs: 0 })
+    expect(left.other).not.toBeNull()
+    await expect(t.mutation(api.private.accounts.remove, { accountId })).rejects.toThrow('This account is already deleted.')
   })
 
   it('adds an account on another platform, its handle there the same, and refuses a handle taken on its platform or that it does not allow', async () => {

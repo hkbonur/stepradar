@@ -29,7 +29,7 @@ import { formatCount, relativeTime } from '@/lib/format'
  * answers, quoted, and the editor the operator posts it from (ADR 0004).
  */
 
-/** A waiting reply as the backend lists it (core/replies.ts `replyRowsOf`): the row, the variant it tests, whether it asks for its link. */
+/** A waiting reply as the backend lists it (core/replies.ts `replyRowsOf`): the row, and whether it asks for its link. */
 export type ReplyRow = NonNullable<FunctionReturnType<typeof api.private.replies.list>>['waiting'][number]
 
 /** Who a reply answers, as the page names them: the author's handle, or the thread where the link named nobody. */
@@ -57,8 +57,6 @@ export function ThreadQuote(props: { reply: ReplyRow; platform: Platform }) {
         )}
         <span>· {REPLY_ORIGIN_LABELS[props.reply.origin]}</span>
         {props.reply.pillar && <span>· {props.reply.pillar}</span>}
-        {/* A reply heard during a reply experiment carries the variant it tests (Experiments page). */}
-        {props.reply.variant && <span>· testing {props.reply.variant.label}</span>}
         <a href={thread.url} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink hover:decoration-ink">
           {thread.postedAt === null ? 'Open thread' : relativeTime(thread.postedAt)}
         </a>
@@ -157,6 +155,12 @@ export function ReplyEditor(props: {
               if (state.status === 'error') setState({ status: 'idle' })
             }}
           />
+          {/* What the judge found the draft adds to its thread, or its doubt about a reply the operator asked for. */}
+          {props.reply.judgeNote && (
+            <p className="text-xs text-graphite">
+              <span className="font-medium">The judge:</span> {props.reply.judgeNote}
+            </p>
+          )}
           <p id={hintId} className="text-xs text-ash">
             {SHAPE_HINTS[shape]}
           </p>

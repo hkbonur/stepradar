@@ -1,48 +1,26 @@
 import {
   ACCOUNT_REACH_LABELS,
-  AUTO_MIN_CONFIDENCE,
-  EXPERIMENT_KIND_LABELS,
-  EXPERIMENT_METRIC_LABELS,
-  EXPERIMENT_KINDS,
-  REVIEW_MIN_ITEMS,
-  accountCatalog,
-  contradictionMinItems,
-  contradicts,
   grouped,
-  rateText,
-  isReplyExperimentKind,
-  itemsNoun,
-  reviewMetric,
-  pickNextExperiment,
   pillarWeights,
   communityLabel,
   reachOf,
   shiftPillarWeights,
   shiftWeights,
   postsToMetCommunity,
-  LEAK_DIMENSIONS,
   type ItemRead,
-  variantRate,
   workspaceGoal,
-  type CatalogVariant,
-  type ExperimentHistoryRow,
-  type ExperimentKind,
-  type ExperimentMetric,
-  type NextExperiment,
   type PillarScore,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { activeCommunities, communitiesOf, sameCommunity } from './communities'
-import { dayKey } from './dates'
-import { growthOver, leakOf, leakReason, type AccountLeak, type GrowthLine } from './growth'
-import { measurableMetrics, percentText, startExperiment, variantStatsSince } from './experiments'
+import { growthOver, percentText, type GrowthLine } from './growth'
 import { activeEntries, supersedeOthers } from './memory'
-import { WHAT_WORKS_DAYS, measuredPostsSince, postOutcomes, rankGroups, reportFunnel } from './report'
+import { WHAT_WORKS_DAYS, measuredPostsSince, postOutcomes, rankGroups } from './report'
 import { workspaceOf } from './workspace'
 
 /**
- * The weekly strategy review. Every rule it applies is deterministic: the pure rules live in shared experiments.ts,
+ * The weekly strategy review. Every rule it applies is deterministic: the pure rules live in shared strategy.ts,
  * and this file reads the account's numbers for them and writes what they
  * decide, each change with a journal entry that says why.
  */
@@ -53,8 +31,6 @@ type Strategy = NonNullable<Doc<'accounts'>['strategy']>
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Measured posts of this many days score the pillars: the report's "what works" window. */
 const PILLAR_WINDOW_DAYS = WHAT_WORKS_DAYS
-/** How far back a decided experiment counts toward what the account knows about a dimension; shared pickNextExperiment's window. */
-const DECISION_MEMORY_DAYS = 180
 /** The newest journal entries the strategy page shows. */
 const JOURNAL_PAGE = 200
 /** What this many days brought, against the same span before it, says where an account stands against the goal. */
@@ -63,7 +39,6 @@ const STANDING_WINDOW_DAYS = 28
 export interface ReviewOutcome {
   /** Changes made, one journal entry each. */
   changes: number
-  startedExperimentId?: Id<'experiments'>
   /** The goal note this review left (every review leaves one). */
   goalNoteId: Id<'memories'>
 }
@@ -104,14 +79,6 @@ function percent(weight: number): number {
 function joinAnd(parts: readonly string[]): string {
   if (parts.length <= 1) return parts.join('')
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
-}
-
-function withoutPeriod(text: string): string {
-  return text.trim().replace(/[.!?]$/, '')
-}
-
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 /**
@@ -277,222 +244,19 @@ async function reviewCommunities(ctx: MutationCtx, account: Doc<'accounts'>, now
   return { phrase: `sent more posts to ${label(up)} and fewer to ${label(down)}` }
 }
 
-/** A default whose numbers since its decision fell to what the variant it beat had then. */
-interface Contradiction {
-  kind: ExperimentKind
-  source: Doc<'experiments'>
-  winnerRate: number
-  runnerUpRate: number
-  since: { rate: number; items: number }
-}
-
-/**
- * The contradictions step: every default that came from a decision with the
- * two rates it was decided on, measured since it became the default (core
- * `variantStatsSince`) until it has the review's minimum items (shared
- * `contradictionMinItems`). The operator's own verdict has no rates and is
- * never contradicted by numbers.
- */
-async function findContradictions(
-  ctx: Reader,
-  account: Doc<'accounts'>,
-  strategy: Strategy,
-  experiments: Doc<'experiments'>[]
-): Promise<Contradiction[]> {
-  const out: Contradiction[] = []
-  for (const entry of strategy.defaults) {
-    if (entry.experimentId === undefined) continue
-    const source = experiments.find((experiment) => experiment._id === entry.experimentId)
-    if (!source) throw new Error(`the ${entry.kind} default came from experiment ${entry.experimentId}, which the account does not have`)
-    const decision = source.decision
-    if (!decision) throw new Error(`the ${entry.kind} default came from experiment ${source._id}, which has no decision`)
-    if (decision.winnerRate === undefined || decision.runnerUpRate === undefined) continue
-    const since = await variantStatsSince(ctx, account, entry.kind, entry.key, entry.since, source.metric)
-    const rates = { winnerRate: decision.winnerRate, runnerUpRate: decision.runnerUpRate }
-    if (!contradicts(rates, since, contradictionMinItems(source.minItems))) continue
-    out.push({ kind: entry.kind, source, ...rates, since: { rate: variantRate(since), items: since.items } })
-  }
-  return out
-}
-
-function historyOf(experiments: Doc<'experiments'>[]): ExperimentHistoryRow[] {
-  return experiments.flatMap((experiment): ExperimentHistoryRow[] => {
-    if (experiment.status === 'running') return []
-    const base = { id: experiment._id, kind: experiment.kind, variants: experiment.variants }
-    if (experiment.status === 'stopped') return [{ ...base, status: 'stopped' }]
-    const decision = experiment.decision
-    if (!decision) throw new Error(`experiment ${experiment._id} is decided without a decision`)
-    return [
-      {
-        ...base,
-        status: 'decided',
-        winnerKey: decision.winnerKey,
-        decidedAt: decision.decidedAt,
-        // Absent on the operator's verdicts and on decisions from before it was stored (shared `beatenVariant`).
-        ...(decision.runnerUpKey === undefined ? {} : { runnerUpKey: decision.runnerUpKey }),
-      },
-    ]
-  })
-}
-
-/** How far back the review counts what the account's posts brought, to pick the rung a post experiment aims at. */
-const LADDER_DAYS = 28
-
-function hypothesisOf(next: NextExperiment, metric: ExperimentMetric): string {
-  const describe = (variant: CatalogVariant) => `"${variant.label}" (${lowerFirst(withoutPeriod(variant.description))})`
-  return `${describe(next.challenger)} gets more ${EXPERIMENT_METRIC_LABELS[metric]} than ${describe(next.control)}.`
-}
-
-/**
- * Why an experiment aims at its metric (shared `reviewMetric`): on reach,
- * either because the dimension cannot be decided on clicks (`noClicks`, its
- * reason from shared `metricsFor`) or because the posts brought too few.
- */
-function goalOf(kind: ExperimentKind, metric: ExperimentMetric, noClicks: string | null): string {
-  if (isReplyExperimentKind(kind))
-    return 'It aims at reach per reply: a reply carries no link, so reach is the step toward the goal it moves.'
-  if (metric === 'reach' && noClicks !== null) return `It aims at reach per post: ${lowerFirst(noClicks)}`
-  if (metric === 'reach') return `It aims at reach per post: the posts brought too few clicks in the last ${LADDER_DAYS} days to test on.`
-  return `It aims at ${EXPERIMENT_METRIC_LABELS[metric]}, the step closest to the product that the posts brought enough of in the last ${LADDER_DAYS} days.`
-}
-
-/** Why the review starts what it starts: the dimension, and the goal metric. */
-function startReason(args: {
-  next: NextExperiment
-  metric: ExperimentMetric
-  /** Why the dimension cannot be decided on clicks, or null when it can. */
-  noClicks: string | null
-  history: ExperimentHistoryRow[]
-  contradiction: Contradiction | undefined
-  /** The leak the review aimed the test at, when it did. */
-  leak: AccountLeak | null
-  timezone: string
-  now: number
-}): string {
-  const { next } = args
-  const dimension = EXPERIMENT_KIND_LABELS[next.kind]
-  const goal = goalOf(next.kind, args.metric, args.noClicks)
-  if (args.contradiction) {
-    const { source, winnerRate, runnerUpRate, since } = args.contradiction
-    return (
-      `"${next.control.label}" became the ${dimension.toLowerCase()} default by beating "${next.challenger.label}" ` +
-      `${rateText(source.metric, winnerRate)} to ${rateText(source.metric, runnerUpRate)} on ${EXPERIMENT_METRIC_LABELS[source.metric]}. ` +
-      `Since then it got ${rateText(source.metric, since.rate)} over ${grouped(since.items)} ${itemsNoun(source.kind)}, ` +
-      `no better than "${next.challenger.label}" had, so the two are tested again. ${goal}`
-    )
-  }
-  const decided = args.history.flatMap((row) => (row.kind === next.kind && row.status === 'decided' ? [row] : []))
-  const recent = decided.filter((row) => row.decidedAt >= args.now - DECISION_MEMORY_DAYS * DAY_MS)
-  const last = decided.reduce<number | null>((latest, row) => (latest === null || row.decidedAt > latest ? row.decidedAt : latest), null)
-  const known =
-    last === null
-      ? `${dimension} was never tested.`
-      : recent.length === 0
-        ? `${dimension} was last decided on ${dayKey(last, args.timezone)}, more than ${DECISION_MEMORY_DAYS} days ago.`
-        : `${dimension} has the fewest decided experiments of the last ${DECISION_MEMORY_DAYS} days, the last on ${dayKey(last, args.timezone)}.`
-  // Aimed at a leak (shared `LEAK_DIMENSIONS`), which the journal says in the leak's own words.
-  const aimed = args.leak !== null && LEAK_DIMENSIONS.includes(next.kind) ? ` ${leakReason(args.leak)}` : ''
-  return `${known}${aimed} ${goal}`
-}
-
-/**
- * The next experiment step: only when none is running. A reply dimension
- * applies to an account that answers anyone (core/formats.ts `listens`), a
- * post dimension to every account, a post kind among the intents its cadence
- * plans (shared `accountCatalog`). A reply experiment aims at reach; a post
- * experiment at the rung of the goal metric ladder the posts brought enough
- * of (shared `reviewMetric`).
- */
-async function startNextExperiment(
-  ctx: MutationCtx,
-  account: Doc<'accounts'>,
-  strategy: Strategy,
-  experiments: Doc<'experiments'>[],
-  contradictions: Contradiction[],
-  now: number
-): Promise<{ experimentId: Id<'experiments'>; change: Change } | null> {
-  if (experiments.some((experiment) => experiment.status === 'running')) return null
-  const history = historyOf(experiments)
-  const { funnel } = await reportFunnel(ctx, account, LADDER_DAYS, now)
-  // A test on a metric nothing reads would run forever and hold the slot: each dimension climbs the ladder over what it can be decided on.
-  const measured = await Promise.all(
-    EXPERIMENT_KINDS.map(async (kind) => {
-      const dimension = await measurableMetrics(ctx, account, kind)
-      const noClicks = dimension.metrics.includes('clicks') ? null : dimension.why
-      return { kind, metric: reviewMetric(dimension.metrics, funnel), noClicks }
-    })
-  )
-  const kinds = measured.flatMap(({ kind, metric }) => (metric === null ? [] : [kind]))
-  const contradicted = contradictions.map((contradiction) => contradiction.kind)
-  const pick = (among: readonly ExperimentKind[]) =>
-    pickNextExperiment({
-      kinds: among,
-      catalog: accountCatalog(account.cadence.intents),
-      history,
-      defaults: strategy.defaults,
-      contradicted,
-      now,
-    })
-  // Where the posts lose people (core/growth.ts `leakOf`), the review first tests a dimension that moves that step and can
-  // be decided past reach, a contradicted default still before anything else; with none of those, what it knows least about.
-  const leak = await leakOf(ctx, account, now)
-  const aimed = leak === null ? [] : LEAK_DIMENSIONS.filter((kind) => decidedPastReach(measured, kind))
-  const aimedPick = aimed.length === 0 ? null : pick(kinds.filter((kind) => aimed.includes(kind) || contradicted.includes(kind)))
-  const next = aimedPick ?? pick(kinds)
-  if (!next) return null
-  const retest = next.retestOf === undefined ? undefined : experiments.find((experiment) => experiment._id === next.retestOf)
-  if (next.retestOf !== undefined && !retest)
-    throw new Error(`the re-test points at experiment ${next.retestOf}, which the account does not have`)
-  const contradiction = retest ? contradictions.find((candidate) => candidate.source._id === retest._id) : undefined
-  const name = `${EXPERIMENT_KIND_LABELS[next.kind]}: ${next.challenger.label} vs ${next.control.label}`
-  const picked = measured.find((entry) => entry.kind === next.kind)
-  if (picked === undefined || picked.metric === null) throw new Error(`the review picked ${next.kind}, which it cannot measure`)
-  const metric = picked.metric
-  const experimentId = await startExperiment(
-    ctx,
-    account,
-    {
-      name,
-      hypothesis: hypothesisOf(next, metric),
-      kind: next.kind,
-      metric,
-      variants: [next.control, next.challenger],
-      minItems: REVIEW_MIN_ITEMS,
-      minConfidence: AUTO_MIN_CONFIDENCE,
-      createdBy: 'analyst',
-      ...(retest ? { retestOf: retest._id } : {}),
-      reason: startReason({ next, metric, noClicks: picked.noClicks, history, contradiction, leak, timezone: account.timezone, now }),
-    },
-    now
-  )
-  const phrase = retest
-    ? `started testing "${next.control.label}" against "${next.challenger.label}" again, because later numbers no longer back it`
-    : `started "${name}"`
-  return { experimentId, change: { phrase } }
-}
-
-/** Whether the review's reading of a dimension climbs past reach: a test on reach alone says nothing of who clicks. */
-function decidedPastReach(measured: readonly { kind: ExperimentKind; metric: ExperimentMetric | null }[], kind: ExperimentKind): boolean {
-  const metric = measured.find((entry) => entry.kind === kind)?.metric
-  return metric !== undefined && metric !== null && metric !== 'reach'
-}
-
-/** Where an account stands against the goal: what its last span brought against the span before, and what it tries next. */
+/** Where an account stands against the goal: what its last span brought against the span before. */
 export interface GoalStanding {
   windowDays: number
   line: GrowthLine
   /** What the account's reach line counts (shared `ACCOUNT_REACH_LABELS`): karma, followers or likes. */
   reachLabel: string
-  /** The experiment that runs after the review, or null. */
-  testing: string | null
 }
 
 /**
  * The goal note's words: the clicks on links to the product this span and
- * the karma or followers gained, each against the span before, then what the
- * account tries next. A number the account's platform does not count is left
- * out. The goal itself (shared `workspaceGoal`) is said beside it, never in
- * it.
+ * the karma or followers gained, each against the span before. A number the
+ * account's platform does not count is left out. The goal itself (shared
+ * `workspaceGoal`) is said beside it, never in it.
  */
 export function goalNoteText(standing: GoalStanding): string {
   const { windowDays, line } = standing
@@ -511,35 +275,26 @@ export function goalNoteText(standing: GoalStanding): string {
     ...(line.clicks === null ? [] : [clicks(line.clicks, line.before.clicks)]),
     ...(line.gained === null ? [] : [gained(line.gained, line.before.gained)]),
   ]
-  const now = parts.length === 0 ? `Nothing read yet ${span}.` : parts.join(' ')
-  const next = standing.testing !== null ? `Next: testing "${standing.testing}".` : 'Next: nothing new to test this week.'
-  return `${now} ${next}`
+  return parts.length === 0 ? `Nothing read yet ${span}.` : parts.join(' ')
 }
 
 /**
  * The goal note every review leaves, changes or not: where the account stands
  * against the workspace's goal (core/growth.ts `growthOver`, this span
- * against the one before) and the experiment it runs next. It supersedes the
- * note of the review before.
+ * against the one before). It supersedes the note of the review before.
  */
-async function writeGoalNote(
-  ctx: MutationCtx,
-  account: Doc<'accounts'>,
-  running: Doc<'experiments'> | null,
-  now: number
-): Promise<Id<'memories'>> {
+async function writeGoalNote(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<Id<'memories'>> {
   const text = goalNoteText({
     windowDays: STANDING_WINDOW_DAYS,
     line: await growthOver(ctx, account, now, STANDING_WINDOW_DAYS),
     reachLabel: ACCOUNT_REACH_LABELS[account.platform],
-    testing: running === null ? null : running.name,
   })
   const noteId = await ctx.db.insert('memories', {
     accountId: account._id,
     kind: 'goal_note',
     text,
     actor: 'analyst',
-    evidence: { ...(running === null ? {} : { experimentId: running._id }), postIds: [], signalIds: [] },
+    evidence: { postIds: [], signalIds: [] },
     status: 'active',
     createdAt: now,
   })
@@ -548,27 +303,21 @@ async function writeGoalNote(
 }
 
 /**
- * The weekly review, in order: pillar weights, contradicted defaults, the
- * next experiment. Each change writes its journal entry; the review then
- * stamps `strategy.reviewedAt` and, when anything changed, posts one chat
- * message naming the changes. A change that moves the plan (the pillar
- * weights) also leaves a learning, which supersedes
- * the account's older learning on the same subject; a started experiment is a
- * question, not a learning, and the goal note names it as what comes next.
- * Nothing changed: no message and no journal entry, only the stamp and the
- * goal note, which every review leaves.
+ * The weekly review, in order: pillar weights, then community weights. Each
+ * change writes its journal entry; the review then stamps
+ * `strategy.reviewedAt` and, when anything changed, posts one chat message
+ * naming the changes. A change to the pillar weights also leaves a learning,
+ * which supersedes the account's older learning on the same subject. Nothing
+ * changed: no message and no journal entry, only the stamp and the goal
+ * note, which every review leaves.
  */
 export async function reviewStrategy(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<ReviewOutcome> {
   const posts = await ctx.db
     .query('posts')
     .withIndex('by_account', (q) => q.eq('accountId', account._id))
     .collect()
-  const experiments = await ctx.db
-    .query('experiments')
-    .withIndex('by_account_status', (q) => q.eq('accountId', account._id))
-    .collect()
   // No strategy yet: an empty weight list reads as equal shares (shared `pillarWeights`).
-  let strategy: Strategy = account.strategy ?? { pillarWeights: [], defaults: [] }
+  let strategy: Strategy = account.strategy ?? { pillarWeights: [] }
   const changes: Change[] = []
 
   const pillars = await reviewPillars(ctx, account, strategy, posts, now)
@@ -578,12 +327,8 @@ export async function reviewStrategy(ctx: MutationCtx, account: Doc<'accounts'>,
   }
   const communities = await reviewCommunities(ctx, account, now)
   if (communities) changes.push(communities)
-  const contradictions = await findContradictions(ctx, account, strategy, experiments)
-  const started = await startNextExperiment(ctx, account, strategy, experiments, contradictions, now)
-  if (started) changes.push(started.change)
 
-  const running = started ? await ctx.db.get(started.experimentId) : experiments.find((experiment) => experiment.status === 'running')
-  const goalNoteId = await writeGoalNote(ctx, account, running ?? null, now)
+  const goalNoteId = await writeGoalNote(ctx, account, now)
 
   await ctx.db.patch(account._id, { strategy: { ...strategy, reviewedAt: now } })
   if (changes.length > 0) {
@@ -594,7 +339,7 @@ export async function reviewStrategy(ctx: MutationCtx, account: Doc<'accounts'>,
       createdAt: now,
     })
   }
-  return { changes: changes.length, goalNoteId, ...(started ? { startedExperimentId: started.experimentId } : {}) }
+  return { changes: changes.length, goalNoteId }
 }
 
 /**

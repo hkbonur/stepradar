@@ -3,6 +3,7 @@ import { placeOf, type Forum } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import { internalMutation, internalQuery } from '../_generated/server'
 import { internal } from '../_generated/api'
+import { deleteAccountPage as deleteAccountPageRule } from '../core/accounts'
 import { deleteHistoryPage as deleteHistoryPageRule } from '../core/history'
 import { workspaceOf } from '../core/workspace'
 import { readerConnectionFor } from '../core/connections'
@@ -48,6 +49,17 @@ export const getAccount = internalQuery({
  * any size stays inside a mutation's write limit, and queues the next until
  * none is left.
  */
+/** The pages of an account's deletion after the first (private/accounts.ts `remove`), each in its own mutation. */
+export const deleteAccountPage = internalMutation({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args): Promise<void> => {
+    // The first page of a second click may have finished the deletion already.
+    if ((await ctx.db.get(args.accountId)) === null) return
+    const page = await deleteAccountPageRule(ctx, args.accountId)
+    if (page.more) await ctx.scheduler.runAfter(0, internal.internal.data.deleteAccountPage, { accountId: args.accountId })
+  },
+})
+
 export const deleteHistoryPage = internalMutation({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<void> => {

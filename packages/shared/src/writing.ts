@@ -19,6 +19,12 @@ export const WRITING_RULES: readonly string[] = [
   'No bold, headings or bullet labels unless the platform and the thread use them.',
 ]
 
+/** How every post opens and ends, as the writer's brief says it. */
+export const WRITING_DEFAULTS = {
+  hook: 'Open with a plain statement of what the post gives.',
+  callToAction: 'End without asking the reader anything.',
+} as const
+
 /** A tell, and the problem the writer is sent back with when a draft shows it. */
 interface Tell {
   pattern: RegExp

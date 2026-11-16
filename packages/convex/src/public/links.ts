@@ -37,7 +37,6 @@ export const click = mutation({
         accountHandle: account.handle,
         medium: utmMediumOf(placeOf(account)),
         postSlug: to.campaign,
-        variantKey: to.variantKey,
       }),
     }
   },
@@ -53,8 +52,8 @@ async function clickTarget(
   ctx: MutationCtx,
   link: Doc<'links'>,
   account: Doc<'accounts'>
-): Promise<{ url: string; campaign: string; variantKey: string | undefined } | null> {
-  if (link.kind === 'bio') return { url: (await workspaceOf(ctx, account)).sponsorUrl, campaign: BIO_CAMPAIGN, variantKey: undefined }
+): Promise<{ url: string; campaign: string } | null> {
+  if (link.kind === 'bio') return { url: (await workspaceOf(ctx, account)).sponsorUrl, campaign: BIO_CAMPAIGN }
   const post = await ctx.db.get(link.postId)
-  return post === null ? null : { url: link.target, campaign: post.slug, variantKey: post.variantKey }
+  return post === null ? null : { url: link.target, campaign: post.slug }
 }

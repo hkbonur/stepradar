@@ -19,7 +19,6 @@ export const Route = createFileRoute('/accounts/$accountId_/memory')({ component
 /*
  * Where the page reads from (docs/plan.md v0.2, slice 10):
  * - private.accounts.get: the account's name and its posts, whose titles name an entry's evidence.
- * - private.experiments.list for the account: the names of the experiments an entry points at.
  * - private.memory.list: `entries`, every memories row of the account newest first (of the briefs only the one in
  *   force), `signals`, the id and title of each signal an entry names, and `messages`, the chat messages an entry was
  *   told in.
@@ -29,7 +28,6 @@ type Entry = MemoryData['entries'][number]
 
 /** What an entry's evidence can name, by id. */
 interface EvidenceNames {
-  experiments: Map<Id<'experiments'>, string>
   posts: Map<Id<'posts'>, string>
   signals: Map<Id<'signals'>, string>
   messages: Map<Id<'messages'>, MemoryData['messages'][number]>
@@ -42,7 +40,7 @@ const SECTIONS: { kind: MemoryKind; title: string; empty: (name: string) => stri
   {
     kind: 'learning',
     title: 'Learnings',
-    empty: () => 'Nothing learned yet. Each decided experiment and each change a review makes leaves one.',
+    empty: () => 'Nothing learned yet. Each change a review makes leaves one.',
   },
   { kind: 'goal_note', title: 'Goal notes', empty: () => 'No goal note yet. Every strategy review leaves one.' },
   { kind: 'problem', title: 'Problems', empty: () => 'No open problems.' },
@@ -68,8 +66,7 @@ function MemoryPage() {
   const accountId = params.accountId as Id<'accounts'>
   const data = useQuery(api.private.accounts.get, { accountId })
   const memory = useQuery(api.private.memory.list, { accountId })
-  const experiments = useQuery(api.private.experiments.list, { accountId })
-  const loaded = data != null && memory != null && experiments !== undefined
+  const loaded = data != null && memory != null
   return (
     <AccountFrame
       accountId={accountId}
@@ -77,21 +74,16 @@ function MemoryPage() {
       lead={<span className="text-ash">What the writer reads before every post and reply.</span>}
     >
       {!loaded && <Skeleton className="h-96 rounded-xl" />}
-      {loaded && <Memory data={data} memory={memory} experiments={experiments} />}
+      {loaded && <Memory data={data} memory={memory} />}
     </AccountFrame>
   )
 }
 
 /** The kinds as cards in two columns: what the operator told and what the account keeps meeting, then what the agents keep. */
-function Memory(props: {
-  data: NonNullable<FunctionReturnType<typeof api.private.accounts.get>>
-  memory: MemoryData
-  experiments: FunctionReturnType<typeof api.private.experiments.list>
-}) {
-  const { data, memory, experiments } = props
+function Memory(props: { data: NonNullable<FunctionReturnType<typeof api.private.accounts.get>>; memory: MemoryData }) {
+  const { data, memory } = props
   const account = data.account
   const names: EvidenceNames = {
-    experiments: new Map(experiments.map((experiment) => [experiment._id, experiment.name])),
     posts: new Map(data.posts.map((post) => [post._id, post.title])),
     signals: new Map(memory.signals.map((signal) => [signal._id, signal.title])),
     messages: new Map(memory.messages.map((message) => [message._id, message])),
@@ -283,14 +275,13 @@ function RetireButton(props: { entry: Entry }) {
 
 /**
  * What an entry rests on, as links: the chat message it was told in, the
- * experiment, the posts and the signals. One no longer there shows nothing.
+ * posts and the signals. One no longer there shows nothing.
  * A signal links the Signals page, filtered to the account, and the message
  * the account page, where the chat is.
  */
 function EvidenceLinks(props: { entry: Entry; account: Doc<'accounts'>; names: EvidenceNames }) {
   const evidence = props.entry.evidence
   const message = evidence.messageId === undefined ? undefined : props.names.messages.get(evidence.messageId)
-  const experimentName = evidence.experimentId === undefined ? undefined : props.names.experiments.get(evidence.experimentId)
   const posts = evidence.postIds.flatMap((postId) => {
     const title = props.names.posts.get(postId)
     return title === undefined ? [] : [{ postId, title }]
@@ -299,9 +290,9 @@ function EvidenceLinks(props: { entry: Entry; account: Doc<'accounts'>; names: E
     const title = props.names.signals.get(signalId)
     return title === undefined ? [] : [{ signalId, title }]
   })
-  if (message === undefined && experimentName === undefined && posts.length === 0 && signals.length === 0) return null
+  if (message === undefined && posts.length === 0 && signals.length === 0) return null
   const linkClass = 'underline decoration-fog hover:text-ink hover:decoration-ink'
-  const count = (message === undefined ? 0 : 1) + (experimentName === undefined ? 0 : 1) + posts.length + signals.length
+  const count = (message === undefined ? 0 : 1) + posts.length + signals.length
   // Folded: the sentence and who wrote it are what the operator reads; the evidence is there to check it.
   return (
     <details className="mt-1 text-[11px] text-ash">
@@ -312,11 +303,6 @@ function EvidenceLinks(props: { entry: Entry; account: Doc<'accounts'>; names: E
         {message !== undefined && (
           <Link to="/accounts/$accountId" params={{ accountId: props.account._id }} className={linkClass}>
             You said in the chat, {formatDate(message.createdAt)}: "{message.text}"
-          </Link>
-        )}
-        {experimentName !== undefined && (
-          <Link to="/experiments" className={linkClass}>
-            {experimentName}
           </Link>
         )}
         {posts.map((post) => (

@@ -1,4 +1,5 @@
 import {
+  AGENT_ROLE_LABELS,
   POST_LENGTHS,
   SHORT_POST_MAX,
   namesSponsor,
@@ -35,6 +36,8 @@ import {
   type ProposalBrief,
   type ReplyBrief,
   type ReplyDraft,
+  type ReplyJudgeBrief,
+  type ReplyJudgment,
   type TaskReportArgs,
   type TaskSignal,
   type VoiceBrief,
@@ -75,12 +78,17 @@ export const mockLlm: LlmProvider = {
       const rule = brief.memory.rules.find((candidate) => replyRuleCovers(candidate, brief.thread.text))
       if (rule !== undefined) return { kind: 'skip', reason: `My rule "${rule}" covers this post.` }
     }
-    const text = replyTextFor(brief)
+    const text = `${replyTextFor(brief)}${writesWeak(brief) ? ` ${MOCK_WEAK_REPLY}` : ''}`
     // Hacker News gets talking points for the operator to write from, not a comment.
     return {
       kind: 'reply',
       text: PLATFORM_DRAFT_SHAPES[brief.platform] === 'points' ? `- ${text}` : fit(text, REPLY_LIMITS[brief.platform]),
     }
+  },
+  // The mock passes every reply but one that says it is weak, so a test can drive the judge's send-back.
+  async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
+    if (brief.draft.includes(MOCK_WEAK_REPLY)) return { passes: false, note: '', fix: 'Answer the question the thread asks.' }
+    return { passes: true, note: 'It answers the thread with a step its author can try.', fix: '' }
   },
   async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
     const { stats } = brief
@@ -109,6 +117,40 @@ export const mockLlm: LlmProvider = {
   },
   async taskReport(args) {
     return taskReportText(args)
+  },
+  // Each mock agent says one line on the first signal; the suggestions are the first thread to answer and the first other signal to post on.
+  async discuss(brief) {
+    const [first] = brief.signals
+    if (first === undefined) return `${AGENT_ROLE_LABELS[brief.agent]}: nothing was found lately, so there is nothing to weigh.`
+    return `${AGENT_ROLE_LABELS[brief.agent]}: people ask about "${first.title}" [${first.id}].`
+  },
+  async drawSuggestions(brief) {
+    const thread = brief.signals.find((signal) => signal.thread)
+    const other = brief.signals.find((signal) => !signal.thread)
+    return [
+      ...(thread === undefined
+        ? []
+        : [
+            {
+              kind: 'reply' as const,
+              signal: thread.id,
+              title: `Answer "${thread.title}"`,
+              why: 'Its author asks what the account knows.',
+            },
+          ]),
+      ...(other === undefined
+        ? []
+        : [
+            {
+              kind: 'post' as const,
+              signal: other.id,
+              title: `Post on "${other.title}"`,
+              why: 'People look for it and nothing the account posted covers it.',
+            },
+          ]),
+      // One on a signal nobody read: left out, since a suggestion the operator cannot open is none.
+      { kind: 'post' as const, signal: 's999', title: 'Post on nothing', why: 'No signal says so.' },
+    ]
   },
 }
 
@@ -147,44 +189,26 @@ const REPLY_OPENINGS: Record<ReplyOrigin, (author: ReplyThread['author']) => str
   pasted: () => 'Been there.',
 }
 
-/** What the mock says in each catalog reply style (shared EXPERIMENT_CATALOG.reply_style), three of each, picked by the post. */
-const REPLY_BODIES: Record<string, readonly string[]> = {
-  tip: [
-    'Cap the retries, log the last one, and alert on it. The first failure is never the one that hurts.',
-    'Name every step and write down what you changed before the next change. Most of these bugs are naming bugs.',
-    'Decide what happens when the other side never answers. Build that path first; the happy one is easy.',
-  ],
-  question: [
-    'What does your flow do when a step fails halfway: retry, or stop and tell you?',
-    'Which step broke first for you, the trigger or the one after it?',
-    'Do you know today when the other side never answers, or only when a customer asks?',
-  ],
-  story: [
-    'Same thing hit me last month: a retry ran twice and sent two invoices. Now every step has a name and a cap.',
-    'I lost a weekend to this once. The fix was boring: one log line per step, and an alert on the last retry.',
-    'My first client flow broke on a Monday too. A missing answer, not a bug; I build that path first now.',
-  ],
+/** The tip the mock answers every thread with. */
+const REPLY_TIP = 'Cap the retries, log the last one, and alert on it. The first failure is never the one that hurts.'
+
+/** What the mock judge fails a reply for: the mock writer says it when its thread asks for a weak reply. */
+export const MOCK_WEAK_REPLY = 'Hope that helps in some way.'
+
+/** A thread that says so gets a weak mock reply: once, until the judge sends it back, or every time. */
+export const MOCK_WEAK_THREADS = { once: '[weak reply once]', always: '[weak reply always]' } as const
+
+function writesWeak(brief: ReplyBrief): boolean {
+  if (brief.thread.text.includes(MOCK_WEAK_THREADS.always)) return true
+  return brief.thread.text.includes(MOCK_WEAK_THREADS.once) && brief.problems.length === 0
 }
 
-/**
- * A reply in the account's voice: an opening for where the post came from,
- * then one line in the reply's style, picked by the post, and a second line
- * when it runs long. A style the catalog does not list (an operator's own
- * variant) gets the control's tip: only a real model reads the description.
- */
+/** A reply in the account's voice: an opening for where the thread came from, then the tip. */
 function replyTextFor(brief: ReplyBrief): string {
   if (brief.mayNameSponsor && brief.operatorAsked && namesSponsor(brief.thread.text, brief.sponsorName))
     return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
-  const bodies = REPLY_BODIES[brief.style.key] ?? REPLY_BODIES.tip
-  if (bodies === undefined) throw new Error('the mock writer has no tips')
-  const body = bodies[brief.thread.text.length % bodies.length]
-  if (body === undefined) throw new Error(`the mock writer has no "${brief.style.key}" lines`)
-  const more = brief.length.key === 'long' ? ` ${LONG_REPLY_LINE}` : ''
-  return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${body}${more}`
+  return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${REPLY_TIP}`
 }
-
-/** What a long mock reply adds: the detail that helps. */
-const LONG_REPLY_LINE = 'The detail that saved me: log the event id before the first step runs, so a retry can tell it already happened.'
 
 const REPORT_TITLES = 3
 

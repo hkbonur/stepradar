@@ -48,7 +48,7 @@ export function postSlotHours(format: Pick<PlatformFormat, 'publishHour' | 'cade
   return hours.map((hour) => Math.max(0, hour - excess))
 }
 
-/** A post's hook (the experiments' unit): the first line of its first part. Writer and editor both store it through here. */
+/** A post's hook: the first line of its first part. Writer and editor both store it through here. */
 export function postHook(parts: string[]): string {
   const [first] = parts
   if (first === undefined) return ''

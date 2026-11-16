@@ -44,13 +44,6 @@ export function reachOf(counts: ItemCounts): number | null {
   }
 }
 
-/**
- * Whether a reply shows its reach on each platform: a Hacker News comment's
- * score is not public, and LinkedIn reads nothing. A reply experiment, which
- * is decided on reach, needs it.
- */
-export const REPLIES_SHOW_REACH: Record<Platform, boolean> = { reddit: true, hackernews: false, x: true, linkedin: false, forum: true }
-
 /** What an item's reach is called on each platform. */
 export const ITEM_REACH_LABELS: Record<Platform, string> = {
   reddit: 'Points',

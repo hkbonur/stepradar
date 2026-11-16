@@ -1,11 +1,11 @@
-import { DRAFT_STALE_MS, EXPERIMENT_CATALOG, REPLY_PEER_MAX, REPLY_REACH_MIN } from '@stepradar/shared'
+import { DRAFT_STALE_MS, REPLY_REACH_MIN } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { instantAt } from './core/dates'
 import { mockClassifier } from './providers/classifier/mock'
-import { mockLlm } from './providers/llm/mock'
+import { MOCK_WEAK_REPLY, MOCK_WEAK_THREADS, mockLlm } from './providers/llm/mock'
 import { HEARD_FIT, TIMEZONE, insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -53,7 +53,13 @@ async function operatorPosts(t: Test, reply: Doc<'replies'>): Promise<void> {
 }
 
 /** A thread heard on X a moment ago, waiting for the writer. */
-async function insertHeard(ctx: MutationCtx, account: Doc<'accounts'>, externalId: string, score = HEARD_FIT.score): Promise<void> {
+async function insertHeard(
+  ctx: MutationCtx,
+  account: Doc<'accounts'>,
+  externalId: string,
+  score = HEARD_FIT.score,
+  text = 'How do you keep a webhook from running twice?'
+): Promise<void> {
   await ctx.db.insert('replies', {
     accountId: account._id,
     origin: 'search',
@@ -61,7 +67,7 @@ async function insertHeard(ctx: MutationCtx, account: Doc<'accounts'>, externalI
     thread: {
       url: `https://x.com/dana/status/${externalId}`,
       title: null,
-      text: 'How do you keep a webhook from running twice?',
+      text,
       postedAt: Date.now() - 600_000,
       author: { handle: 'dana', name: 'Dana' },
       reach: 4_000,
@@ -220,6 +226,26 @@ describe('engagement on X', () => {
     expect((await view(t, account)).waiting.map((reply) => reply.inReplyTo)).toEqual(['close'])
   })
 
+  it('sends a reply the judge finds weak back to the writer once, keeps what it adds, and passes on a thread twice weak', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    await setBudget(t, account, 20)
+    await t.run(async (ctx) => {
+      await insertHeard(ctx, account, 'good')
+      await insertHeard(ctx, account, 'fixed', HEARD_FIT.score, `How do I dedupe a webhook? ${MOCK_WEAK_THREADS.once}`)
+      await insertHeard(ctx, account, 'weak', HEARD_FIT.score, `What should I do? ${MOCK_WEAK_THREADS.always}`)
+    })
+    expect(await t.action(internal.internal.replies.writeReplies, { accountId: account._id })).toEqual({ drafts: 2, skipped: 1 })
+    const after = await view(t, account)
+    // Every draft that waits passed the judge, and says what it adds.
+    expect(after.waiting.map((reply) => reply.inReplyTo).sort()).toEqual(['fixed', 'good'])
+    expect(after.waiting.every((reply) => reply.judgeNote === 'It answers the thread with a step its author can try.')).toBe(true)
+    expect(after.waiting.some((reply) => reply.text.includes(MOCK_WEAK_REPLY))).toBe(false)
+    expect(after.skipped.map((reply) => [reply.inReplyTo, reply.skipReason])).toEqual([
+      ['weak', 'The judge found it not worth posting: Answer the question the thread asks.'],
+    ])
+  })
+
   it('passes on a draft and a heard post nobody touched within a day', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
@@ -271,112 +297,6 @@ describe('engagement on X', () => {
     expect((await view(t, account)).posted.map((reply) => reply.status)).toEqual(['measured'])
   })
 
-  it('tests reply styles on the replies it hears, and answers in the winner once it is decided', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
-    await setBudget(t, account, 20)
-    const [tip, question] = EXPERIMENT_CATALOG.reply_style
-    if (!tip || !question) throw new Error('the reply style catalog lost a variant')
-    const experimentId = await t.mutation(api.private.experiments.create, {
-      accountId: account._id,
-      name: 'Reply style: Question back vs Tip',
-      hypothesis: 'A question back reaches more than a tip.',
-      kind: 'reply_style',
-      metric: 'reach',
-      variants: [tip, question],
-      minItems: 1_000,
-      minConfidence: 0.9,
-    })
-
-    // Every reply worth answering carries a style, the two in turn, and the writer writes in it.
-    await listenNow(t, account)
-    const heard = await view(t, account)
-    const styles = heard.waiting.map((reply) => reply.variantKey)
-    expect(heard.waiting.length).toBeGreaterThanOrEqual(2)
-    for (const reply of heard.waiting) expect(reply.experimentId).toBe(experimentId)
-    const count = (key: string) => styles.filter((style) => style === key).length
-    expect(Math.abs(count('tip') - count('question'))).toBeLessThanOrEqual(1)
-    for (const reply of heard.waiting) expect(reply.text.endsWith('?')).toBe(reply.variantKey === 'question')
-    for (const reply of heard.skipped) expect(reply.variantKey).toBeUndefined()
-
-    // The operator posts them all, and the analyst reads what they brought back; past their window they count toward the test.
-    for (const reply of heard.waiting) await operatorPosts(t, reply)
-    await t.mutation(api.private.accounts.pullMetrics, { accountId: account._id })
-    await t.finishAllScheduledFunctions(() => {})
-    const [inWindow] = await t.query(api.private.experiments.list, { accountId: account._id })
-    for (const stat of inWindow?.stats ?? []) expect(stat.items).toBe(0)
-    vi.setSystemTime(Date.now() + 8 * 24 * 3_600_000)
-    await t.mutation(api.private.accounts.pullMetrics, { accountId: account._id })
-    await t.finishAllScheduledFunctions(() => {})
-    const [running] = await t.query(api.private.experiments.list, { accountId: account._id })
-    expect(running?.status).toBe('running')
-    for (const stat of running?.stats ?? []) {
-      expect(stat.items).toBe(count(stat.key))
-      expect(stat.sum).toBeGreaterThan(0)
-    }
-
-    await t.mutation(api.private.experiments.override, { experimentId, winnerKey: 'question', note: 'Questions start conversations.' })
-    const learned = await t.run(async (ctx) => {
-      const reloaded = await ctx.db.get(account._id)
-      const memories = await ctx.db
-        .query('memories')
-        .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'active'))
-        .collect()
-      return { defaults: reloaded?.strategy?.defaults, learnings: memories.filter((memory) => memory.dimension === 'reply_style') }
-    })
-    expect(learned.defaults).toEqual([expect.objectContaining({ kind: 'reply_style', key: 'question', experimentId })])
-    expect(learned.learnings.map((learning) => learning.text)).toEqual([
-      'Reply style: "Question back" over "Tip", chosen by the operator: Questions start conversations.',
-    ])
-
-    // The next sweep carries no variant, and every reply asks a question back.
-    vi.setSystemTime(Date.now() + WINDOW_MS)
-    await listenNow(t, account)
-    const next = (await view(t, account)).waiting
-    expect(next.length).toBeGreaterThan(0)
-    for (const reply of next) {
-      expect(reply.variantKey).toBeUndefined()
-      expect(reply.text.endsWith('?')).toBe(true)
-    }
-  })
-
-  it('answers the found posts of smaller accounts while a reply target test gives a sweep where a reply stands out', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
-    await setBudget(t, account, 20)
-    const [reach, standout] = EXPERIMENT_CATALOG.reply_target
-    if (!reach || !standout) throw new Error('the reply target catalog lost a variant')
-    const experimentId = await t.mutation(api.private.experiments.create, {
-      accountId: account._id,
-      name: 'Reply target: Where a reply stands out vs Most reach',
-      hypothesis: 'Where a reply stands out it reaches more.',
-      kind: 'reply_target',
-      metric: 'reach',
-      variants: [reach, standout],
-      minItems: 1_000,
-      minConfidence: 0.9,
-    })
-    // Sweeps in turn get the variant with the fewest replies, so within a few windows both have found posts.
-    const found = []
-    for (let window = 0; window < 6; window += 1) {
-      await listenNow(t, account)
-      vi.setSystemTime(Date.now() + WINDOW_MS)
-    }
-    const page = await view(t, account)
-    for (const reply of [...page.waiting, ...page.skipped]) {
-      if (reply.origin !== 'search' || reply.status === 'skipped') {
-        expect(reply.variantKey).toBeUndefined()
-        continue
-      }
-      expect(reply.experimentId).toBe(experimentId)
-      found.push(reply)
-    }
-    const byStandout = found.filter((reply) => reply.variantKey === 'standout')
-    expect(byStandout.length).toBeGreaterThan(0)
-    expect(found.some((reply) => reply.variantKey === 'reach')).toBe(true)
-    for (const reply of byStandout) expect(reply.thread.reach).toBeLessThan(REPLY_PEER_MAX)
-  })
-
   it('writes the thread the operator pasted first, whatever is left of the day’s budget', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
@@ -392,6 +312,62 @@ describe('engagement on X', () => {
     expect(page.waiting).toHaveLength(2)
     expect(page.waiting[0]).toMatchObject({ origin: 'pasted', status: 'draft', inReplyTo: '1840000000000000001', thread: { reach: null } })
     expect(page.beingWritten.length).toBeGreaterThan(0)
+  })
+
+  it("tells the writer the name a thread was found by, a competitor's as one, and lets it name the sponsor only where the dial has room", async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    await setBudget(t, account, 20)
+    await t.run(async (ctx) => {
+      const workspace = await ctx.db.get(account.workspaceId)
+      if (!workspace) throw new Error('no workspace')
+      await ctx.db.patch(workspace._id, { sponsorProfile: { competitors: ['Tally'], searchTerms: ['client intake form'] } })
+      // Four replies posted this week name nobody, so the fixture's 40% dial has room for one that does.
+      for (let posted = 0; posted < 4; posted += 1)
+        await insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000, impressions: 0, follows: 0 })
+      await insertHeard(ctx, account, 'tally', HEARD_FIT.score, 'Just use Tally for the intake form.')
+      await insertHeard(ctx, account, 'term', HEARD_FIT.score, 'Which client intake form do you send?')
+      await insertHeard(ctx, account, 'pillar')
+      for (const reply of await ctx.db.query('replies').collect()) {
+        if (reply.inReplyTo === 'tally') await ctx.db.patch(reply._id, { names: 'Tally' })
+        if (reply.inReplyTo === 'term') await ctx.db.patch(reply._id, { names: 'client intake form' })
+      }
+    })
+    const briefs: { thread: string; names: unknown; mayNameSponsor: boolean }[] = []
+    const write = mockLlm.writeReply.bind(mockLlm)
+    vi.spyOn(mockLlm, 'writeReply').mockImplementation(async (brief) => {
+      briefs.push({ thread: brief.thread.text, names: brief.names, mayNameSponsor: brief.mayNameSponsor })
+      return write(brief)
+    })
+    await t.action(internal.internal.replies.writeReplies, { accountId: account._id })
+    const by = (text: string) => briefs.find((brief) => brief.thread.startsWith(text))
+    expect(by('Just use Tally')).toMatchObject({ names: { term: 'Tally', competitor: true }, mayNameSponsor: true })
+    expect(by('Which client intake form')).toMatchObject({ names: { term: 'client intake form', competitor: false } })
+    expect(by('How do you keep a webhook')).toMatchObject({ names: null })
+  })
+
+  it('writes a thread the account passed on again when the operator picks it, with the thread as it reads now', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    const url = 'https://x.com/dana/status/41'
+    const first = await t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'How do you dedupe a webhook?' })
+    await t.finishAllScheduledFunctions(() => {})
+    await t.mutation(api.private.replies.skip, { replyId: first })
+    // Waiting or posted, a thread takes no second reply; passed on, it is asked for again.
+    const again = await t.action(api.private.replies.pasteThread, {
+      accountId: account._id,
+      url,
+      text: 'How do you dedupe a webhook? Edit: on retries.',
+    })
+    expect(again).toBe(first)
+    await t.finishAllScheduledFunctions(() => {})
+    const page = await view(t, account)
+    expect(page.waiting.map((reply) => [reply._id, reply.thread.text, reply.operatorAsked])).toEqual([
+      [first, 'How do you dedupe a webhook? Edit: on retries.', true],
+    ])
+    await expect(t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'Once more' })).rejects.toThrow(
+      'This thread already has a reply; it is on this page.'
+    )
   })
 
   it('keeps the sponsor within the dial over the drafts of one sweep and the drafts that wait', async () => {

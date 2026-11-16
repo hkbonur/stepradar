@@ -40,9 +40,18 @@ export const list = query({
       }
     }
     const now = Date.now()
+    // Two accounts can find the same thread; over every account it is listed once, under the account that found it freshest.
+    const seen = new Set<string>()
     return signals
       .map((signal) => ({ signal, freshness: signalFreshness(signal, now) }))
       .sort((a, b) => b.freshness - a.freshness || b.signal.foundAt - a.signal.foundAt)
+      .filter(({ signal }) => {
+        if (args.accountId !== undefined) return true
+        const thread = `${signal.source} ${signal.externalId}`
+        if (seen.has(thread)) return false
+        seen.add(thread)
+        return true
+      })
       .slice(0, LIST_LIMIT)
       .map(({ signal }) => {
         const account = listed.find((candidate) => candidate._id === signal.accountId)

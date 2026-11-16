@@ -1,13 +1,5 @@
 import { v } from 'convex/values'
-import {
-  EXPERIMENT_METRIC_LABELS,
-  METRIC_MIN_EVENTS,
-  experimentVerdict,
-  itemsNoun,
-  variantRate,
-  voiceStatsOf,
-  type ItemCounts,
-} from '@stepradar/shared'
+import { voiceStatsOf, type ItemCounts } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
@@ -19,7 +11,6 @@ import {
   type ItemRef,
   type ToMeasure,
 } from '../core/measure'
-import { analystDecisionNote, applyExperimentDecision, postModelStall, stopExperiment, variantStatsFor } from '../core/experiments'
 import { reviewStrategy as reviewStrategyRule, type ReviewOutcome } from '../core/strategy'
 import { accountBriefOf } from '../core/accounts'
 import { closeItemsWith } from '../core/checklist'
@@ -30,16 +21,16 @@ import { accountReachValidator, itemCountsValidator, itemRefValidator, voiceVali
 import { actionReader } from './connections'
 
 /**
- * The analyst (CONTEXT.md, "Agent"): reads the numbers, closes measured posts, decides experiments, reviews the strategy and learns
+ * The analyst (CONTEXT.md, "Agent"): reads the numbers, closes measured posts, reviews the strategy and learns
  * the voice. A thrown error fails the job in dispatch.ts.
  */
 
 /**
  * The analyst's read of an account's numbers: each post and reply in its
  * measurement window (core/measure.ts) and the account's karma or followers
- * through its reader, then closes the items past their window and asks
- * about the experiments. A reader that cannot read numbers leaves them to
- * the operator, and the pull closes and decides all the same.
+ * through its reader, then closes the items past their window. A reader
+ * that cannot read numbers leaves them to the operator, and the pull closes
+ * all the same.
  */
 export const pullMetrics = internalAction({
   args: { accountId: v.id('accounts') },
@@ -53,7 +44,6 @@ export const pullMetrics = internalAction({
     const reach = reader.account ? await reader.account(account.handle) : null
     await ctx.runMutation(internal.internal.analyst.storeNumbers, { accountId, numbers, removed, reach, mock })
     const measured = await ctx.runMutation(internal.internal.analyst.closeMeasured, { accountId })
-    await ctx.runMutation(internal.internal.analyst.evaluateExperiments, { accountId })
     return { counted: numbers.length, removed: removed.length, measured }
   },
 })
@@ -106,72 +96,11 @@ export const closeMeasured = internalMutation({
 })
 
 /**
- * The verdict on the account's running experiments, after every metrics
- * pull, asked once every variant has its items (shared `experimentVerdict`):
- * asking again with each new item would find a winner by chance. A decision
- * lands through core `applyExperimentDecision`, the one place a decision
- * lands for the analyst and the operator alike: the winner becomes the
- * account's default for the dimension, a learning, a journal entry and one
- * chat message. The winner's rate and the runner-up's, at the moment of the
- * decision, go with it, so the strategy review can tell when later data
- * contradicts the winner, and the runner-up's key, which a re-test runs
- * against. A test with no clear winner stops, and the account's one slot is
- * free for the next.
- */
-export const evaluateExperiments = internalMutation({
-  args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<{ decided: number }> => {
-    const experiments = await ctx.db
-      .query('experiments')
-      .withIndex('by_account_status', (q) => q.eq('accountId', args.accountId).eq('status', 'running'))
-      .collect()
-    let decided = 0
-    for (const experiment of experiments) {
-      const stalled = await postModelStall(ctx, experiment, Date.now())
-      if (stalled !== null) {
-        await stopExperiment(ctx, experiment._id, { actor: 'analyst', why: stalled })
-        continue
-      }
-      const stats = await variantStatsFor(ctx, experiment)
-      const verdict = experimentVerdict(stats, {
-        minItems: experiment.minItems,
-        minConfidence: experiment.minConfidence,
-        minEvents: METRIC_MIN_EVENTS[experiment.metric],
-      })
-      if (verdict.kind === 'waiting') continue
-      if (verdict.kind === 'inconclusive') {
-        const why = `Every variant reached ${experiment.minItems} ${itemsNoun(experiment.kind)} and none led on ${EXPERIMENT_METRIC_LABELS[experiment.metric]} with ${Math.round(experiment.minConfidence * 100)}% confidence.`
-        await stopExperiment(ctx, experiment._id, { actor: 'analyst', why })
-        continue
-      }
-      const decision = verdict.decision
-      if (!experiment.variants.some((variant) => variant.key === decision.winnerKey))
-        throw new Error(`experiment ${experiment._id} was decided for "${decision.winnerKey}", which is not one of its variants`)
-      // The same order decideExperiment ranks by, so the runner-up is the variant the winner was tested against.
-      const ranked = [...stats].sort((a, b) => variantRate(b) - variantRate(a))
-      const winnerStats = ranked.find((stat) => stat.key === decision.winnerKey)
-      const runnerUp = ranked.find((stat) => stat.key !== decision.winnerKey)
-      if (!winnerStats || !runnerUp)
-        throw new Error(`experiment ${experiment._id} was decided without a winner and a runner-up in its stats`)
-      await applyExperimentDecision(
-        ctx,
-        experiment,
-        { ...decision, winnerRate: variantRate(winnerStats), runnerUpRate: variantRate(runnerUp), runnerUpKey: runnerUp.key },
-        'analyst',
-        analystDecisionNote(experiment, decision)
-      )
-      decided += 1
-    }
-    return { decided }
-  },
-})
-
-/**
  * The weekly strategy review (docs/plan.md, v0.2 item 8). Every rule it
  * applies is deterministic code in core `reviewStrategy` (pillar weights,
- * publish hours, contradicted defaults, the next experiment), so the review
- * calls no model and runs in one mutation: its changes, journal entries and
- * chat message land together or not at all. The outcome is the job's result.
+ * community weights), so the review calls no model and runs in one mutation:
+ * its changes, journal entries and chat message land together or not at all.
+ * The outcome is the job's result.
  */
 export const reviewStrategy = internalMutation({
   args: { accountId: v.id('accounts') },

@@ -4,7 +4,6 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import type { AccountBrief, PostBrief } from '../providers/llm/types'
-import { addDays, dayKey, weekStart } from './dates'
 import { openFirstItems } from './checklist'
 import { communitiesOf } from './communities'
 import { accountReader, openConnectItem } from './connections'
@@ -83,40 +82,58 @@ export async function createAccount(ctx: MutationCtx, workspace: Doc<'workspaces
   return account
 }
 
-/**
- * The rest of this week and the whole of next: an account's first plan, and
- * its plan again once a community ends its wait (`endsWait`). The Monday plan
- * covers the week after it, so an account made mid-week would otherwise wait
- * until then for next week's posts. The planner never schedules a day already
- * gone.
- */
-export async function planTwoWeeks(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<Id<'jobs'>[]> {
-  const thisWeek = weekStart(dayKey(now, account.timezone))
-  const jobs: Id<'jobs'>[] = []
-  for (const start of [thisWeek, addDays(thisWeek, 7)]) {
-    jobs.push(await enqueueJob(ctx, { kind: 'plan_week', accountId: account._id, weekStart: start }))
-  }
-  return jobs
-}
-
 /** Why the account plans no post (core/planner `planWaits`), read against its communities; null when it can. */
 export async function planWaitsOf(ctx: Reader, account: Doc<'accounts'>): Promise<string | null> {
   return planWaits(placeOf(account), account.cadence, await communitiesOf(ctx, account._id))
-}
-
-/**
- * Makes a change to the account's communities and says whether it ended the
- * plan's wait: a first community met, or the one the operator looked at
- * after it removed something. The caller then plans two weeks.
- */
-export async function endsWait(ctx: MutationCtx, account: Doc<'accounts'>, change: () => Promise<void>): Promise<boolean> {
-  const waited = (await planWaitsOf(ctx, account)) !== null
-  await change()
-  return waited && (await planWaitsOf(ctx, account)) === null
 }
 
 /** The affiliation line names the sponsor (shared `affiliationProblems`), however the account is saved. */
 export function assertAffiliation(line: string, sponsorName: string): void {
   const [problem] = affiliationProblems(line, sponsorName)
   if (problem) throw refusal(problem)
+}
+
+/** How many rows one page of an account's deletion removes, inside a mutation's write limit. */
+const DELETE_PAGE = 400
+
+/** Every table that keeps rows of an account, each read by an index that starts with the account. */
+const ACCOUNT_ROWS = [
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('posts').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('replies').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('comments').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('signals').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountPosts').withIndex('by_account_posted', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountCounts').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('metricSnapshots').withIndex('by_account_time', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountSnapshots').withIndex('by_account_time', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('links').withIndex('by_account_kind', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('linkClicks').withIndex('by_account_time', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('journal').withIndex('by_account_time', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('memories').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('notifications').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('directives').withIndex('by_account_active', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('messages').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('connections').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('communities').withIndex('by_account_name', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('checklistItems').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('suggestionRounds').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('jobs').withIndex('by_account', (q) => q.eq('accountId', id)),
+] as const
+
+/**
+ * One page of deleting an account (private/accounts.ts `remove`): up to
+ * DELETE_PAGE of the rows Stepradar keeps of it, table by table, and once
+ * none is left the account itself. Says whether more remains. Only
+ * Stepradar forgets the account: nothing on its platform is touched.
+ */
+export async function deleteAccountPage(ctx: MutationCtx, accountId: Id<'accounts'>): Promise<{ more: boolean }> {
+  let left = DELETE_PAGE
+  for (const rowsOf of ACCOUNT_ROWS) {
+    const rows = await rowsOf(ctx, accountId).take(left)
+    for (const row of rows) await ctx.db.delete(row._id)
+    left -= rows.length
+    if (left === 0) return { more: true }
+  }
+  await ctx.db.delete(accountId)
+  return { more: false }
 }

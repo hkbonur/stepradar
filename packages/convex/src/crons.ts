@@ -17,16 +17,14 @@ crons.interval('find what was posted', { minutes: 10 }, internal.internal.schedu
 crons.interval('read comments and mentions', { minutes: 10 }, internal.internal.schedule.pollComments, {})
 // Push what is due: each notification is scheduled for its time, and this sweeps up any a failed run left queued.
 crons.interval('push due notifications', { minutes: 10 }, internal.internal.push.sendDue, {})
-crons.daily('pull metrics and decide experiments', { hourUTC: 5, minuteUTC: 0 }, internal.internal.schedule.pullMetrics, {})
+crons.daily('pull metrics', { hourUTC: 5, minuteUTC: 0 }, internal.internal.schedule.pullMetrics, {})
 // After the comments are read, so the brief and the problem log see this morning's.
 crons.daily('morning sweep: signals, brief, problem log', { hourUTC: 6, minuteUTC: 15 }, internal.internal.schedule.morningSweep, {})
-// After the sweep, so each post's last check and the writer read this morning's research.
+// Only the posts the operator asked for (ADR 0006): no plan is made on a schedule. After the sweep, so each post's last check and the writer read this morning's research.
 crons.daily("write tomorrow's posts", { hourUTC: 7, minuteUTC: 30 }, internal.internal.schedule.writeDuePosts, {})
 // Every hour, for the accounts whose local morning it is (core/notifications.ts, DIGEST_HOUR).
 crons.hourly('morning digest', { minuteUTC: 0 }, internal.internal.notifications.morningDigest, {})
-// The review runs half an hour before planning, so next week's plan follows its pillar weights and defaults.
 crons.weekly('review every strategy', STRATEGY_REVIEW_SLOT, internal.internal.schedule.reviewStrategies, {})
-crons.weekly('plan next week', { dayOfWeek: 'monday', hourUTC: 7, minuteUTC: 0 }, internal.internal.schedule.planNextWeek, {})
 crons.daily('age out unused signals', { hourUTC: 3, minuteUTC: 0 }, internal.internal.schedule.ageOutSignals, {})
 
 export default crons

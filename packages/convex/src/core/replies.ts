@@ -1,28 +1,19 @@
 import {
   MEASUREMENT_WINDOW_MS,
   REPLY_EVENTS,
-  REPLY_PEER_MAX,
-  STANDOUT_AGE_MS,
-  STANDOUT_COMMENTS_MAX,
   REPLY_STATUS_LABELS,
   canApplyReply,
   communityLabel,
-  effectiveVariant,
   fitVerdict,
   heardVerdict,
-  isReplyExperimentKind,
-  isReplyTargetKey,
-  leastAssigned,
   replyProblems,
   type HeardFit,
   type HeardThread,
   risingRead,
   type RisingRead,
   type ThreadLink,
-  type Platform,
   type HeardVerdict,
   type ReplyStatus,
-  type ReplyTargetKey,
   byReach,
   editShareOf,
   staleAt,
@@ -43,7 +34,6 @@ import { dayKey, instantAt } from './dates'
 import { replyBudget } from './formats'
 import { commentWaits, followAnswer } from './comments'
 import { communitiesOf, sameCommunity } from './communities'
-import { experimentLoader, taggedVariant } from './variants'
 import { postedLinkOf } from './posts'
 import { workspaceOf } from './workspace'
 
@@ -72,7 +62,7 @@ const STALE_REASON = 'Went stale: nobody posted it within a day, and the convers
 
 /** A reply's moves, each an event of the shared table (REPLY_EVENTS) with the fields it carries. */
 type ReplyEvent =
-  | { type: 'written'; text: string; at: number }
+  | { type: 'written'; text: string; note: string; at: number }
   | { type: 'passed'; reason: string; at: number }
   | { type: 'stale' }
   | { type: 'posted'; text: string; posted: Posted }
@@ -84,7 +74,7 @@ type ReplyEvent =
 function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
   switch (event.type) {
     case 'written':
-      return { text: event.text, writtenAt: event.at }
+      return { text: event.text, judgeNote: event.note, writtenAt: event.at }
     case 'passed':
       return { skipReason: event.reason, writtenAt: event.at }
     case 'stale':
@@ -96,7 +86,7 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
     case 'skipped':
       return { skipReason: 'You passed on it.' }
     case 'asked':
-      return { operatorAsked: true, skipReason: undefined, text: '' }
+      return { operatorAsked: true, skipReason: undefined, text: '', judgeNote: undefined }
     case 'measured':
       return {}
   }
@@ -166,81 +156,6 @@ export interface RisingThread {
   minutes: number
 }
 
-/** The variant a reply carries from the reply experiment that ran when it was heard. */
-interface ReplyTag {
-  experimentId: Id<'experiments'>
-  variantKey: string
-}
-
-/**
- * What one sweep answers and how (the reply dimensions). The target picks
- * among the found posts: every one, the most reach first, or only where a
- * reply stands out (`targeted`). A running reply target experiment picks the
- * sweep's target by its variants, balanced by the replies each already has,
- * and every reply to a found post it keeps carries that variant; otherwise
- * the target in force does (shared `effectiveVariant`). A running experiment
- * on another reply dimension (style, length, sponsor mention) gives each kept
- * reply a variant the same way, one reply at a time. A post experiment tags
- * no reply.
- */
-interface SweepPlan {
-  target: ReplyTargetKey
-  targetTag: ReplyTag | null
-  /** The running experiment on a reply dimension the writer reads, whose variants the kept replies take in turn. */
-  styles: { experimentId: Id<'experiments'>; keys: string[]; assigned: Record<string, number> } | null
-}
-
-async function sweepPlan(ctx: Reader, account: Doc<'accounts'>): Promise<SweepPlan> {
-  const running = await ctx.db
-    .query('experiments')
-    .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'running'))
-    .first()
-  const inForce = targetKey(effectiveVariant('reply_target', {}, account.strategy?.defaults).key)
-  if (!running || !isReplyExperimentKind(running.kind)) return { target: inForce, targetTag: null, styles: null }
-  const keys = running.variants.map((variant) => variant.key)
-  const assigned: Record<string, number> = {}
-  const tagged = await ctx.db
-    .query('replies')
-    .withIndex('by_experiment', (q) => q.eq('experimentId', running._id))
-    .collect()
-  for (const reply of tagged) {
-    if (reply.variantKey === undefined) continue
-    assigned[reply.variantKey] = (assigned[reply.variantKey] ?? 0) + 1
-  }
-  if (running.kind === 'reply_target') {
-    const variantKey = leastAssigned(keys, assigned)
-    return { target: targetKey(variantKey), targetTag: { experimentId: running._id, variantKey }, styles: null }
-  }
-  return { target: inForce, targetTag: null, styles: { experimentId: running._id, keys, assigned } }
-}
-
-/** `startExperiment` takes only reply targets the listener knows, and the default came from one, so another key is a bug. */
-function targetKey(key: string): ReplyTargetKey {
-  if (!isReplyTargetKey(key)) throw new Error(`"${key}" is no reply target the listener knows`)
-  return key
-}
-
-/**
- * Whether a found post is one the target answers: under `reach`, every one;
- * where a reply stands out, on X an author under REPLY_PEER_MAX followers,
- * on Reddit, Hacker News and forums a thread younger than STANDOUT_AGE_MS
- * with at most STANDOUT_COMMENTS_MAX comments when heard.
- */
-function targeted(target: ReplyTargetKey, platform: Platform, post: HeardThread, now: number): boolean {
-  if (target === 'reach') return true
-  if (platform === 'x') return post.reach !== null && post.reach < REPLY_PEER_MAX
-  return now - post.postedAt < STANDOUT_AGE_MS && post.comments !== null && post.comments <= STANDOUT_COMMENTS_MAX
-}
-
-/** The variant a kept reply carries: the sweep's target for a reply to a found post, else the next balanced style, else none. */
-function tagFor(plan: SweepPlan, post: HeardThread): ReplyTag | null {
-  if (plan.targetTag !== null) return post.origin === 'search' ? plan.targetTag : null
-  if (plan.styles === null) return null
-  const variantKey = leastAssigned(plan.styles.keys, plan.styles.assigned)
-  plan.styles.assigned[variantKey] = (plan.styles.assigned[variantKey] ?? 0) + 1
-  return { experimentId: plan.styles.experimentId, variantKey }
-}
-
 /**
  * The rules' verdict on each heard post (shared `heardVerdict`): whose it is,
  * how old, how much reach, whether it was answered already or names the
@@ -286,13 +201,10 @@ export async function ruledHeard(
  * waits for the writer, a post naming the sponsor is passed on with the
  * reason, everything else is dropped unseen, by the rules (`ruledHeard`) or
  * by the classifier's read (shared `fitVerdict`). Every row keeps the read;
- * Today ranks drafts by it (docs/plan.md, slice 7). Found
- * posts are kept by the sweep's target (`SweepPlan`), the ones with the most
- * reach first, at most REPLY_SEARCH_PER_SWEEP a sweep; a mention or a reply
- * under the account's post is always kept. A kept reply carries the variant a
- * running reply experiment gives it; a passed one carries none, since only
- * the operator can ask for it. Drafts nobody posted within a day go stale
- * first.
+ * Today ranks drafts by it (docs/plan.md, slice 7). Of the found
+ * posts the ones with the most reach are kept first, at most
+ * REPLY_SEARCH_PER_SWEEP a sweep; a mention or a reply under the account's
+ * post is always kept. Drafts nobody posted within a day go stale first.
  */
 export async function storeHeard(
   ctx: MutationCtx,
@@ -312,7 +224,6 @@ async function storeJudged(
   args: { heard: { post: HeardThread; fit: HeardFit }[]; now: number; mock: boolean }
 ): Promise<HeardOutcome> {
   const stale = await skipStale(ctx, account._id, args.now)
-  const plan = await sweepPlan(ctx, account)
   const ruled = await ruledHeard(
     ctx,
     account,
@@ -323,12 +234,10 @@ async function storeJudged(
   const judged = args.heard.map(({ post, fit }, index) => {
     const verdict = ruled[index]?.verdict
     if (verdict === undefined) throw new Error(`the rules judged ${ruled.length} of ${args.heard.length} heard posts`)
-    return { post, fit, verdict: verdict.kind === 'keep' ? fitVerdict(fit) : verdict }
+    return { post, fit, verdict: verdict.kind === 'keep' ? fitVerdict(fit, post.origin) : verdict }
   })
   const found = judged
-    .filter(
-      ({ post, verdict }) => verdict.kind === 'keep' && post.origin === 'search' && targeted(plan.target, account.platform, post, args.now)
-    )
+    .filter(({ post, verdict }) => verdict.kind === 'keep' && post.origin === 'search')
     .sort((a, b) => byReach(a.post, b.post))
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
@@ -337,17 +246,16 @@ async function storeJudged(
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (verdict.kind === 'keep' && post.origin === 'search' && !found.some((candidate) => candidate.post === post)) continue
-    const tag = verdict.kind === 'keep' ? tagFor(plan, post) : null
-    // The comment count picked the target when it was heard; the reply keeps the thread as it was said.
-    const { origin, externalId, pillar, comments: _comments, ...thread } = post
+    // The comment count says whether the thread is rising (shared `risingRead`); the reply keeps the thread as it was said.
+    const { origin, externalId, pillar, comments: _comments, names, ...thread } = post
     const replyId = await ctx.db.insert('replies', {
       accountId: account._id,
       origin,
       inReplyTo: externalId,
       thread,
       pillar: pillar ?? undefined,
+      names,
       fit,
-      ...(tag === null ? {} : tag),
       status: verdict.kind === 'keep' ? 'heard' : 'skipped',
       text: '',
       skipReason: verdict.kind === 'skip' ? verdict.reason : undefined,
@@ -404,7 +312,7 @@ async function skipStale(ctx: MutationCtx, accountId: Id<'accounts'>, now: numbe
 }
 
 /** What the writer made of a heard post: the reply, or why the account passes on it. */
-export type WrittenReply = { kind: 'reply'; text: string } | { kind: 'skip'; reason: string }
+export type WrittenReply = { kind: 'reply'; text: string; note: string } | { kind: 'skip'; reason: string }
 
 /**
  * A written reply waits for the operator as a draft. A post the operator
@@ -414,7 +322,7 @@ export async function storeWritten(ctx: MutationCtx, replyId: Id<'replies'>, wri
   const reply = await replyOf(ctx, replyId)
   if (!canApplyReply(reply.status, 'written')) return reply.status
   if (written.kind === 'skip') return moveReply(ctx, reply, { type: 'passed', reason: written.reason, at: now })
-  return moveReply(ctx, reply, { type: 'written', text: written.text, at: now })
+  return moveReply(ctx, reply, { type: 'written', text: written.text, note: written.note, at: now })
 }
 
 /**
@@ -525,27 +433,18 @@ const HISTORY_ROWS = 30
 /**
  * The replies page: what waits for the operator, what is being written, what
  * the operator posted with what it brought back, and what the
- * account passed on and why. A reply heard during a reply experiment names
- * the variant it tests.
+ * account passed on and why.
  */
-/** A reply as a page shows it: the row, the variant of the experiment it tests, and whether it asks for its link. */
-export type ReplyRow = Doc<'replies'> & { variant: { label: string } | null; asksForLink: boolean }
+/** A reply as a page shows it: the row, and whether it asks for its link. */
+export type ReplyRow = Doc<'replies'> & { asksForLink: boolean }
 
 /** The rows of the replies page and Today, read the same way. */
-export async function replyRowsOf(ctx: Reader, rows: Doc<'replies'>[], now: number): Promise<ReplyRow[]> {
-  const experimentOf = experimentLoader(ctx)
-  const out: ReplyRow[] = []
-  for (const reply of rows) {
-    const experiment = reply.experimentId === undefined ? null : await experimentOf(reply.experimentId)
-    const variant = taggedVariant(reply, experiment)
-    out.push({ ...reply, variant: variant === undefined ? null : { label: variant.label }, asksForLink: asksForLink(reply, now) })
-  }
-  return out
+export function replyRowsOf(rows: Doc<'replies'>[], now: number): ReplyRow[] {
+  return rows.map((reply) => ({ ...reply, asksForLink: asksForLink(reply, now) }))
 }
 
 export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: number) {
-  const withVariant = (rows: Doc<'replies'>[]) => replyRowsOf(ctx, rows, now)
-  const of = async (status: ReplyStatus) => withVariant(await repliesWithStatus(ctx, account._id, status))
+  const of = async (status: ReplyStatus) => replyRowsOf(await repliesWithStatus(ctx, account._id, status), now)
   // Sorted copies, largest first: the history by when it happened.
   const by = <T extends Doc<'replies'>>(rows: T[], key: (reply: T) => number) => [...rows].sort((a, b) => key(b) - key(a))
   return {
@@ -553,7 +452,7 @@ export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: nu
     // What the operator asked for first, then the threads that reach most.
     waiting: (await of('draft')).sort((a, b) => Number(b.operatorAsked) - Number(a.operatorAsked) || byReach(a.thread, b.thread)),
     beingWritten: await of('heard'),
-    posted: by(await withVariant(await postedReplies(ctx, account._id)), wentOutAt).slice(0, HISTORY_ROWS),
+    posted: by(replyRowsOf(await postedReplies(ctx, account._id), now), wentOutAt).slice(0, HISTORY_ROWS),
     skipped: by(await of('skipped'), (reply) => reply.writtenAt ?? reply.heardAt).slice(0, HISTORY_ROWS),
   }
 }
@@ -574,7 +473,13 @@ export async function storePasted(
     .query('replies')
     .withIndex('by_account_target', (q) => q.eq('accountId', account._id).eq('inReplyTo', pasted.link.externalId))
     .first()
-  if (existing) throw refusal('This thread already has a reply; it is on this page.')
+  if (existing) {
+    if (existing.status !== 'skipped') throw refusal('This thread already has a reply; it is on this page.')
+    // A thread the account passed on or let go stale, picked now: asked for again, with the thread as it reads now.
+    await ctx.db.patch(existing._id, { thread: { ...existing.thread, text: pasted.text }, fit: pasted.fit, heardAt: now })
+    await askForReply(ctx, existing._id)
+    return existing._id
+  }
   const replyId = await ctx.db.insert('replies', {
     accountId: account._id,
     origin: 'pasted',

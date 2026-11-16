@@ -1,5 +1,6 @@
 import {
   type AccountReach,
+  type DiscussionPost,
   type HeardThread,
   type ImportedPost,
   type ItemCounts,
@@ -42,6 +43,14 @@ export interface SearchQuery {
    * all, since an answered question still says what people ask.
    */
   open?: true
+  /**
+   * The terms are names and phrases from the sponsor's profile, to find as
+   * they are said: a competitor someone recommends, what people call what
+   * the sponsor does. A reader that otherwise reads every new thread
+   * whatever the terms (a Discourse forum) searches these, in topics and in
+   * the answers under them.
+   */
+  named?: true
 }
 
 /** A thread a search found: what it said and where, how many answered it, and what it is about. */
@@ -126,12 +135,6 @@ export interface PlatformReader {
   readonly name: string
   /** Threads about the terms: what the listener answers and the researcher learns from. */
   readonly search?: (query: SearchQuery) => Promise<FoundThread[]>
-  /**
-   * Set where `search` reads the newest threads whatever the query's terms
-   * (a Discourse forum): a second query with other terms would find the same
-   * threads there, so it is asked once (found.ts `askedTerms`).
-   */
-  readonly searchIgnoresTerms?: true
   /** What is said to the account: posts that mention it and comments under its posts, newest first. */
   readonly mentions?: (query: MentionsQuery) => Promise<HeardMention[]>
   /** The account's own posts, newest first, a thread folded into its root as shared `parseXArchive` does: the history import. */
@@ -147,6 +150,19 @@ export interface PlatformReader {
   readonly account?: (handle: string) => Promise<AccountReach>
   /** A community's rules, as text the classifier reads. */
   readonly rules?: (community: string) => Promise<string>
+  /**
+   * The whole text of one thread or post, by its id, for a reply the
+   * operator asks for on a signal, which keeps only a thread's first lines.
+   * Null when the platform no longer shows it.
+   */
+  readonly text?: (externalId: string) => Promise<string | null>
+  /**
+   * The rest of the discussion an item is in, oldest first, by the item's
+   * id: the answers a thread already has, or the thread a comment is part
+   * of. The writer reads it just before it writes, so a reply repeats
+   * nothing already said. Null when the platform no longer shows the thread.
+   */
+  readonly discussion?: (externalId: string) => Promise<DiscussionPost[] | null>
   /**
    * Where a thread was said, by the platform's id, for a pasted link that
    * does not say: a forum's links name no category. Null where the thread

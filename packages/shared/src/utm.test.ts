@@ -2,20 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { buildAttributedUrl, makeSlug, slugify } from './utm'
 
 describe('buildAttributedUrl', () => {
-  it('names the account, its place, the post and the variant', () => {
+  it('names the account, its place and the post', () => {
     const url = new URL(
       buildAttributedUrl('https://formstep.io/?ref=x', {
         accountHandle: 'automation.ada',
         medium: 'x',
         postSlug: 'n8n-webhook-retries',
-        variantKey: 'wrong',
       })
     )
     expect(url.searchParams.get('ref')).toBe('x')
     expect(url.searchParams.get('utm_source')).toBe('automation.ada')
     expect(url.searchParams.get('utm_medium')).toBe('x')
     expect(url.searchParams.get('utm_campaign')).toBe('n8n-webhook-retries')
-    expect(url.searchParams.get('utm_content')).toBe('wrong')
+    expect(url.searchParams.has('utm_content')).toBe(false)
   })
 })
 

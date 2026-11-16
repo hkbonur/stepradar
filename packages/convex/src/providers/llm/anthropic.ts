@@ -16,7 +16,12 @@ import {
   type ChatIntent,
   type Habit,
   type AccountProposal,
+  type DiscussionAgent,
+  type DiscussionPost,
+  AGENT_ROLE_LABELS,
+  SUGGESTION_KINDS,
   type ReplyOrigin,
+  type ReplyThread,
   TALKING_POINTS_MAX,
   handleOf,
   type DraftShape,
@@ -51,8 +56,11 @@ import {
   type PostedLately,
   type ProfileBrief,
   type ProposalBrief,
+  type DiscussionBrief,
   type ReplyBrief,
   type ReplyDraft,
+  type ReplyJudgeBrief,
+  type ReplyJudgment,
   type AccountBrief,
   type TaskReportArgs,
   type TaskSignal,
@@ -82,6 +90,19 @@ const replyDraftSchema = z.object({
   skip: z.boolean(),
   reason: z.string(),
   text: z.string(),
+})
+
+// Structured outputs drop array bounds from the schema they send, so the count is said in the prompt and cut after parsing (shared `heldSuggestions`).
+const drawnSuggestionsSchema = z.object({
+  suggestions: z.array(z.object({ kind: z.enum(SUGGESTION_KINDS), signal: z.string(), title: z.string(), why: z.string() })),
+})
+
+const replyJudgmentSchema = z.object({
+  answersQuestion: z.boolean(),
+  addsSomething: z.boolean(),
+  standsUp: z.boolean(),
+  note: z.string(),
+  fix: z.string(),
 })
 
 // Structured outputs drop array bounds from the schema they send, so the trait count is said in the prompt and checked after parsing.
@@ -152,8 +173,8 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
             role: 'user',
             content: [
               `Intent: ${POST_INTENT_LABELS[brief.intent]}. ${POST_INTENT_BRIEFS[brief.intent]}`,
-              `Hook: ${brief.hook.description}`,
-              `Ending: ${brief.callToAction.description}`,
+              `Hook: ${brief.hook}`,
+              `Ending: ${brief.callToAction}`,
               postShapeInstruction(brief),
               brief.community?.rules
                 ? `The rules of ${communityLabel(brief.account.platform, brief.community.name)}, which win over anything else here:\n${brief.community.rules}`
@@ -219,18 +240,78 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
         fix: fix.trim(),
       }
     },
+    async discuss(brief) {
+      const response = await anthropicClient(keys).messages.create({
+        model: MODEL,
+        max_tokens: 1500,
+        output_config: { effort: 'medium' },
+        system: [
+          { type: 'text', text: `${DISCUSSION_ROLES[brief.agent](brief)}\n\n${DISCUSSION_RULES}`, cache_control: { type: 'ephemeral' } },
+        ],
+        messages: [{ role: 'user', content: discussionMaterial(brief) }],
+      })
+      if (response.stop_reason === 'refusal') throw new Error(`The ${brief.agent} declined to take part in the discussion`)
+      const text = response.content.find((block) => block.type === 'text')
+      if (!text) throw new Error(`The ${brief.agent} said nothing in the discussion`)
+      return text.text
+    },
+    async drawSuggestions(brief) {
+      const response = await anthropicClient(keys).messages.parse({
+        model: MODEL,
+        max_tokens: 2000,
+        output_config: { effort: 'medium', format: zodOutputFormat(drawnSuggestionsSchema) },
+        system: [{ type: 'text', text: DRAW_SYSTEM, cache_control: { type: 'ephemeral' } }],
+        messages: [{ role: 'user', content: discussionMaterial(brief) }],
+      })
+      if (response.stop_reason === 'refusal') throw new Error('The model declined to draw the suggestions')
+      if (!response.parsed_output) throw new Error('The model returned no parseable suggestions')
+      return response.parsed_output.suggestions
+    },
+    async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
+      const response = await anthropicClient(keys).messages.parse({
+        model: MODEL,
+        max_tokens: 2000,
+        output_config: { effort: 'medium', format: zodOutputFormat(replyJudgmentSchema) },
+        system: [{ type: 'text', text: REPLY_JUDGE_SYSTEM, cache_control: { type: 'ephemeral' } }],
+        messages: [
+          {
+            role: 'user',
+            content: [
+              `The reply goes out on ${brief.account.placeName}, from an account in the niche "${brief.account.niche}".`,
+              threadBlock(brief.thread),
+              brief.discussion === null
+                ? 'What others answered in the thread was not read, so judge what the draft adds against the thread alone.'
+                : brief.discussion.length === 0
+                  ? 'Nobody has answered the thread yet.'
+                  : `What the discussion already holds, oldest first:\n${discussionBlock(brief.discussion)}`,
+              `<draft>\n${brief.draft}\n</draft>`,
+            ].join('\n\n'),
+          },
+        ],
+      })
+      if (response.stop_reason === 'refusal') throw new Error('The model declined to judge this reply')
+      if (!response.parsed_output) throw new Error('The model returned no parseable judgment of the reply')
+      const { answersQuestion, addsSomething, standsUp, note, fix } = response.parsed_output
+      const passes = answersQuestion && addsSomething && standsUp
+      if (!passes && fix.trim() === '') throw new Error('The judge failed the reply without saying what to fix')
+      return { passes, note: note.trim(), fix: fix.trim() }
+    },
     async writeReply(brief: ReplyBrief): Promise<ReplyDraft> {
       const response = await anthropicClient(keys).messages.parse({
         model: MODEL,
         max_tokens: 4000,
-        output_config: { effort: 'low', format: zodOutputFormat(replyDraftSchema) },
+        // A reply is read by the person who asked and by the place's regulars: it gets the writer's full care.
+        output_config: { effort: 'high', format: zodOutputFormat(replyDraftSchema) },
         system: [{ type: 'text', text: postSystem(brief.account), cache_control: { type: 'ephemeral' } }],
         messages: [
           {
             role: 'user',
             content: [
               `Write a reply on ${brief.account.placeName} to this thread${threadPlace(brief)}. ${ORIGIN_CONTEXT[brief.origin]}${brief.pillar === null ? '' : ` Your pillar it touches: ${brief.pillar}.`}`,
-              `<thread>\n${brief.thread.title === null ? '' : `${brief.thread.title}\n\n`}${brief.thread.text}\n</thread>`,
+              threadBlock(brief.thread),
+              discussionInstruction(brief.discussion),
+              namedInstruction(brief),
+              REPLY_QUALITY,
               brief.community === null
                 ? ''
                 : `The rules of ${communityLabel(brief.platform, brief.community.name)}, which win over anything else here:\n${brief.community.rules}`,
@@ -244,10 +325,10 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
               brief.operatorAsked
                 ? 'Your operator asked you to answer this thread, so answer it: skip is false.'
                 : 'Pass on the thread (skip true, with a one-sentence reason in your own words) when one of your rules says not to answer it, or when you have nothing worth adding. Otherwise skip is false and the reason is empty.',
-              `Reply style: ${brief.style.description}`,
-              `Reply length: ${brief.length.description}`,
+              'Choose how to answer from what the thread needs: name the fix, when the thread gives enough to name it; ask one question back, when the answer turns on a detail it leaves out. Never claim an experience, a client or a result that your bible and memory do not give you.',
+              'Make it as long as the answer needs and no longer: usually two to five sentences.',
               SHAPE_INSTRUCTIONS[PLATFORM_DRAFT_SHAPES[brief.platform]](brief),
-              brief.problems.length > 0 ? `Your last draft broke these rules. Fix every one:\n- ${brief.problems.join('\n- ')}` : '',
+              brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',
             ]
               .filter(Boolean)
               .join('\n\n'),
@@ -548,17 +629,15 @@ function problemsInstruction(research: WriterResearch): string {
 /**
  * The account's memory (core/memory.ts `writerMemory`): the goal and where it
  * stands, the operator's rules, which the draft never breaks, the facts it
- * knows, and what its own experiments and reviews showed. Each part is left
- * out while it is empty.
+ * knows, and what its own reviews showed. Each part is left out while it is
+ * empty.
  */
 function memoryInstruction(memory: WriterMemory): string {
   return [
     `The goal you work toward: ${memory.goal}.${memory.standing === null ? '' : ` Where you stand: ${memory.standing}`}`,
     memory.rules.length > 0 ? `Rules you keep, from your memory; never break one:\n- ${memory.rules.join('\n- ')}` : '',
     memory.facts.length > 0 ? `What you know about your audience and your niche:\n- ${memory.facts.join('\n- ')}` : '',
-    memory.learnings.length > 0
-      ? `What you have learned from your own experiments and reviews, newest first:\n- ${memory.learnings.join('\n- ')}`
-      : '',
+    memory.learnings.length > 0 ? `What you have learned from your own reviews, newest first:\n- ${memory.learnings.join('\n- ')}` : '',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -657,6 +736,87 @@ function threadPlace(brief: ReplyBrief): string {
 }
 
 /** Where the post came from, as the writer reads it: whether its author knows the account. */
+/** Who each agent is in a suggestion discussion, and what it is there to say (ADR 0006). */
+const DISCUSSION_ROLES: Record<DiscussionAgent, (brief: DiscussionBrief) => string> = {
+  researcher: (brief) =>
+    `You are the researcher on the desk of ${brief.account.name} (${handleOf(brief.account)}), an account on ${brief.account.placeName} in the niche "${brief.account.niche}". You found the signals below. Say what people there need right now: the two to four needs the signals show most clearly, each with the signals that show it, the most pressing first. Say which signals are noise (an advert, a job post, a showcase nobody asked for) and should be left alone.`,
+  analyst: (brief) =>
+    `You are the analyst on the desk of ${brief.account.name} (${handleOf(brief.account)}), an account on ${brief.account.placeName} in the niche "${brief.account.niche}". You know what the account already posted and answered. Weigh what the researcher said against that: which needs the account already spoke to, which it has standing to speak on from its niche and pillars (${brief.account.pillars.join('; ')}), and which are not worth its name. Disagree with the researcher where the evidence is one thin signal.`,
+  writer: (brief) =>
+    `You are the writer on the desk of ${brief.account.name} (${handleOf(brief.account)}), an account on ${brief.account.placeName}. You write its replies and posts, and your operator posts each one by hand under their own name. From what the researcher and the analyst said, say what you would actually write: for a thread still open, the one thing a reply would add; for a need several signals share, a post and its angle. Replies to other people's threads come first: propose a post only where a need has no thread to answer it in. Say what you would not write and why: it would read as promotion, the thread is answered, or you have nothing true to add. ${brief.sponsorName} (${brief.sponsorPitch}) is named only where a thread asks for what it does or weighs a product like it.`,
+}
+
+const DISCUSSION_RULES = [
+  'This is a working discussion among three colleagues, read afterwards by your operator. Speak in your own voice, in plain words, in at most 150 words.',
+  'Cite each signal you speak of by its id in square brackets, like [s3]. Say nothing a signal does not support, and never invent a thread, a number or an experience.',
+  'Answer what was said before you where you agree or disagree; do not repeat it.',
+].join('\n')
+
+const DRAW_SYSTEM = [
+  'You close a discussion among a researcher, an analyst and a writer about what one account should answer or post next. Draw the suggestions the discussion supports, the most worth doing first, at most five; fewer is better than weak ones, and none is a valid answer.',
+  "Each suggestion is one of: reply (answer the thread of one signal; only a signal marked as a thread) or post (a post of the account's own on what one signal shows).",
+  'For each: kind; signal, the id of the one signal it stands on, as written (s3); title, what to do in at most twelve words; why, one or two sentences on the need and on what the account adds.',
+  'Suggest only what the writer said it would write and the analyst did not rule out. Never suggest two things on one signal.',
+].join('\n')
+
+/** What every turn of a discussion reads: the signals, the problems, what the account posted and answered, and what was said so far. */
+function discussionMaterial(brief: DiscussionBrief): string {
+  const signals = brief.signals.map(
+    (signal) =>
+      `[${signal.id}] ${signal.source}, ${signal.ageHours}h old${signal.thread ? ', a thread a reply can answer' : ''}: ${signal.title}\n${signal.summary}`
+  )
+  return [
+    signals.length > 0 ? `The signals, freshest first:\n${signals.join('\n\n')}` : 'No signal was found lately.',
+    brief.problems.length > 0 ? `What people keep asking, from the problem log:\n- ${brief.problems.join('\n- ')}` : '',
+    brief.posted.length > 0
+      ? `What the account posted lately, newest first:\n<posted>\n${brief.posted.join('\n---\n')}\n</posted>`
+      : 'The account has posted nothing yet.',
+    brief.answered.length > 0 ? `Threads a reply of the account's already waits on or went out to:\n- ${brief.answered.join('\n- ')}` : '',
+    brief.said.length > 0
+      ? `The discussion so far:\n${brief.said.map((turn) => `${AGENT_ROLE_LABELS[turn.agent]}: ${turn.text}`).join('\n\n')}`
+      : 'You speak first.',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** The thread a reply answers, as the writer and the judge read it. */
+function threadBlock(thread: ReplyThread): string {
+  return `<thread>\n${thread.title === null ? '' : `${thread.title}\n\n`}${thread.text}\n</thread>`
+}
+
+function discussionBlock(discussion: DiscussionPost[]): string {
+  const posts = discussion.map((post) => `${post.author}${post.accepted ? ' (accepted as the answer)' : ''}: ${post.text}`)
+  return `<discussion>\n${posts.join('\n---\n')}\n</discussion>`
+}
+
+/** What the discussion already holds, so the reply repeats none of it. */
+function discussionInstruction(discussion: DiscussionPost[] | null): string {
+  if (discussion === null) return 'You were not shown what others already answered in the thread.'
+  if (discussion.length === 0) return 'Nobody has answered the thread yet.'
+  return `What the discussion already holds besides the post you answer, oldest first. Repeat none of it: add what is missing, or say where an answer goes wrong and why. When it is already answered well and you have nothing to add, pass on the thread.\n${discussionBlock(discussion)}`
+}
+
+/** What makes a reply worth the operator's time to post; the judge reads the draft against the same bar (REPLY_JUDGE_SYSTEM). */
+const REPLY_QUALITY = [
+  'What makes a reply worth posting:',
+  '- It answers the question this thread asks, from what the thread says, and names its own details: the node, the module, the error, the setting, the numbers it gives.',
+  '- It says only what you know to be true of the tool. Where the answer turns on a detail the thread leaves out, ask for that one detail instead of guessing.',
+  '- It never invents a menu, a setting, a parameter, a number, a version or an experience.',
+  '- One point that solves the problem beats three that circle it.',
+].join('\n')
+
+const REPLY_JUDGE_SYSTEM = [
+  "You are the judge. Before a reply reaches the account's operator, who posts it by hand under their own name, you read the thread, what was already answered and the draft, as the thread's author and the place's regulars would.",
+  'Decide three things:',
+  '- answersQuestion: the draft answers what the thread asks, or asks for the one detail the answer turns on. False when it answers a neighbouring question, or gives advice that would fit any thread.',
+  '- addsSomething: it says something the thread and the discussion do not already hold. False when it repeats an answer already given or only agrees.',
+  '- standsUp: a careful practitioner would stand behind every claim. False when it states as fact a setting, a menu, a parameter, a number, a version or an experience that the thread does not show and that you cannot tell is real.',
+  'Then note: when all three hold, one plain sentence for the operator on what the reply adds to the thread; else an empty string.',
+  'Then fix: when one does not hold, one or two sentences to the writer on what to change, naming the claim or the gap; else an empty string.',
+  "Judge the substance only. The wording is the operator's to change.",
+].join('\n')
+
 const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
   mention: 'It mentions you.',
   comment: 'It answers one of your posts.',
@@ -664,9 +824,22 @@ const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
   pasted: 'Your operator found it and wants you to answer it.',
 }
 
+/** Why a search for the sponsor's profile found the thread, so the reply answers the post that says the name. */
+function namedInstruction(brief: ReplyBrief): string {
+  if (brief.names === null) return ''
+  const what = brief.names.competitor
+    ? `a product people compare with ${brief.sponsorName}`
+    : `what people call what ${brief.sponsorName} does`
+  return `This post was found because it says "${brief.names.term}", ${what}. Answer what its author needs; say nothing about ${brief.names.competitor ? `"${brief.names.term}"` : 'other products'} that you do not know to be true.`
+}
+
 /** A reply leaves the sponsor out unless the operator asked for it; then it may answer what the post asks about it. */
 function replySponsorInstruction(brief: ReplyBrief): string {
   if (!brief.mayNameSponsor) return `Leave ${brief.sponsorName} out of the reply.`
+  // Someone weighing or recommending a competitor is who the sponsor is for: the reply may say what it does differently, and nothing more.
+  if (brief.names?.competitor) {
+    return `Where it helps the reader choose, say that ${brief.sponsorName} does something similar and what it does differently, from this alone: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written. One or two sentences on it, no link, no comparison you cannot back, and never a word against "${brief.names.term}". If it would not help this reader, leave ${brief.sponsorName} out.`
+  }
   const when = brief.operatorAsked ? 'Where the thread asks about it' : `Only where the thread asks for what ${brief.sponsorName} does`
   return `${when}, name ${brief.sponsorName} in your own words (${pitchWords(brief.sponsorPitch)}) and say "${brief.affiliationLine}" as written. No link. Most replies help without it.`
 }
@@ -689,10 +862,10 @@ function judgedInstruction(brief: PostBrief): string {
 }
 
 /**
- * What a post is drawn from besides its pillar: a standout it takes the
- * topic of, in its own intent and never in the standout's words; the
- * questions a round-up answers together, naming no one who asked; or what
- * the sponsor just shipped.
+ * What a post is drawn from besides its pillar: the questions a round-up
+ * answers together, naming no one who asked; what the sponsor just shipped;
+ * or, on an older post, a thread it takes the topic of, in its own intent
+ * and never in the thread's words.
  */
 function basisInstruction(brief: PostBrief): string {
   const basis = brief.basis

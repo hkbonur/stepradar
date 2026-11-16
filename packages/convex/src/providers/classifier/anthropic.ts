@@ -32,6 +32,12 @@ function system(brief: ClassifyBrief): string {
     `The account's niche: ${brief.niche}.${brief.audience ? ` It talks to ${brief.audience}.` : ''}`,
     `Its pillars: ${brief.pillars.join('; ')}.`,
     `It is built by the people behind ${brief.sponsorName}: ${brief.sponsorPitch}`,
+    brief.competitors.length > 0
+      ? `People compare ${brief.sponsorName} with: ${brief.competitors.join(', ')}. A post where someone asks for, recommends, uses or struggles with one of these is relevant and worth answering, since its author has the problem ${brief.sponsorName} solves. A post that only lists one among many tools, an advert or a job post is not.`
+      : '',
+    brief.searchTerms.length > 0
+      ? `People call what ${brief.sponsorName} does: ${brief.searchTerms.join('; ')}. A post that asks for that is relevant.`
+      : '',
     'For each post return, under its id:',
     "- relevant: whether it is about the niche, a pillar or the sponsor's problem at all.",
     `- intent: what its author wants, one of ${HEARD_INTENTS.join(', ')}.`,
@@ -39,7 +45,9 @@ function system(brief: ClassifyBrief): string {
     '- score: from 0 to 1, how good a fit it is for this account to answer.',
     '- confidence: from 0 to 1, how sure you are of the above.',
     '- reason: a few words on why.',
-  ].join('\n')
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<HeardFit[]> {

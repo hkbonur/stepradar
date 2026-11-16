@@ -1,13 +1,10 @@
-import type { ExperimentKind } from './experiments'
-
 /**
  * Growth (CONTEXT.md, "Consistency" and "Leak"): whether an account posts as
  * planned, and whether fewer of those its posts reach click through than
- * did, read so the operator and the strategy review know what moves users
- * next.
+ * did, read so the operator knows what moves users next.
  */
 
-/** A week asks the operator to post on schedule only once this many of its posts were due. */
+/** A week says an account fell behind only once this many of its posts were due. */
 export const CONSISTENCY_MIN_DUE = 3
 
 /** The posts of a week due so far, and how many of them went out. */
@@ -41,12 +38,6 @@ export interface Leak {
   rate: number
   before: number | null
 }
-
-/**
- * The dimensions a test on a leak would move, and could be decided past
- * reach: how a post opens and ends is what moves who clicks.
- */
-export const LEAK_DIMENSIONS: readonly ExperimentKind[] = ['hook', 'call_to_action']
 
 /**
  * Whether the clicks leak, comparing the window with the one before: their

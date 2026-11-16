@@ -29,7 +29,7 @@ function WorkspaceReport() {
     <>
       <PageHeader
         title="Reports"
-        lead={`Last ${report.windowDays} days, every account together. Open one for its days, posts, replies and experiments.`}
+        lead={`Last ${report.windowDays} days, every account together. Open one for its days, posts and replies.`}
       />
       {report.accounts.length === 0 && <Empty>No accounts to report on.</Empty>}
       {report.accounts.length > 0 && (

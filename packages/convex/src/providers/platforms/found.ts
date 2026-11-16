@@ -1,4 +1,4 @@
-import type { FoundThread, PlatformReader } from './types'
+import type { FoundThread, SearchQuery } from './types'
 
 /** How much a thread moves: its reach and twice its comments. */
 export function threadMoves(thread: FoundThread): number {
@@ -19,17 +19,19 @@ export function rankFound(found: FoundThread[], limit: number): FoundThread[] {
   return [...seen.values()].sort((a, b) => threadMoves(b) - threadMoves(a)).slice(0, limit)
 }
 
+/** One query's terms: the account's own, or the names and phrases of the sponsor's profile (`named`). */
+export type TermGroup = Pick<SearchQuery, 'terms' | 'named'>
+
 /**
  * The groups of terms a reader's search is asked, one query each: the
- * account's own terms, then the sponsor's profile's (shared
+ * account's own terms, then the sponsor's profile's as names (shared
  * `profileSearchTerms`). Each query keeps its own limit, so a loose profile
  * term never crowds a pillar's thread out before the classifier reads it. A
- * group with no term is not asked. A reader that ignores the terms is asked
- * once, with the account's own.
+ * group with no term is not asked.
  */
-export function askedTerms(reader: Pick<PlatformReader, 'searchIgnoresTerms'>, own: string[], profile: string[]): string[][] {
-  if (reader.searchIgnoresTerms) return [own]
-  return [own, profile].filter((terms) => terms.length > 0)
+export function askedTerms(own: string[], profile: string[]): TermGroup[] {
+  const groups: TermGroup[] = [{ terms: own }, { terms: profile, named: true }]
+  return groups.filter((group) => group.terms.length > 0)
 }
 
 /**
@@ -41,12 +43,11 @@ export function askedTerms(reader: Pick<PlatformReader, 'searchIgnoresTerms'>, o
  * in its first place, with the topics of both.
  */
 export async function searchTermGroups(
-  reader: Pick<PlatformReader, 'searchIgnoresTerms'>,
   terms: { own: string[]; profile: string[] },
-  search: (terms: string[]) => Promise<FoundThread[]>
+  search: (group: TermGroup) => Promise<FoundThread[]>
 ): Promise<FoundThread[]> {
   const found = new Map<string, FoundThread>()
-  for (const group of askedTerms(reader, terms.own, terms.profile)) {
+  for (const group of askedTerms(terms.own, terms.profile)) {
     for (const thread of await search(group)) {
       const first = found.get(thread.externalId)
       found.set(thread.externalId, first ? { ...first, topics: [...new Set([...first.topics, ...thread.topics])] } : thread)

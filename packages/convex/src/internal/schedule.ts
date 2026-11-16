@@ -1,6 +1,5 @@
 import { SIGNAL_TTL_MS, signalAgesOut } from '@stepradar/shared'
 import { internalMutation } from '../_generated/server'
-import { addDays, dayKey, weekStart } from '../core/dates'
 import { queueDuePosts } from '../core/posts'
 import { listens } from '../core/formats'
 import { enqueueJob } from '../jobs/queue'
@@ -103,17 +102,7 @@ export const pullMetrics = internalMutation({
   },
 })
 
-export const planNextWeek = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    for (const account of await activeAccounts(ctx)) {
-      const nextMonday = addDays(weekStart(dayKey(Date.now(), account.timezone)), 7)
-      await enqueueJob(ctx, { kind: 'plan_week', accountId: account._id, weekStart: nextMonday })
-    }
-  },
-})
-
-/** The weekly strategy review, queued before the week is planned so the plan follows the fresh strategy. */
+/** The weekly strategy review. */
 export const reviewStrategies = internalMutation({
   args: {},
   handler: async (ctx) => {

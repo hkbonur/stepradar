@@ -4,9 +4,6 @@ import {
   POST_TITLE_MAX,
   VOICE_EXAMPLES_MAX,
   isCold,
-  EXPERIMENT_MEMORY_MS,
-  beatenVariant,
-  isPostExperimentKind,
   SPONSOR_LINKS,
   postDraftProblems,
   postLengthOf,
@@ -16,14 +13,15 @@ import {
   repeatedShare,
   signalFreshness,
   writingTells,
+  WRITING_DEFAULTS,
 } from '@stepradar/shared'
 import { internal } from '../_generated/api'
-import type { Doc, Id } from '../_generated/dataModel'
-import { internalAction, internalMutation, internalQuery, type QueryCtx } from '../_generated/server'
+import type { Doc } from '../_generated/dataModel'
+import { internalAction, internalMutation, internalQuery } from '../_generated/server'
 import { createIdea, savePost } from '../core/posts'
 import { applyEvent } from '../core/pipeline'
 import { enqueueJob } from '../jobs/queue'
-import { planPostSlots, planWaits, postIntentOf, sponsorAllowed, type KindSwap, type PostExperimentPlan } from '../core/planner'
+import { planPostSlots, planWaits, sponsorAllowed } from '../core/planner'
 import { lastCheck, researchFor } from '../core/research'
 import { accountBriefOf, voiceBriefOf } from '../core/accounts'
 import { examplePostsOf, postedLately } from '../core/history'
@@ -34,9 +32,8 @@ import { writerMemory, type WriterMemory } from '../core/memory'
 import { workspaceOf } from '../core/workspace'
 import { sponsorLinkOf } from '../core/links'
 import { POST_LENGTH_TARGETS, llmProvider, type PostBrief, type PostDraft, type PostedLately } from '../providers/llm'
-import type { BriefBasis, BriefVariant, WriterResearch } from '../providers/llm/types'
-import { variantsOf } from '../core/variants'
-import { whatWorked } from '../core/niche'
+import type { BriefBasis, WriterResearch } from '../providers/llm/types'
+import { nicheRoundup } from '../core/niche'
 import { postPartsValidator } from '../lib/validators'
 
 /**
@@ -71,71 +68,19 @@ export const planWeek = internalMutation({
     const waits = planWaits(placeOf(account), account.cadence, met)
     if (waits !== null) return { skipped: waits }
     const communities = activeCommunities(met)
-    const worked = await whatWorked(ctx, account)
     const posts = planPostSlots({
       weekStart: args.weekStart,
       account,
       posts: live,
       communities: communities.map(({ name, selfPromotion, weight }) => ({ name, selfPromotion, weight })),
       signals,
-      experiment: await postExperimentPlan(ctx, account._id),
-      kindSwaps: await kindSwapsOf(ctx, account._id, now),
-      standouts: worked.standouts,
-      roundup: worked.roundup,
+      roundup: await nicheRoundup(ctx, account),
       now,
     })
     for (const post of posts) await createIdea(ctx, account, post)
     return { planned: posts.length }
   },
 })
-
-/** The running post experiment and the posts each of its variants already has, for the planner to tag the week's slots; null when none runs. */
-async function postExperimentPlan(ctx: QueryCtx, accountId: Id<'accounts'>): Promise<PostExperimentPlan | null> {
-  const running = await ctx.db
-    .query('experiments')
-    .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'running'))
-    .first()
-  if (running === null || !isPostExperimentKind(running.kind)) return null
-  const assigned: { sponsored: Record<string, number>; plain: Record<string, number> } = { sponsored: {}, plain: {} }
-  for (const post of await ctx.db
-    .query('posts')
-    .withIndex('by_experiment', (q) => q.eq('experimentId', running._id))
-    .collect()) {
-    if (post.variantKey === undefined) continue
-    const counts = post.sponsorSegment === 'none' ? assigned.plain : assigned.sponsored
-    counts[post.variantKey] = (counts[post.variantKey] ?? 0) + 1
-  }
-  return { experimentId: running._id, kind: running.kind, keys: running.variants.map((variant) => variant.key), assigned }
-}
-
-/**
- * The post kinds the account decided within EXPERIMENT_MEMORY_MS, oldest
- * first, each with the kind it beat (shared `beatenVariant`): the planner
- * gives the winner the loser's turns (core/planner.ts `KindSwap`).
- */
-async function kindSwapsOf(ctx: QueryCtx, accountId: Id<'accounts'>, now: number): Promise<KindSwap[]> {
-  const decided = await ctx.db
-    .query('experiments')
-    .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'decided'))
-    .collect()
-  return decided
-    .flatMap((experiment) => {
-      const decision = experiment.decision
-      if (experiment.kind !== 'post_kind' || !decision || decision.decidedAt < now - EXPERIMENT_MEMORY_MS) return []
-      const row = {
-        id: experiment._id,
-        kind: experiment.kind,
-        variants: experiment.variants,
-        status: 'decided' as const,
-        winnerKey: decision.winnerKey,
-        decidedAt: decision.decidedAt,
-        ...(decision.runnerUpKey === undefined ? {} : { runnerUpKey: decision.runnerUpKey }),
-      }
-      return [{ decidedAt: decision.decidedAt, swap: { from: postIntentOf(beatenVariant(row).key), to: postIntentOf(decision.winnerKey) } }]
-    })
-    .sort((a, b) => a.decidedAt - b.decidedAt)
-    .map(({ swap }) => swap)
-}
 
 /** The last check's swap, or none, in one transaction; it runs before the writer reads the post. */
 export const lastCheckMutation = internalMutation({
@@ -162,9 +107,6 @@ interface PostContext {
   posted: PostedLately
   /** The account's communities, whose rules a post written for one of them follows. */
   communities: Doc<'communities'>[]
-  /** How the post opens and ends: its post experiment's variant, else the one in force. */
-  hook: BriefVariant
-  callToAction: BriefVariant
 }
 
 /** Everything the writer reads to write one post. */
@@ -189,7 +131,6 @@ export const getPostContext = internalQuery({
     const research = await researchFor(ctx, account._id, Date.now())
     const posted = await postedLately(ctx, account._id, 'post')
     const communities = await communitiesOf(ctx, account._id)
-    const variantOf = await variantsOf(ctx, post, account)
     return {
       post,
       account,
@@ -201,8 +142,6 @@ export const getPostContext = internalQuery({
       research,
       posted,
       communities,
-      hook: variantOf('hook'),
-      callToAction: variantOf('call_to_action'),
     }
   },
 })
@@ -235,7 +174,7 @@ export const writePost = internalAction({
     const postId = args.postId
     await ctx.runMutation(internal.internal.writer.lastCheckMutation, { postId })
     const context: PostContext = await ctx.runQuery(internal.internal.writer.getPostContext, { postId })
-    const { post, account, workspace, directives, signals, examples, memory, research, posted, communities, hook, callToAction } = context
+    const { post, account, workspace, directives, signals, examples, memory, research, posted, communities } = context
     const { kind, length } = post
     const met = communityOf(communities, post)
     const sponsored = sponsorAllowed(account.platform, post, met) && post.sponsorSegment !== 'none'
@@ -259,8 +198,8 @@ export const writePost = internalAction({
       affiliationLine: account.affiliationLine,
       intent: post.intent,
       length,
-      hook,
-      callToAction,
+      hook: WRITING_DEFAULTS.hook,
+      callToAction: WRITING_DEFAULTS.callToAction,
       voice: voiceBriefOf(account),
       examples: examples.map((example) => example.parts),
       posted,
@@ -352,7 +291,7 @@ const MODEL_REPEAT_MAX = 0.5
  */
 const MODEL_QUOTE_MIN_WORDS = 6
 
-/** A post modeled on a standout takes what made it work, never its words (core/niche.ts). */
+/** A post modeled on a thread takes what made it work, never its words; no new post is, but an older one may still be written. */
 function modelProblems(text: string, basis: BriefBasis | null): string[] {
   if (basis?.kind !== 'model') return []
   const { title, summary } = basis.thread

@@ -5,6 +5,10 @@ import {
   X_POST_LIMIT,
   type ChatIntent,
   type ChatTask,
+  type DiscussionAgent,
+  type DiscussionPost,
+  type DiscussionTurn,
+  type DrawnSuggestion,
   type PostIntent,
   type PostKind,
   type AccountProposal,
@@ -90,7 +94,7 @@ export interface PostBrief {
   memory: WriterMemory
   directives: string[]
   signals: BriefSignal[]
-  /** The standout thread the post is modeled on, or the questions it rounds up; null for any other post. */
+  /** The questions the post rounds up, the launch it announces, or on an older post the thread it is modeled on; null for any other post. */
   basis: BriefBasis | null
   research: WriterResearch
   /** Where it is posted, with that community's rules as the listener read them; null on X and LinkedIn. Its limits are its platform's (shared post-rules.ts). */
@@ -100,9 +104,9 @@ export interface PostBrief {
   /** What the post sets out to do and how long it runs, as the planner chose them. */
   intent: PostIntent
   length: PostLength
-  /** How the post opens and how it ends (the hook and call to action dimensions): the variant a post experiment gave it, else the default, else the catalog's control. */
-  hook: BriefVariant
-  callToAction: BriefVariant
+  /** How the post opens and how it ends, each an instruction the writer follows (shared `WRITING_DEFAULTS`). */
+  hook: string
+  callToAction: string
   /** The account's learned voice; null until the analyst learns one, and the post is written in English in the bible's tone. */
   voice: Pick<Voice, 'language' | 'summary' | 'traits' | 'emoji' | 'hashtags'> | null
   /** The account's own example posts, each as its parts, verbatim: style to imitate, never words to copy. */
@@ -145,13 +149,6 @@ export interface PostDraft {
   parts: string[]
 }
 
-/** A variant the writer follows on one dimension, as shared `effectiveVariant` resolves it; the description reads after "From now on I". */
-export interface BriefVariant {
-  key: string
-  label: string
-  description: string
-}
-
 /**
  * What the writer asks of a language model for a reply: the thread it
  * answers on the account's platform, in the platform's shape, inside the
@@ -173,6 +170,12 @@ export interface ReplyBrief {
   affiliationLine: string
   /** Whether the draft may name the sponsor at all: its community allows it and the dial has room (core `mayNameSponsor`). */
   mayNameSponsor: boolean
+  /**
+   * The name or phrase of the sponsor's profile the thread was found by, and
+   * whether it is a product people compare the sponsor with; null when a
+   * pillar found it, or it was said to the account.
+   */
+  names: { term: string; competitor: boolean } | null
   /** The thread's community, by its name on the platform, and its rules as the listener read them; null where it has none. */
   community: { name: string; rules: string } | null
   /**
@@ -181,25 +184,73 @@ export interface ReplyBrief {
    * when the post asks.
    */
   operatorAsked: boolean
-  /**
-   * How the reply answers (the reply style dimension): the variant a reply
-   * style experiment gave it, else the account's default, else the catalog's
-   * control, a tip. The description reads after "From now on I".
-   */
-  style: BriefVariant
-  /** How long the reply runs (the reply length dimension), resolved the same way. */
-  length: BriefVariant
   memory: WriterMemory
   directives: string[]
   voice: PostBrief['voice']
   /** The replies the operator posted lately. */
   posted: PostedLately
-  /** What was wrong with the previous draft, on the one retry; empty on the first try. */
+  /**
+   * The rest of the discussion, oldest first, read just before writing: the
+   * answers the thread already has, or the thread a comment is part of. Null
+   * where the platform's reader reads none, and the writer is told so.
+   */
+  discussion: DiscussionPost[] | null
+  /** What was wrong with the previous draft, on a retry: the rules it broke, or the judge's fix; empty on the first try. */
   problems: string[]
 }
 
 /** The reply as the operator posts it, or the writer's reason to pass on the post, in the account's words. */
 export type ReplyDraft = { kind: 'reply'; text: string } | { kind: 'skip'; reason: string }
+
+/** A written reply, read against its thread before it reaches the operator. */
+export interface ReplyJudgeBrief {
+  account: AccountBrief
+  thread: ReplyThread
+  discussion: DiscussionPost[] | null
+  /** The draft as written: a reply, or talking points where the operator writes the comment. */
+  draft: string
+}
+
+/**
+ * The judge's read of a reply: whether it is worth the operator's time to
+ * post (it answers what the thread asks, adds what the discussion lacks, and
+ * claims nothing a careful practitioner would not stand behind), what it
+ * adds in one sentence for the operator, and what the writer should change
+ * when it does not pass.
+ */
+export interface ReplyJudgment {
+  passes: boolean
+  note: string
+  fix: string
+}
+
+/** A signal as a suggestion discussion reads it, under the short id the agents cite it by. */
+export interface DiscussedSignal {
+  id: string
+  /** Where it was found, in words: a platform, the search suggestions, the comments, the problem log. */
+  source: string
+  /** A thread someone started on a platform, which a reply can answer; else something to post about. */
+  thread: boolean
+  title: string
+  summary: string
+  ageHours: number
+}
+
+/** What every turn of a suggestion discussion reads (ADR 0006). */
+export interface DiscussionBrief {
+  account: AccountBrief
+  sponsorName: string
+  sponsorPitch: string
+  signals: DiscussedSignal[]
+  /** The questions people keep asking, from the account's problem log. */
+  problems: string[]
+  /** What the account posted lately, in the words that went out. */
+  posted: string[]
+  /** The threads a reply of the account's already waits on or went out to, by title. */
+  answered: string[]
+  /** What was said before this turn, in order. */
+  said: DiscussionTurn[]
+}
 
 /** One of the account's own posts as the analyst reads it. */
 export interface AccountPostSample {
@@ -310,6 +361,12 @@ export interface LlmProvider {
   /** Why a reader would read on, comment, like and follow a written post, from how people read and act (shared judge.ts). */
   judgePost(brief: JudgeBrief): Promise<JudgeDraft>
   writeReply(brief: ReplyBrief): Promise<ReplyDraft>
+  /** One agent's part in a suggestion discussion, in plain words that cite signals by their id. */
+  discuss(brief: DiscussionBrief & { agent: DiscussionAgent }): Promise<string>
+  /** The suggestions a finished discussion supports, the most worth doing first. */
+  drawSuggestions(brief: DiscussionBrief): Promise<DrawnSuggestion[]>
+  /** Whether a written reply is worth posting, read as the thread's author and the place's regulars would. */
+  judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment>
   learnVoice(brief: VoiceBrief): Promise<VoiceDraft>
   /** A new account for a niche and an audience, which the operator edits before it is created. */
   proposeAccount(brief: ProposalBrief): Promise<AccountProposal>

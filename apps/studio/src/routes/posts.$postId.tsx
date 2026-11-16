@@ -354,7 +354,7 @@ function JudgeReading(props: { judgment: NonNullable<Doc<'posts'>['judgment']> }
   )
 }
 
-/** What the post is drawn from: a standout, a round-up's questions, another account's post, or a launch, each thread linked. */
+/** What the post is drawn from: a round-up's questions, a launch, or on an older post the thread it was modeled on, each thread linked. */
 function DrawnFrom(props: { basis: NonNullable<Doc<'posts'>['basis']> }) {
   const basis = props.basis
   switch (basis.kind) {

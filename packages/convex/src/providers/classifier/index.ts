@@ -25,6 +25,8 @@ export function classifyBriefOf(account: Doc<'accounts'>, workspace: Doc<'worksp
     pillars: account.pillars,
     sponsorName: workspace.sponsorName,
     sponsorPitch: workspace.sponsorPitch,
+    competitors: workspace.sponsorProfile.competitors,
+    searchTerms: workspace.sponsorProfile.searchTerms,
     posts,
   }
 }

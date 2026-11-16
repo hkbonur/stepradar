@@ -1,7 +1,7 @@
-import { accountTitle, communityLabel, parseThreadLink, placeOf } from '@stepradar/shared'
+import { accountTitle, communityLabel, parseThreadLink, placeLabel, placeOf } from '@stepradar/shared'
 import { v } from 'convex/values'
-import type { Id } from '../_generated/dataModel'
-import { mutation, query, action } from '../_generated/server'
+import type { Doc, Id } from '../_generated/dataModel'
+import { mutation, query, action, type ActionCtx } from '../_generated/server'
 import { listens } from '../core/formats'
 import { askForReply, markReplyPosted, openReply, repliesView, skipReply } from '../core/replies'
 import { enqueueJob } from '../jobs/queue'
@@ -78,35 +78,66 @@ export const listenNow = mutation({
  */
 export const pasteThread = action({
   args: { accountId: v.id('accounts'), url: v.string(), text: v.string(), rules: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<Id<'replies'>> => hearPicked(ctx, args),
+})
+
+/**
+ * Answer the thread of a signal (the Signals page, and a suggestion to
+ * reply): the reader reads the whole thread, which the signal keeps only the
+ * first lines of, and it becomes a reply the operator asked for, like a
+ * pasted thread. Where no reader reads it, the operator pastes it instead.
+ */
+export const answerSignal = action({
+  args: { signalId: v.id('signals') },
   handler: async (ctx, args): Promise<Id<'replies'>> => {
-    const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
-    const parsed = parseThreadLink(placeOf(account), args.url)
-    if (parsed.kind === 'invalid') throw refusal(parsed.problem)
-    const givenRules = args.rules === undefined ? null : args.rules.trim()
-    if (givenRules === '') throw refusal('Paste the community’s rules, or leave the field empty.')
+    const signal: Doc<'signals'> | null = await ctx.runQuery(internal.internal.replies.signalOf, { signalId: args.signalId })
+    if (signal === null) throw refusal('This signal is gone: it aged out or its account was deleted.')
+    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: signal.accountId })
+    const place = placeOf(account)
+    const parsed = parseThreadLink(place, signal.url)
+    if (parsed.kind !== 'link') throw refusal(`${accountTitle(account)} cannot answer this one: it is no thread on ${placeLabel(place)}.`)
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const reader = actionReader(ctx, account, connection, keys)
-    const said = parsed.community ?? (reader.community ? await reader.community(parsed.externalId) : null)
-    const link = { ...parsed, community: said }
-    if (link.community === null && givenRules !== null) throw refusal('This thread names no community, so it takes no rules.')
-    // The writer answers only where it knows the community's rules (docs/plan.md, ground rule 3).
-    if (link.community !== null) {
-      // Rules the operator copied from the community's page are read in place of the reader's, which may not read them (Reddit without the app's keys).
-      const rulesFrom = givenRules === null ? reader : { ...reader, rules: async () => givenRules }
-      const { unread } = await readCommunityRules(ctx, { account, reader: rulesFrom, keys }, [link.community])
-      const [failed] = unread
-      if (failed) {
-        const label = communityLabel(account.platform, failed.name)
-        throw refusal(`Stepradar could not read the rules of ${label}: ${failed.error} Paste them with the thread instead.`)
-      }
-    }
-    const text = args.text.trim()
-    if (text === '') throw refusal('Paste the text you want to answer.')
-    const [fit] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }]))
-    if (fit === undefined) throw new Error('the classifier read no pasted thread')
-    return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit })
+    const read = actionReader(ctx, account, connection, keys).text
+    if (!read) throw refusal(`Stepradar cannot read threads on ${placeLabel(place)}: open the thread and paste it on the replies page.`)
+    const text = await read(parsed.externalId)
+    if (text === null) throw refusal(`This thread is gone from ${placeLabel(place)}.`)
+    const title = signal.title.trim()
+    return hearPicked(ctx, { accountId: account._id, url: signal.url, text: title === '' ? text : `${title}\n\n${text}` })
   },
 })
+
+/** A thread the operator picked, by its link and its text, heard as a reply they asked for (`pasteThread`, `answerSignal`). */
+async function hearPicked(
+  ctx: ActionCtx,
+  args: { accountId: Id<'accounts'>; url: string; text: string; rules?: string }
+): Promise<Id<'replies'>> {
+  const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
+  const parsed = parseThreadLink(placeOf(account), args.url)
+  if (parsed.kind === 'invalid') throw refusal(parsed.problem)
+  const givenRules = args.rules === undefined ? null : args.rules.trim()
+  if (givenRules === '') throw refusal('Paste the community’s rules, or leave the field empty.')
+  const keys = await ctx.runQuery(internal.internal.keys.stored, {})
+  const reader = actionReader(ctx, account, connection, keys)
+  const said = parsed.community ?? (reader.community ? await reader.community(parsed.externalId) : null)
+  const link = { ...parsed, community: said }
+  if (link.community === null && givenRules !== null) throw refusal('This thread names no community, so it takes no rules.')
+  // The writer answers only where it knows the community's rules (docs/plan.md, ground rule 3).
+  if (link.community !== null) {
+    // Rules the operator copied from the community's page are read in place of the reader's, which may not read them (Reddit without the app's keys).
+    const rulesFrom = givenRules === null ? reader : { ...reader, rules: async () => givenRules }
+    const { unread } = await readCommunityRules(ctx, { account, reader: rulesFrom, keys }, [link.community])
+    const [failed] = unread
+    if (failed) {
+      const label = communityLabel(account.platform, failed.name)
+      throw refusal(`Stepradar could not read the rules of ${label}: ${failed.error} Paste them with the thread instead.`)
+    }
+  }
+  const text = args.text.trim()
+  if (text === '') throw refusal('Paste the text you want to answer.')
+  const [fit] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }]))
+  if (fit === undefined) throw new Error('the classifier read no pasted thread')
+  return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit })
+}
 
 /** The operator copied a draft or opened the thread it answers. */
 export const opened = mutation({

@@ -1,10 +1,8 @@
-import { EXPERIMENT_CATALOG, type ExperimentKind } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
-import { insertMeasuredPost, insertAccount, insertPostedReply } from '../../test/fixtures'
+import { insertMeasuredPost, insertAccount } from '../../test/fixtures'
 import { setup } from '../../test/setup'
-import { applyExperimentDecision, startExperiment, stopExperiment } from './experiments'
 import { goalNoteText, reviewStrategy } from './strategy'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -38,69 +36,6 @@ async function messagesOf(ctx: MutationCtx, accountId: Id<'accounts'>): Promise<
   return messages.map((message) => message.text)
 }
 
-/** Two variants of a dimension from the catalog, the first as the control. */
-function variantsOf(kind: ExperimentKind, keys: [string, string]) {
-  return keys.map((key, index) => {
-    const variant = EXPERIMENT_CATALOG[kind].find((candidate) => candidate.key === key)
-    if (!variant) throw new Error(`the ${kind} catalog has no "${key}"`)
-    return { ...variant, isControl: index === 0 }
-  })
-}
-
-/** A running experiment the review leaves alone, so a test sees only the step it is about. */
-async function holdExperiments(ctx: MutationCtx, account: Doc<'accounts'>): Promise<Id<'experiments'>> {
-  return startExperiment(ctx, account, {
-    name: 'Reply target: Where a reply stands out vs Most reach',
-    hypothesis: 'Standing out brings more reach.',
-    kind: 'reply_target',
-    metric: 'reach',
-    variants: variantsOf('reply_target', ['reach', 'standout']),
-    minItems: 15,
-    minConfidence: 0.9,
-    createdBy: 'operator',
-    reason: 'Holding the experiment slot.',
-  })
-}
-
-/** "Question back" decided over "Tip" 30 days ago on reach per item, 2,000 against 1,000, with `minItems` per variant. */
-async function decidedQuestionBack(ctx: MutationCtx, account: Doc<'accounts'>, minItems: number, now: number) {
-  const experimentId = await startExperiment(
-    ctx,
-    account,
-    {
-      name: 'Reply style: Question back vs Tip',
-      hypothesis: 'Question back beats tip.',
-      kind: 'reply_style',
-      metric: 'reach',
-      variants: variantsOf('reply_style', ['tip', 'question']),
-      minItems,
-      minConfidence: 0.9,
-      createdBy: 'analyst',
-      reason: 'Reply style was never tested.',
-    },
-    now - 60 * DAY
-  )
-  const experiment = await ctx.db.get(experimentId)
-  if (!experiment) throw new Error('experiment vanished')
-  await applyExperimentDecision(
-    ctx,
-    experiment,
-    { winnerKey: 'question', lift: 1, confidence: 0.99, winnerRate: 2000, runnerUpRate: 1000, runnerUpKey: 'tip' },
-    'analyst',
-    'Question back leads.',
-    now - 30 * DAY
-  )
-  return experimentId
-}
-
-const REPLY_GOAL = 'It aims at reach per reply: a reply carries no link, so reach is the step toward the goal it moves.'
-
-/** `count` replies heard after the default, past their window, each with `impressions`. */
-async function measuredSince(ctx: MutationCtx, account: Doc<'accounts'>, count: number, impressions: number, now: number) {
-  for (let index = 0; index < count; index += 1)
-    await insertPostedReply(ctx, account, { heardAt: now - (20 - index) * DAY, impressions, follows: 0, status: 'measured' })
-}
-
 describe('reviewStrategy', () => {
   it('moves pillar weight to the pillar whose readers clicked through more, and says why', async () => {
     const t = setup()
@@ -108,7 +43,6 @@ describe('reviewStrategy', () => {
       const inserted = await insertAccount(ctx)
       await ctx.db.patch(inserted._id, { pillars: ['n8n tutorials', 'Automation fails'] })
       const account = await reload(ctx, inserted._id)
-      await holdExperiments(ctx, account)
       const now = Date.now()
       for (const daysAgo of [5, 7]) {
         await insertMeasuredPost(ctx, account, { postedAt: now - daysAgo * DAY, impressions: 1000, clicks: 30, pillar: 'Automation fails' })
@@ -164,142 +98,16 @@ describe('reviewStrategy', () => {
     const t = setup()
     await t.run(async (ctx) => {
       const account = await insertAccount(ctx)
-      await holdExperiments(ctx, account)
       const before = await journalOf(ctx, account._id)
       const now = Date.now()
 
       const outcome = await reviewStrategy(ctx, account, now)
 
       expect(outcome).toEqual({ changes: 0, goalNoteId: expect.any(String) })
-      expect((await reload(ctx, account._id)).strategy).toEqual({ pillarWeights: [], defaults: [], reviewedAt: now })
+      expect((await reload(ctx, account._id)).strategy).toEqual({ pillarWeights: [], reviewedAt: now })
       expect(await journalOf(ctx, account._id)).toEqual(before)
       expect(await messagesOf(ctx, account._id)).toEqual([])
       expect(await memoriesOf(ctx, account._id, 'learning')).toEqual([])
-    })
-  })
-
-  it('starts the experiment on the dimension it knows least about, a reply one aimed at reach', async () => {
-    const t = setup()
-    await t.run(async (ctx) => {
-      const account = await insertAccount(ctx)
-      const outcome = await reviewStrategy(ctx, account, Date.now())
-
-      expect(outcome.changes).toBe(1)
-      if (!outcome.startedExperimentId) throw new Error('the review started no experiment')
-      const experiment = await ctx.db.get(outcome.startedExperimentId)
-      expect(experiment).toMatchObject({
-        name: 'Reply style: Question back vs Tip',
-        hypothesis:
-          '"Question back" (answer with a short question back that keeps the conversation going) gets more reach per item than "Tip" (answer with one concrete tip from my own work).',
-        kind: 'reply_style',
-        metric: 'reach',
-        status: 'running',
-        minItems: 15,
-        minConfidence: 0.9,
-        createdBy: 'analyst',
-      })
-      expect(experiment?.variants.map((variant) => [variant.key, variant.isControl])).toEqual([
-        ['tip', true],
-        ['question', false],
-      ])
-      expect(experiment?.retestOf).toBeUndefined()
-      const [entry] = await journalOf(ctx, account._id)
-      expect(entry).toMatchObject({ kind: 'experiment_started', actor: 'analyst', reason: `Reply style was never tested. ${REPLY_GOAL}` })
-      expect(await messagesOf(ctx, account._id)).toEqual([
-        'I reviewed my strategy: I started "Reply style: Question back vs Tip". The Strategy page has the reasons.',
-      ])
-    })
-  })
-
-  it('starts a post experiment for an account that answers nobody, on the rung its posts brought enough of', async () => {
-    const t = setup()
-    await t.run(async (ctx) => {
-      const account = await insertAccount(ctx)
-      await ctx.db.patch(account._id, { cadence: { ...account.cadence, repliesPerDay: 0 } })
-      const quiet = await reviewStrategy(ctx, await reload(ctx, account._id), Date.now())
-      if (!quiet.startedExperimentId) throw new Error('the review started no experiment')
-      // Nothing clicked yet: the post experiment aims at reach.
-      expect(await ctx.db.get(quiet.startedExperimentId)).toMatchObject({
-        kind: 'post_kind',
-        name: 'Post kind: Question vs How-to',
-        metric: 'reach',
-      })
-      const entry = (await journalOf(ctx, account._id)).find((candidate) => candidate.kind === 'experiment_started')
-      expect(entry?.reason).toBe(
-        "Post kind was never tested. It aims at reach per post: a post's kind decides whether it may carry the sponsor's link at all."
-      )
-    })
-  })
-
-  it('starts nothing where no reader reads reach and the posts brought too few clicks to test on', async () => {
-    const t = setup()
-    await t.run(async (ctx) => {
-      const account = await insertAccount(ctx, { platform: 'linkedin', handle: 'ada-lovelace' })
-      const outcome = await reviewStrategy(ctx, account, Date.now())
-      expect(outcome.startedExperimentId).toBeUndefined()
-      expect((await ctx.db.get(outcome.goalNoteId))?.text).toMatch(/Next: nothing new to test this week\.$/)
-    })
-  })
-
-  it('tests a default again against the variant it beat when later numbers no longer back it', async () => {
-    const t = setup()
-    await t.run(async (ctx) => {
-      const account = await insertAccount(ctx)
-      const now = Date.now()
-      const experimentId = await decidedQuestionBack(ctx, account, 15, now)
-      // Since the decision the default reached 900 per reply over 15 replies, under the 1,000 "Tip" had.
-      await measuredSince(ctx, account, 15, 900, now)
-
-      const outcome = await reviewStrategy(ctx, await reload(ctx, account._id), now)
-
-      if (!outcome.startedExperimentId) throw new Error('the review started no experiment')
-      const retest = await ctx.db.get(outcome.startedExperimentId)
-      expect(retest).toMatchObject({
-        kind: 'reply_style',
-        name: 'Reply style: Tip vs Question back',
-        retestOf: experimentId,
-        createdBy: 'analyst',
-      })
-      expect(retest?.variants.map((variant) => [variant.key, variant.isControl])).toEqual([
-        ['question', true],
-        ['tip', false],
-      ])
-      const entry = (await journalOf(ctx, account._id)).find(
-        (candidate) => candidate.kind === 'experiment_started' && candidate.evidence.experimentId === retest?._id
-      )
-      expect(entry?.reason).toBe(
-        '"Question back" became the reply style default by beating "Tip" 2,000 to 1,000 on reach per item. ' +
-          'Since then it got 900 over 15 replies, no better than "Tip" had, so the two are tested again. ' +
-          REPLY_GOAL
-      )
-      const messages = await messagesOf(ctx, account._id)
-      expect(messages[messages.length - 1]).toBe(
-        'I reviewed my strategy: I started testing "Question back" against "Tip" again, because later numbers no longer back it. The Strategy page has the reasons.'
-      )
-    })
-  })
-
-  it('doubts a default only once it has the review’s minimum items, not the experiment’s own', async () => {
-    const t = setup()
-    await t.run(async (ctx) => {
-      const account = await insertAccount(ctx)
-      const now = Date.now()
-      // The operator's quick experiment: 5 replies per variant were enough to decide it.
-      const experimentId = await decidedQuestionBack(ctx, account, 5, now)
-      // 10 replies since at 900: past the experiment's 5, short of the review's 15.
-      await measuredSince(ctx, account, 10, 900, now)
-      const first = await reviewStrategy(ctx, await reload(ctx, account._id), now)
-      if (!first.startedExperimentId) throw new Error('the review started no experiment')
-      const fresh = await ctx.db.get(first.startedExperimentId)
-      expect(fresh?.retestOf).toBeUndefined()
-      expect(fresh?.kind).toBe('reply_target')
-      await stopExperiment(ctx, first.startedExperimentId, { actor: 'operator' })
-
-      // Five more at the same reach: 15 since, and the default is tested again.
-      await measuredSince(ctx, account, 5, 900, now)
-      const second = await reviewStrategy(ctx, await reload(ctx, account._id), now)
-      if (!second.startedExperimentId) throw new Error('the review started no experiment')
-      expect(await ctx.db.get(second.startedExperimentId)).toMatchObject({ kind: 'reply_style', retestOf: experimentId })
     })
   })
 })
@@ -321,20 +129,6 @@ describe('community weights', () => {
     const t = setup()
     await t.run(async (ctx) => {
       const account = await insertAccount(ctx, { platform: 'reddit', handle: 'nora' })
-      // Nothing reads an unconnected Reddit account's numbers, so no test starts on it: one written in place holds the slot.
-      await ctx.db.insert('experiments', {
-        accountId: account._id,
-        name: 'Hook: Question vs Plain statement',
-        hypothesis: 'A question reaches more.',
-        kind: 'hook',
-        metric: 'reach',
-        variants: variantsOf('hook', ['statement', 'question']),
-        status: 'running',
-        minItems: 15,
-        minConfidence: 0.9,
-        createdBy: 'operator',
-        createdAt: Date.now(),
-      })
       const now = Date.now()
       const n8nId = await met(ctx, account, 'n8n', 1)
       const zapierId = await met(ctx, account, 'zapier', 1)
@@ -372,11 +166,10 @@ describe('community weights', () => {
 })
 
 describe('goal notes', () => {
-  it('leaves one every review, naming the clicks against the span before and what runs next, and retires the one before', async () => {
+  it('leaves one every review, naming the clicks against the span before, and retires the one before', async () => {
     const t = setup()
     await t.run(async (ctx) => {
       const account = await insertAccount(ctx)
-      const experimentId = await holdExperiments(ctx, account)
       const now = Date.now()
       await insertMeasuredPost(ctx, account, { postedAt: now - 3 * DAY, impressions: 1000, clicks: 1 })
       await insertMeasuredPost(ctx, account, { postedAt: now - 10 * DAY, impressions: 1000, clicks: 1 })
@@ -393,35 +186,31 @@ describe('goal notes', () => {
       expect(notes[0]?.supersededBy).toBe(second.goalNoteId)
       expect(notes[1]).toMatchObject({
         actor: 'analyst',
-        text: '2 clicks on links to the product in the last 28 days, up from 1 in the 28 days before. Next: testing "Reply target: Where a reply stands out vs Most reach".',
-        evidence: { experimentId, postIds: [], signalIds: [] },
+        text: '2 clicks on links to the product in the last 28 days, up from 1 in the 28 days before.',
+        evidence: { postIds: [], signalIds: [] },
         createdAt: now,
       })
     })
   })
 
-  it('says the trend in every direction, leaves out what the platform does not count, and what comes next', () => {
-    const standing = { windowDays: 28, reachLabel: 'Followers', testing: null }
+  it('says the trend in every direction, and leaves out what the platform does not count', () => {
+    const standing = { windowDays: 28, reachLabel: 'Followers' }
     const line = (clicks: number | null, before: number | null, gained: number | null = null, gainedBefore: number | null = null) => ({
       clicks,
       gained,
       before: { clicks: before, gained: gainedBefore },
       mock: false,
     })
-    expect(goalNoteText({ ...standing, line: line(null, null) })).toBe(
-      'Nothing read yet in the last 28 days. Next: nothing new to test this week.'
-    )
+    expect(goalNoteText({ ...standing, line: line(null, null) })).toBe('Nothing read yet in the last 28 days.')
     expect(goalNoteText({ ...standing, line: line(0, 2) })).toBe(
-      '0 clicks on links to the product in the last 28 days, down from 2 in the 28 days before. Next: nothing new to test this week.'
+      '0 clicks on links to the product in the last 28 days, down from 2 in the 28 days before.'
     )
     expect(goalNoteText({ ...standing, line: line(1, 1) })).toBe(
-      '1 click on links to the product in the last 28 days, the same as in the 28 days before. Next: nothing new to test this week.'
+      '1 click on links to the product in the last 28 days, the same as in the 28 days before.'
     )
-    expect(goalNoteText({ ...standing, line: line(null, null, 40, null), testing: 'Reply style: Question back vs Tip' })).toBe(
-      'Followers +40 in the last 28 days. Next: testing "Reply style: Question back vs Tip".'
-    )
+    expect(goalNoteText({ ...standing, line: line(null, null, 40, null) })).toBe('Followers +40 in the last 28 days.')
     expect(goalNoteText({ ...standing, line: line(3, 0, -2, 5) })).toBe(
-      '3 clicks on links to the product in the last 28 days, up from 0 in the 28 days before. Followers −2 in the last 28 days, against +5 in the 28 days before. Next: nothing new to test this week.'
+      '3 clicks on links to the product in the last 28 days, up from 0 in the 28 days before. Followers −2 in the last 28 days, against +5 in the 28 days before.'
     )
   })
 })
