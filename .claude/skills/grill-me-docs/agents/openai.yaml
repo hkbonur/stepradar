@@ -1,0 +1,7 @@
+interface:
+  display_name: "Grill Me Docs"
+  short_description: "Stress-test plans against domain language"
+  default_prompt: "Use $grill-me-docs to stress-test this plan against repository domain language."
+
+policy:
+  allow_implicit_invocation: false

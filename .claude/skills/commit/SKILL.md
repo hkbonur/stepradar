@@ -17,7 +17,7 @@ Run in parallel:
 
 Rules:
 
-- Commit to `main`: this repository has one branch (see CLAUDE.md). Never create another branch unless the user asks.
+- Commit to `dev`. Never commit or push to `main`: it moves only through a merged PR from `dev` (see CLAUDE.md, Branches and deploying). Never create any other branch.
 - Never `git stash`, `git reset --hard`, or `git checkout -- <path>`: other agents share this working tree.
 - Stage explicit file paths only. Never `git add .`, `git add -A`, or `git add <directory>`.
 - Leave unrelated changes (other agents' work, deleted plan docs, lockfile noise) unstaged unless the user says otherwise. Mention what was left out.
@@ -39,7 +39,7 @@ Format: `type(scope): subject` or `type(scope): subject (#N)`.
 - `style` — formatter-only changes (`style(convex): reformat two files the formatter had drifted on`).
 - `test` — test-only changes. `chore` — generated files, deps, tooling (`chore(convex): regenerate api.d.ts for ...`).
 
-**Scope**: product area or package, lowercase kebab-case: `accounts`, `posts`, `replies`, `experiments`, `signals`, `checklist`, `calendar`, `report`, `links`, `providers`, `convex`, `worker`, `ui`, `docs`. Reuse a scope already in `git log` before inventing one. Two areas: `fix(requests,ui): ...`. Omit the scope only for truly cross-cutting changes.
+**Scope**: product area or package, lowercase kebab-case: `requests`, `share`, `analytics`, `submissions`, `documents`, `editor`, `editor-core`, `form-renderer`, `form-submission`, `external-api`, `field-keys`, `security`, `scheduler`, `email`, `ui`, `a11y`, `mcp`, `convex`, `try`, `e2e`, `user-docs`. Reuse a scope already in `git log` before inventing one. Two areas: `fix(requests,ui): ...`. Omit the scope only for truly cross-cutting changes.
 
 **Subject**:
 
@@ -88,7 +88,7 @@ Skip the body only for self-explanatory one-liners (formatting, regenerated file
   ```
 
 - If a pre-commit hook fails, fix the cause, re-stage, and create a new commit. Never `--no-verify`, never `--amend` unless the user asks.
-- Do not push unless the user asks.
+- Do not push unless the user asks. A push goes to `origin dev`, never to `main`.
 
 ## Step 5 — Report
 

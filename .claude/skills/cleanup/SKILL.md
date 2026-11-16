@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Explicit-only post-change simplification workflow for changed TypeScript and React files. Invoke only as `$cleanup`; do not trigger automatically after ordinary implementation, review, testing, or refactoring.
+description: Explicit-only post-change simplification workflow for changed TypeScript and React files. Invoke only as `$cleanup`; do not trigger automatically after ordinary implementation, review, testing, or refactoring. Forge may load it directly as a composed step.
 ---
 
 # Cleanup
@@ -11,6 +11,7 @@ This skill describes the **process** — what to inspect, what questions to ask,
 
 ## When to Use
 
+- Between commits during a [`forge`](../forge/SKILL.md) build loop (after each component lands)
 - Right after finishing an ad-hoc feature or fix, before opening a PR
 - During code review when the diff smells over-complicated
 
@@ -131,4 +132,4 @@ Stop the cleanup pass when **any** is true:
 
 ## Composition
 
-This skill is invoked explicitly by users. It delegates patterns to [`coding-rules`](../coding-rules/SKILL.md). Treat the rule files as the source of truth for _how_ to fix something — this skill only tells you _what to look for_ and _when to stop_.
+This skill is loaded directly by [`forge`](../forge/SKILL.md) between component commits or invoked explicitly by users. It delegates patterns to [`coding-rules`](../coding-rules/SKILL.md). Treat the rule files as the source of truth for _how_ to fix something — this skill only tells you _what to look for_ and _when to stop_.

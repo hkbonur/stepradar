@@ -1,0 +1,7 @@
+interface:
+  display_name: "Forge"
+  short_description: "Run isolated, test-first feature delivery"
+  default_prompt: "Use $forge to deliver this feature through isolated, test-first commits and quality gates."
+
+policy:
+  allow_implicit_invocation: false

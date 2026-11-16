@@ -1,31 +1,32 @@
 ---
 name: coding-rules
-description: Passive repository guidance for general code clarity (control flow, naming, dead code), TypeScript type modeling, and React performance, React Compiler compatibility, re-render hygiene, and code style. Use implicitly while writing, reviewing, or refactoring relevant code, or when another skill requests a rule. This is not a process workflow; it never requires TDD, cleanup, commits, or worktrees.
+description: Passive repository guidance for general code clarity (control flow, naming, dead code), TypeScript type modeling, and React performance, React Compiler compatibility, re-render hygiene, and code style. Use implicitly while writing, reviewing, or refactoring relevant code, or when another skill requests a rule. This is not a process workflow; it never requires TDD, cleanup, commits, worktrees, or Forge.
 ---
 
 # Coding Rules
 
-Knowledge base of small, self-contained rule files for this React + TypeScript + Convex monorepo. Each rule describes _what good looks like_; process skills (`cleanup`, `tdd`) describe _when to apply them_.
+Knowledge base of small, self-contained rule files for this React + TypeScript + Convex monorepo. Each rule describes _what good looks like_; process skills (`cleanup`, `forge`) describe _when to apply them_.
 
 ## When to Use
 
 - Writing or reviewing new code — open the rule for the pattern at hand
 - Loaded by [`cleanup`](../cleanup/SKILL.md) during a post-change pass
+- Loaded by [`forge`](../forge/SKILL.md) during the per-component build loop
 - Standalone lookup ("how do we model state machines here?")
 
 Rules don't run on their own. Read the file directly when applying — don't paraphrase from this index.
 
 ## Enforced by oxlint
 
-The linter checks these, so they have no rule file: fix what it reports. Errors fail CI and `pnpm quality:check`. Config: `.oxlintrc.json`; repo-specific rules: `scripts/oxlint-plugin-studio.mjs`.
+The linter checks these, so they have no rule file: fix what it reports. Errors fail CI and `pnpm quality:check`. Config: `.oxlintrc.json`; repo-specific rules: `scripts/oxlint-plugin-formstep.mjs`.
 
 | Convention                                                                       | Lint rule                                           | Scope notes                                                                                                                         |
 | -------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | No `useMemo` / `useCallback` / `React.memo` in compiled code                     | `no-restricted-properties`, `no-restricted-imports` | Off in tests and the Astro apps; a kept one needs a disable comment with the reason ([rerender-memo](rules/react/rerender-memo.md)) |
 | `import React from 'react'`, hooks as `React.useState`                           | `no-restricted-imports`                             | Off in tests and the Astro apps                                                                                                     |
-| `props.x`, never destructure the props parameter                                 | `studio/no-destructure-props`                     | `.tsx` only; off in `packages/ui` (shadcn-style primitives) and tests                                                               |
-| `cn()` conditionals as objects: `cn('base', { 'class': cond }, props.className)` | `studio/cn-object-syntax`                         | Flags `cond && 'class'` and ternaries with an empty branch; a two-class ternary is fine                                             |
-| JSX render: `cond && <X />`, never `cond ? <X /> : null`                        | `studio/no-jsx-ternary-null`                      | Flags a ternary with a JSX branch and a `null` branch, either order; a ternary between two elements is fine                         |
+| `props.x`, never destructure the props parameter                                 | `formstep/no-destructure-props`                     | `.tsx` only; off in `packages/ui` (shadcn-style primitives) and tests                                                               |
+| `cn()` conditionals as objects: `cn('base', { 'class': cond }, props.className)` | `formstep/cn-object-syntax`                         | Flags `cond && 'class'` and ternaries with an empty branch; a two-class ternary is fine                                             |
+| JSX render: `cond && <X />`, never `cond ? <X /> : null`                        | `formstep/no-jsx-ternary-null`                      | Flags a ternary with a JSX branch and a `null` branch, either order; a ternary between two elements is fine                         |
 | Kebab-case filenames                                                             | `unicorn/filename-case`                             | Off in `packages/convex`, `src/routes/**`, i18n catalogs and locales                                                                |
 | Hooks unconditional; `useEffectEvent` results called only from effects           | `react/rules-of-hooks`                              |                                                                                                                                     |
 | No state synced from props in an effect                                          | `react/no-deriving-state-in-effects`                | Fix pattern in [rerender-derive-over-effect](rules/react/rerender-derive-over-effect.md)                                            |
