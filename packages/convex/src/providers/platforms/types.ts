@@ -35,6 +35,13 @@ export interface SearchQuery {
   communities: string[] | null
   /** The sponsor's name: people ask about it too, and a search hears them. */
   sponsorName: string
+  /**
+   * Only the threads an answer can still reach, for the listener: a reader
+   * that knows leaves out a thread closed to new posts and one whose asker
+   * accepted an answer (a Discourse forum). The researcher asks for them
+   * all, since an answered question still says what people ask.
+   */
+  open?: true
 }
 
 /** A thread a search found: what it said and where, how many answered it, and what it is about. */

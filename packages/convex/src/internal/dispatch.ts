@@ -1,4 +1,4 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { canApply, isChatTask, type JobKind } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -64,7 +64,7 @@ export const runJob = internalAction({
       const result = await run(ctx, job)
       await ctx.runMutation(internal.internal.dispatch.setDone, { jobId: args.jobId, result })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = failureOf(error)
       await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, error: message })
       // Only a failed write fails its post: a judgment that fails leaves the draft as it was written.
       if (job.postId && job.kind === 'write_post')
@@ -72,6 +72,16 @@ export const runJob = internalAction({
     }
   },
 })
+
+/**
+ * What a failed job says: a refusal's own words (lib/errors.ts), which an
+ * action called from here wraps in "Uncaught ConvexError" and its stack; any
+ * other error's message as it is, since that is a bug the operator reads raw.
+ */
+function failureOf(error: unknown): string {
+  if (error instanceof ConvexError && typeof error.data === 'string') return error.data
+  return error instanceof Error ? error.message : String(error)
+}
 
 export const getJob = internalQuery({
   args: { jobId: v.id('jobs') },

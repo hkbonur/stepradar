@@ -92,15 +92,17 @@ describe('the Discourse search', () => {
       '/search.json': {
         posts: [
           {
+            id: 601,
             username: 'dana',
             name: 'Dana Ruiz',
             created_at: new Date(NOW - 600_000).toISOString(),
             like_count: 4,
-            blurb: 'Retries run twice &gt; why?',
+            blurb: 'Retries run twice &gt; why?...',
             post_number: 1,
             topic_id: 41,
           },
           {
+            id: 603,
             username: 'kai',
             name: '',
             created_at: new Date(NOW - 900_000).toISOString(),
@@ -110,6 +112,7 @@ describe('the Discourse search', () => {
             topic_id: 41,
           },
           {
+            id: 611,
             username: 'mira',
             name: null,
             created_at: new Date(NOW - 1_200_000).toISOString(),
@@ -119,6 +122,7 @@ describe('the Discourse search', () => {
             topic_id: 42,
           },
           {
+            id: 621,
             username: 'otto',
             name: 'Otto',
             created_at: new Date(NOW - 3 * 86_400_000).toISOString(),
@@ -127,23 +131,59 @@ describe('the Discourse search', () => {
             post_number: 1,
             topic_id: 43,
           },
+          {
+            id: 631,
+            username: 'sol',
+            name: 'Sol',
+            created_at: new Date(NOW - 700_000).toISOString(),
+            like_count: 8,
+            blurb: 'Solved already',
+            post_number: 1,
+            topic_id: 44,
+          },
+          {
+            id: 641,
+            username: 'cleo',
+            name: 'Cleo',
+            created_at: new Date(NOW - 800_000).toISOString(),
+            like_count: 7,
+            blurb: 'Closed by the moderators',
+            post_number: 1,
+            topic_id: 45,
+          },
         ],
         topics: [
           { id: 41, title: 'Form webhook runs twice', slug: 'form-webhook-runs-twice', posts_count: 5, category_id: 7 },
           { id: 42, title: 'I built a form bot', slug: 'i-built-a-form-bot', posts_count: 1, category_id: 15 },
           { id: 43, title: 'An old topic', slug: 'an-old-topic', posts_count: 1, category_id: 12 },
+          { id: 44, title: 'A solved topic', slug: 'a-solved-topic', posts_count: 3, category_id: 12, has_accepted_answer: true },
+          { id: 45, title: 'A closed topic', slug: 'a-closed-topic', posts_count: 2, category_id: 12, closed: true },
         ],
       },
+      '/posts/601.json': post(1, {
+        cooked: '<p>Retries run twice &gt; why?</p><p>The webhook answers after the form node, and the form sends again.</p>',
+      }),
+      '/posts/611.json': post(1, { cooked: `<p>${'word '.repeat(2000)}</p>` }),
+      '/posts/631.json': post(1, { cooked: '<p>Solved already, and here is how.</p>' }),
+      '/posts/641.json': post(1, { cooked: '<p>Closed by the moderators.</p>' }),
     })
     const search = discourseReader(FORUM).search
     if (!search) throw new Error('the Discourse reader searches')
-    const query = { terms: ['webhooks'], since: NOW - 2 * 86_400_000, limit: 5, communities: null, sponsorName: 'Formstep' }
-    expect(await search(query)).toEqual([
+    const query = {
+      terms: ['webhooks'],
+      since: NOW - 2 * 86_400_000,
+      limit: 5,
+      communities: null,
+      sponsorName: 'Formstep',
+      open: true as const,
+    }
+    const found = await search(query)
+    expect(found).toEqual([
       {
         externalId: '41',
         url: 'https://community.n8n.io/t/form-webhook-runs-twice/41',
         title: 'Form webhook runs twice',
-        text: 'Retries run twice > why?',
+        text: 'Retries run twice > why?\n\nThe webhook answers after the form node, and the form sends again.',
         postedAt: NOW - 600_000,
         author: { handle: 'dana', name: 'Dana Ruiz' },
         reach: 4,
@@ -157,19 +197,128 @@ describe('the Discourse search', () => {
       '/search.json?q=after:2026-10-21 in:first order:latest',
     ])
     expect((await search({ ...query, communities: ['nodes'] })).map((thread) => thread.externalId)).toEqual(['41'])
+    // A long first post is cut at a word; the search and each first post are read once for the reader.
+    expect(found[1]?.text).toHaveLength(6000)
+    expect(found[1]?.text.endsWith('word…')).toBe(true)
+    expect(asked.filter((path) => path.startsWith('/search.json'))).toHaveLength(1)
+    expect(asked.filter((path) => path === '/posts/601.json')).toHaveLength(1)
+  })
+
+  it('finds a solved and a closed topic for the researcher, who reads what people ask, and leaves out a topic deleted since', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const first = (id: number, topicId: number) => ({
+      id,
+      username: 'sol',
+      name: 'Sol',
+      created_at: new Date(NOW - 700_000).toISOString(),
+      like_count: 1,
+      blurb: 'How do I',
+      post_number: 1,
+      topic_id: topicId,
+    })
+    stubForum({
+      '/categories.json': CATEGORIES,
+      '/search.json': {
+        posts: [first(631, 44), first(641, 45), first(651, 46)],
+        topics: [
+          { id: 44, title: 'A solved topic', slug: 'a-solved-topic', posts_count: 3, category_id: 12, has_accepted_answer: true },
+          { id: 45, title: 'A closed topic', slug: 'a-closed-topic', posts_count: 2, category_id: 12, closed: true },
+          { id: 46, title: 'A deleted topic', slug: 'a-deleted-topic', posts_count: 1, category_id: 12 },
+        ],
+      },
+      '/posts/631.json': post(1),
+      '/posts/641.json': post(1),
+    })
+    const search = discourseReader(FORUM).search
+    if (!search) throw new Error('the Discourse reader searches')
+    const found = await search({ terms: [], since: NOW - 86_400_000, limit: 5, communities: null, sponsorName: 'Formstep' })
+    expect(found.map((thread) => thread.externalId).sort()).toEqual(['44', '45'])
   })
 })
 
-describe('a user whose posts a visitor cannot read', () => {
-  it('says the profile is hidden, and how to fix it, apart from a user who does not exist', async () => {
-    stubForum({ '/u/onurhkb.json': { user: { username: 'onurhkb', profile_hidden: true } } })
+describe('a user whose profile a visitor cannot open', () => {
+  /** One of the user's posts as the search lists it. */
+  const listed = (id: number, topicId: number, postNumber: number, fields: Record<string, unknown> = {}) => ({
+    id,
+    username: 'onurhkb',
+    name: 'Onur',
+    created_at: new Date(NOW - 3_600_000).toISOString(),
+    like_count: 2,
+    blurb: 'The start of it...',
+    post_number: postNumber,
+    topic_id: topicId,
+    ...fields,
+  })
+  const TOPICS = [
+    { id: 50, title: 'Waiting on a customer', slug: 'waiting-on-a-customer', posts_count: 2, category_id: 12 },
+    { id: 41, title: 'Form webhook runs twice', slug: 'form-webhook-runs-twice', posts_count: 5, category_id: 7 },
+  ]
+
+  it('reads their topics and replies through the search, each whole from its post, a new user and one who hides their profile alike', async () => {
+    const asked = stubForum({
+      '/u/onurhkb.json': { user: { username: 'onurhkb', profile_hidden: true } },
+      '/categories.json': CATEGORIES,
+      '/search.json': {
+        posts: [
+          listed(650, 50, 1),
+          listed(644, 41, 4, { like_count: 5 }),
+          listed(646, 41, 6),
+          listed(602, 41, 2, { created_at: new Date(NOW - 30 * 86_400_000).toISOString() }),
+          listed(699, 41, 9),
+        ],
+        topics: TOPICS,
+      },
+      '/posts/650.json': post(1, { id: 650, cooked: '<p>How do you pause a workflow until a customer answers?</p>' }),
+      '/posts/644.json': post(4, { id: 644, cooked: '<p>Set the retry to once.</p>', reply_to_post_number: null }),
+      '/posts/646.json': post(6, { id: 646, cooked: '<p>Yes, on the form node.</p>', reply_to_post_number: 3 }),
+    })
     const reader = discourseReader(FORUM)
-    await expect(reader.activity?.({ handle: 'onurhkb', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
-      'onurhkb hides their profile on n8n Community, so Stepradar cannot read what they post there. Turn off "Hide my public profile" in the forum\'s preferences, or give each reply\'s link when you mark it posted.'
-    )
-    await expect(reader.account?.('onurhkb')).rejects.toThrow('onurhkb hides their profile on n8n Community')
+    const items = await reader.activity?.({ handle: 'onurhkb', since: NOW - 7 * 86_400_000, niche: 'n8n', pillars: [], now: NOW })
+    expect(items).toEqual([
+      expect.objectContaining({
+        externalId: '50',
+        parts: ['Waiting on a customer\n\nHow do you pause a workflow until a customer answers?'],
+        parentId: null,
+        url: 'https://community.n8n.io/t/waiting-on-a-customer/50',
+        community: 'Questions',
+        postedAt: NOW - 3_600_000,
+      }),
+      expect.objectContaining({
+        externalId: '41/4',
+        parts: ['Set the retry to once.'],
+        parentId: '41',
+        url: 'https://community.n8n.io/t/form-webhook-runs-twice/41/4',
+        community: 'Nodes',
+      }),
+      // An older post is left out, and so is one deleted since the search listed it.
+      expect.objectContaining({ externalId: '41/6', parentId: '41/3' }),
+    ])
+    expect(asked.filter((path) => path.startsWith('/search.json')).map(decodeURIComponent)).toEqual([
+      '/search.json?q=@onurhkb after:2026-10-16 order:latest',
+    ])
+    // The likes they received are counted on every post the search lists, whenever it was posted.
+    expect(await reader.account?.('onurhkb')).toEqual({ platform: 'forum', likesReceived: 13 })
+  })
+
+  it('refuses a user who does not exist, one the forum shows none of, and likes past what the search counts', async () => {
     stubForum({})
+    const reader = discourseReader(FORUM)
     await expect(reader.account?.('nobody')).rejects.toThrow('n8n Community has no user named nobody.')
+    await expect(reader.activity?.({ handle: 'nobody', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
+      'n8n Community has no user named nobody.'
+    )
+    stubForum({ '/u/ada.json': { user: { username: 'ada' } } })
+    await expect(discourseReader(FORUM).activity?.({ handle: 'ada', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
+      "n8n Community shows a visitor none of ada's posts."
+    )
+    await expect(discourseReader(FORUM).account?.('ada')).rejects.toThrow("n8n Community shows a visitor none of ada's numbers.")
+    stubForum({
+      '/u/onurhkb.json': { user: { username: 'onurhkb', profile_hidden: true } },
+      '/search.json': { posts: Array.from({ length: 50 }, (_, index) => listed(700 + index, 41, 10 + index)), topics: TOPICS },
+    })
+    await expect(discourseReader(FORUM).account?.('onurhkb')).rejects.toThrow(
+      'onurhkb\'s profile on n8n Community is hidden from visitors, and they posted more than the 200 posts Stepradar counts likes on without it. Turn off "Hide my public profile" in the forum\'s preferences.'
+    )
   })
 })
 

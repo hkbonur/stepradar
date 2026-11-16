@@ -106,7 +106,7 @@ export const listen = internalAction({
       ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId })
       : []
     // A found thread is fresh for less long than a mention, so the search looks only that far back: older ones would crowd out what can be answered.
-    const query = { since: Date.now() - REPLY_FRESH_MS.search, sponsorName: workspace.sponsorName }
+    const query = { since: Date.now() - REPLY_FRESH_MS.search, sponsorName: workspace.sponsorName, open: true as const }
     // The pillars, then what the sponsor's profile adds: a thread that names a competitor or says a search term, found by no pillar.
     const found = await searchTermGroups(reader, { own: account.pillars, profile: profileSearchTerms(workspace.sponsorProfile) }, (terms) =>
       sweepSearch(search, { ...query, terms }, own)

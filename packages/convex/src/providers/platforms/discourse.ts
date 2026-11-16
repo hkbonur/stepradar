@@ -51,6 +51,7 @@ const searchSchema = z.object({
   posts: z
     .array(
       z.object({
+        id: z.number(),
         username: z.string(),
         name: z.string().nullish(),
         created_at: z.string(),
@@ -69,10 +70,15 @@ const searchSchema = z.object({
         slug: z.string(),
         posts_count: z.number(),
         category_id: z.number().nullish(),
+        closed: z.boolean().optional(),
+        archived: z.boolean().optional(),
+        // Only a forum with the solved plugin says this.
+        has_accepted_answer: z.boolean().optional(),
       })
     )
     .default([]),
 })
+type SearchPage = z.infer<typeof searchSchema>
 
 const categorySchema = z.object({ id: z.number(), name: z.string(), description_text: z.string().nullish() })
 const categoriesSchema = z.object({
@@ -111,6 +117,7 @@ const postSchema = z.object({
   cooked: z.string(),
   reads: z.number(),
   reply_count: z.number(),
+  reply_to_post_number: z.number().nullish(),
   actions_summary: z.array(z.object({ id: z.number(), count: z.number().optional() })).optional(),
   hidden: z.boolean().optional(),
   user_deleted: z.boolean().optional(),
@@ -143,6 +150,15 @@ const LIKE = 2
 /** How many of the account's newest topics and replies an import reads: a page of thirty at a time. */
 const ACTIVITY_ITEMS = 90
 
+/** How many of a hidden profile's posts the reader counts likes on, a search page at a time. */
+const LIKES_POSTS = 200
+
+/** How many posts one page of a search lists. */
+const SEARCH_PAGE = 50
+
+/** The most of a found topic's first post the classifier and the writer read: a pasted workflow can run to tens of thousands of characters. */
+const THREAD_TEXT_MAX = 6000
+
 /** How many pages of posts after the last one read a comment poll reads in one topic, twenty a page. */
 const COMMENT_PAGES = 3
 
@@ -161,8 +177,11 @@ const RATE_LIMIT_WAIT_MAX_S = 15
  * description. A search shows no views, so a found thread's reach is its
  * first post's likes; a posted item's reach is how many read it. Discourse
  * shows a visitor no one's mentions, so mentions are left out: answers under
- * the account's own posts come with the comments. The categories and the
- * guidelines are read once per reader, which lives for one job.
+ * the account's own posts come with the comments. A forum hides the profile
+ * of a user new to it from visitors, and a user can hide their own: that
+ * account's posts are then read through the search, which lists them all
+ * the same. The categories, the guidelines, a search and a found topic's
+ * first post are read once per reader, which lives for one job.
  */
 export function discourseReader(forum: Forum): PlatformReader {
   const read = async (path: string) => {
@@ -174,19 +193,78 @@ export function discourseReader(forum: Forum): PlatformReader {
   let guidelinesRead: Promise<string> | undefined
   const guidelines = () => (guidelinesRead ??= guidelinesOf(forum))
   const categoryName = async (id: number | null | undefined) => (id == null ? null : ((await categories()).get(id)?.name ?? null))
-  // A user's activity is hidden from visitors both when there is no such user and when they hide their profile; the profile says which.
-  const unreadableUser = async (handle: string) => {
-    const profile = await read(`/u/${encodeURIComponent(handle)}.json`)
-    if (profile === null) return refusal(`${forum.name} has no user named ${handle}.`)
-    if (profileSchema.parse(profile).user.profile_hidden === true) {
-      return refusal(
-        `${handle} hides their profile on ${forum.name}, so Stepradar cannot read what they post there. Turn off "Hide my public profile" in the forum's preferences, or give each reply's link when you mark it posted.`
-      )
-    }
-    return refusal(`${forum.name} shows a visitor none of ${handle}'s posts.`)
-  }
   const itemUrl = (slug: string, topicId: number, postNumber: number) =>
     postNumber === 1 ? `${forum.origin}/t/${slug}/${topicId}` : `${forum.origin}/t/${slug}/${topicId}/${postNumber}`
+  const searches = new Map<string, Promise<SearchPage>>()
+  const searched = (q: string, page = 1) => {
+    const path = `/search.json?q=${encodeURIComponent(q)}${page === 1 ? '' : `&page=${page}`}`
+    const known = searches.get(path)
+    if (known) return known
+    const asked = read(path).then((json) => searchSchema.parse(json))
+    searches.set(path, asked)
+    return asked
+  }
+  const wholePosts = new Map<number, Promise<Post | null>>()
+  const wholePost = (id: number) => {
+    const known = wholePosts.get(id)
+    if (known) return known
+    const asked = postBy(read, `/posts/${id}.json`)
+    wholePosts.set(id, asked)
+    return asked
+  }
+  /**
+   * Whether the forum hides the user's profile from a visitor, which it does
+   * for a user new to it and for one who chose so: their activity and summary
+   * pages are then not found, like those of no user at all, and the profile
+   * says which. No such user is refused.
+   */
+  const profileHidden = async (handle: string): Promise<boolean> => {
+    const profile = await read(`/u/${encodeURIComponent(handle)}.json`)
+    if (profile === null) throw refusal(`${forum.name} has no user named ${handle}.`)
+    return profileSchema.parse(profile).user.profile_hidden === true
+  }
+  /** The user's posts since a time as the search lists them, newest first, at most `max`, and whether it lists more. */
+  const postsBy = async (handle: string, since: number, max: number) => {
+    // Discourse filters by the day only, so a post from earlier that day is left out here.
+    const q = `@${handle} after:${new Date(since).toISOString().slice(0, 10)} order:latest`
+    const posts: { post: SearchPage['posts'][number]; topic: SearchPage['topics'][number] }[] = []
+    for (let page = 1; ; page += 1) {
+      const listed = await searched(q, page)
+      const topics = new Map(listed.topics.map((topic) => [topic.id, topic]))
+      for (const post of listed.posts) {
+        const topic = topics.get(post.topic_id)
+        if (topic === undefined || Date.parse(post.created_at) < since) continue
+        posts.push({ post, topic })
+      }
+      const more = listed.posts.length >= SEARCH_PAGE
+      if (!more || posts.length >= max) return { posts: posts.slice(0, max), more: more || posts.length > max }
+    }
+  }
+  /** The account's own posts read through the search, each one whole from its post: what `activity` reads of a profile a visitor cannot open. */
+  const activityBySearch = async (query: ActivityQuery): Promise<ImportedPost[]> => {
+    const { posts } = await postsBy(query.handle, query.since, ACTIVITY_ITEMS)
+    const items = await inBatches(posts, async ({ post, topic }): Promise<ImportedPost | null> => {
+      const whole = await wholePost(post.id)
+      // A post deleted since the search listed it.
+      if (whole === null) return null
+      const first = post.post_number === 1
+      const text = htmlText(whole.cooked)
+      return {
+        externalId: discourseItemId(topic.id, post.post_number),
+        parts: [first ? `${topic.title}\n\n${text}`.trim() : text],
+        postedAt: Date.parse(post.created_at),
+        // The analyst reads the counts per item, as for a profile anyone can open.
+        likes: 0,
+        reposts: 0,
+        replies: 0,
+        parentId: first ? null : discourseItemId(topic.id, whole.reply_to_post_number ?? 1),
+        url: itemUrl(topic.slug, topic.id, post.post_number),
+        community: await categoryName(topic.category_id),
+        lang: null,
+      }
+    })
+    return items.flatMap((item) => (item === null ? [] : [item]))
+  }
 
   return {
     platform: 'forum',
@@ -205,15 +283,19 @@ export function discourseReader(forum: Forum): PlatformReader {
       // Discourse filters by the day only, so a topic from earlier that day is left out here.
       const after = new Date(query.since).toISOString().slice(0, 10)
       const kept = query.communities === null ? null : new Set(query.communities.map((name) => name.toLowerCase()))
-      const parsed = searchSchema.parse(await read(`/search.json?q=${encodeURIComponent(`after:${after} in:first order:latest`)}`))
+      const parsed = await searched(`after:${after} in:first order:latest`)
       const topics = new Map(parsed.topics.map((topic) => [topic.id, topic]))
       const found: FoundThread[] = []
+      const firstPosts = new Map<string, number>()
       for (const post of parsed.posts) {
         const topic = topics.get(post.topic_id)
         const postedAt = Date.parse(post.created_at)
         if (post.post_number !== 1 || topic === undefined || postedAt < query.since) continue
+        // Nothing is left to answer where the forum takes no more posts or the asker accepted an answer.
+        if (query.open && (topic.closed === true || topic.archived === true || topic.has_accepted_answer === true)) continue
         const community = await categoryName(topic.category_id)
         if (kept !== null && (community === null || !kept.has(community.toLowerCase()))) continue
+        firstPosts.set(discourseItemId(topic.id, 1), post.id)
         found.push({
           externalId: discourseItemId(topic.id, 1),
           url: itemUrl(topic.slug, topic.id, 1),
@@ -227,7 +309,15 @@ export function discourseReader(forum: Forum): PlatformReader {
           topics: [],
         })
       }
-      return rankFound(found, query.limit)
+      // The search shows the start of a first post only; the ones kept are read whole, since a question is answered from all of it.
+      const whole = await inBatches(rankFound(found, query.limit), async (thread): Promise<FoundThread | null> => {
+        const id = firstPosts.get(thread.externalId)
+        const post = id === undefined ? null : await wholePost(id)
+        // A topic deleted since the search listed it.
+        if (post === null) return null
+        return { ...thread, text: cutShort(htmlText(post.cooked), THREAD_TEXT_MAX) }
+      })
+      return whole.flatMap((thread) => (thread === null ? [] : [thread]))
     },
 
     async activity(query: ActivityQuery): Promise<ImportedPost[]> {
@@ -235,7 +325,10 @@ export function discourseReader(forum: Forum): PlatformReader {
       for (let offset = 0; offset < ACTIVITY_ITEMS; offset += 30) {
         const path = `/user_actions.json?username=${encodeURIComponent(query.handle)}&filter=${NEW_TOPIC},${REPLY}&offset=${offset}`
         const page = await read(path)
-        if (page === null) throw await unreadableUser(query.handle)
+        if (page === null) {
+          if (await profileHidden(query.handle)) return activityBySearch(query)
+          throw refusal(`${forum.name} shows a visitor none of ${query.handle}'s posts.`)
+        }
         const actions = userActionsSchema.parse(page).user_actions
         const fresh = actions.filter((action) => Date.parse(action.created_at) >= query.since)
         // An excerpt cut short is read whole from its post, a batch at a time.
@@ -322,8 +415,16 @@ export function discourseReader(forum: Forum): PlatformReader {
 
     async account(handle: string): Promise<AccountReach> {
       const summary = await read(`/u/${encodeURIComponent(handle)}/summary.json`)
-      if (summary === null) throw await unreadableUser(handle)
-      return { platform: 'forum', likesReceived: summarySchema.parse(summary).user_summary.likes_received }
+      if (summary !== null) return { platform: 'forum', likesReceived: summarySchema.parse(summary).user_summary.likes_received }
+      if (!(await profileHidden(handle))) throw refusal(`${forum.name} shows a visitor none of ${handle}'s numbers.`)
+      // A hidden profile shows no summary: the likes are counted on the posts the search lists.
+      const { posts, more } = await postsBy(handle, 0, LIKES_POSTS)
+      if (more) {
+        throw refusal(
+          `${handle}'s profile on ${forum.name} is hidden from visitors, and they posted more than the ${LIKES_POSTS} posts Stepradar counts likes on without it. Turn off "Hide my public profile" in the forum's preferences.`
+        )
+      }
+      return { platform: 'forum', likesReceived: posts.reduce((sum, { post }) => sum + post.like_count, 0) }
     },
 
     async rules(community: string): Promise<string> {
@@ -416,6 +517,14 @@ function likesOf(post: Post): number {
 /** A post's numbers: how many read it, its likes, and the posts that answer it. */
 function countsOf(post: Post, replies: number): ItemCounts {
   return { platform: 'forum', reads: post.reads, likes: likesOf(post), replies }
+}
+
+/** A text of at most `max` characters, cut at a word and marked as cut. */
+function cutShort(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const end = cut.lastIndexOf(' ')
+  return `${cut.slice(0, end > 0 ? end : max).trimEnd()}…`
 }
 
 /** Each item read in order, FETCH_BATCH at a time. */
