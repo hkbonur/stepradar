@@ -39,16 +39,23 @@ export interface DisclosureContext {
   sponsorDial: number
   /** The operator asked for this reply: the dial leaves it to them, the other rules hold. */
   operatorAsked: boolean
+  /** The thread names the sponsor, so its author asked about it: the dial leaves that answer alone too (ADR 0007). */
+  threadNamesSponsor: boolean
 }
 
 /**
  * Whether a draft may name the sponsor here at all: the community does not
- * forbid it, and the operator asked or the dial has room.
+ * forbid it, and the operator asked, the thread names it, or the dial has
+ * room.
  */
 export function mayNameSponsor(context: DisclosureContext): boolean {
   if (context.community?.selfPromotion === 'forbidden') return false
-  if (context.operatorAsked) return true
-  return dialHasRoom(context)
+  return dialSetAside(context) || dialHasRoom(context)
+}
+
+/** The dial counts only the replies that name the sponsor unasked. */
+function dialSetAside(context: DisclosureContext): boolean {
+  return context.operatorAsked || context.threadNamesSponsor
 }
 
 /** One more reply naming the sponsor keeps the week's share within the dial. */
@@ -64,7 +71,7 @@ export function disclosureProblems(text: string, context: DisclosureContext): st
   if (context.community?.selfPromotion === 'forbidden') {
     const where = communityLabel(context.platform, context.community.name)
     problems.push(`Leave ${context.sponsorName} out: ${where} says ${SELF_PROMOTION_LABELS.forbidden.toLowerCase()}.`)
-  } else if (!context.operatorAsked && !dialHasRoom(context)) {
+  } else if (!dialSetAside(context) && !dialHasRoom(context)) {
     problems.push(
       `Leave ${context.sponsorName} out: ${context.week.named} of the ${context.week.posted} replies this week, posted or waiting for you, named it, and the dial allows ${Math.round(context.sponsorDial * 100)}%.`
     )
@@ -89,11 +96,24 @@ export function postDisclosureProblems(text: string, post: { sponsorName: string
 }
 
 /**
+ * A message to a switcher (core/switchers.ts) is about the sponsor, so it
+ * names it, with the affiliation line as written (rule 1).
+ */
+export function messageDisclosureProblems(text: string, context: { sponsorName: string; affiliationLine: string }): string[] {
+  if (!namesSponsor(text, context.sponsorName)) return [`Name ${context.sponsorName}: the message is about it.`]
+  return affiliationProblems(text, 'message', context)
+}
+
+/**
  * Rule 1: a draft that names the sponsor says the affiliation line as
  * written. Saving an account checks its line (core `assertAffiliation`); an
  * empty one would let every draft through, so it is a bug.
  */
-function affiliationProblems(text: string, what: 'reply' | 'post', context: { sponsorName: string; affiliationLine: string }): string[] {
+function affiliationProblems(
+  text: string,
+  what: 'reply' | 'post' | 'message',
+  context: { sponsorName: string; affiliationLine: string }
+): string[] {
   const line = context.affiliationLine.trim()
   if (line === '') throw new Error('the account has no affiliation line')
   return text.includes(line) ? [] : [`A ${what} that names ${context.sponsorName} says "${line}" as written.`]

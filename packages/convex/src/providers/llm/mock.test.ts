@@ -191,11 +191,11 @@ describe('the mock reply writer', () => {
     const sponsored = replyBrief({
       thread: thread('Has anyone tried Formstep?', 'mira', 5_400),
     })
-    const plain = await mockLlm.writeReply(sponsored)
+    const plain = await mockLlm.writeReply({ ...sponsored, mayNameSponsor: false })
     if (plain.kind !== 'reply') throw new Error('the post was passed on')
     expect(plain.text).not.toContain(SPONSOR)
-    const answered = await mockLlm.writeReply({ ...sponsored, operatorAsked: true })
-    if (answered.kind !== 'reply') throw new Error('the asked post was passed on')
+    const answered = await mockLlm.writeReply(sponsored)
+    if (answered.kind !== 'reply') throw new Error('the post naming the sponsor was passed on')
     expect(answered.text).toContain(`I'm building ${SPONSOR}, so take this with salt. ${SPONSOR} does that`)
   })
 

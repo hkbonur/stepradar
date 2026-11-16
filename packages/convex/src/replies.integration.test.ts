@@ -1,4 +1,4 @@
-import { DRAFT_STALE_MS, REPLY_REACH_MIN } from '@stepradar/shared'
+import { DRAFT_STALE_MS, asksAboutSponsor } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
@@ -89,7 +89,7 @@ function sponsorWindow(): boolean {
 
 /** Engagement on X: listen, write within the budget, the operator posts by hand, the numbers. */
 describe('engagement on X', () => {
-  it('keeps what is worth answering, passes on the sponsor and what a rule covers, and drafts the rest for the operator', async () => {
+  it('keeps what is worth answering, answers a post naming the sponsor, passes on what a rule covers, and drafts the rest for the operator', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     await setBudget(t, account, 20)
@@ -108,19 +108,17 @@ describe('engagement on X', () => {
     const found = all.filter((reply) => reply.origin === 'search')
     expect(found).toHaveLength(all.length)
     expect(found.length).toBeLessThanOrEqual(6)
-    for (const reply of found) expect(reply.thread.reach).toBeGreaterThanOrEqual(REPLY_REACH_MIN)
     expect(new Set(all.map((reply) => reply.inReplyTo)).size).toBe(all.length)
 
-    expect(page.skipped.map((reply) => reply.skipReason).sort()).toEqual([
-      'It names Formstep; the account answers about its sponsor only when you ask.',
-      'My rule "Never reply to politics." covers this post.',
-    ])
+    expect(page.skipped.map((reply) => reply.skipReason)).toEqual(['My rule "Never reply to politics." covers this post.'])
     // Stepradar never posts, so every draft waits for the operator; every draft is a reply that fits X.
-    expect(page.waiting.length).toBe(all.length - 2)
-    for (const reply of page.waiting) {
-      expect(reply.text.length).toBeGreaterThan(0)
-      expect(reply.text).not.toContain('Formstep')
-    }
+    expect(page.waiting.length).toBe(all.length - 1)
+    // A stranger asking about the sponsor is the likeliest customer (ADR 0007): the answer says so, with the affiliation line.
+    const asking = page.waiting.filter((reply) => asksAboutSponsor(reply.thread, 'Formstep'))
+    expect(asking.length).toBeGreaterThan(0)
+    for (const reply of asking) expect(reply.text).toContain("I'm building Formstep")
+    for (const reply of page.waiting) expect(reply.text.length).toBeGreaterThan(0)
+    for (const reply of page.waiting.filter((reply) => !asking.includes(reply))) expect(reply.text).not.toContain('Formstep')
 
     // The same window heard again answers nothing twice: no thread gets a second row.
     await listenNow(t, account)
@@ -139,11 +137,12 @@ describe('engagement on X', () => {
       return fits.map((fit, index) => (brief.posts[index]?.origin === 'mention' ? { ...fit, relevant: false, reason: 'small talk' } : fit))
     })
     await listenNow(t, account)
-    // The mock listener hears seven posts a sweep; the rules drop at least the one too old to answer before the classifier reads.
+    // The mock listener hears five posts a query, and a sweep asks two (the pillars, the sponsor's name); the rules drop the ones
+    // too old to answer before the classifier reads.
     const read = spy.mock.calls.flatMap(([brief]) => brief.posts)
     spy.mockRestore()
     expect(read.length).toBeGreaterThan(0)
-    expect(read.length).toBeLessThan(7)
+    expect(read.length).toBeLessThan(10)
 
     const page = await view(t, account)
     const all = [...page.waiting, ...page.skipped]
@@ -262,20 +261,16 @@ describe('engagement on X', () => {
     expect(stale.map((reply) => reply._id).sort()).toEqual([...before.waiting, ...before.beingWritten].map((reply) => reply._id).sort())
   })
 
-  it('writes the reply the operator asks for on a post naming the sponsor, and measures what posted replies brought back', async () => {
+  it('answers a post naming the sponsor unasked, and measures what posted replies brought back', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     if (!sponsorWindow()) vi.setSystemTime(Date.now() + WINDOW_MS)
     await listenNow(t, account)
-    const sponsored = (await view(t, account)).skipped.find((reply) => reply.thread.text.includes('Formstep'))
-    if (!sponsored) throw new Error('the sweep heard no post naming the sponsor')
-
-    await t.mutation(api.private.replies.ask, { replyId: sponsored._id })
     await t.finishAllScheduledFunctions(() => {})
-    const asked = (await view(t, account)).waiting.find((reply) => reply._id === sponsored._id)
-    expect(asked).toMatchObject({ operatorAsked: true, status: 'draft' })
+    const asked = (await view(t, account)).waiting.find((reply) => reply.thread.text.includes('Formstep'))
+    expect(asked).toMatchObject({ operatorAsked: false, status: 'draft' })
     expect(asked?.text).toContain('Formstep does that')
-    if (!asked) throw new Error('the asked reply is not waiting')
+    if (!asked) throw new Error('the sweep drafted no answer to the post naming the sponsor')
 
     await operatorPosts(t, asked)
     await t.mutation(api.private.accounts.pullMetrics, { accountId: account._id })

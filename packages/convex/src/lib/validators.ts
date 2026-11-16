@@ -30,6 +30,7 @@ import {
   COMMENT_STATUSES,
   NOTIFICATION_KINDS,
   NOTIFICATION_STATUSES,
+  SWITCHER_STATUSES,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -105,6 +106,10 @@ export const heardFitValidator = v.object({
   reason: v.string(),
 })
 export const replyStatusValidator = literals(REPLY_STATUSES)
+
+/** The competitor someone is stuck with, and on what (shared `StuckWith`). */
+export const stuckWithValidator = v.object({ competitor: v.string(), problem: v.string() })
+export const switcherStatusValidator = literals(SWITCHER_STATUSES)
 
 const threadAuthorValidator = v.object({ handle: v.string(), name: v.string() })
 

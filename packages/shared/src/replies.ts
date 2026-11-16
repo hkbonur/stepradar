@@ -78,9 +78,6 @@ export const REPLIES_PER_DAY_MIN = 0
 export const REPLIES_PER_DAY_MAX = 20
 export const REPLIES_PER_DAY_DEFAULT = 5
 
-/** On X, a found post needs an author with this many followers: a reply under a post nobody reads brings nobody back. */
-export const REPLY_REACH_MIN = 1000
-
 const HOUR_MS = 3_600_000
 
 /**
@@ -125,6 +122,23 @@ export const REPLY_FRESH_MS = {
 } as const satisfies Record<ReplyOrigin, number | null>
 
 /**
+ * A forum topic is answered over days, not hours, and a quiet forum lists a
+ * few a day, so a topic found there stays worth answering for three days
+ * (ADR 0007): someone asking for a tool there still reads the answers.
+ */
+export const FORUM_SEARCH_FRESH_MS = 72 * HOUR_MS
+
+/** How long a found thread stays worth answering on `platform`, which is also how far back the listener searches. */
+export function searchFreshMs(platform: Platform): number {
+  return platform === 'forum' ? FORUM_SEARCH_FRESH_MS : REPLY_FRESH_MS.search
+}
+
+/** How long a thread from `origin` stays worth answering on `platform` (REPLY_FRESH_MS, `searchFreshMs`); null when it never goes cold. */
+export function replyFreshMs(origin: ReplyOrigin, platform: Platform): number | null {
+  return origin === 'search' ? searchFreshMs(platform) : REPLY_FRESH_MS[origin]
+}
+
+/**
  * Written first and outside the day's reply budget: what the operator asked
  * for, and an answer to a comment or a mention, a conversation the account
  * is already in.
@@ -135,12 +149,17 @@ export function answersFirst(reply: { operatorAsked: boolean; origin: ReplyOrigi
 
 /**
  * How much a waiting draft deserves the operator's next minute, from 0 to 1:
- * the classifier's score, weighed by how much of the thread's freshness is
- * left (REPLY_FRESH_MS). A pasted thread, which goes cold on nobody's clock,
- * keeps its whole score.
+ * the classifier's score, which says how likely its author is to need the
+ * sponsor, weighed by how much of the thread's freshness is left on its
+ * platform (`replyFreshMs`). A pasted thread, which goes cold on nobody's
+ * clock, keeps its whole score.
  */
-export function draftRank(reply: { origin: ReplyOrigin; fit: HeardFit; thread: { postedAt: number | null } }, now: number): number {
-  const fresh = REPLY_FRESH_MS[reply.origin]
+export function draftRank(
+  reply: { origin: ReplyOrigin; fit: HeardFit; thread: { postedAt: number | null } },
+  platform: Platform,
+  now: number
+): number {
+  const fresh = replyFreshMs(reply.origin, platform)
   if (fresh === null || reply.thread.postedAt === null) return reply.fit.score
   return reply.fit.score * Math.max(0, 1 - (now - reply.thread.postedAt) / fresh)
 }
@@ -222,8 +241,9 @@ export const REACH_LABELS: Record<Platform, string> = {
 
 /**
  * What becomes of a heard post: kept for the writer, dropped unseen (too old,
- * too little reach, already answered, the account's own), or kept as skipped
- * with the reason the operator reads (it names the sponsor).
+ * already answered, the account's own, no customer in it), or kept as
+ * skipped with the reason the operator reads (its community removed one of
+ * the account's items).
  */
 export type HeardVerdict = { kind: 'keep' } | { kind: 'drop'; reason: string } | { kind: 'skip'; reason: string }
 
@@ -232,11 +252,15 @@ export const HEARD_INTENTS = ['question', 'recommendation', 'complaint', 'discus
 export type HeardIntent = (typeof HEARD_INTENTS)[number]
 
 /**
- * The classifier's read of a heard post (docs/plan.md, slice 3): whether it
- * is about the account's niche at all, what its author wants, whether the
- * account has something worth saying back, how good a fit it is to answer
- * (0 to 1) and how sure the classifier is (0 to 1), with its reason in a
- * few words.
+ * The classifier's read of a heard post (docs/plan.md, slice 3; ADR 0007).
+ * On a found thread, `relevant` says whether its author, or the people
+ * reading it, has the problem the sponsor solves now: asking for a tool,
+ * weighing one, stuck with a competitor. On a comment, a mention or a
+ * pasted thread, someone spoke to the account, so it says whether the post
+ * is about the niche at all. Then what its author wants, whether the account
+ * has something worth saying back, how likely the author is to need the
+ * sponsor (0 to 1) and how sure the classifier is (0 to 1), with its reason
+ * in a few words.
  */
 export interface HeardFit {
   relevant: boolean
@@ -256,15 +280,28 @@ export interface HeardFit {
 export const REPLY_FIT_MIN = 0.6
 
 /**
- * A post the rules keep stays kept only when the classifier finds it on the
- * account's topic and worth an answer, and a found thread only when it fits
- * well enough (REPLY_FIT_MIN); otherwise it is dropped unseen, with the
- * classifier's reason.
+ * What the author of a found thread wants when they may become a customer
+ * (ADR 0007): they ask, they ask for a tool, or they complain about the one
+ * they have. A discussion or anything else is someone else's conversation.
  */
-export function fitVerdict(fit: HeardFit, origin: ReplyOrigin): HeardVerdict {
-  if (!fit.relevant) return { kind: 'drop', reason: `off topic: ${fit.reason}` }
+const BUYER_INTENTS: readonly HeardIntent[] = ['question', 'recommendation', 'complaint']
+
+/**
+ * A post the rules keep stays kept only when the classifier finds it
+ * relevant and worth an answer. A found thread also needs an author who
+ * asks for something (BUYER_INTENTS) and a fit of REPLY_FIT_MIN; otherwise
+ * it is dropped unseen, with the classifier's reason. A found thread that
+ * asks about the sponsor (`asksAboutSponsor`) is kept whatever the
+ * classifier read: it is the likeliest customer, and the operator sees it
+ * (ADR 0007).
+ */
+export function fitVerdict(fit: HeardFit, origin: ReplyOrigin, aboutSponsor: boolean): HeardVerdict {
+  if (origin === 'search' && aboutSponsor) return { kind: 'keep' }
+  if (!fit.relevant) return { kind: 'drop', reason: `${origin === 'search' ? 'no customer' : 'off topic'}: ${fit.reason}` }
   if (!fit.replyWorthy) return { kind: 'drop', reason: `nothing worth saying back: ${fit.reason}` }
-  if (origin === 'search' && fit.score < REPLY_FIT_MIN) return { kind: 'drop', reason: `a loose fit: ${fit.reason}` }
+  if (origin !== 'search') return { kind: 'keep' }
+  if (!BUYER_INTENTS.includes(fit.intent)) return { kind: 'drop', reason: `asks for nothing (${fit.intent}): ${fit.reason}` }
+  if (fit.score < REPLY_FIT_MIN) return { kind: 'drop', reason: `a loose fit: ${fit.reason}` }
   return { kind: 'keep' }
 }
 
@@ -277,35 +314,32 @@ export interface DiscussionPost {
   accepted: boolean
 }
 
+/**
+ * The rules before the classifier reads a heard post: the account's own
+ * posts, threads it answered or passed on, and threads past their freshness
+ * on the platform (`replyFreshMs`) are dropped. Reach decides nothing: a
+ * buyer with forty followers is still a buyer, and a stranger's thread that
+ * names the sponsor is the likeliest customer of all (ADR 0007).
+ */
 export function heardVerdict(
   post: HeardThread,
-  context: { platform: Platform; accountHandle: string; sponsorName: string; answered: ReadonlySet<string>; now: number }
+  context: { platform: Platform; accountHandle: string; answered: ReadonlySet<string>; now: number }
 ): HeardVerdict {
   if (sameHandle(post.author.handle, context.accountHandle)) return { kind: 'drop', reason: 'the account wrote it' }
   if (context.answered.has(post.externalId)) return { kind: 'drop', reason: 'already answered or passed on' }
-  const fresh = REPLY_FRESH_MS[post.origin]
+  const fresh = replyFreshMs(post.origin, context.platform)
   if (fresh !== null && context.now - post.postedAt > fresh) return { kind: 'drop', reason: 'too old to answer' }
-  if (fewFollowers(post, context.platform)) return { kind: 'drop', reason: `fewer than ${REPLY_REACH_MIN} followers` }
-  // Someone asking the account about its sponsor is answered under the ground rules; a stranger's thread naming it waits for the operator.
-  if (post.origin === 'search' && namesSponsor(post.text, context.sponsorName))
-    return { kind: 'skip', reason: `It names ${context.sponsorName}; the account answers about its sponsor only when you ask.` }
   return { kind: 'keep' }
-}
-
-/** A found post on X whose author has fewer than REPLY_REACH_MIN followers. Reach means followers on X only; a thread's score elsewhere is no author's audience (docs/plan.md, slice 10). */
-function fewFollowers(post: HeardThread, platform: Platform): boolean {
-  if (post.origin !== 'search' || platform !== 'x' || post.reach === null) return false
-  return post.reach < REPLY_REACH_MIN
-}
-
-/** Largest reach first; a thread whose reach is unknown last. */
-export function byReach(a: ReplyThread, b: ReplyThread): number {
-  return (b.reach ?? -1) - (a.reach ?? -1)
 }
 
 /** Whether two handles are one account's: case and a leading @ aside. */
 export function sameHandle(a: string, b: string): boolean {
   return a.replace(/^@/, '').toLowerCase() === b.replace(/^@/, '').toLowerCase()
+}
+
+/** Whether a thread names the sponsor, in its title or its text: its author asks about it. */
+export function asksAboutSponsor(thread: { title: string | null; text: string }, sponsorName: string): boolean {
+  return namesSponsor(`${thread.title ?? ''}\n${thread.text}`, sponsorName)
 }
 
 /** Whether the text names the sponsor as a word, in any case ("acme", "Acme's"). */

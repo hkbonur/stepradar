@@ -42,7 +42,7 @@ export const Route = createFileRoute('/accounts/$accountId_/replies')({ componen
 /*
  * Where the page reads from (core/replies.ts, repliesView):
  * - private.replies.list: the account's name and handle, today's reply budget and how much of it was drafted, then
- *   its replies by where they stand: `waiting` (drafts, what the operator asked for first, then the threads that reach most), `beingWritten`,
+ *   its replies by where they stand: `waiting` (drafts, what the operator asked for first, then the likeliest customers still fresh), `beingWritten`,
  *   and the newest 30 `posted` and `skipped`.
  */
 type RepliesData = NonNullable<FunctionReturnType<typeof api.private.replies.list>>

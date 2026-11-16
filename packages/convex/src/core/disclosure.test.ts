@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { disclosureProblems, mayNameSponsor, postDisclosureProblems, type DisclosureContext } from './disclosure'
+import { disclosureProblems, mayNameSponsor, messageDisclosureProblems, postDisclosureProblems, type DisclosureContext } from './disclosure'
 
 const LINE = "I'm building Formstep, so take this with salt."
 
@@ -11,6 +11,7 @@ const CONTEXT: DisclosureContext = {
   week: { posted: 19, named: 1 },
   sponsorDial: 0.1,
   operatorAsked: false,
+  threadNamesSponsor: false,
 }
 
 describe('the ground rules on a reply draft', () => {
@@ -37,6 +38,21 @@ describe('the ground rules on a reply draft', () => {
     ])
     expect(mayNameSponsor(full)).toBe(false)
     expect(disclosureProblems(`${LINE} Formstep does that.`, { ...full, operatorAsked: true })).toEqual([])
+  })
+
+  it('leaves the dial out of an answer to a thread that names the sponsor, and keeps the other rules (ADR 0007)', () => {
+    const full = { ...CONTEXT, week: { posted: 9, named: 1 }, threadNamesSponsor: true }
+    expect(mayNameSponsor(full)).toBe(true)
+    expect(disclosureProblems(`${LINE} Formstep does that.`, full)).toEqual([])
+    expect(disclosureProblems('Formstep does that.', full)).toEqual([`A reply that names Formstep says "${LINE}" as written.`])
+    expect(mayNameSponsor({ ...full, community: { name: 'n8n', selfPromotion: 'forbidden' } })).toBe(false)
+  })
+
+  it('asks a message to a switcher to name the sponsor with the affiliation line (rule 1)', () => {
+    const context = { sponsorName: 'Formstep', affiliationLine: LINE }
+    expect(messageDisclosureProblems(`Hi Sam. ${LINE} Formstep does that.`, context)).toEqual([])
+    expect(messageDisclosureProblems('Hi Sam, try another tool.', context)).toEqual(['Name Formstep: the message is about it.'])
+    expect(messageDisclosureProblems('Formstep does that.', context)).toEqual([`A message that names Formstep says "${LINE}" as written.`])
   })
 
   it('holds a Hacker News draft to at most three talking points (rule 6)', () => {

@@ -10,6 +10,7 @@ import { HomeOverview } from '@/components/home-overview'
 import { NotificationList } from '@/components/notification-list'
 import { PostCard } from '@/components/post-card'
 import { ReplyEditor } from '@/components/reply-editor'
+import { SwitcherCard } from '@/components/switcher-card'
 import { Alert, Card, Empty, LinkButton, PageHeader, Skeleton, TabNav } from '@/components/ui'
 import { WeekStrip } from '@/components/week-strip'
 import { cn } from '@/lib/cn'
@@ -17,8 +18,8 @@ import { formatDay, plural, todayKey, weekStart } from '@/lib/format'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
-/** Today's lists, each a tab: the comments waiting, the reply drafts, the posts due today. */
-const TABS = ['comments', 'replies', 'due'] as const
+/** Today's lists, each a tab: the comments waiting, the reply drafts, the people stuck with a competitor, the posts due today. */
+const TABS = ['comments', 'replies', 'switchers', 'due'] as const
 type TodayTab = (typeof TABS)[number]
 
 const searchSchema = z.object({
@@ -43,14 +44,15 @@ type TodayView = NonNullable<ReturnType<typeof useStableQuery<typeof api.private
 function firstTab(today: TodayView): TodayTab {
   if (today.comments.total > 0) return 'comments'
   if (today.drafts.total > 0) return 'replies'
+  if (today.switchers.total > 0) return 'switchers'
   return 'due'
 }
 
 /**
  * Today (docs/plan.md, "Studio screens"): what the operator does next, from
  * the top. Failures and the checklist as alerts; then the comments that wait
- * for an answer, the reply drafts that deserve the next minute most and the
- * posts due today, one tab each, every item its own card; beside them the
+ * for an answer, the reply drafts that deserve the next minute most, the
+ * people stuck with a competitor and the posts due today, one tab each, every item its own card; beside them the
  * next steps and how the accounts are doing; under them the week.
  */
 function TodayPage() {
@@ -137,9 +139,9 @@ function Alerts(props: { today: TodayView }) {
   )
 }
 
-/** The three lists that wait on the operator, one tab each; every panel stays mounted, so a half-edited draft survives a tab switch. */
+/** The four lists that wait on the operator, one tab each; every panel stays mounted, so a half-edited draft survives a tab switch. */
 function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: string) => void }) {
-  const { comments, drafts, due } = props.today
+  const { comments, drafts, switchers, due } = props.today
   const tabLink = (tab: TodayTab) => ({ to: '/' as const, search: (prev: z.infer<typeof searchSchema>) => ({ ...prev, tab }) })
   return (
     <>
@@ -148,6 +150,13 @@ function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: strin
         items={[
           { key: 'comments', label: 'Comments', count: comments.total, current: props.tab === 'comments', link: tabLink('comments') },
           { key: 'replies', label: 'Replies to post', count: drafts.total, current: props.tab === 'replies', link: tabLink('replies') },
+          {
+            key: 'switchers',
+            label: 'Stuck with a competitor',
+            count: switchers.total,
+            current: props.tab === 'switchers',
+            link: tabLink('switchers'),
+          },
           { key: 'due', label: 'Due today', count: due.length, current: props.tab === 'due', link: tabLink('due') },
         ]}
       />
@@ -180,6 +189,21 @@ function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: strin
         {drafts.total > drafts.shown.length && (
           <p className="text-xs text-ash">
             The {drafts.shown.length} fittest and freshest; {drafts.total - drafts.shown.length} more wait on the accounts' replies pages.
+          </p>
+        )}
+      </div>
+      <div hidden={props.tab !== 'switchers'} className="space-y-3">
+        {switchers.total === 0 && (
+          <Empty>
+            Nobody found stuck with a competitor yet. The listener reads every thread it finds for the competitors in your product profile.
+          </Empty>
+        )}
+        {switchers.shown.map((row) => (
+          <SwitcherCard key={row.switcher._id} row={row} onDone={props.onDone} />
+        ))}
+        {switchers.total > switchers.shown.length && (
+          <p className="text-xs text-ash">
+            The {switchers.shown.length} found last; {switchers.total - switchers.shown.length} more wait after them.
           </p>
         )}
       </div>

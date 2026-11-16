@@ -102,6 +102,7 @@ const ACCOUNT_ROWS = [
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('replies').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('comments').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('signals').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('switchers').withIndex('by_account_external', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountPosts').withIndex('by_account_posted', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountCounts').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('metricSnapshots').withIndex('by_account_time', (q) => q.eq('accountId', id)),

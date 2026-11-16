@@ -4,9 +4,11 @@ import {
   MATCH_WINDOW_MS,
   OPENED_DRAFT_STALE_MS,
   asksForLink,
+  asksAboutSponsor,
   draftRank,
   staleAt,
   REPLY_FRESH_MS,
+  FORUM_SEARCH_FRESH_MS,
   heardVerdict,
   namesSponsor,
   replyProblems,
@@ -36,18 +38,27 @@ function heard(overrides: Partial<HeardThread> = {}): HeardThread {
   }
 }
 
-const CONTEXT = { platform: 'x' as const, accountHandle: 'ada_builds', sponsorName: 'Formstep', answered: new Set<string>(), now: NOW }
+const CONTEXT = { platform: 'x' as const, accountHandle: 'ada_builds', answered: new Set<string>(), now: NOW }
 
 describe('what the listener keeps', () => {
   it('keeps a recent post with reach in the pillars', () => {
     expect(heardVerdict(heard(), CONTEXT)).toEqual({ kind: 'keep' })
   })
 
-  it("drops the account's own posts, answered posts, old posts, and found posts without reach", () => {
+  it("drops the account's own posts, answered posts and old posts", () => {
     expect(heardVerdict(heard({ author: { handle: '@Ada_Builds', name: 'Ada' } }), CONTEXT).kind).toBe('drop')
     expect(heardVerdict(heard(), { ...CONTEXT, answered: new Set(['1840']) }).kind).toBe('drop')
     expect(heardVerdict(heard({ postedAt: NOW - REPLY_FRESH_MS.search - 1 }), CONTEXT).kind).toBe('drop')
-    expect(heardVerdict(heard({ author: { handle: 'tomtries', name: 'Tom' }, reach: 410 }), CONTEXT).kind).toBe('drop')
+  })
+
+  it('keeps a found post from an author with few followers: a buyer is a buyer (ADR 0007)', () => {
+    expect(heardVerdict(heard({ author: { handle: 'tomtries', name: 'Tom' }, reach: 40 }), CONTEXT)).toEqual({ kind: 'keep' })
+  })
+
+  it('keeps a forum topic for three days, where a found post elsewhere goes cold in hours', () => {
+    const forum = { ...CONTEXT, platform: 'forum' as const }
+    expect(heardVerdict(heard({ postedAt: NOW - 2 * 24 * HOUR }), forum)).toEqual({ kind: 'keep' })
+    expect(heardVerdict(heard({ postedAt: NOW - FORUM_SEARCH_FRESH_MS - 1 }), forum).kind).toBe('drop')
   })
 
   it('keeps a mention from a small account, and for longer than a found post', () => {
@@ -55,11 +66,9 @@ describe('what the listener keeps', () => {
     expect(heardVerdict(mention, CONTEXT)).toEqual({ kind: 'keep' })
   })
 
-  it('passes on a post naming the sponsor, with the reason the operator reads', () => {
-    expect(heardVerdict(heard({ text: "Has anyone tried formstep's forms?" }), CONTEXT)).toEqual({
-      kind: 'skip',
-      reason: 'It names Formstep; the account answers about its sponsor only when you ask.',
-    })
+  it("keeps a stranger's post naming the sponsor for the writer (ADR 0007)", () => {
+    expect(heardVerdict(heard({ text: "Has anyone tried formstep's forms?" }), CONTEXT)).toEqual({ kind: 'keep' })
+    expect(namesSponsor("Has anyone tried formstep's forms?", 'Formstep')).toBe(true)
     expect(namesSponsor('Formsteps are hard', 'Formstep')).toBe(false)
     expect(DRAFT_STALE_MS).toBeGreaterThan(REPLY_FRESH_MS.search)
   })
@@ -94,18 +103,40 @@ describe('reply rules', () => {
 describe('fitVerdict', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
   it("keeps a post on topic and worth an answer, and drops the rest with the classifier's reason", () => {
-    expect(fitVerdict(fit, 'search')).toEqual({ kind: 'keep' })
+    expect(fitVerdict(fit, 'search', false)).toEqual({ kind: 'keep' })
+    expect(fitVerdict({ ...fit, intent: 'recommendation' }, 'search', false)).toEqual({ kind: 'keep' })
+    expect(fitVerdict({ ...fit, intent: 'complaint' }, 'search', false)).toEqual({ kind: 'keep' })
     // A found thread that fits loosely gets no draft; what is said to the account is answered whatever it scores.
-    expect(fitVerdict({ ...fit, score: 0.45, reason: 'lead enrichment' }, 'search')).toEqual({
+    expect(fitVerdict({ ...fit, score: 0.45, reason: 'lead enrichment' }, 'search', false)).toEqual({
       kind: 'drop',
       reason: 'a loose fit: lead enrichment',
     })
-    expect(fitVerdict({ ...fit, score: 0.45 }, 'comment')).toEqual({ kind: 'keep' })
-    expect(fitVerdict({ ...fit, relevant: false, reason: 'food' }, 'search')).toEqual({ kind: 'drop', reason: 'off topic: food' })
-    expect(fitVerdict({ ...fit, replyWorthy: false, reason: 'thanks only' }, 'search')).toEqual({
+    expect(fitVerdict({ ...fit, score: 0.45 }, 'comment', false)).toEqual({ kind: 'keep' })
+    expect(fitVerdict({ ...fit, relevant: false, reason: 'a how-to on another tool' }, 'search', false)).toEqual({
+      kind: 'drop',
+      reason: 'no customer: a how-to on another tool',
+    })
+    expect(fitVerdict({ ...fit, relevant: false, reason: 'food' }, 'comment', false)).toEqual({ kind: 'drop', reason: 'off topic: food' })
+    expect(fitVerdict({ ...fit, replyWorthy: false, reason: 'thanks only' }, 'search', false)).toEqual({
       kind: 'drop',
       reason: 'nothing worth saying back: thanks only',
     })
+  })
+
+  it('keeps a found thread that asks about the sponsor whatever the classifier read (ADR 0007)', () => {
+    const doubted = { ...fit, relevant: false, intent: 'discussion' as const, replyWorthy: false, score: 0.2 }
+    expect(fitVerdict(doubted, 'search', true)).toEqual({ kind: 'keep' })
+    expect(asksAboutSponsor({ title: 'Formstep or Tally?', text: 'Which one for intake?' }, 'Formstep')).toBe(true)
+    expect(asksAboutSponsor({ title: null, text: 'Which form tool for intake?' }, 'Formstep')).toBe(false)
+  })
+
+  it('drops a found discussion that asks for nothing, and answers one said to the account (ADR 0007)', () => {
+    expect(fitVerdict({ ...fit, intent: 'discussion', reason: 'a showcase' }, 'search', false)).toEqual({
+      kind: 'drop',
+      reason: 'asks for nothing (discussion): a showcase',
+    })
+    expect(fitVerdict({ ...fit, intent: 'other' }, 'search', false).kind).toBe('drop')
+    expect(fitVerdict({ ...fit, intent: 'discussion' }, 'comment', false)).toEqual({ kind: 'keep' })
   })
 })
 
@@ -137,9 +168,11 @@ describe('Today', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
 
   it('ranks a draft by its fit, weighed by the freshness left in its thread, and a pasted one by its fit alone', () => {
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, NOW)).toBe(0.8)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, NOW)).toBeCloseTo(0.4)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, NOW)).toBe(0)
-    expect(draftRank({ origin: 'pasted', fit, thread: { postedAt: null } }, NOW)).toBe(0.8)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, 'x', NOW)).toBe(0.8)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, 'x', NOW)).toBeCloseTo(0.4)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, 'x', NOW)).toBe(0)
+    expect(draftRank({ origin: 'pasted', fit, thread: { postedAt: null } }, 'x', NOW)).toBe(0.8)
+    // A forum topic keeps its freshness for days.
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - FORUM_SEARCH_FRESH_MS / 2 } }, 'forum', NOW)).toBeCloseTo(0.4)
   })
 })

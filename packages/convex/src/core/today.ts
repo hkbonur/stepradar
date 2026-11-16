@@ -7,13 +7,14 @@ import { dayKey } from './dates'
 import { listens } from './formats'
 import { NEXT_STEPS_SHOWN, nextSteps, nextStepsInput } from './steps'
 import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
+import { waitingSwitchers } from './switchers'
 
 /**
  * Today, the home page (docs/plan.md, "Studio screens"): what the operator
  * does next, in order. The comments that wait for an answer, the ones
  * closest to going cold first, each with its answer; the other reply drafts
- * that deserve the next minute most (shared `draftRank`); the posts due
- * today; the failures and the checklist. The next steps join with the
+ * that deserve the next minute most (shared `draftRank`); the people
+ * stuck with a competitor (core/switchers.ts); the posts due today; the failures and the checklist. The next steps join with the
  * strategy (slice 10).
  */
 
@@ -84,7 +85,7 @@ export async function todayView(ctx: Reader, now: number) {
       const account = byId.get(draft.accountId)
       if (!account) throw new Error(`draft ${draft._id} has no account`)
       const reply = rowOf(draft._id)
-      return { reply, account: accountRefOf(account), rank: draftRank(reply, now) }
+      return { reply, account: accountRefOf(account), rank: draftRank(reply, account.platform, now) }
     })
     .sort((a, b) => b.rank - a.rank)
 
@@ -105,6 +106,8 @@ export async function todayView(ctx: Reader, now: number) {
   return {
     comments: { shown: comments.slice(0, COMMENTS_SHOWN), total: comments.length },
     drafts: { shown: ranked.slice(0, DRAFTS_SHOWN), total: ranked.length },
+    // The people stuck with a competitor, for the operator to write to (ADR 0007).
+    switchers: await waitingSwitchers(ctx),
     due,
     // What to do next, by the rules (core/steps.ts): the comments are on this page, the rest a link away.
     nextSteps: nextSteps(await nextStepsInput(ctx, accounts, now), now).slice(0, NEXT_STEPS_SHOWN),

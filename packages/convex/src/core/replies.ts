@@ -2,6 +2,7 @@ import {
   MEASUREMENT_WINDOW_MS,
   REPLY_EVENTS,
   REPLY_STATUS_LABELS,
+  asksAboutSponsor,
   canApplyReply,
   communityLabel,
   fitVerdict,
@@ -14,7 +15,7 @@ import {
   type ThreadLink,
   type HeardVerdict,
   type ReplyStatus,
-  byReach,
+  draftRank,
   editShareOf,
   staleAt,
   type ImportedPost,
@@ -158,8 +159,8 @@ export interface RisingThread {
 
 /**
  * The rules' verdict on each heard post (shared `heardVerdict`): whose it is,
- * how old, how much reach, whether it was answered already or names the
- * sponsor. The listener asks before the classifier reads, so the classifier
+ * how old, whether it was answered already, and whether its community
+ * removed one of the account's items. The listener asks before the classifier reads, so the classifier
  * reads only what the rules keep, and the store asks again as it stores.
  */
 export async function ruledHeard(
@@ -168,7 +169,6 @@ export async function ruledHeard(
   posts: HeardThread[],
   now: number
 ): Promise<{ post: HeardThread; verdict: HeardVerdict }[]> {
-  const workspace = await workspaceOf(ctx, account)
   const answered = new Set<string>()
   for (const post of posts) {
     const row = await ctx.db
@@ -177,7 +177,7 @@ export async function ruledHeard(
       .first()
     if (row) answered.add(post.externalId)
   }
-  const context = { platform: account.platform, accountHandle: account.handle, sponsorName: workspace.sponsorName, answered, now }
+  const context = { platform: account.platform, accountHandle: account.handle, answered, now }
   const removed = (await communitiesOf(ctx, account._id)).filter((community) => community.removedAt !== undefined)
   return posts.map((post) => {
     const verdict = heardVerdict(post, context)
@@ -198,11 +198,11 @@ export async function ruledHeard(
 
 /**
  * What the listener heard becomes rows: a post worth answering is heard and
- * waits for the writer, a post naming the sponsor is passed on with the
- * reason, everything else is dropped unseen, by the rules (`ruledHeard`) or
+ * waits for the writer, a post in a community that removed one of the
+ * account's items is passed on with the reason, everything else is dropped unseen, by the rules (`ruledHeard`) or
  * by the classifier's read (shared `fitVerdict`). Every row keeps the read;
  * Today ranks drafts by it (docs/plan.md, slice 7). Of the found
- * posts the ones with the most reach are kept first, at most
+ * posts the likeliest customers are kept first (ADR 0007), at most
  * REPLY_SEARCH_PER_SWEEP a sweep; a mention or a reply under the account's
  * post is always kept. Drafts nobody posted within a day go stale first.
  */
@@ -230,15 +230,16 @@ async function storeJudged(
     args.heard.map(({ post }) => post),
     args.now
   )
+  const { sponsorName } = await workspaceOf(ctx, account)
   // The rules first, then the classifier's read of what they keep.
   const judged = args.heard.map(({ post, fit }, index) => {
     const verdict = ruled[index]?.verdict
     if (verdict === undefined) throw new Error(`the rules judged ${ruled.length} of ${args.heard.length} heard posts`)
-    return { post, fit, verdict: verdict.kind === 'keep' ? fitVerdict(fit, post.origin) : verdict }
+    return { post, fit, verdict: verdict.kind === 'keep' ? fitVerdict(fit, post.origin, asksAboutSponsor(post, sponsorName)) : verdict }
   })
   const found = judged
     .filter(({ post, verdict }) => verdict.kind === 'keep' && post.origin === 'search')
-    .sort((a, b) => byReach(a.post, b.post))
+    .sort((a, b) => b.fit.score - a.fit.score)
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
   let skipped = 0
@@ -449,8 +450,11 @@ export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: nu
   const by = <T extends Doc<'replies'>>(rows: T[], key: (reply: T) => number) => [...rows].sort((a, b) => key(b) - key(a))
   return {
     ...(await budgetView(ctx, account, now)),
-    // What the operator asked for first, then the threads that reach most.
-    waiting: (await of('draft')).sort((a, b) => Number(b.operatorAsked) - Number(a.operatorAsked) || byReach(a.thread, b.thread)),
+    // What the operator asked for first, then the likeliest customers whose threads are still fresh (shared `draftRank`).
+    waiting: (await of('draft')).sort(
+      (a, b) =>
+        Number(b.operatorAsked) - Number(a.operatorAsked) || draftRank(b, account.platform, now) - draftRank(a, account.platform, now)
+    ),
     beingWritten: await of('heard'),
     posted: by(replyRowsOf(await postedReplies(ctx, account._id), now), wentOutAt).slice(0, HISTORY_ROWS),
     skipped: by(await of('skipped'), (reply) => reply.writtenAt ?? reply.heardAt).slice(0, HISTORY_ROWS),

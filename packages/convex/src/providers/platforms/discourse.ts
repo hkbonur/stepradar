@@ -329,7 +329,7 @@ export function discourseReader(forum: Forum): PlatformReader {
         }
       }
       // The search shows the start of a post only; the ones kept are read whole, since a question is answered from all of it.
-      const whole = await inBatches(rankFound(found, query.limit), async (thread): Promise<FoundThread | null> => {
+      const whole = await inBatches(rankFound(found, query), async (thread): Promise<FoundThread | null> => {
         const id = postIds.get(thread.externalId)
         const post = id === undefined ? null : await wholePost(id)
         // A post deleted since the search listed it.

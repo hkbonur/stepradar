@@ -7,16 +7,21 @@ export function threadMoves(thread: FoundThread): number {
 
 /**
  * What a search found over several terms, ready to read: a thread found by
- * two terms once, with both among its topics, the one that moves most
- * first, at most `limit` of them.
+ * two terms once, with both among its topics, at most `limit` of them. The
+ * listener (`open`) reads the newest first: someone who just asked waits for
+ * an answer, and a quiet thread is as likely a customer as a busy one
+ * (ADR 0007). The researcher reads the ones that move most first.
  */
-export function rankFound(found: FoundThread[], limit: number): FoundThread[] {
+export function rankFound(found: FoundThread[], query: Pick<SearchQuery, 'limit' | 'open'>): FoundThread[] {
   const seen = new Map<string, FoundThread>()
   for (const thread of found) {
     const existing = seen.get(thread.externalId)
     seen.set(thread.externalId, existing ? { ...existing, topics: [...new Set([...existing.topics, ...thread.topics])] } : thread)
   }
-  return [...seen.values()].sort((a, b) => threadMoves(b) - threadMoves(a)).slice(0, limit)
+  const order = query.open
+    ? (a: FoundThread, b: FoundThread) => b.postedAt - a.postedAt
+    : (a: FoundThread, b: FoundThread) => threadMoves(b) - threadMoves(a)
+  return [...seen.values()].sort(order).slice(0, query.limit)
 }
 
 /** One query's terms: the account's own, or the names and phrases of the sponsor's profile (`named`). */

@@ -1,9 +1,9 @@
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
-import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, type HeardFit } from '@stepradar/shared'
+import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, profileCompetitor } from '@stepradar/shared'
 import { z } from 'zod'
 import type { ProviderKeys } from '../../core/keys'
 import { anthropicClient } from '../llm/anthropic'
-import type { ClassifierProvider, ClassifyBrief } from './types'
+import type { ClassifiedPost, ClassifierProvider, ClassifyBrief } from './types'
 
 /** The fastest, cheapest model: the classifier reads every post the listener hears. */
 const MODEL = 'claude-haiku-5-5'
@@ -22,35 +22,39 @@ const fitsSchema = z.object({
       score: z.number(),
       confidence: z.number(),
       reason: z.string(),
+      stuckWith: z.object({ competitor: z.string(), problem: z.string() }).nullable(),
     })
   ),
 })
 
 function system(brief: ClassifyBrief): string {
   return [
-    `You sort posts on ${brief.placeName} that one account might answer. Its operator answers by hand, as themselves; you only sort.`,
-    `The account's niche: ${brief.niche}.${brief.audience ? ` It talks to ${brief.audience}.` : ''}`,
+    `You sort posts on ${brief.placeName} for the people behind ${brief.sponsorName}: ${brief.sponsorPitch}`,
+    `Their operator answers by hand, as themselves, to be there when someone who could use ${brief.sponsorName} asks. You only sort.`,
+    `The niche: ${brief.niche}.${brief.audience ? ` The people ${brief.sponsorName} is for: ${brief.audience}.` : ''}`,
     `Its pillars: ${brief.pillars.join('; ')}.`,
-    `It is built by the people behind ${brief.sponsorName}: ${brief.sponsorPitch}`,
     brief.competitors.length > 0
-      ? `People compare ${brief.sponsorName} with: ${brief.competitors.join(', ')}. A post where someone asks for, recommends, uses or struggles with one of these is relevant and worth answering, since its author has the problem ${brief.sponsorName} solves. A post that only lists one among many tools, an advert or a job post is not.`
+      ? `People compare ${brief.sponsorName} with: ${brief.competitors.join(', ')}. Someone who asks for, weighs, recommends or struggles with one of these has the problem ${brief.sponsorName} solves. A post that only lists one among many tools, an advert or a job post does not.`
       : '',
-    brief.searchTerms.length > 0
-      ? `People call what ${brief.sponsorName} does: ${brief.searchTerms.join('; ')}. A post that asks for that is relevant.`
-      : '',
+    brief.searchTerms.length > 0 ? `People call what ${brief.sponsorName} does: ${brief.searchTerms.join('; ')}.` : '',
+    `A post that names ${brief.sponsorName} itself is the likeliest customer of all: score it 0.9 or more unless it is an advert or its author already works on ${brief.sponsorName}.`,
+    'Each post has an origin. "search": the listener found it; nobody spoke to the account. "comment", "mention", "pasted": someone spoke to the account, or the operator picked the post.',
     'For each post return, under its id:',
-    "- relevant: whether it is about the niche, a pillar or the sponsor's problem at all.",
+    `- relevant: for a "search" post, whether its author, or the people reading it, has the problem ${brief.sponsorName} solves now: asking for a tool, weighing one, stuck with a competitor or a workaround. A post that is only about the niche (a how-to on another product, news, a showcase, a discussion among practitioners) is not. For any other origin, whether it is about the niche at all.`,
     `- intent: what its author wants, one of ${HEARD_INTENTS.join(', ')}.`,
-    '- replyWorthy: whether an answer from this account would add something, not only agree or advertise.',
-    '- score: from 0 to 1, how good a fit it is for this account to answer.',
+    '- replyWorthy: whether an answer from this account would help its author, not only agree or advertise.',
+    `- score: from 0 to 1, how likely its author is to need ${brief.sponsorName}. 0.6 or more only when the post shows the need itself.`,
     '- confidence: from 0 to 1, how sure you are of the above.',
-    '- reason: a few words on why.',
+    `- reason: a few words on why, naming the need you read (for example "wants an alternative to the tool it names, for one thing it lacks").`,
+    brief.competitors.length > 0
+      ? `- stuckWith: when its author uses one of ${brief.competitors.join(', ')} and is stuck, unhappy or working around a limit of it, whatever the post asks for: that product's name exactly as written here, and what they are stuck on in a few words. Otherwise null.`
+      : '- stuckWith: null.',
   ]
     .filter(Boolean)
     .join('\n')
 }
 
-async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<HeardFit[]> {
+async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<ClassifiedPost[]> {
   const response = await anthropicClient(keys).messages.parse({
     model: MODEL,
     max_tokens: 4000,
@@ -70,8 +74,12 @@ async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: Cl
     const fit = byId.get(String(index))
     if (!fit) throw new Error(`The classifier left out post ${index}`)
     if (!inUnit(fit.score) || !inUnit(fit.confidence)) throw new Error(`The classifier scored post ${index} outside 0 to 1`)
-    const { id: _id, ...read } = fit
-    return read
+    const { id: _id, stuckWith, ...read } = fit
+    if (stuckWith === null) return { fit: read, stuckWith: null }
+    const competitor = profileCompetitor(stuckWith.competitor, brief.competitors)
+    if (competitor === null)
+      throw new Error(`The classifier named "${stuckWith.competitor}" on post ${index}, which the product profile does not`)
+    return { fit: read, stuckWith: { competitor, problem: stuckWith.problem } }
   })
 }
 
@@ -106,11 +114,11 @@ export function anthropicClassifier(keys: ProviderKeys): ClassifierProvider {
       return response.parsed_output
     },
     async classify(brief) {
-      const fits: HeardFit[] = []
+      const read: ClassifiedPost[] = []
       for (let start = 0; start < brief.posts.length; start += BATCH) {
-        fits.push(...(await classifyBatch(keys, brief, brief.posts.slice(start, start + BATCH))))
+        read.push(...(await classifyBatch(keys, brief, brief.posts.slice(start, start + BATCH))))
       }
-      return fits
+      return read
     },
   }
 }

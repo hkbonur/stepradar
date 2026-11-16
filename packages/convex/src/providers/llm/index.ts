@@ -20,6 +20,7 @@ export type {
   PostDraft,
   ReplyBrief,
   ReplyDraft,
+  SwitcherMessageBrief,
   VoiceBrief,
   VoiceDraft,
   ChatTurn,

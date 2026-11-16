@@ -15,6 +15,8 @@ import {
   agentRoleValidator,
   checklistActionValidator,
   heardFitValidator,
+  stuckWithValidator,
+  switcherStatusValidator,
   selfPromotionValidator,
   connectionStatusValidator,
   providerKeyValidator,
@@ -491,6 +493,30 @@ export default defineSchema({
   }).index('by_account', ['accountId', 'askedAt']),
 
   // A subreddit or Hacker News where an account takes part: met by the listener, with its rules as last read.
+  // Someone the listener found stuck with one of the sponsor's competitors, for the operator to write to by hand
+  // (shared switchers.ts, ADR 0007); one row per account and thread.
+  switchers: defineTable({
+    accountId: v.id('accounts'),
+    // The platform's id of the post that says so.
+    externalId: v.string(),
+    url: v.string(),
+    title: v.union(v.string(), v.null()),
+    text: v.string(),
+    author: v.object({ handle: v.string(), name: v.string() }),
+    community: v.union(v.string(), v.null()),
+    stuckWith: stuckWithValidator,
+    postedAt: v.number(),
+    foundAt: v.number(),
+    status: switcherStatusValidator,
+    // When the operator said they wrote to them, or let them go.
+    decidedAt: v.optional(v.number()),
+    // The message the writer drafted when the operator asked, for them to send by hand; absent until they ask.
+    message: v.optional(v.object({ text: v.string(), draftedAt: v.number() })),
+    mock: v.boolean(),
+  })
+    .index('by_account_external', ['accountId', 'externalId'])
+    .index('by_status', ['status', 'foundAt']),
+
   communities: defineTable({
     accountId: v.id('accounts'),
     // As its platform names it: `n8n` for r/n8n, `Ask HN` on Hacker News (shared `communityLabel`).

@@ -92,6 +92,24 @@ export function parsePostedLink(place: PlatformPlace, url: string | undefined): 
   return { kind: 'link', url: link, externalId: read.externalId }
 }
 
+/** Someone's public page on each platform, where the operator writes to them; a forum's is `forumProfileLink`'s. */
+const PROFILE_LINKS: Record<Exclude<Platform, 'forum'>, (handle: string) => string> = {
+  x: (handle) => `https://x.com/${encodeURIComponent(handle)}`,
+  reddit: (handle) => `https://www.reddit.com/user/${encodeURIComponent(handle)}`,
+  hackernews: (handle) => `https://news.ycombinator.com/user?id=${encodeURIComponent(handle)}`,
+  linkedin: (handle) => `https://www.linkedin.com/in/${encodeURIComponent(handle)}/`,
+}
+
+/** Someone's page on a forum where Stepradar knows the software's address for it. */
+function forumProfileLink(forum: Forum, handle: string): string | null {
+  return forum.software === 'discourse' ? `${forum.origin}/u/${encodeURIComponent(handle)}` : null
+}
+
+/** Someone's public page on the place, where the operator writes to them; null where Stepradar does not know the page. */
+export function profileLink(place: PlatformPlace, handle: string): string | null {
+  return place.platform === 'forum' ? forumProfileLink(place.forum, handle) : PROFILE_LINKS[place.platform](handle)
+}
+
 /** Where the operator edits a profile on each platform; a forum's is `forumProfileEditLink`'s. */
 const PROFILE_EDIT_LINKS: Record<Exclude<Platform, 'forum'>, (handle: string) => string> = {
   x: () => 'https://x.com/settings/profile',

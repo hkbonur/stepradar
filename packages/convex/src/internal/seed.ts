@@ -667,6 +667,7 @@ const TABLES = {
   linkClicks: true,
   replies: true,
   signals: true,
+  switchers: true,
   suggestionRounds: true,
   journal: true,
   memories: true,

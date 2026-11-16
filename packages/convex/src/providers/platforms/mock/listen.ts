@@ -1,3 +1,4 @@
+import { namesSponsor } from '@stepradar/shared'
 import type { FoundThread, HeardMention, MentionsQuery, SearchQuery } from '../types'
 
 /**
@@ -116,12 +117,23 @@ export async function mockXSearch(query: SearchQuery): Promise<FoundThread[]> {
           author: big,
           term: termAt(1),
         })
-      : found(6, `Politics aside, the new AI bill could change ${inSentence(termAt(2))} for small shops overnight.`, {
+      : found(6, `Politics aside, will the new AI bill change ${inSentence(termAt(2))} for small shops overnight?`, {
           hoursAgo: 2,
           author: big,
           term: termAt(2),
         })
   )
+  // A query for the profile's names also hears someone stuck with a competitor it names (ADR 0007).
+  const competitor = query.named ? query.terms.find((term) => !namesSponsor(term, query.sponsorName)) : undefined
+  if (competitor !== undefined) {
+    posts.push(
+      found(7, `Stuck with ${competitor} again: it can't send each customer their own form. Any way around it?`, {
+        hoursAgo: 2,
+        author: pick(AUTHORS, seed + 4),
+        term: competitor,
+      })
+    )
+  }
   return posts.sort((a, b) => b.postedAt - a.postedAt)
 }
 

@@ -39,8 +39,10 @@ export interface SearchQuery {
   /**
    * Only the threads an answer can still reach, for the listener: a reader
    * that knows leaves out a thread closed to new posts and one whose asker
-   * accepted an answer (a Discourse forum). The researcher asks for them
-   * all, since an answered question still says what people ask.
+   * accepted an answer (a Discourse forum), and every reader keeps the
+   * newest first (`rankFound`). The researcher asks for them all, the ones
+   * that move most first, since an answered question still says what
+   * people ask.
    */
   open?: true
   /**

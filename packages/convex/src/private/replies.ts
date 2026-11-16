@@ -134,9 +134,9 @@ async function hearPicked(
   }
   const text = args.text.trim()
   if (text === '') throw refusal('Paste the text you want to answer.')
-  const [fit] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }]))
-  if (fit === undefined) throw new Error('the classifier read no pasted thread')
-  return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit })
+  const [read] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }]))
+  if (read === undefined) throw new Error('the classifier read no pasted thread')
+  return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit: read.fit })
 }
 
 /** The operator copied a draft or opened the thread it answers. */

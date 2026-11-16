@@ -2,6 +2,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import {
+  asksAboutSponsor,
+  SWITCHER_MESSAGE_LIMIT,
   POST_INTENT_BRIEFS,
   POST_INTENT_LABELS,
   POST_KIND_LABELS,
@@ -61,6 +63,7 @@ import {
   type ReplyDraft,
   type ReplyJudgeBrief,
   type ReplyJudgment,
+  type SwitcherMessageBrief,
   type AccountBrief,
   type TaskReportArgs,
   type TaskSignal,
@@ -70,6 +73,8 @@ import {
 } from './types'
 
 const MODEL = 'claude-opus-5-5'
+
+const messageSchema = z.object({ message: z.string() })
 
 const postDraftSchema = z.object({
   title: z.string(),
@@ -343,6 +348,37 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
         return { kind: 'skip', reason: reason.trim() }
       }
       return { kind: 'reply', text: text.trim() }
+    },
+    async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
+      const response = await anthropicClient(keys).messages.parse({
+        model: MODEL,
+        max_tokens: 2000,
+        output_config: { effort: 'high', format: zodOutputFormat(messageSchema) },
+        system: [{ type: 'text', text: postSystem(brief.account), cache_control: { type: 'ephemeral' } }],
+        messages: [
+          {
+            role: 'user',
+            content: [
+              `Your operator asked you to draft a private message to ${brief.thread.authorName} on ${brief.account.placeName}, which they will read, change and send by hand.`,
+              `${brief.thread.authorName} wrote this post, and it says they use ${brief.stuckWith.competitor} and are stuck: ${brief.stuckWith.problem}.`,
+              `<post>\n${brief.thread.title === null ? '' : `${brief.thread.title}\n\n`}${brief.thread.text}\n</post>`,
+              `Your operator builds ${brief.sponsorName}: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written, and say in a sentence or two how ${brief.sponsorName} could help with what they are stuck on, from this alone. If it would not, say only what you would try in their place.`,
+              `Open with what they wrote, so they know why you write. Never a word against ${brief.stuckWith.competitor}, no claim you cannot back, no link (your operator adds one if they want), no pressure and no call to book a call. Ask whether they want to hear more, once.`,
+              'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.',
+              voiceInstruction(brief),
+              memoryInstruction(brief.memory),
+              brief.directives.length > 0 ? `Standing directives from the operator:\n- ${brief.directives.join('\n- ')}` : '',
+              `At most ${SWITCHER_MESSAGE_LIMIT} characters, plain words, no formatting.`,
+              brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+          },
+        ],
+      })
+      if (response.stop_reason === 'refusal') throw new Error('The model declined to write this message')
+      if (!response.parsed_output) throw new Error('The model returned no parseable message')
+      return response.parsed_output.message.trim()
     },
     async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
       const { stats } = brief
@@ -833,14 +869,15 @@ function namedInstruction(brief: ReplyBrief): string {
   return `This post was found because it says "${brief.names.term}", ${what}. Answer what its author needs; say nothing about ${brief.names.competitor ? `"${brief.names.term}"` : 'other products'} that you do not know to be true.`
 }
 
-/** A reply leaves the sponsor out unless the operator asked for it; then it may answer what the post asks about it. */
+/** A reply names the sponsor only where it may (core `mayNameSponsor`), and then only where the thread asks about it or for what it does. */
 function replySponsorInstruction(brief: ReplyBrief): string {
   if (!brief.mayNameSponsor) return `Leave ${brief.sponsorName} out of the reply.`
   // Someone weighing or recommending a competitor is who the sponsor is for: the reply may say what it does differently, and nothing more.
   if (brief.names?.competitor) {
     return `Where it helps the reader choose, say that ${brief.sponsorName} does something similar and what it does differently, from this alone: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written. One or two sentences on it, no link, no comparison you cannot back, and never a word against "${brief.names.term}". If it would not help this reader, leave ${brief.sponsorName} out.`
   }
-  const when = brief.operatorAsked ? 'Where the thread asks about it' : `Only where the thread asks for what ${brief.sponsorName} does`
+  const askedAbout = brief.operatorAsked || asksAboutSponsor(brief.thread, brief.sponsorName)
+  const when = askedAbout ? 'Where the thread asks about it' : `Only where the thread asks for what ${brief.sponsorName} does`
   return `${when}, name ${brief.sponsorName} in your own words (${pitchWords(brief.sponsorPitch)}) and say "${brief.affiliationLine}" as written. No link. Most replies help without it.`
 }
 

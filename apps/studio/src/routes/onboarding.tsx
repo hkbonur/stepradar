@@ -499,7 +499,7 @@ function planWaitLine(placing: PostPlacing): string | null {
     case 'anywhere':
       return null
     case 'met':
-      return `It starts with replies: the listener looks for threads worth answering. On ${PLATFORM_IN_WORDS[placing.platform]}, you can ask for posts once it meets a ${MET_COMMUNITY_NOUNS[placing.platform].one}.`
+      return `It starts with replies: the listener looks for threads where someone may need your product. On ${PLATFORM_IN_WORDS[placing.platform]}, you can ask for posts once it meets a ${MET_COMMUNITY_NOUNS[placing.platform].one}.`
     case 'nowhere':
       return `On ${placing.forumName}, Stepradar plans no post: it cannot read the forum's categories or their rules.`
   }
@@ -508,7 +508,10 @@ function planWaitLine(placing: PostPlacing): string | null {
 /** What a new account starts with: replies, and posts only when the operator asks (ADR 0006), or what a plan of posts waits for. */
 function firstPlanLine(place: PlatformPlace | null): string {
   const waits = place === null ? null : planWaitLine(postPlacingOf(place))
-  return waits ?? 'It starts with replies: the listener looks for threads worth answering. Posts are planned only when you ask.'
+  return (
+    waits ??
+    'It starts with replies: the listener looks for threads where someone may need your product. Posts are planned only when you ask.'
+  )
 }
 
 /** Each place's wait among the accounts the run built, once each, after Done's line. */

@@ -100,7 +100,7 @@ export const hackerNewsReader: PlatformReader = {
         })
       }
     }
-    return rankFound(found, query.limit)
+    return rankFound(found, query)
   },
 
   async activity(query: ActivityQuery): Promise<ImportedPost[]> {

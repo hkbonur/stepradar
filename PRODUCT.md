@@ -54,7 +54,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 1. **The operator posts, Stepradar never does.** Every word that reaches a platform goes out by the operator's hand from their own account. Stepradar listens, drafts, matches, measures and notifies.
 2. **Today is the home.** One page answers what needs the operator now: comments waiting, drafts ready, posts due, next steps.
 3. **Affiliation is said out loud.** A draft that names the product says the operator builds it. A draft never speaks as a customer, and a community whose rules forbid self-promotion never hears the product's name.
-4. **Useful first, product second.** The sponsor dial keeps most drafts free of the product, so an account earns its karma and followers by helping.
+4. **Where customers ask, nowhere else.** A found thread is kept only when someone there may need the product: asking for a tool, weighing one, stuck with a competitor (ADR 0007). Reach decides nothing. Most drafts still help without naming the product; the sponsor dial caps the ones that name it unasked.
 5. **A reply worth posting, or none.** The writer reads the whole thread and what was already answered; a judge reads every reply before the operator does, and a weak one is passed on with the reason. Posts are made only when the operator asks, and suggestions come from a discussion the operator asks the agents for (ADR 0006).
 6. **Nothing silent.** Missing keys, expired connections and platforms without an API surface as checklist items or manual steps, never as mock data pretending to be real.
 
@@ -67,7 +67,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 ## Surfaces
 
 - **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), then the operator's accounts.
-- **Today** (home): comments waiting with their drafted answers, reply drafts, posts due, next steps, and the week ahead.
+- **Today** (home): comments waiting with their drafted answers, reply drafts, people stuck with a competitor (switchers) to write to by hand, posts due, next steps, and the week ahead.
 - **Account**: chat with directives, communities with their rules, voice, strategy, memory, report.
 - **Drafts and posted items**: open the thread, copy, mark as posted, skip; what went out with its numbers and comments.
 - **Report**: per account and across accounts, the reach line and the funnel.

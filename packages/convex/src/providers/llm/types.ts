@@ -24,6 +24,7 @@ import {
   type ReplyThread,
   type Engagement,
   type EngagementReasons,
+  type StuckWith,
 } from '@stepradar/shared'
 import type { WriterMemory } from '../../core/memory'
 import type { Funnel } from '../../core/report'
@@ -147,6 +148,29 @@ export interface PostDraft {
   title: string
   /** The parts as the operator posts them. */
   parts: string[]
+}
+
+/**
+ * What the writer asks of a language model for a message to a switcher
+ * (core/switchers.ts), drafted only when the operator asks: the post that
+ * says they are stuck with a competitor, what they are stuck on, the
+ * sponsor, and the account's voice, directives and memory.
+ */
+export interface SwitcherMessageBrief {
+  account: AccountBrief
+  platform: Platform
+  /** The post that says so, and who wrote it. */
+  thread: { title: string | null; text: string; authorName: string }
+  stuckWith: StuckWith
+  sponsorName: string
+  sponsorPitch: string
+  /** Said as written: the message names the sponsor (core/disclosure.ts, rule 1). */
+  affiliationLine: string
+  memory: WriterMemory
+  directives: string[]
+  voice: PostBrief['voice']
+  /** What was wrong with the previous draft, on a retry; empty on the first try. */
+  problems: string[]
 }
 
 /**
@@ -361,6 +385,8 @@ export interface LlmProvider {
   /** Why a reader would read on, comment, like and follow a written post, from how people read and act (shared judge.ts). */
   judgePost(brief: JudgeBrief): Promise<JudgeDraft>
   writeReply(brief: ReplyBrief): Promise<ReplyDraft>
+  /** A message to someone stuck with a competitor, for the operator to send by hand. */
+  writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string>
   /** One agent's part in a suggestion discussion, in plain words that cite signals by their id. */
   discuss(brief: DiscussionBrief & { agent: DiscussionAgent }): Promise<string>
   /** The suggestions a finished discussion supports, the most worth doing first. */

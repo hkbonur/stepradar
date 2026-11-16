@@ -1,4 +1,4 @@
-import { namesSponsor, type HeardFit, type HeardIntent } from '@stepradar/shared'
+import { namesSponsor, type HeardFit, type HeardIntent, type StuckWith } from '@stepradar/shared'
 import type { ClassifierProvider, ClassifyBrief } from './types'
 
 /** Words too common to say what a post is about. */
@@ -23,23 +23,35 @@ function intentOf(text: string): HeardIntent {
 
 /**
  * A deterministic read: a mention or a reply under the account's post is
- * always on topic, since its author spoke to the account; a found post is on
- * topic when it shares a word with the pillars or the niche, or names the
- * sponsor. The score grows with the words shared.
+ * always on topic, since its author spoke to the account; a found post is
+ * relevant when it shares a word with the pillars or the niche, or names the
+ * sponsor, which scores highest (ADR 0007). The score grows with the words
+ * shared.
  */
 function fitOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): HeardFit {
   const shared = sharedWords(post.text, brief)
   const spokenTo = post.origin !== 'search'
-  const relevant = spokenTo || shared.length > 0 || namesSponsor(post.text, brief.sponsorName)
+  const named = namesSponsor(post.text, brief.sponsorName)
+  const relevant = spokenTo || shared.length > 0 || named
   if (!relevant) return { relevant, intent: 'other', replyWorthy: false, score: 0, confidence: 0.8, reason: 'nothing about the niche' }
   return {
     relevant,
     intent: intentOf(post.text),
     replyWorthy: true,
-    score: Math.min(0.95, 0.5 + shared.length * 0.15 + (spokenTo ? 0.2 : 0)),
+    score: named ? 0.95 : Math.min(0.9, 0.5 + shared.length * 0.15 + (spokenTo ? 0.2 : 0)),
     confidence: 0.7,
-    reason: spokenTo ? 'spoken to the account' : `about ${shared.join(', ') || brief.sponsorName}`,
+    reason: spokenTo ? 'spoken to the account' : named ? `asks about ${brief.sponsorName}` : `about ${shared.join(', ')}`,
   }
+}
+
+/** Words that say an author is stuck with what they use. */
+const STUCK = /stuck|workaround|can't|cannot|won't|broke|breaks|fails|failing|hate|limit/i
+
+/** A found post that names a competitor of the profile and says its author is stuck with it. */
+function stuckWithOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): StuckWith | null {
+  if (post.origin !== 'search' || !STUCK.test(post.text)) return null
+  const competitor = brief.competitors.find((name) => namesSponsor(post.text, name))
+  return competitor === undefined ? null : { competitor, problem: `stuck with ${competitor}` }
 }
 
 /** A rule that forbids it ("no self-promotion", "don't advertise"), one that allows it, or neither. */
@@ -49,7 +61,7 @@ const ALLOWS = /\bself[- ]?promotion\b[^.\n]*\b(allowed|welcome|ok|okay)\b/i
 export const mockClassifier: ClassifierProvider = {
   name: 'mock',
   async classify(brief) {
-    return brief.posts.map((post) => fitOf(post, brief))
+    return brief.posts.map((post) => ({ fit: fitOf(post, brief), stuckWith: stuckWithOf(post, brief) }))
   },
   async communityRules(args) {
     if (FORBIDS.test(args.rules)) return { selfPromotion: 'forbidden', reason: 'a rule forbids promotion' }

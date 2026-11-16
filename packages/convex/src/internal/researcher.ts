@@ -128,13 +128,15 @@ async function pollSources(ctx: ActionCtx, account: Doc<'accounts'>, workspace: 
   const fits =
     fresh.length === 0
       ? []
-      : await classifierProvider(keys).classify(
-          classifyBriefOf(
-            account,
-            workspace,
-            fresh.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` }))
+      : (
+          await classifierProvider(keys).classify(
+            classifyBriefOf(
+              account,
+              workspace,
+              fresh.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` }))
+            )
           )
-        )
+        ).map((read) => read.fit)
   const judged = fresh.map((signal, index) => {
     const fit = fits[index]
     if (fit === undefined) throw new Error(`the classifier read ${fits.length} of ${fresh.length} found signals`)
@@ -170,13 +172,15 @@ export const rejudgeSignals = internalAction({
     const signals = await ctx.runQuery(internal.internal.researcher.newFoundSignals, { accountId: args.accountId })
     if (signals.length === 0) return { read: 0, dismissed: 0 }
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const fits = await classifierProvider(keys).classify(
-      classifyBriefOf(
-        account,
-        workspace,
-        signals.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` }))
+    const fits = (
+      await classifierProvider(keys).classify(
+        classifyBriefOf(
+          account,
+          workspace,
+          signals.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` }))
+        )
       )
-    )
+    ).map((read) => read.fit)
     const off = signals.flatMap((signal, index) => {
       const fit = fits[index]
       if (fit === undefined) throw new Error(`the classifier read ${fits.length} of ${signals.length} signals`)

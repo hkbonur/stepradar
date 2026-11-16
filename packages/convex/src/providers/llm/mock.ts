@@ -36,6 +36,7 @@ import {
   type ProposalBrief,
   type ReplyBrief,
   type ReplyDraft,
+  type SwitcherMessageBrief,
   type ReplyJudgeBrief,
   type ReplyJudgment,
   type TaskReportArgs,
@@ -72,6 +73,9 @@ export const mockLlm: LlmProvider = {
   },
   async judgePost(brief: JudgeBrief): Promise<JudgeDraft> {
     return judgmentFor(brief)
+  },
+  async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
+    return `Hi ${brief.thread.authorName}, I read your post about ${brief.stuckWith.problem}. ${brief.affiliationLine} ${brief.sponsorName} might help there: ${brief.sponsorPitch} Want to hear more?`
   },
   async writeReply(brief: ReplyBrief): Promise<ReplyDraft> {
     if (!brief.operatorAsked) {
@@ -203,9 +207,9 @@ function writesWeak(brief: ReplyBrief): boolean {
   return brief.thread.text.includes(MOCK_WEAK_THREADS.once) && brief.problems.length === 0
 }
 
-/** A reply in the account's voice: an opening for where the thread came from, then the tip. */
+/** A reply in the account's voice: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
 function replyTextFor(brief: ReplyBrief): string {
-  if (brief.mayNameSponsor && brief.operatorAsked && namesSponsor(brief.thread.text, brief.sponsorName))
+  if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
     return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
   return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${REPLY_TIP}`
 }

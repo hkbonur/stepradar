@@ -2,6 +2,7 @@ import type { ProviderKeys } from '../core/keys'
 import { v } from 'convex/values'
 import {
   answersFirst,
+  asksAboutSponsor,
   draftRank,
   fitVerdict,
   namesSponsor,
@@ -9,7 +10,7 @@ import {
   repliesLeft,
   replyProblems,
   wentOutAt,
-  REPLY_FRESH_MS,
+  searchFreshMs,
   postsToMetCommunity,
   placeOf,
   placeLabel,
@@ -39,7 +40,8 @@ import { workspaceOf } from '../core/workspace'
 import { queueRisingNotification } from '../core/notifications'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
-import { heardFitValidator, heardThreadValidator, threadLinkValidator, writtenReplyValidator } from '../lib/validators'
+import { heardFitValidator, heardThreadValidator, stuckWithValidator, threadLinkValidator, writtenReplyValidator } from '../lib/validators'
+import { storeSwitchers } from '../core/switchers'
 import { cannotRead, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
 import { llmProvider, type PostedLately, type ReplyBrief, type ReplyDraft } from '../providers/llm'
@@ -103,7 +105,7 @@ const DROPPED_SHOWN = 10
  * the communities whose rules it could not read, how many threads the
  * classifier read, and the first of the ones it dropped, each with why.
  */
-export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: string[] }
+export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: string[]; switchers: number }
 
 /** The listener's sweep: what is said in the account's pillars and in the words of the sponsor's profile, kept where it is worth answering. Mentions and comments come through the comment poll (internal/comments.ts). */
 export const listen = internalAction({
@@ -120,10 +122,14 @@ export const listen = internalAction({
       ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId })
       : []
     // A found thread is fresh for less long than a mention, so the search looks only that far back: older ones would crowd out what can be answered.
-    const query = { since: Date.now() - REPLY_FRESH_MS.search, sponsorName: workspace.sponsorName, open: true as const }
-    // The pillars, then what the sponsor's profile adds: a thread that names a competitor or says a search term, found by no pillar.
+    const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName, open: true as const }
+    // The pillars, then the sponsor's own name and what its profile adds: a thread that asks about the sponsor, names a
+    // competitor or says a search term, found by no pillar (ADR 0007). Only the profile's names are said to the writer.
     const profile = profileSearchTerms(workspace.sponsorProfile)
-    const found = await searchTermGroups({ own: account.pillars, profile }, (group) => sweepSearch(search, { ...query, ...group }, own))
+    const named = [...new Set([workspace.sponsorName, ...profile])]
+    const found = await searchTermGroups({ own: account.pillars, profile: named }, (group) =>
+      sweepSearch(search, { ...query, ...group }, own)
+    )
     return judgeAndStore(
       ctx,
       { account, workspace, reader, keys },
@@ -147,7 +153,7 @@ export async function judgeAndStore(
   const { account, workspace, reader, keys } = source
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
-  const fits = await classifierProvider(keys).classify(
+  const reads = await classifierProvider(keys).classify(
     // A thread's title is half of what it asks, so the classifier reads both.
     classifyBriefOf(
       account,
@@ -156,18 +162,24 @@ export async function judgeAndStore(
     )
   )
   const judged = posts.map((post, index) => {
-    const fit = fits[index]
-    if (fit === undefined) throw new Error(`the classifier read ${fits.length} of ${posts.length} heard posts`)
-    return { post, fit }
+    const read = reads[index]
+    if (read === undefined) throw new Error(`the classifier read ${reads.length} of ${posts.length} heard posts`)
+    return { post, fit: read.fit, stuckWith: read.stuckWith }
+  })
+  // Someone found stuck with a competitor is kept for the operator to write to, answered or not (ADR 0007).
+  const switchers: number = await ctx.runMutation(internal.internal.replies.storeSwitchersMutation, {
+    accountId: account._id,
+    found: judged.flatMap(({ post, stuckWith }) => (post.origin === 'search' && stuckWith !== null ? [{ post, stuckWith }] : [])),
+    mock: providersMode() === 'mock',
   })
   // Rules first: storing what was heard queues the writer, which reads them.
   const met = judged
-    .filter(({ post, fit }) => fitVerdict(fit, post.origin).kind !== 'drop')
+    .filter(({ post, fit }) => fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)).kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
   const { unread } = await readCommunityRules(ctx, { account, reader, keys }, met)
-  const kept = judged.filter(
-    ({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community))
-  )
+  const kept = judged
+    .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
+    .map(({ post, fit }) => ({ post, fit }))
   const outcome: HeardOutcome = await ctx.runMutation(internal.internal.replies.storeHeardMutation, {
     accountId: account._id,
     heard: kept,
@@ -175,11 +187,21 @@ export async function judgeAndStore(
   })
   // What the classifier dropped is said too: a sweep that kept nothing read the place all the same.
   const dropped = judged.flatMap(({ post, fit }) => {
-    const verdict = fitVerdict(fit, post.origin)
+    const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
     return verdict.kind === 'drop' ? [`${post.title ?? post.text.slice(0, 60)}: ${verdict.reason}`] : []
   })
-  return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.slice(0, DROPPED_SHOWN) }
+  return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.slice(0, DROPPED_SHOWN), switchers }
 }
+
+/** Keeps the people a pass found stuck with a competitor, each thread once; how many were new. */
+export const storeSwitchersMutation = internalMutation({
+  args: {
+    accountId: v.id('accounts'),
+    found: v.array(v.object({ post: heardThreadValidator, stuckWith: stuckWithValidator })),
+    mock: v.boolean(),
+  },
+  handler: async (ctx, args): Promise<number> => storeSwitchers(ctx, args.accountId, args.found, { now: Date.now(), mock: args.mock }),
+})
 
 /** The heard posts the rules keep or pass on with a reason; what they drop unseen is left out. */
 export const ruledIn = internalQuery({
@@ -257,8 +279,11 @@ export const writingContext = internalQuery({
     const now = Date.now()
     // A found thread heard before the fit floor was set, or under a lower one, gets no draft either (shared REPLY_FIT_MIN); it goes stale.
     const rest = waiting
-      .filter((reply) => !answersFirst(reply) && fitVerdict(reply.fit, reply.origin).kind === 'keep')
-      .sort((a, b) => draftRank(b, now) - draftRank(a, now))
+      .filter(
+        (reply) =>
+          !answersFirst(reply) && fitVerdict(reply.fit, reply.origin, asksAboutSponsor(reply.thread, workspace.sponsorName)).kind === 'keep'
+      )
+      .sort((a, b) => draftRank(b, account.platform, now) - draftRank(a, account.platform, now))
     const heard = [
       ...first.slice(0, REPLY_WRITES_PER_RUN),
       ...rest.slice(0, Math.min(Math.max(0, REPLY_WRITES_PER_RUN - first.length), left)),
@@ -266,7 +291,10 @@ export const writingContext = internalQuery({
     const posted = (await postedReplies(ctx, account._id)).filter((reply) => wentOutAt(reply) >= Date.now() - DISCLOSURE_WINDOW_MS)
     // A draft that waits for the operator counts as posted, naming the sponsor or not: once posted, it is in the dial's week.
     const drafts = await repliesWithStatus(ctx, account._id, 'draft')
-    const naming = drafts.filter((reply) => namesSponsor(reply.text, workspace.sponsorName))
+    // An answer to a thread that asks about the sponsor names it asked, so the dial counts only the others (ADR 0007).
+    const namedUnasked = (reply: Doc<'replies'>) =>
+      namesSponsor(reply.text, workspace.sponsorName) && !asksAboutSponsor(reply.thread, workspace.sponsorName)
+    const naming = drafts.filter(namedUnasked)
     return {
       more: first.length > REPLY_WRITES_PER_RUN,
       account,
@@ -275,7 +303,7 @@ export const writingContext = internalQuery({
       competitors: workspace.sponsorProfile.competitors,
       week: {
         posted: posted.length + drafts.length,
-        named: posted.filter((reply) => namesSponsor(reply.text, workspace.sponsorName)).length + naming.length,
+        named: posted.filter(namedUnasked).length + naming.length,
       },
       communities: await communitiesOf(ctx, account._id),
       directives: directives.map((directive) => directive.text),
@@ -317,9 +345,10 @@ export const writeReplies = internalAction({
       const status = await ctx.runMutation(internal.internal.replies.storeWrittenMutation, { replyId: reply._id, written })
       if (status === 'draft') outcome.drafts += 1
       else if (status === 'skipped') outcome.skipped += 1
-      // Every draft is in the dial's week once written; one naming the sponsor counts as named too.
+      // Every draft is in the dial's week once written; one naming the sponsor unasked counts as named too.
       if (status === 'draft' && written.kind === 'reply') {
-        week = { posted: week.posted + 1, named: week.named + (namesSponsor(written.text, context.sponsorName) ? 1 : 0) }
+        const namedUnasked = namesSponsor(written.text, context.sponsorName) && !disclosure.threadNamesSponsor
+        week = { posted: week.posted + 1, named: week.named + (namedUnasked ? 1 : 0) }
       }
     }
     if (context.more) await ctx.runMutation(internal.internal.replies.writeAgain, { accountId })
@@ -356,6 +385,7 @@ function disclosureFor(
     week,
     sponsorDial: context.account.sponsorDial,
     operatorAsked: reply.operatorAsked,
+    threadNamesSponsor: asksAboutSponsor(reply.thread, context.sponsorName),
   }
 }
 

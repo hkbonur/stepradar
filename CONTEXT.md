@@ -107,7 +107,7 @@ A draft answer to someone else's post or comment, from the post the listener hea
 _Avoid_: comment (that is someone's answer to the operator), engagement (the whole practice), interaction, response.
 
 **Fit**:
-The classifier's read of a heard thread for one account: whether it is on the account's niche, what its author wants, whether an answer would add something, and a score from 0 to 1. A found thread is kept only at `REPLY_FIT_MIN` or above; what is said to the account (a comment, a mention, a thread the operator picked) is answered whatever it scores.
+The classifier's read of a heard thread for one account (ADR 0007): on a found thread, whether its author or its readers have the problem the sponsor solves now; on what is said to the account, whether it is on the niche. Then what its author wants, whether an answer would add something, and a score from 0 to 1 for how likely the author is to need the sponsor. A found thread is kept only when its author asks, asks for a recommendation or complains, at `REPLY_FIT_MIN` or above; what is said to the account (a comment, a mention, a thread the operator picked) is answered whatever it scores.
 _Avoid_: relevance, match (that is finding what the operator posted), rank.
 
 **Discussion** (of a thread):
@@ -151,6 +151,10 @@ _Avoid_: group, channel, sub (fine casually); forum names the platform, not one 
 **Listener**:
 The researcher's sweep, every hour, of an account's communities for posts and comments worth answering, on platforms whose reader can search (Reddit, Hacker News and forums on Discourse). It keeps at most the day's reply budget, chosen by the account's reply target, and never hears the same post twice. On X and LinkedIn in v1 the operator pastes a thread instead.
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).
+
+**Switcher**:
+Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for. Kept apart from the replies, with the competitor and what they are stuck on, and listed on Today for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or lets them go (ADR 0007).
+_Avoid_: lead, prospect, opportunity, churn risk.
 
 **Heard post**:
 A post or comment the listener kept for an account to answer, before the writer drafts its reply.

@@ -32,9 +32,20 @@ describe("the mock classifier's read of a community's rules", () => {
 describe('the mock classifier', () => {
   it('keeps what shares the niche or was said to the account, and drops the rest as off topic', async () => {
     const [onTopic, offTopic, mention] = await mockClassifier.classify(BRIEF)
-    expect(onTopic).toMatchObject({ relevant: true, replyWorthy: true, intent: 'question' })
-    expect(offTopic).toMatchObject({ relevant: false, replyWorthy: false, reason: 'nothing about the niche' })
-    expect(mention).toMatchObject({ relevant: true, reason: 'spoken to the account' })
+    expect(onTopic?.fit).toMatchObject({ relevant: true, replyWorthy: true, intent: 'question' })
+    expect(offTopic?.fit).toMatchObject({ relevant: false, replyWorthy: false, reason: 'nothing about the niche' })
+    expect(mention?.fit).toMatchObject({ relevant: true, reason: 'spoken to the account' })
+    expect([onTopic, offTopic, mention].map((read) => read?.stuckWith)).toEqual([null, null, null])
+  })
+
+  it('reads a found post stuck with a competitor of the profile', async () => {
+    const brief = {
+      ...BRIEF,
+      competitors: ['Jotform'],
+      posts: [{ origin: 'search' as const, text: 'Stuck with a Jotform workaround again' }],
+    }
+    const [read] = await mockClassifier.classify(brief)
+    expect(read?.stuckWith).toEqual({ competitor: 'Jotform', problem: 'stuck with Jotform' })
   })
 })
 
@@ -63,7 +74,15 @@ function stubAnthropic(posts: unknown[]) {
 /** The operator's Anthropic key, as the Providers page stores it (core/keys.ts). */
 const KEYS = { ANTHROPIC_API_KEY: 'test-key' }
 
-const READ = { relevant: true, intent: 'question', replyWorthy: true, score: 0.8, confidence: 0.6, reason: 'about retries' }
+const READ = {
+  relevant: true,
+  intent: 'question',
+  replyWorthy: true,
+  score: 0.8,
+  confidence: 0.6,
+  reason: 'about retries',
+  stuckWith: null,
+}
 
 describe('the Claude classifier', () => {
   afterEach(() => {
@@ -77,7 +96,7 @@ describe('the Claude classifier', () => {
       { id: '1', ...READ, relevant: false, replyWorthy: false, intent: 'other', score: 0, reason: 'food' },
     ])
     const fits = await anthropicClassifier(KEYS).classify(BRIEF)
-    expect(fits.map((fit) => fit.reason)).toEqual(['about retries', 'food', 'thanks only'])
+    expect(fits.map((read) => read.fit.reason)).toEqual(['about retries', 'food', 'thanks only'])
     const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
     expect(body).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } })
   })
@@ -91,5 +110,23 @@ describe('the Claude classifier', () => {
       { id: '2', ...READ },
     ])
     await expect(anthropicClassifier(KEYS).classify(BRIEF)).rejects.toThrow('The classifier scored post 0 outside 0 to 1')
+  })
+
+  it('reads who is stuck with a competitor, spelled as the profile spells it, and refuses one the profile does not name', async () => {
+    const brief = { ...BRIEF, competitors: ['Jotform'] }
+    const stuck = { competitor: 'jotform', problem: 'its node rejects an Enterprise domain' }
+    stubAnthropic([
+      { id: '0', ...READ, stuckWith: stuck },
+      { id: '1', ...READ },
+      { id: '2', ...READ },
+    ])
+    const [read] = await anthropicClassifier(KEYS).classify(brief)
+    expect(read?.stuckWith).toEqual({ competitor: 'Jotform', problem: 'its node rejects an Enterprise domain' })
+    stubAnthropic([
+      { id: '0', ...READ, stuckWith: { ...stuck, competitor: 'Typeform' } },
+      { id: '1', ...READ },
+      { id: '2', ...READ },
+    ])
+    await expect(anthropicClassifier(KEYS).classify(brief)).rejects.toThrow('The classifier named "Typeform" on post 0')
   })
 })

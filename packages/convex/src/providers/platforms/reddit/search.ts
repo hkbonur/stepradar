@@ -47,7 +47,7 @@ export async function redditSearch(session: RedditSession, query: SearchQuery): 
       })
     }
   }
-  return rankFound(found, query.limit)
+  return rankFound(found, query)
 }
 
 const rulesSchema = z.object({ rules: z.array(z.object({ short_name: z.string(), description: z.string() })) })
