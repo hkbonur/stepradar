@@ -69,7 +69,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 
 - **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), then the operator's accounts.
 - **Today** (home): comments waiting with their drafted answers, reply drafts, threads found on the web to paste, people stuck with a competitor (switchers) to write to by hand, and next steps.
-- **Account**: its settings and reply budget, communities with their rules, connection, voice, and its rules and facts.
+- **Account**: its settings and reply budget, communities with their rules, where buyers ask (the community finder), connection, voice, and its rules and facts.
 - **Replies and posted items**: open the thread, copy, mark as posted, skip with why, paste a thread; what went out with the comments under it.
 - **Agents**: what each agent is doing, what waits in its queue and what it did last.
 - **Checklist**: everything waiting on the operator: connections, keys, manual steps.

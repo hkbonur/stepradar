@@ -18,6 +18,7 @@ import { ChecklistAction, ChecklistCheckbox } from '@/components/checklist-item'
 import { AccountFrame } from '@/components/account-frame'
 import { AccountSettings, ProfileCard } from '@/components/account-profile'
 import { DeleteAccount } from '@/components/delete-account'
+import { FinderCard } from '@/components/finder-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { JobDot } from '@/components/status'
 import { Alert, Button, Card, CardList, Collapsible, Skeleton } from '@/components/ui'
@@ -80,7 +81,7 @@ function AccountPage() {
 
 /**
  * The account at a glance, as cards in two columns: what waits on the
- * operator and the communities met; the account's pages in one line each,
+ * operator, the communities met and where buyers ask; the account's pages in one line each,
  * the profile and the jobs beside them.
  */
 function Overview(props: { data: AccountData }) {
@@ -91,6 +92,7 @@ function Overview(props: { data: AccountData }) {
       <div className="min-w-0 space-y-6">
         <WaitsOnYou account={account} waiting={data.waiting} />
         <CommunitiesCard account={account} communities={data.communities} />
+        <FinderCard accountId={account._id} />
       </div>
       <div className="min-w-0 space-y-6">
         <AtAGlance account={account} replies={data.replies} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { postedAtOf, queriesOfDay, webQueries, webSiteOf } from './web-search'
+import { buyerPlaceOf, finderQueries, postedAtOf, queriesOfDay, webQueries, webSiteOf } from './web-search'
 
 const PROFILE = { competitors: ['Typeform', 'Tally'], searchTerms: ['collect client documents'] }
 
@@ -41,5 +41,24 @@ describe('the web search', () => {
     expect(postedAtOf('Mar 10, 2022', now)).toBe(Date.parse('Mar 10, 2022'))
     expect(postedAtOf('sometime', now)).toBeNull()
     expect(postedAtOf(null, now)).toBeNull()
+  })
+})
+
+describe('the community finder', () => {
+  it('asks where people choose a tool, what they call the job, and the sponsor, at most eight', () => {
+    expect(finderQueries('Formstep', PROFILE).map((query) => query.q)).toEqual([
+      '"Typeform" alternative',
+      '"Tally" alternative',
+      '"collect client documents"',
+      '"Formstep"',
+    ])
+  })
+
+  it('places a Reddit thread in its subreddit and a forum thread on its host, and no article anywhere', () => {
+    expect(buyerPlaceOf('https://www.reddit.com/r/smallbusiness/comments/abc/forms/')).toEqual({ kind: 'subreddit', name: 'smallbusiness' })
+    expect(buyerPlaceOf('https://community.make.com/t/typeform-alternative/12345')).toEqual({ kind: 'forum', host: 'community.make.com' })
+    expect(buyerPlaceOf('https://www.reddit.com/r/smallbusiness/')).toBeNull()
+    expect(buyerPlaceOf('https://zapier.com/blog/best-form-builder')).toBeNull()
+    expect(buyerPlaceOf('not a link')).toBeNull()
   })
 })

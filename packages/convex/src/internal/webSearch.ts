@@ -74,10 +74,16 @@ export const search = internalAction({
     const web = webSearchProvider(keys)
     const now = Date.now()
     const queries = queriesOfDay(webQueries(workspace.sponsorName, workspace.sponsorProfile), Math.floor(now / DAY_MS))
+    // On Reddit, this week's threads come from the subreddits the account listens in, once it met some (the community
+    // finder proposes them); threads as they rank now come from anywhere on the site.
+    const met: string[] =
+      place.platform === 'reddit' ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id }) : []
+    const within = (when: 'week' | 'any') =>
+      when === 'week' && met.length > 0 ? `(${met.map((name) => `site:${site}/r/${name}`).join(' OR ')})` : `site:${site}`
     const found = new Map<string, WebFound>()
     for (const query of queries) {
-      for (const within of ['week', 'any'] as const) {
-        for (const result of await web.search({ q: `${query.q} site:${site}`, within, limit: WEB_RESULTS_PER_QUERY })) {
+      for (const when of ['week', 'any'] as const) {
+        for (const result of await web.search({ q: `${query.q} ${within(when)}`, within: when, limit: WEB_RESULTS_PER_QUERY })) {
           const link = parseThreadLink(place, result.url)
           if (link.kind !== 'link' || found.has(link.externalId)) continue
           found.set(link.externalId, {

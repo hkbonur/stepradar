@@ -104,6 +104,10 @@ _Avoid_: diff, edit distance (fine as the mechanism), accuracy.
 Where an account takes part: a subreddit, Hacker News (with its Ask and Show sections), a forum's category, an X topic, a LinkedIn audience. A community has its **rules** (a subreddit's rules, HN's guidelines, a forum's guidelines with its category's description), read when the listener first meets it and again every week, and whether they allow self-promotion. On Reddit and forums half of each sweep keeps to the communities the listener met. A removal or a ban shows in no reader Stepradar keeps, so it is the operator's to tell.
 _Avoid_: group, channel, sub (fine casually); forum names the platform, not one of its categories.
 
+**Community finder**:
+On the operator's request, from an account's page: the product profile's queries (each competitor with "alternative", each search term, the sponsor's name) asked of the web search on Reddit and on the open web, the classifier's read of each thread's title and snippet, and the subreddits and forums ranked by how many customers asked there, with a few of their threads and whether the account listens there already. A count from snippets says where to look, not whom to answer; a subreddit is met by pasting one of its threads, and the web search then keeps this week's Reddit queries to the subreddits met (ADR 0008).
+_Avoid_: community discovery, audience research, subreddit finder (fine casually).
+
 **Listener**:
 The researcher's sweep, every hour, of an account's communities for threads with a customer in them, on platforms whose reader can search (Reddit, Hacker News and forums on Discourse), by the account's pillars and the words of the product profile. The classifier reads each thread (Fit) with the account's last threads the operator kept or turned down as examples; at most three found threads a sweep are kept, and none is heard twice. On X and LinkedIn in v1 the operator pastes a thread instead.
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).

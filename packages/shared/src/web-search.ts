@@ -85,3 +85,37 @@ export function postedAtOf(date: string | null, now: number): number | null {
   const parsed = Date.parse(date)
   return Number.isNaN(parsed) ? null : parsed
 }
+
+/** How many of the profile's queries the community finder asks, each on Reddit and on the open web. */
+export const FINDER_QUERIES = 8
+
+/**
+ * The finder's queries: where someone chooses a tool (each competitor with
+ * "alternative"), what people call what the sponsor does, and the sponsor's
+ * own name, at most FINDER_QUERIES.
+ */
+export function finderQueries(sponsorName: string, profile: SponsorProfile): WebQuery[] {
+  return [
+    ...profile.competitors.map((competitor) => ({ q: `"${competitor}" alternative`, name: competitor })),
+    ...profile.searchTerms.map((term) => ({ q: `"${term}"`, name: term })),
+    { q: `"${sponsorName}"`, name: sponsorName },
+  ].slice(0, FINDER_QUERIES)
+}
+
+/** Where a thread the finder found was said: a subreddit, or the host of a forum. */
+export type BuyerPlace = { kind: 'subreddit'; name: string } | { kind: 'forum'; host: string }
+
+/** A path that names a thread on forum software (a Discourse topic, a thread, a question), not an article or a product page. */
+const THREAD_PATH = /\/(t|topic|topics|thread|threads|discussion|discussions|questions)\//i
+
+/** Where a result's thread was said; null for a page that is no thread (a blog post, a listicle, a product page). */
+export function buyerPlaceOf(url: string): BuyerPlace | null {
+  if (!URL.canParse(url)) return null
+  const parsed = new URL(url)
+  const host = parsed.host.replace(/^(www|old)\./, '')
+  if (host === 'reddit.com') {
+    const subreddit = /^\/r\/([^/]+)\/comments\//.exec(parsed.pathname)?.[1]
+    return subreddit === undefined ? null : { kind: 'subreddit', name: subreddit }
+  }
+  return THREAD_PATH.test(parsed.pathname) ? { kind: 'forum', host } : null
+}

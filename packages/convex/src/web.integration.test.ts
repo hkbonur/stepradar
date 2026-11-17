@@ -71,3 +71,30 @@ describe('the web search', () => {
     expect((await open()).filter((item) => item.action?.kind === 'set_provider_key')).toMatchObject([{ status: 'done' }])
   })
 })
+
+describe('the community finder', () => {
+  it('ranks the places where customers asked, on Reddit and on forums, and says where the account listens', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const account = await insertAccount(ctx, { platform: 'reddit', handle: 'mellosty' })
+      await ctx.db.patch(account.workspaceId, { sponsorProfile: { competitors: ['Typeform'], searchTerms: ['n8n intake'] } })
+      await ctx.db.insert('communities', {
+        accountId: account._id,
+        name: 'nocode',
+        rulesText: 'Be kind.',
+        selfPromotion: 'unknown',
+        reason: 'no rule speaks of it',
+        rulesReadAt: Date.now(),
+      })
+      return account
+    })
+    const found = await t.action(api.private.finder.find, { accountId: account._id })
+    expect(found.asked).toBe(6)
+    expect(found.places.map((row) => [row.place, row.listening])).toEqual([
+      [{ kind: 'subreddit', name: 'nocode' }, true],
+      [{ kind: 'forum', host: 'community.example.com' }, false],
+    ])
+    expect(found.places[0]?.buyers).toBeGreaterThan(0)
+    expect(found.places[0]?.examples.length).toBeLessThanOrEqual(3)
+  })
+})
