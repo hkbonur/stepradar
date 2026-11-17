@@ -105,7 +105,7 @@ Where an account takes part: a subreddit, Hacker News (with its Ask and Show sec
 _Avoid_: group, channel, sub (fine casually); forum names the platform, not one of its categories.
 
 **Community finder**:
-On the operator's request, from an account's page: the product profile's queries (each competitor with "alternative", each search term, the sponsor's name) asked of the web search on Reddit and on the open web, the classifier's read of each thread's title and snippet, and the subreddits and forums ranked by how many customers asked there, with a few of their threads and whether the account listens there already. A count from snippets says where to look, not whom to answer; a subreddit is met by pasting one of its threads, and the web search then keeps this week's Reddit queries to the subreddits met (ADR 0008).
+On the operator's request, from an account's page: the product profile's queries (the sponsor's name, each competitor with "alternative", each search term, at most ten) asked of the web search on Reddit and on the open web, the classifier's read of each thread's title and snippet, and the subreddits and forums ranked by how many customers asked there, with a few of their threads and whether the account listens there already. A count from snippets says where to look, not whom to answer; a subreddit is met by pasting one of its threads, and the web search then keeps this week's Reddit queries to the subreddits met (ADR 0008).
 _Avoid_: community discovery, audience research, subreddit finder (fine casually).
 
 **Listener**:
@@ -139,7 +139,7 @@ Someone's answer under one of the operator's posted replies or the account's own
 _Avoid_: reply (that is the operator's), message, response, feedback.
 
 **Notification**:
-A web push to the operator's devices: a comment (several within ten minutes go as one), the morning digest, a rising thread the listener found, or a **possible customer**: a found thread kept at 0.85 or more whose author asks for a recommendation or names the sponsor or one of its competitors, one a sweep, waiting out the quiet hours. Each one is logged, and Today's in-app list shows the same, so nothing depends on a push arriving.
+A web push to the operator's devices: a comment (several within ten minutes go as one), the morning digest, a rising thread the listener found, or a **possible customer**: a found thread kept at 0.85 or more whose author asks for a recommendation or names the sponsor or one of its competitors, one a sweep, waiting out the quiet hours. The morning digest also counts the threads found on the web that wait for a paste. Each one is logged, and Today's in-app list shows the same, so nothing depends on a push arriving.
 _Avoid_: alert, ping, toast (that is in-app UI).
 
 **Morning digest**:

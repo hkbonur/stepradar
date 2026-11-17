@@ -45,12 +45,12 @@ describe('the web search', () => {
 })
 
 describe('the community finder', () => {
-  it('asks where people choose a tool, what they call the job, and the sponsor, at most eight', () => {
+  it('asks the sponsor, where people choose a tool, and what they call the job, at most ten', () => {
     expect(finderQueries('Formstep', PROFILE).map((query) => query.q)).toEqual([
+      '"Formstep"',
       '"Typeform" alternative',
       '"Tally" alternative',
       '"collect client documents"',
-      '"Formstep"',
     ])
   })
 

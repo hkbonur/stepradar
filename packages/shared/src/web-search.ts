@@ -87,18 +87,18 @@ export function postedAtOf(date: string | null, now: number): number | null {
 }
 
 /** How many of the profile's queries the community finder asks, each on Reddit and on the open web. */
-export const FINDER_QUERIES = 8
+export const FINDER_QUERIES = 10
 
 /**
- * The finder's queries: where someone chooses a tool (each competitor with
- * "alternative"), what people call what the sponsor does, and the sponsor's
- * own name, at most FINDER_QUERIES.
+ * The finder's queries: the sponsor's own name, where someone chooses a tool
+ * (each competitor with "alternative"), then what people call what the
+ * sponsor does, at most FINDER_QUERIES.
  */
 export function finderQueries(sponsorName: string, profile: SponsorProfile): WebQuery[] {
   return [
+    { q: `"${sponsorName}"`, name: sponsorName },
     ...profile.competitors.map((competitor) => ({ q: `"${competitor}" alternative`, name: competitor })),
     ...profile.searchTerms.map((term) => ({ q: `"${term}"`, name: term })),
-    { q: `"${sponsorName}"`, name: sponsorName },
   ].slice(0, FINDER_QUERIES)
 }
 

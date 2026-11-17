@@ -47,7 +47,7 @@ export function FinderCard(props: { accountId: Id<'accounts'> }) {
       <div aria-live="polite">
         {state.status === 'idle' && (
           <p className="text-sm text-graphite">
-            Asks your product profile's queries on Reddit and the open web, about sixteen searches, and ranks the places where people asked
+            Asks your product profile's queries on Reddit and the open web, at most twenty searches, and ranks the places where people asked
             for what your product does.
           </p>
         )}

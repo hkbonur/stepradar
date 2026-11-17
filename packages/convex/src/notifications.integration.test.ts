@@ -96,7 +96,7 @@ describe('notifications', () => {
   it("sends the morning digest at 07:00 where the accounts are, once, and holds it in the operator's quiet hours", async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
-    // The morning digest has something to say: a draft to post, someone stuck with a competitor, a comment.
+    // The morning digest has something to say: a draft to post, a thread to paste, someone stuck with a competitor, a comment.
     await t.run(async (ctx) => {
       await ctx.db.insert('replies', {
         accountId: account._id,
@@ -117,6 +117,26 @@ describe('notifications', () => {
         operatorAsked: false,
         heardAt: NOW - HOUR,
         writtenAt: NOW - HOUR,
+        mock: true,
+      })
+      await ctx.db.insert('replies', {
+        accountId: account._id,
+        origin: 'web',
+        inReplyTo: 't3_found',
+        thread: {
+          url: 'https://www.reddit.com/r/nocode/comments/found/forms/',
+          title: 'Typeform alternative for client intake?',
+          text: 'We need reminders and file uploads.',
+          postedAt: null,
+          author: null,
+          reach: null,
+          community: 'nocode',
+        },
+        fit: HEARD_FIT,
+        status: 'found',
+        text: '',
+        operatorAsked: false,
+        heardAt: NOW - HOUR,
         mock: true,
       })
       await ctx.db.insert('switchers', {
@@ -161,7 +181,7 @@ describe('notifications', () => {
         kind: 'digest',
         status: 'queued',
         // The draft goes stale within six hours, so the first step after the counts says so.
-        body: '1 reply to post, 1 person stuck with a competitor to write to, 1 new comment. A draft for @ada_automates goes stale in 4 hours: post it or let it go.',
+        body: '1 reply to post, 1 thread found on the web to paste, 1 person stuck with a competitor to write to, 1 new comment. A draft for @ada_automates goes stale in 4 hours: post it or let it go.',
         dueAt: instantAt('2026-10-15', 9, TIMEZONE),
       })
     })

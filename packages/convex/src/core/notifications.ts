@@ -238,15 +238,18 @@ export const DIGEST_HOUR = 7
 
 /**
  * What waits on the operator this morning across `accounts`: replies to
- * post, people stuck with a competitor to write to, and new comments, then
+ * post, threads found on the web to paste, people stuck with a competitor to
+ * write to, and new comments, then
  * the first next step (core `nextSteps`) the counts do not already say; null
  * when nothing waits.
  */
 export async function morningDigestOf(ctx: Reader, accounts: Doc<'accounts'>[], now: number): Promise<NotificationPayload | null> {
   let replies = 0
+  let found = 0
   let comments = 0
   for (const account of accounts) {
     replies += (await repliesWithStatus(ctx, account._id, 'draft')).length
+    found += (await repliesWithStatus(ctx, account._id, 'found')).length
     const waiting = await ctx.db
       .query('comments')
       .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'new'))
@@ -262,6 +265,7 @@ export async function morningDigestOf(ctx: Reader, accounts: Doc<'accounts'>[], 
   ).filter((switcher) => ids.has(switcher.accountId)).length
   const parts = [
     ...(replies > 0 ? [`${counted(replies, 'reply', 'replies')} to post`] : []),
+    ...(found > 0 ? [`${counted(found, 'thread', 'threads')} found on the web to paste`] : []),
     ...(switchers > 0 ? [`${counted(switchers, 'person', 'people')} stuck with a competitor to write to`] : []),
     ...(comments > 0 ? [`${counted(comments, 'new comment', 'new comments')}`] : []),
   ]
