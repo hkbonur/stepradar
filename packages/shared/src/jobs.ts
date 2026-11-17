@@ -17,6 +17,7 @@ export const JOB_KINDS = {
   learn_voice: { role: 'analyst' },
   // Replies (shared replies.ts): the listener's sweep and the writer's replies, each read by the judge. The operator posts each one.
   listen: { role: 'researcher' },
+  web_search: { role: 'researcher' },
   write_replies: { role: 'writer' },
   // The match: which of the account's own posts and comments came from which draft (docs/plan.md, slice 5).
   match: { role: 'analyst' },
@@ -31,6 +32,7 @@ export const JOB_KIND_LABELS: Record<JobKind, string> = {
   import_history: 'Import history',
   learn_voice: 'Learn the voice',
   listen: 'Listen',
+  web_search: 'Search the web',
   write_replies: 'Write replies',
   match: 'Match',
 }

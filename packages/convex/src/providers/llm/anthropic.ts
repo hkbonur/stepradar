@@ -439,6 +439,7 @@ const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
   mention: 'It mentions you.',
   comment: 'It answers one of your posts.',
   search: 'You found it searching your pillars; its author does not know you yet.',
+  web: 'You found it on the web, where it ranks for what a buyer searches; its author does not know you yet, and people still read it.',
   pasted: 'Your operator found it and wants you to answer it.',
 }
 

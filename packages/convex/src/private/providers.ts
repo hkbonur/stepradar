@@ -53,6 +53,12 @@ export const status = query({
             needs: [...readerKeys(platform)],
           }
         }),
+        {
+          name: 'web search',
+          real: 'Google through Serper: once a day, a few of the product profile’s queries on Reddit and each forum',
+          hasReal: true,
+          needs: ['SERPER_API_KEY'],
+        },
         { name: 'site', real: "The product's website, read once for a profile proposal", hasReal: true, needs: [] as string[] },
         { name: 'notifier', real: 'Web push', hasReal: true, needs: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] },
       ],

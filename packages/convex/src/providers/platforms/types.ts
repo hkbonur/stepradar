@@ -31,6 +31,7 @@ export interface SearchQuery {
 export interface FoundThread extends ReplyThread {
   postedAt: number
   author: { handle: string; name: string }
+
   reach: number
   /** The platform's id of the post: a fullname (t3_…) on Reddit, an item id on Hacker News. */
   externalId: string
@@ -38,6 +39,12 @@ export interface FoundThread extends ReplyThread {
   /** What it is about: the query's terms that found it, the first of them a pillar when the listener asked. */
   topics: string[]
 }
+
+/**
+ * A thread read whole by its id, as the web search hands it to the listener
+ * (ADR 0008): what a search found, with no reach read.
+ */
+export type WholeThread = Omit<FoundThread, 'reach' | 'topics'> & { reach: null }
 
 /** A thread that names the account, heard to be answered. */
 export type HeardMention = HeardThread & { origin: 'mention' }
@@ -117,6 +124,8 @@ export interface PlatformReader {
    * is in none.
    */
   readonly community?: (externalId: string) => Promise<string | null>
+  /** The thread an id names, read whole; null when it is gone or takes no more answers (closed, archived, solved). */
+  readonly thread?: (externalId: string) => Promise<WholeThread | null>
 }
 
 /** Every capability a reader may have, in the order of the contract above. */

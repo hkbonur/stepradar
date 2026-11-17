@@ -1,12 +1,22 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { REPLY_STATUS_LABELS, postedItemOf, repliesLeft, wentOutAt, type Platform, placeLabel, type PlatformPlace } from '@stepradar/shared'
+import {
+  REPLY_STATUS_LABELS,
+  postedItemOf,
+  repliesLeft,
+  wentOutAt,
+  webSiteOf,
+  type Platform,
+  placeLabel,
+  type PlatformPlace,
+} from '@stepradar/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { z } from 'zod'
 import { AccountFrame } from '@/components/account-frame'
+import { FoundCard } from '@/components/found-card'
 import { ReplyEditor, ThreadQuote, answering } from '@/components/reply-editor'
 import {
   Button,
@@ -29,7 +39,7 @@ import { errorMessage } from '@/lib/errors'
 import { plural, relativeTime } from '@/lib/format'
 
 /** The page's lists, each a tab, named by the reply status's own label. */
-const VIEWS = ['waiting', 'heard', 'posted', 'skipped'] as const
+const VIEWS = ['waiting', 'found', 'heard', 'posted', 'skipped'] as const
 type RepliesView = (typeof VIEWS)[number]
 
 const searchSchema = z.object({ view: z.enum(VIEWS).optional() })
@@ -78,15 +88,17 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
     setStatus(message)
     if (focusStatus) statusRef.current?.focus()
   }
-  const all = [...data.waiting, ...data.beingWritten, ...data.posted, ...data.skipped]
+  const all = [...data.waiting, ...data.found, ...data.beingWritten, ...data.posted, ...data.skipped]
   const counts: Record<RepliesView, number> = {
     waiting: data.waiting.length,
+    found: data.found.length,
     heard: data.beingWritten.length,
     posted: data.posted.length,
     skipped: data.skipped.length,
   }
   const labels: Record<RepliesView, string> = {
     waiting: REPLY_STATUS_LABELS.draft,
+    found: REPLY_STATUS_LABELS.found,
     heard: REPLY_STATUS_LABELS.heard,
     posted: REPLY_STATUS_LABELS.posted,
     skipped: REPLY_STATUS_LABELS.skipped,
@@ -113,6 +125,15 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
             {data.waiting.length === 0 && <Empty>Nothing waits for you. The listener looks for threads to answer every hour.</Empty>}
             {data.waiting.map((reply) => (
               <ReplyEditor key={reply._id} reply={reply} place={data.account} isNew={false} onDone={onDone} />
+            ))}
+          </div>
+          {/* Found on the web where nothing reads the whole thread: the operator pastes it, and the writer drafts (ADR 0008). */}
+          <div hidden={props.view !== 'found'} className="space-y-3">
+            {data.found.length === 0 && (
+              <Empty>Nothing found on the web waits for you. The web search looks once a day where nothing else reads.</Empty>
+            )}
+            {data.found.map((reply) => (
+              <FoundCard key={reply._id} reply={reply} place={data.account} isNew={false} onDone={onDone} />
             ))}
           </div>
           {/* What the writer has not drafted yet: it drafts within the day's budget, so the rest waits for tomorrow's. */}
@@ -249,26 +270,46 @@ function PasteThread(props: {
  */
 function BudgetCard(props: { data: RepliesData }) {
   const listenNow = useMutation(api.private.replies.listenNow)
-  const [state, setState] = React.useState<FormState | { status: 'done' }>({ status: 'idle' })
+  const searchWebNow = useMutation(api.private.replies.searchWebNow)
+  const [state, setState] = React.useState<FormState | { status: 'done'; message: string }>({ status: 'idle' })
   const data = props.data
   const left = repliesLeft(data.budget, data.draftedToday)
-  const listen = async () => {
+  const start = async (ask: (args: { accountId: Id<'accounts'> }) => Promise<unknown>, done: string) => {
     if (state.status === 'saving') return
     setState({ status: 'saving' })
     try {
-      await listenNow({ accountId: data.account._id })
-      setState({ status: 'done' })
+      await ask({ accountId: data.account._id })
+      setState({ status: 'done', message: done })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
     }
   }
+  // The web search looks on Reddit and forums only (shared `webSiteOf`).
+  const searchesWeb = webSiteOf(data.account) !== null
   return (
     <Card
       title="Today"
       actions={
-        <Button size="sm" busy={state.status === 'saving'} onClick={() => void listen()}>
-          Listen now
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            busy={state.status === 'saving'}
+            onClick={() => void start(listenNow, 'Listening. New drafts show up under Waiting for you.')}
+          >
+            Listen now
+          </Button>
+          {searchesWeb && (
+            <Button
+              size="sm"
+              busy={state.status === 'saving'}
+              onClick={() =>
+                void start(searchWebNow, 'Searching the web. What it finds shows up under Waiting for you or Waits for your paste.')
+              }
+            >
+              Search the web
+            </Button>
+          )}
+        </div>
       }
     >
       {data.budget === 0 ? (
@@ -287,7 +328,7 @@ function BudgetCard(props: { data: RepliesData }) {
         </>
       )}
       <div aria-live="polite" className="mt-2 empty:mt-0">
-        {state.status === 'done' && <p className="text-xs text-ash">Listening. New drafts show up under Waiting for you.</p>}
+        {state.status === 'done' && <p className="text-xs text-ash">{state.message}</p>}
         {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       </div>
     </Card>

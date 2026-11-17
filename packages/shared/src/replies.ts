@@ -11,29 +11,39 @@ import { PLATFORM_IN_WORDS, X_POST_LIMIT, platformLength, type Platform } from '
 /**
  * Where the thread a reply answers came from: a post that mentions the
  * account, a comment under one of its own posts, a thread in its pillars the
- * listener found by searching, or a thread the operator pasted where no
- * reader searches.
+ * listener found by searching its platform, a thread the daily web search
+ * found (ADR 0008), or a thread the operator pasted where no reader searches.
  */
-export const REPLY_ORIGINS = ['mention', 'comment', 'search', 'pasted'] as const
+export const REPLY_ORIGINS = ['mention', 'comment', 'search', 'web', 'pasted'] as const
 export type ReplyOrigin = (typeof REPLY_ORIGINS)[number]
 
 export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
   mention: 'Mentioned the account',
   comment: 'Answered its post',
   search: 'Found by the listener',
+  web: 'Found on the web',
   pasted: 'Picked by you',
 }
 
+/** Whether the listener found the thread itself, on its platform or on the web: nobody spoke to the account, and only a customer's thread is kept (ADR 0007). */
+export function foundByListener(origin: ReplyOrigin): boolean {
+  return origin === 'search' || origin === 'web'
+}
+
 /**
+ * Found: found on the web where no reader reads the whole thread (Reddit
+ * without its API), waiting for the operator to paste it, since the writer
+ * never drafts from a search engine's snippet (ADR 0008).
  * Heard: found, not written yet. Draft: written, waiting for the operator to
  * post it. Posted: the operator posted it and said so, or the match found
  * it; a posted reply is final. Skipped: the writer, a rule, the judge, the
  * sponsor filter or the operator passed on it, or the draft went stale.
  */
-export const REPLY_STATUSES = ['heard', 'draft', 'posted', 'skipped'] as const
+export const REPLY_STATUSES = ['found', 'heard', 'draft', 'posted', 'skipped'] as const
 export type ReplyStatus = (typeof REPLY_STATUSES)[number]
 
 export const REPLY_STATUS_LABELS: Record<ReplyStatus, string> = {
+  found: 'Waits for your paste',
   heard: 'Being written',
   draft: 'Waiting for you',
   posted: 'Posted',
@@ -55,9 +65,11 @@ interface ReplyEventRule {
 export const REPLY_EVENTS = {
   written: { from: ['heard'], to: 'draft' },
   passed: { from: ['heard'], to: 'skipped' },
-  stale: { from: ['heard', 'draft'], to: 'skipped' },
+  stale: { from: ['found', 'heard', 'draft'], to: 'skipped' },
+  // The operator pasted a thread found on the web: the writer drafts from its whole text.
+  pasted: { from: ['found'], to: 'heard', refusal: (at) => `This thread is ${at}; only one that waits for your paste takes it.` },
   posted: { from: ['draft'], to: 'posted', refusal: (at) => `This reply is ${at}; only a reply waiting for you can be marked posted.` },
-  skipped: { from: ['draft'], to: 'skipped', refusal: (at) => `This reply is ${at}; only one waiting for you can be skipped.` },
+  skipped: { from: ['found', 'draft'], to: 'skipped', refusal: (at) => `This reply is ${at}; only one waiting for you can be skipped.` },
   asked: { from: ['skipped'], to: 'heard', refusal: () => 'Only a post the account passed on can be asked for again.' },
   // The match found it among the account's own items: a draft goes out, a reply marked posted gets the platform's words.
   matched: { from: ['draft', 'posted'], to: 'posted' },
@@ -130,12 +142,14 @@ export function risingRead(thread: { postedAt: number; comments: number | null }
 /**
  * How old a thread may be to still get an answer: a found thread goes cold
  * within the day, a mention or a comment keeps two, and a thread the operator
- * pasted is answered however old it is.
+ * pasted is answered however old it is, like one the web search found: it
+ * ranks for what a buyer types, so people still read it (ADR 0008).
  */
 export const REPLY_FRESH_MS = {
   mention: 48 * HOUR_MS,
   comment: 48 * HOUR_MS,
   search: 12 * HOUR_MS,
+  web: null,
   pasted: null,
 } as const satisfies Record<ReplyOrigin, number | null>
 
@@ -181,6 +195,9 @@ export function draftRank(
   if (fresh === null || reply.thread.postedAt === null) return reply.fit.score
   return reply.fit.score * Math.max(0, 1 - (now - reply.thread.postedAt) / fresh)
 }
+
+/** How long a thread found on the web waits for the operator's paste before it is let go. */
+export const FOUND_WAIT_MS = 72 * HOUR_MS
 
 /** A draft nobody posted within a day answers a conversation that moved on, so it is skipped as stale. */
 export const DRAFT_STALE_MS = 24 * HOUR_MS
@@ -317,10 +334,11 @@ const BUYER_INTENTS: readonly HeardIntent[] = ['question', 'recommendation', 'co
  * (ADR 0007).
  */
 export function fitVerdict(fit: HeardFit, origin: ReplyOrigin, aboutSponsor: boolean): HeardVerdict {
-  if (origin === 'search' && aboutSponsor) return { kind: 'keep' }
-  if (!fit.relevant) return { kind: 'drop', reason: `${origin === 'search' ? 'no customer' : 'off topic'}: ${fit.reason}` }
+  const found = foundByListener(origin)
+  if (found && aboutSponsor) return { kind: 'keep' }
+  if (!fit.relevant) return { kind: 'drop', reason: `${found ? 'no customer' : 'off topic'}: ${fit.reason}` }
   if (!fit.replyWorthy) return { kind: 'drop', reason: `nothing worth saying back: ${fit.reason}` }
-  if (origin !== 'search') return { kind: 'keep' }
+  if (!found) return { kind: 'keep' }
   if (!BUYER_INTENTS.includes(fit.intent)) return { kind: 'drop', reason: `asks for nothing (${fit.intent}): ${fit.reason}` }
   if (fit.score < REPLY_FIT_MIN) return { kind: 'drop', reason: `a loose fit: ${fit.reason}` }
   return { kind: 'keep' }
@@ -349,7 +367,7 @@ export function heardVerdict(
 ): HeardVerdict {
   if (sameHandle(post.author.handle, context.accountHandle)) return { kind: 'drop', reason: 'the account wrote it' }
   if (context.answered.has(post.externalId)) return { kind: 'drop', reason: 'already answered or passed on' }
-  if (post.origin === 'search' && offersWork(post)) return { kind: 'drop', reason: 'offers or seeks work, not a tool' }
+  if (foundByListener(post.origin) && offersWork(post)) return { kind: 'drop', reason: 'offers or seeks work, not a tool' }
   const fresh = replyFreshMs(post.origin, context.platform)
   if (fresh !== null && context.now - post.postedAt > fresh) return { kind: 'drop', reason: 'too old to answer' }
   return { kind: 'keep' }

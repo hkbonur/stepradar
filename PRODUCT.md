@@ -36,7 +36,7 @@ Stepradar never posts. It hands the operator a few judged replies a day to peopl
 - The unit is an account: one of the operator's own accounts on one platform. The sponsor (the operator's product) is stored on the workspace, never written into copy or prompts.
 - Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat.
 - Each reply is judged before the operator reads it; a weak one is passed on with the reason. A posted reply is final: what counts after it went out is whether someone answered it.
-- Reddit and Hacker News have read APIs. X runs by hand until its reader comes; LinkedIn runs by hand. No browser extension in v1 (ADR 0004).
+- Hacker News and Discourse forums have read APIs. Reddit's needs an approved app, which new apps rarely get, so a daily web search (Google through Serper, on the operator's key) finds Reddit threads and threads that rank for what a buyer types; a Reddit thread found that way waits for the operator to paste it before anything is drafted (ADR 0008). X runs by hand until its reader comes; LinkedIn runs by hand. No browser extension in v1 (ADR 0004).
 - Undecided: user accounts, billing and several workspaces per install.
 
 ## Brand Commitments
@@ -68,7 +68,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 ## Surfaces
 
 - **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), then the operator's accounts.
-- **Today** (home): comments waiting with their drafted answers, reply drafts, people stuck with a competitor (switchers) to write to by hand, and next steps.
+- **Today** (home): comments waiting with their drafted answers, reply drafts, threads found on the web to paste, people stuck with a competitor (switchers) to write to by hand, and next steps.
 - **Account**: its settings and reply budget, communities with their rules, connection, voice, and its rules and facts.
 - **Replies and posted items**: open the thread, copy, mark as posted, skip with why, paste a thread; what went out with the comments under it.
 - **Agents**: what each agent is doing, what waits in its queue and what it did last.

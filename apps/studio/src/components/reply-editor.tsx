@@ -266,7 +266,7 @@ export function ReplyEditor(props: {
             </span>
           </Button>
         </div>
-        {askingWhy && <SkipWhyPicker author={author} onPick={skipFor} onCancel={() => setAskingWhy(false)} />}
+        {askingWhy && <SkipWhyPicker question={`Why skip ${author}'s post?`} onPick={skipFor} onCancel={() => setAskingWhy(false)} />}
       </div>
     </article>
   )
@@ -277,12 +277,12 @@ export function ReplyEditor(props: {
  * first focused, and Keep it to close the question. Not a customer teaches
  * the classifier; the others only say why.
  */
-function SkipWhyPicker(props: { author: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
+export function SkipWhyPicker(props: { question: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
   const id = React.useId()
   return (
     <div role="group" aria-labelledby={id} className="flex flex-wrap items-center gap-2">
       <span id={id} className="text-xs text-graphite">
-        Why skip {props.author}'s post?
+        {props.question}
       </span>
       {SKIP_WHYS.map((why, index) => (
         // The first reason takes focus, so the keyboard answers where Skip was pressed.

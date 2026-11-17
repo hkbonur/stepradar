@@ -1,4 +1,4 @@
-import { accountTitle, communityLabel, parseThreadLink, placeOf } from '@stepradar/shared'
+import { accountTitle, communityLabel, parseThreadLink, placeLabel, placeOf, webSiteOf } from '@stepradar/shared'
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { mutation, query, action, type ActionCtx } from '../_generated/server'
@@ -66,6 +66,18 @@ export const listenNow = mutation({
     const reader = await accountReader(ctx, account)
     if (!reader.search) throw refusal(cannotRead(placeOf(account), 'search'))
     return enqueueJob(ctx, { kind: 'listen', accountId: account._id })
+  },
+})
+
+/** The daily web search, now: what the operator asks for after setting the key or changing the product profile. */
+export const searchWebNow = mutation({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args) => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) throw new Error(`account ${args.accountId} not found`)
+    if (!listens(account)) throw refusal(`${accountTitle(account)} answers nobody: give it a reply budget above 0 first.`)
+    if (webSiteOf(placeOf(account)) === null) throw refusal(`The web search does not look on ${placeLabel(placeOf(account))}.`)
+    return enqueueJob(ctx, { kind: 'web_search', accountId: account._id })
   },
 })
 

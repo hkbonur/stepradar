@@ -5,6 +5,9 @@ import {
   asksAboutSponsor,
   draftRank,
   fitVerdict,
+  foundByListener,
+  PROVIDER_KEY_LABELS,
+  webSiteOf,
   namesSponsor,
   profileSearchTerms,
   repliesLeft,
@@ -44,7 +47,7 @@ import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
 import { heardFitValidator, heardThreadValidator, stuckWithValidator, threadLinkValidator, writtenReplyValidator } from '../lib/validators'
 import { storeSwitchers } from '../core/switchers'
-import { cannotRead, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
+import { cannotRead, readerKeys, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
 import { llmProvider, type PostedLately, type ReplyBrief, type ReplyDraft } from '../providers/llm'
 import type { LlmProvider } from '../providers/llm/types'
@@ -116,6 +119,10 @@ export const listen = internalAction({
     const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
+    // Without its app's keys a platform's search cannot run; where the web search looks, it finds the threads instead (ADR 0008).
+    const missing = providersMode() === 'real' ? readerKeys(account.platform).filter((key) => keys[key] === undefined) : []
+    if (missing.length > 0 && webSiteOf(placeOf(account)) !== null)
+      return { skipped: `${missing.map((key) => PROVIDER_KEY_LABELS[key]).join(', ')} not set: the daily web search finds its threads` }
     const reader = actionReader(ctx, account, connection, keys)
     const search = reader.search
     if (!search) throw refusal(cannotRead(placeOf(account), 'search'))
@@ -172,7 +179,7 @@ export async function judgeAndStore(
   // Someone found stuck with a competitor is kept for the operator to write to, answered or not (ADR 0007).
   const switchers: number = await ctx.runMutation(internal.internal.replies.storeSwitchersMutation, {
     accountId: account._id,
-    found: judged.flatMap(({ post, stuckWith }) => (post.origin === 'search' && stuckWith !== null ? [{ post, stuckWith }] : [])),
+    found: judged.flatMap(({ post, stuckWith }) => (foundByListener(post.origin) && stuckWith !== null ? [{ post, stuckWith }] : [])),
     mock: providersMode() === 'mock',
   })
   // Rules first: storing what was heard queues the writer, which reads them.
@@ -237,7 +244,7 @@ export const storeHeardMutation = internalMutation({
     const outcome = await storeHeard(ctx, account, { heard: args.heard, now, mock: args.mock })
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
     if (outcome.rising !== null) await queueRisingNotification(ctx, account, outcome.rising, { now, mock: args.mock })
-    if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock })
+    if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock, waits: 'writing' })
     return outcome
   },
 })

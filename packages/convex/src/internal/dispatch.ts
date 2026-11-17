@@ -16,6 +16,7 @@ const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unk
   import_history: (ctx, job) => ctx.runAction(internal.internal.researcher.importHistory, { accountId: job.accountId }),
   learn_voice: (ctx, job) => ctx.runAction(internal.internal.analyst.learnVoice, { accountId: job.accountId }),
   listen: (ctx, job) => ctx.runAction(internal.internal.replies.listen, { accountId: job.accountId }),
+  web_search: (ctx, job) => ctx.runAction(internal.internal.webSearch.search, { accountId: job.accountId }),
   write_replies: (ctx, job) => ctx.runAction(internal.internal.replies.writeReplies, { accountId: job.accountId }),
   match: (ctx, job) => ctx.runAction(internal.internal.match.match, { accountId: job.accountId }),
 }

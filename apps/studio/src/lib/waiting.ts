@@ -4,6 +4,7 @@ import { plural } from './format'
 export interface Waiting {
   comments: number
   drafts: number
+  found: number
   switchers: number
 }
 
@@ -16,6 +17,7 @@ export function waitingLine(waiting: Waiting): string {
   const parts = [
     { count: waiting.comments, one: 'comment', other: 'comments' },
     { count: waiting.drafts, one: 'reply draft', other: 'reply drafts' },
+    { count: waiting.found, one: 'thread found on the web', other: 'threads found on the web' },
     { count: waiting.switchers, one: 'person stuck with a competitor', other: 'people stuck with a competitor' },
   ].filter((part) => part.count > 0)
   const [first] = parts

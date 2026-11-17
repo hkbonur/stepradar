@@ -1,3 +1,4 @@
+import { placeOf, webSiteOf } from '@stepradar/shared'
 import { internalMutation } from '../_generated/server'
 import { listens } from '../core/budget'
 import { enqueueJob } from '../jobs/queue'
@@ -35,6 +36,17 @@ export const listen = internalMutation({
       const reader = await accountReader(ctx, account)
       if (!reader.search) continue
       await enqueueJob(ctx, { kind: 'listen', accountId: account._id })
+    }
+  },
+})
+
+/** The daily web search for every active account that answers people where the web search looks (shared `webSiteOf`). */
+export const webSearch = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    for (const account of await activeAccounts(ctx)) {
+      if (!listens(account) || webSiteOf(placeOf(account)) === null) continue
+      await enqueueJob(ctx, { kind: 'web_search', accountId: account._id })
     }
   },
 })

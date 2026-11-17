@@ -1,4 +1,4 @@
-import { namesSponsor, type HeardFit, type HeardIntent, type StuckWith } from '@stepradar/shared'
+import { foundByListener, namesSponsor, type HeardFit, type HeardIntent, type StuckWith } from '@stepradar/shared'
 import type { ClassifierProvider, ClassifyBrief } from './types'
 
 /** Words too common to say what a post is about. */
@@ -30,7 +30,7 @@ function intentOf(text: string): HeardIntent {
  */
 function fitOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): HeardFit {
   const shared = sharedWords(post.text, brief)
-  const spokenTo = post.origin !== 'search'
+  const spokenTo = !foundByListener(post.origin)
   const named = namesSponsor(post.text, brief.sponsorName)
   const relevant = spokenTo || shared.length > 0 || named
   if (!relevant) return { relevant, intent: 'other', replyWorthy: false, score: 0, confidence: 0.8, reason: 'nothing about the niche' }
@@ -49,7 +49,7 @@ const STUCK = /stuck|workaround|can't|cannot|won't|broke|breaks|fails|failing|ha
 
 /** A found post that names a competitor of the profile and says its author is stuck with it. */
 function stuckWithOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): StuckWith | null {
-  if (post.origin !== 'search' || !STUCK.test(post.text)) return null
+  if (!foundByListener(post.origin) || !STUCK.test(post.text)) return null
   const competitor = brief.competitors.find((name) => namesSponsor(post.text, name))
   return competitor === undefined ? null : { competitor, problem: `stuck with ${competitor}` }
 }

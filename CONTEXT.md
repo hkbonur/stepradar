@@ -108,12 +108,16 @@ _Avoid_: group, channel, sub (fine casually); forum names the platform, not one 
 The researcher's sweep, every hour, of an account's communities for threads with a customer in them, on platforms whose reader can search (Reddit, Hacker News and forums on Discourse), by the account's pillars and the words of the product profile. The classifier reads each thread (Fit) with the account's last threads the operator kept or turned down as examples; at most three found threads a sweep are kept, and none is heard twice. On X and LinkedIn in v1 the operator pastes a thread instead.
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).
 
+**Web search**:
+The listener's daily pass through a search engine (Google, through Serper, on the operator's key) within an account's place: Reddit, or a forum's host. It asks a few of the product profile's queries a day in turn (the sponsor's name; each competitor with "alternative", "vs" or "switch from"; each search term), each this week and as it ranks now, so it finds threads where no reader searches and threads that rank for what a buyer types, however old. A thread a reader reads whole (a Discourse topic) is heard like any found thread; one it does not (Reddit without its API) is kept from its title and the engine's snippet as **found**, and waits three days for the operator to paste the post and its answers: the writer never drafts from a snippet (ADR 0008). A missing key stops only the web search, asked for once on the checklist.
+_Avoid_: scraping, SEO tool, Google alerts.
+
 **Switcher**:
 Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes. A post that offers or seeks work never holds one. Kept apart from the replies, with the competitor and what they are stuck on, and listed on Today for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or lets them go (ADR 0007).
 _Avoid_: lead, prospect, opportunity, churn risk.
 
 **Signal**:
-Someone who may become a customer: a found thread the listener keeps, answered by a judged reply (while its reply is being written the thread is **heard**), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008).
+Someone who may become a customer: a found thread the listener keeps, on its platform or through the web search, answered by a judged reply (while its reply is being written the thread is **heard**; one the web search found that nothing reads whole is **found** until the operator pastes it), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008).
 _Avoid_: lead, opportunity, trend, insight, mention (that is one origin of a reply).
 
 **Rising thread**:
@@ -171,11 +175,11 @@ One unit of work a cron, an agent or the operator queued: a kind, the account it
 _Avoid_: task, action, run, step.
 
 **Provider**:
-An external capability behind an interface with a mock and a real adapter: `llm`, the `classifier` (a fast model that reads every heard thread for whether a customer is in it and an answer is worth it), a **platform reader** per platform, the `site` (the product's website, read once for a profile proposal) and the `notifier` (web push). The mode is chosen explicitly per deployment; the operator's keys (the Anthropic key, the Reddit app's) are stored from the setup and the Providers page, write-only; nothing falls back to mock when a key is missing.
+An external capability behind an interface with a mock and a real adapter: `llm`, the `classifier` (a fast model that reads every heard thread for whether a customer is in it and an answer is worth it), a **platform reader** per platform, the `web search` (Google through Serper), the `site` (the product's website, read once for a profile proposal) and the `notifier` (web push). The mode is chosen explicitly per deployment; the operator's keys (the Anthropic key, the Serper key, the Reddit app's) are stored from the setup and the Providers page, write-only; nothing falls back to mock when a key is missing.
 _Avoid_: integration, service, plugin, connector.
 
 **Platform reader**:
-The provider for one platform, read only: search (for the listener), the mentions of the account, the account's own activity (for the match and the history import), the comments under an item, a community's rules, the discussion a reply joins, and where a pasted thread was said. A reader says which of these it can do; what it cannot do is a manual step the operator sees.
+The provider for one platform, read only: search (for the listener), the mentions of the account, the account's own activity (for the match and the history import), the comments under an item, a community's rules, the discussion a reply joins, a thread read whole by its id (for the web search), and where a pasted thread was said. A reader says which of these it can do; what it cannot do is a manual step the operator sees.
 _Avoid_: scraper, client, API (fine as the mechanism).
 
 **Pause**:

@@ -3,7 +3,7 @@ import { mockXHistory } from './history'
 import { mockComments } from './items'
 import { mockMentions, mockXSearch } from './listen'
 import { mockSearch } from './search'
-import type { ActivityQuery, HeardMention, MentionsQuery, PlatformReader, ReaderConnection } from '../types'
+import type { ActivityQuery, HeardMention, MentionsQuery, PlatformReader, ReaderConnection, WholeThread } from '../types'
 import { HN_GUIDELINES } from '../guidelines'
 
 /** A mock mention on Reddit: one an hour ago in r/n8n, asking the account by name. */
@@ -41,6 +41,21 @@ async function mockForumRules(community: string): Promise<string> {
 }
 
 /** A mock history: the X-shaped posts the history keeps, made from the account's niche and pillars, since the time asked. */
+/** A topic the web search found on a mock forum: a question a customer asks, posted two days ago, read whole. */
+function mockForumThread(origin: string) {
+  return async (externalId: string): Promise<WholeThread> => ({
+    externalId,
+    url: `${origin}/t/topic/${externalId}`,
+    title: 'Which form tool chases clients for missing documents?',
+    text: 'We collect onboarding documents from every new client and chase them by email by hand. Which tool would you recommend that sends the reminders itself and feeds n8n?',
+    postedAt: Date.now() - 2 * 86_400_000,
+    author: { handle: 'intake_irene', name: 'Irene' },
+    reach: null,
+    community: 'Questions',
+    comments: 1,
+  })
+}
+
 const activity = async (query: ActivityQuery) => mockXHistory(query).filter((post) => post.postedAt >= query.since)
 
 /**
@@ -99,6 +114,7 @@ export function mockReader(place: PlatformPlace, connection: ReaderConnection | 
         rules: mockForumRules,
         // A mock topic is in the forum's first category.
         community: async () => 'Questions',
+        thread: mockForumThread(place.forum.origin),
       }
   }
 }

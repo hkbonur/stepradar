@@ -7,6 +7,7 @@ import { ArrowRightIcon } from '@phosphor-icons/react'
 import { AccountLabel } from '@/components/account-mark'
 import { CommentRow } from '@/components/comment-row'
 import { NotificationList } from '@/components/notification-list'
+import { FoundCard } from '@/components/found-card'
 import { ReplyEditor } from '@/components/reply-editor'
 import { SwitcherCard } from '@/components/switcher-card'
 import { Alert, Card, Empty, LinkButton, PageHeader, Skeleton, TabNav } from '@/components/ui'
@@ -17,8 +18,8 @@ import { waitingLine, type Waiting } from '@/lib/waiting'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
-/** Today's lists, each a tab: the comments waiting, the reply drafts, the people stuck with a competitor. */
-const TABS = ['comments', 'replies', 'switchers'] as const
+/** Today's lists, each a tab: the comments waiting, the reply drafts, the threads found on the web to paste, the people stuck with a competitor. */
+const TABS = ['comments', 'replies', 'found', 'switchers'] as const
 type TodayTab = (typeof TABS)[number]
 
 const searchSchema = z.object({ tab: z.enum(TABS).optional() })
@@ -37,6 +38,7 @@ type TodayView = NonNullable<ReturnType<typeof useStableQuery<typeof api.private
 function firstTab(today: TodayView): TodayTab {
   if (today.comments.total > 0) return 'comments'
   if (today.drafts.total > 0) return 'replies'
+  if (today.found.total > 0) return 'found'
   if (today.switchers.total > 0) return 'switchers'
   return 'comments'
 }
@@ -99,7 +101,7 @@ function TodayPage() {
 
 /** How many of each list wait, as the lead's sentence counts them. */
 function waitingOf(today: TodayView): Waiting {
-  return { comments: today.comments.total, drafts: today.drafts.total, switchers: today.switchers.total }
+  return { comments: today.comments.total, drafts: today.drafts.total, found: today.found.total, switchers: today.switchers.total }
 }
 
 /** The lists' place while Today's first answer loads: the tab row and two cards, so nothing jumps when they arrive. */
@@ -148,7 +150,7 @@ function Inbox(props: {
   tab: TodayTab
   onDone: (message: string, focusStatus: boolean) => void
 }) {
-  const { comments, drafts, switchers } = props.today
+  const { comments, drafts, found, switchers } = props.today
   const tabLink = (tab: TodayTab) => ({
     to: '/' as const,
     search: (prev: z.infer<typeof searchSchema>) => ({ ...prev, tab }),
@@ -162,6 +164,7 @@ function Inbox(props: {
         items={[
           { key: 'comments', label: 'Comments', count: comments.total, current: props.tab === 'comments', link: tabLink('comments') },
           { key: 'replies', label: 'Replies to post', count: drafts.total, current: props.tab === 'replies', link: tabLink('replies') },
+          { key: 'found', label: 'Found on the web', count: found.total, current: props.tab === 'found', link: tabLink('found') },
           {
             key: 'switchers',
             label: 'Stuck with a competitor',
@@ -201,6 +204,38 @@ function Inbox(props: {
         {drafts.total > drafts.shown.length && (
           <p className="text-xs text-ash">
             The {drafts.shown.length} fittest and freshest; {drafts.total - drafts.shown.length} more wait on the accounts' replies pages.
+          </p>
+        )}
+      </div>
+      <div hidden={props.tab !== 'found'} className="space-y-3">
+        {found.total === 0 && (
+          <Empty>
+            Nothing found on the web waits. Once a day the web search looks on Reddit and your forums for people who ask for what your
+            product does.
+          </Empty>
+        )}
+        {found.shown.map((row) => (
+          <FoundCard
+            key={row.reply._id}
+            reply={row.reply}
+            place={row.account}
+            heading={
+              <Link
+                to="/accounts/$accountId/replies"
+                params={{ accountId: row.account._id }}
+                search={{ view: 'found' }}
+                className="hover:underline"
+              >
+                <AccountLabel account={row.account} />
+              </Link>
+            }
+            isNew={isNew(row.reply.heardAt)}
+            onDone={props.onDone}
+          />
+        ))}
+        {found.total > found.shown.length && (
+          <p className="text-xs text-ash">
+            The {found.shown.length} likeliest customers; {found.total - found.shown.length} more wait on the accounts' replies pages.
           </p>
         )}
       </div>

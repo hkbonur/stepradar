@@ -1,0 +1,204 @@
+import {
+  WEB_RESULTS_PER_QUERY,
+  parseThreadLink,
+  placeLabel,
+  placeOf,
+  postedAtOf,
+  queriesOfDay,
+  webQueries,
+  webSiteOf,
+  type HeardThread,
+  type WebQuery,
+} from '@stepradar/shared'
+import { v } from 'convex/values'
+import { internal } from '../_generated/api'
+import type { Doc } from '../_generated/dataModel'
+import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
+import type { ProviderKeys } from '../core/keys'
+import { listens } from '../core/budget'
+import { askForKey, storeFound, unheardIds, type FoundOutcome } from '../core/found'
+import { queueBuyerNotification } from '../core/notifications'
+import type { ClassifierExample } from '../core/replies'
+import { providersMode } from '../lib/env'
+import { heardFitValidator, replyThreadValidator } from '../lib/validators'
+import { classifierProvider, classifyBriefOf } from '../providers/classifier'
+import type { WholeThread } from '../providers/platforms/types'
+import { webSearchProvider } from '../providers/websearch'
+import { actionReader } from './connections'
+import { judgeAndStore, type HeardResult } from './replies'
+
+/**
+ * The daily web search (ADR 0008): the product profile's queries, a few a
+ * day in turn, asked of a search engine within the account's place, this
+ * week and as they rank now. A thread a reader reads whole (a Discourse
+ * forum's topic) is heard like any found thread and drafted; one it does not
+ * (Reddit without its API) is kept from its snippet and waits for the
+ * operator's paste.
+ */
+
+/** How many found threads one pass reads whole on a forum, its searches' limit in mind. */
+const WHOLE_READS_PER_PASS = 12
+
+const DAY_MS = 86_400_000
+
+/** A result the web search found in the account's place, by the thread it links to. */
+interface WebFound {
+  externalId: string
+  url: string
+  community: string | null
+  title: string
+  snippet: string
+  postedAt: number | null
+  query: WebQuery
+}
+
+export type WebSearchResult =
+  | { asked: number; found: number; whole: HeardResult }
+  | { asked: number; found: number; snippets: FoundOutcome }
+  | { skipped: string }
+
+export const search = internalAction({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args): Promise<WebSearchResult> => {
+    const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
+    if (!listens(account)) return { skipped: 'replies are off' }
+    const place = placeOf(account)
+    const site = webSiteOf(place)
+    if (site === null) return { skipped: `the web search does not look on ${placeLabel(place)}` }
+    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
+    // A missing key stops this pass only, said once on the checklist (ADR 0008).
+    if (providersMode() === 'real' && keys.SERPER_API_KEY === undefined) {
+      await ctx.runMutation(internal.internal.webSearch.askForSearchKey, { accountId: account._id })
+      return { skipped: 'the Serper API key is not set' }
+    }
+    const web = webSearchProvider(keys)
+    const now = Date.now()
+    const queries = queriesOfDay(webQueries(workspace.sponsorName, workspace.sponsorProfile), Math.floor(now / DAY_MS))
+    const found = new Map<string, WebFound>()
+    for (const query of queries) {
+      for (const within of ['week', 'any'] as const) {
+        for (const result of await web.search({ q: `${query.q} site:${site}`, within, limit: WEB_RESULTS_PER_QUERY })) {
+          const link = parseThreadLink(place, result.url)
+          if (link.kind !== 'link' || found.has(link.externalId)) continue
+          found.set(link.externalId, {
+            externalId: link.externalId,
+            url: result.url,
+            community: link.community,
+            title: result.title,
+            snippet: result.snippet,
+            postedAt: postedAtOf(result.date, now),
+            query,
+          })
+        }
+      }
+    }
+    const unheard: string[] = await ctx.runQuery(internal.internal.webSearch.unheard, {
+      accountId: account._id,
+      externalIds: [...found.keys()],
+    })
+    const fresh = unheard.flatMap((externalId) => {
+      const thread = found.get(externalId)
+      return thread === undefined ? [] : [thread]
+    })
+    const asked = queries.length * 2
+    // Only the profile's names are said to the writer; the sponsor's own is read from the thread.
+    const namesOf = (query: WebQuery) => (query.name === workspace.sponsorName ? null : query.name)
+    const reader = actionReader(ctx, account, connection, keys)
+    const readWhole = reader.thread
+    if (readWhole !== undefined) {
+      const whole: HeardThread[] = []
+      for (const thread of fresh.slice(0, WHOLE_READS_PER_PASS)) {
+        const read: WholeThread | null = await readWhole(thread.externalId)
+        // Gone, or it takes no more answers.
+        if (read === null) continue
+        const names = namesOf(thread.query)
+        whole.push({ ...read, origin: 'web', pillar: null, ...(names === null ? {} : { names }) })
+      }
+      return { asked, found: found.size, whole: await judgeAndStore(ctx, { account, workspace, reader, keys }, whole) }
+    }
+    return { asked, found: found.size, snippets: await keepSnippets(ctx, { account, workspace, keys }, fresh, namesOf) }
+  },
+})
+
+/** Threads read from their snippet: the classifier reads the title and the snippet, and what it keeps waits for the paste. */
+async function keepSnippets(
+  ctx: ActionCtx,
+  source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; keys: ProviderKeys },
+  fresh: WebFound[],
+  namesOf: (query: WebQuery) => string | null
+): Promise<FoundOutcome> {
+  const { account, workspace, keys } = source
+  const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
+  const reads =
+    fresh.length === 0
+      ? []
+      : await classifierProvider(keys).classify(
+          classifyBriefOf(
+            account,
+            workspace,
+            fresh.map((thread) => ({ origin: 'web', text: `${thread.title}\n\n${thread.snippet}` })),
+            examples
+          )
+        )
+  const found = fresh.map((thread, index) => {
+    const read = reads[index]
+    if (read === undefined) throw new Error(`the classifier read ${reads.length} of ${fresh.length} found threads`)
+    return {
+      externalId: thread.externalId,
+      thread: {
+        url: thread.url,
+        title: thread.title,
+        text: thread.snippet,
+        postedAt: thread.postedAt,
+        author: null,
+        reach: null,
+        community: thread.community,
+      },
+      names: namesOf(thread.query),
+      fit: read.fit,
+    }
+  })
+  return ctx.runMutation(internal.internal.webSearch.storeFoundMutation, {
+    accountId: account._id,
+    found,
+    mock: providersMode() === 'mock',
+  })
+}
+
+export const unheard = internalQuery({
+  args: { accountId: v.id('accounts'), externalIds: v.array(v.string()) },
+  handler: async (ctx, args): Promise<string[]> => unheardIds(ctx, args.accountId, args.externalIds),
+})
+
+export const storeFoundMutation = internalMutation({
+  args: {
+    accountId: v.id('accounts'),
+    found: v.array(
+      v.object({ externalId: v.string(), thread: replyThreadValidator, names: v.union(v.string(), v.null()), fit: heardFitValidator })
+    ),
+    mock: v.boolean(),
+  },
+  handler: async (ctx, args): Promise<FoundOutcome> => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) throw new Error(`account ${args.accountId} not found`)
+    const now = Date.now()
+    const outcome = await storeFound(ctx, account, { found: args.found, now, mock: args.mock })
+    if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock, waits: 'paste' })
+    return outcome
+  },
+})
+
+export const askForSearchKey = internalMutation({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args): Promise<void> => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) throw new Error(`account ${args.accountId} not found`)
+    await askForKey(
+      ctx,
+      account,
+      'SERPER_API_KEY',
+      'The daily web search finds threads on Reddit and your forums where people ask for what your product does, and threads that rank on Google for it. It runs on your Serper key.',
+      Date.now()
+    )
+  },
+})

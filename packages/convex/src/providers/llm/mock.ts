@@ -81,6 +81,7 @@ const REPLY_OPENINGS: Record<ReplyOrigin, (author: ReplyThread['author']) => str
   mention: (author) => (author === null ? 'Thanks for the mention!' : `Thanks for the mention, @${author.handle}!`),
   comment: () => 'Good question.',
   search: () => 'Been there.',
+  web: () => 'Been there.',
   pasted: () => 'Been there.',
 }
 

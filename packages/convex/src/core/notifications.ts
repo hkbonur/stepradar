@@ -141,17 +141,25 @@ export async function queueBuyerNotification(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
   buyer: BuyerThread,
-  args: { now: number; mock: boolean }
+  args: { now: number; mock: boolean; waits: 'writing' | 'paste' }
 ): Promise<void> {
   const workspace = await workspaceOf(ctx, account)
   const where = buyer.community === null ? placeLabel(placeOf(account)) : communityLabel(account.platform, buyer.community)
   const payload: NotificationPayload = {
     title: `A possible customer in ${where}: "${notificationText(buyer.about, RISING_ABOUT_MAX)}"`,
-    body: `Their post ${buyer.why}. Your reply is being written on the replies page of ${accountInWords(account)}.`,
+    body:
+      args.waits === 'writing'
+        ? `Their post ${buyer.why}. Your reply is being written on the replies page of ${accountInWords(account)}.`
+        : `Their post ${buyer.why}. Found on the web: paste the thread on Today and the writer drafts your reply.`,
     url: `/accounts/${account._id}/replies`,
     tag: `buyer-${buyer.replyId}`,
   }
-  await queueNotification(ctx, workspace, { kind: 'buyer', accountId: account._id, commentIds: [], ...payload }, args)
+  await queueNotification(
+    ctx,
+    workspace,
+    { kind: 'buyer', accountId: account._id, commentIds: [], ...payload },
+    { now: args.now, mock: args.mock }
+  )
 }
 
 /** How long a push run may hold the notifications it claimed before another run takes them back. */
