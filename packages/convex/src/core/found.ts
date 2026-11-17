@@ -1,14 +1,14 @@
-import { asksAboutSponsor, buyerAsk, fitVerdict, offersWork, type HeardFit, type ReplyThread } from '@stepradar/shared'
+import { buyerAsk, snippetVerdict, type HeardFit, type ReplyThread } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { REPLY_SEARCH_PER_SWEEP, likeliestBuyer, skipStale, type BuyerThread } from './replies'
+import { REPLY_SEARCH_PER_SWEEP, likeliestBuyer, skipStale, type BuyerCandidate, type BuyerThread } from './replies'
 import { workspaceOf } from './workspace'
 
 /**
  * Threads the web search found where no reader reads them whole (ADR 0008):
  * Reddit without its API, a forum on other software. Each is read from its
  * title and the engine's snippet, kept like a found thread (shared
- * `fitVerdict`), and waits as `found` for the operator to paste it, since the
+ * `snippetVerdict`), and waits as `found` for the operator to paste it, since the
  * writer never drafts from a snippet.
  */
 
@@ -66,16 +66,11 @@ export async function storeFound(
   const keep: FoundOnWeb[] = []
   for (const found of args.found) {
     if (!unheard.has(found.externalId)) continue
-    const about = found.thread.title ?? found.thread.text.slice(0, 60)
-    if (offersWork(found.thread)) {
-      dropped.push(`${about}: offers or seeks work, not a tool`)
-      continue
-    }
-    const verdict = fitVerdict(found.fit, 'web', asksAboutSponsor(found.thread, sponsorName))
-    if (verdict.kind === 'drop') dropped.push(`${about}: ${verdict.reason}`)
+    const verdict = snippetVerdict(found.thread, found.fit, sponsorName)
+    if (verdict.kind === 'drop') dropped.push(`${found.thread.title ?? found.thread.text.slice(0, 60)}: ${verdict.reason}`)
     else keep.push(found)
   }
-  const buyers: Parameters<typeof likeliestBuyer>[0] = []
+  const buyers: BuyerCandidate[] = []
   const kept = keep.sort((a, b) => b.fit.score - a.fit.score).slice(0, REPLY_SEARCH_PER_SWEEP)
   for (const found of kept) {
     const replyId = await ctx.db.insert('replies', {

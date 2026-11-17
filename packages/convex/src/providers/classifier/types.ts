@@ -1,5 +1,4 @@
-import type { HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
-import type { ClassifierExample } from '../../core/replies'
+import type { ClassifierExample, HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
 
 /** One account's heard posts, with what the classifier reads them against: the niche, the pillars and the sponsor. */
 export interface ClassifyBrief {

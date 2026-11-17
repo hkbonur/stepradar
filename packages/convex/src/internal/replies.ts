@@ -6,6 +6,7 @@ import {
   draftRank,
   fitVerdict,
   foundByListener,
+  type ClassifierExample,
   PROVIDER_KEY_LABELS,
   webSiteOf,
   namesSponsor,
@@ -38,7 +39,6 @@ import {
   ruledHeard,
   storePasted,
   classifierExamples,
-  type ClassifierExample,
 } from '../core/replies'
 import { accountBriefOf, voiceBriefOf } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'

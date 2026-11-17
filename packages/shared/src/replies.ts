@@ -215,13 +215,18 @@ export const OPENED_DRAFT_STALE_MS = 7 * 24 * HOUR_MS
 type WaitingTimes = { heardAt: number; writtenAt?: number; openedAt?: number }
 
 /**
- * When a reply that waits goes stale: OPENED_DRAFT_STALE_MS after the
- * operator last opened it, else DRAFT_STALE_MS after it was written (or
+ * When a reply that waits goes stale. A thread found on the web waits
+ * FOUND_WAIT_MS for the operator's paste. Otherwise OPENED_DRAFT_STALE_MS
+ * after the operator last opened it, else DRAFT_STALE_MS after it was written (or
  * heard when it was not written yet), or when its thread stops being worth
  * answering on `platform` (`replyFreshMs`), whichever comes later: a forum
  * topic found on its first day keeps its draft for its three days.
  */
-export function staleAt(reply: WaitingTimes & { origin: ReplyOrigin; thread: { postedAt: number | null } }, platform: Platform): number {
+export function staleAt(
+  reply: WaitingTimes & { status: ReplyStatus; origin: ReplyOrigin; thread: { postedAt: number | null } },
+  platform: Platform
+): number {
+  if (reply.status === 'found') return reply.heardAt + FOUND_WAIT_MS
   if (reply.openedAt !== undefined) return reply.openedAt + OPENED_DRAFT_STALE_MS
   const waited = (reply.writtenAt ?? reply.heardAt) + DRAFT_STALE_MS
   const fresh = replyFreshMs(reply.origin, platform)
@@ -344,6 +349,26 @@ export function fitVerdict(fit: HeardFit, origin: ReplyOrigin, aboutSponsor: boo
   return { kind: 'keep' }
 }
 
+/**
+ * A thread the web search found, judged from its title and the engine's
+ * snippet: dropped when it offers or seeks work, else kept as a found thread
+ * is (`fitVerdict`). The listener keeps by it, and the community finder counts by it.
+ */
+export function snippetVerdict(
+  thread: { title: string | null; text: string; community: string | null },
+  fit: HeardFit,
+  sponsorName: string
+): HeardVerdict {
+  if (offersWork(thread)) return { kind: 'drop', reason: OFFERS_WORK_REASON }
+  return fitVerdict(fit, 'web', asksAboutSponsor(thread, sponsorName))
+}
+
+/** A thread the operator judged, as the classifier reads it next time: what was said, and whether its author was a customer. */
+export interface ClassifierExample {
+  text: string
+  customer: boolean
+}
+
 /** One post of the discussion a reply joins, as its platform's reader reads it for the writer and the judge. */
 export interface DiscussionPost {
   /** Who wrote it, by handle. */
@@ -367,11 +392,14 @@ export function heardVerdict(
 ): HeardVerdict {
   if (sameHandle(post.author.handle, context.accountHandle)) return { kind: 'drop', reason: 'the account wrote it' }
   if (context.answered.has(post.externalId)) return { kind: 'drop', reason: 'already answered or passed on' }
-  if (foundByListener(post.origin) && offersWork(post)) return { kind: 'drop', reason: 'offers or seeks work, not a tool' }
+  if (foundByListener(post.origin) && offersWork(post)) return { kind: 'drop', reason: OFFERS_WORK_REASON }
   const fresh = replyFreshMs(post.origin, context.platform)
   if (fresh !== null && context.now - post.postedAt > fresh) return { kind: 'drop', reason: 'too old to answer' }
   return { kind: 'keep' }
 }
+
+/** Why a found post that offers or seeks work is dropped, by the rules and from a snippet alike. */
+const OFFERS_WORK_REASON = 'offers or seeks work, not a tool'
 
 /** What says a post offers its author's work or hires for it: a job, not a need for a tool (ADR 0008). */
 const OFFERS_WORK = [

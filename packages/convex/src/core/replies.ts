@@ -27,7 +27,7 @@ import {
   parsePostedLink,
   type PlatformPlace,
   CLASSIFIER_EXAMPLES_PER_VERDICT,
-  FOUND_WAIT_MS,
+  type ClassifierExample,
   type ReplyThread,
   foundByListener,
   buyerAsk,
@@ -168,10 +168,16 @@ export interface BuyerThread {
   why: string
 }
 
-/** The likeliest customer among the kept threads that ask (shared `buyerAsk`), as the push names it; null with none. */
-export function likeliestBuyer(
-  buyers: { replyId: Id<'replies'>; thread: { title: string | null; text: string; community: string | null }; score: number; why: string }[]
-): BuyerThread | null {
+/** A kept found thread that asks for what the sponsor does (shared `buyerAsk`), with its score and why. */
+export interface BuyerCandidate {
+  replyId: Id<'replies'>
+  thread: { title: string | null; text: string; community: string | null }
+  score: number
+  why: string
+}
+
+/** The likeliest customer among the kept threads that ask, as the push names it; null with none. */
+export function likeliestBuyer(buyers: BuyerCandidate[]): BuyerThread | null {
   const [likeliest] = [...buyers].sort((a, b) => b.score - a.score)
   if (likeliest === undefined) return null
   const { replyId, thread, why } = likeliest
@@ -258,7 +264,7 @@ async function storeJudged(
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
   const rising: { replyId: Id<'replies'>; post: HeardThread; read: RisingRead }[] = []
-  const buyers: Parameters<typeof likeliestBuyer>[0] = []
+  const buyers: BuyerCandidate[] = []
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
@@ -319,13 +325,7 @@ async function storeJudged(
  */
 export async function skipStale(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
   let stale = 0
-  // A thread found on the web waits FOUND_WAIT_MS for the operator's paste.
-  for (const reply of await repliesWithStatus(ctx, account._id, 'found')) {
-    if (now <= reply.heardAt + FOUND_WAIT_MS) continue
-    await moveReply(ctx, reply, { type: 'stale' })
-    stale += 1
-  }
-  for (const status of ['draft', 'heard'] as const) {
+  for (const status of ['found', 'heard', 'draft'] as const) {
     for (const reply of await repliesWithStatus(ctx, account._id, status)) {
       if (now <= staleAt(reply, account.platform)) continue
       await moveReply(ctx, reply, { type: 'stale' })
@@ -430,12 +430,6 @@ export async function dismissComment(ctx: MutationCtx, commentId: Id<'comments'>
 /** The operator passes on a draft. */
 export async function skipReply(ctx: MutationCtx, replyId: Id<'replies'>, why: SkipWhy | undefined): Promise<void> {
   await moveReply(ctx, await replyOf(ctx, replyId), { type: 'skipped', why })
-}
-
-/** A thread the operator judged, as the classifier reads it next time: what was said, and whether its author was a customer. */
-export interface ClassifierExample {
-  text: string
-  customer: boolean
 }
 
 /**

@@ -10,6 +10,8 @@ import {
   REPLY_FRESH_MS,
   FORUM_SEARCH_FRESH_MS,
   heardVerdict,
+  snippetVerdict,
+  FOUND_WAIT_MS,
   namesSponsor,
   replyProblems,
   replyRuleCovers,
@@ -19,6 +21,14 @@ import {
 } from './replies'
 
 const NOW = Date.UTC(2026, 9, 13, 12)
+const HEARD_FIT_FOR_SNIPPETS = {
+  relevant: true,
+  intent: 'question' as const,
+  replyWorthy: true,
+  score: 0.8,
+  confidence: 0.7,
+  reason: 'asks for a tool',
+}
 const HOUR = 3_600_000
 
 function heard(overrides: Partial<HeardThread> = {}): HeardThread {
@@ -158,6 +168,23 @@ describe('a post that offers or seeks work', () => {
   })
 })
 
+describe('a thread read from its snippet', () => {
+  const thread = {
+    title: 'Typeform alternative for client intake?',
+    text: 'We need reminders and file uploads.',
+    community: 'smallbusiness',
+  }
+
+  it('keeps a customer as a found thread is kept, and drops a job post or a thread that asks for nothing', () => {
+    expect(snippetVerdict(thread, { ...HEARD_FIT_FOR_SNIPPETS, intent: 'recommendation' }, 'Formstep')).toEqual({ kind: 'keep' })
+    expect(snippetVerdict({ ...thread, title: '[For Hire] forms expert' }, HEARD_FIT_FOR_SNIPPETS, 'Formstep')).toEqual({
+      kind: 'drop',
+      reason: 'offers or seeks work, not a tool',
+    })
+    expect(snippetVerdict(thread, { ...HEARD_FIT_FOR_SNIPPETS, intent: 'discussion' }, 'Formstep').kind).toBe('drop')
+  })
+})
+
 describe('reach and freshness beyond X', () => {
   it('drops no Reddit thread for its score, and answers a pasted thread however old it is', () => {
     expect(heardVerdict(heard({ reach: 3 }), { ...CONTEXT, platform: 'reddit' })).toEqual({ kind: 'keep' })
@@ -178,6 +205,10 @@ describe('a draft that waits', () => {
     expect(staleAt(written, 'reddit')).toBe(NOW - HOUR + DRAFT_STALE_MS)
     expect(staleAt({ ...written, writtenAt: undefined, heardAt: NOW }, 'reddit')).toBe(NOW + DRAFT_STALE_MS)
     expect(staleAt({ ...written, openedAt: NOW }, 'reddit')).toBe(NOW + OPENED_DRAFT_STALE_MS)
+  })
+
+  it('lets a thread found on the web wait for the paste three days after it was heard', () => {
+    expect(staleAt({ ...written, status: 'found', origin: 'web', writtenAt: undefined }, 'reddit')).toBe(NOW - 2 * HOUR + FOUND_WAIT_MS)
   })
 
   it('keeps a forum topic draft while the topic still takes answers, and a pasted one a day', () => {

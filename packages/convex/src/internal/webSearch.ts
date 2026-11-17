@@ -7,6 +7,8 @@ import {
   queriesOfDay,
   webQueries,
   webSiteOf,
+  type ClassifierExample,
+  type HeardFit,
   type HeardThread,
   type WebQuery,
 } from '@stepradar/shared'
@@ -19,12 +21,12 @@ import { listens } from '../core/budget'
 import { askForKey } from '../core/checklist'
 import { storeFound, unheardIds, type FoundOutcome } from '../core/found'
 import { queueBuyerNotification } from '../core/notifications'
-import type { ClassifierExample } from '../core/replies'
 import { providersMode } from '../lib/env'
 import { heardFitValidator, replyThreadValidator } from '../lib/validators'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import type { WholeThread } from '../providers/platforms/types'
 import { webSearchProvider } from '../providers/websearch'
+import type { WebResult, WebSearchProvider } from '../providers/websearch/types'
 import { actionReader } from './connections'
 import { judgeAndStore, type HeardResult } from './replies'
 
@@ -81,23 +83,22 @@ export const search = internalAction({
       place.platform === 'reddit' ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id }) : []
     const siteFilter = (when: 'week' | 'any') =>
       when === 'week' && met.length > 0 ? `(${met.map((name) => `site:${site}/r/${name}`).join(' OR ')})` : `site:${site}`
+    const searches = queries.flatMap((query) =>
+      (['week', 'any'] as const).map((when) => ({ query, q: `${query.q} ${siteFilter(when)}`, within: when }))
+    )
     const found = new Map<string, WebFound>()
-    for (const query of queries) {
-      for (const when of ['week', 'any'] as const) {
-        for (const result of await web.search({ q: `${query.q} ${siteFilter(when)}`, within: when, limit: WEB_RESULTS_PER_QUERY })) {
-          const link = parseThreadLink(place, result.url)
-          if (link.kind !== 'link' || found.has(link.externalId)) continue
-          found.set(link.externalId, {
-            externalId: link.externalId,
-            url: result.url,
-            community: link.community,
-            title: result.title,
-            snippet: result.snippet,
-            postedAt: postedAtOf(result.date, now),
-            query,
-          })
-        }
-      }
+    for (const { search, result } of await askWeb(web, searches)) {
+      const link = parseThreadLink(place, result.url)
+      if (link.kind !== 'link' || found.has(link.externalId)) continue
+      found.set(link.externalId, {
+        externalId: link.externalId,
+        url: result.url,
+        community: link.community,
+        title: result.title,
+        snippet: result.snippet,
+        postedAt: postedAtOf(result.date, now),
+        query: search.query,
+      })
     }
     const unheard: string[] = await ctx.runQuery(internal.internal.webSearch.unheard, {
       accountId: account._id,
@@ -107,7 +108,7 @@ export const search = internalAction({
       const thread = found.get(externalId)
       return thread === undefined ? [] : [thread]
     })
-    const asked = queries.length * 2
+    const asked = searches.length
     // Only the profile's names are said to the writer; the sponsor's own is read from the thread.
     const namesOf = (query: WebQuery) => (query.name === workspace.sponsorName ? null : query.name)
     const reader = actionReader(ctx, account, connection, keys)
@@ -127,6 +128,47 @@ export const search = internalAction({
   },
 })
 
+/**
+ * The search engine's results for each search, asked at once, in the
+ * searches' order with each page once: the daily pass and the community
+ * finder ask the same way.
+ */
+export async function askWeb<Search extends { q: string; within: 'week' | 'any' }>(
+  web: WebSearchProvider,
+  searches: Search[]
+): Promise<{ search: Search; result: WebResult }[]> {
+  const pages = await Promise.all(
+    searches.map((search) => web.search({ q: search.q, within: search.within, limit: WEB_RESULTS_PER_QUERY }))
+  )
+  const seen = new Set<string>()
+  return searches.flatMap((search, index) =>
+    (pages[index] ?? []).flatMap((result) => {
+      if (seen.has(result.url)) return []
+      seen.add(result.url)
+      return [{ search, result }]
+    })
+  )
+}
+
+/** The classifier's read of threads from their title and snippet, with the account's judged threads as examples (core `classifierExamples`). */
+export async function readSnippets(
+  ctx: ActionCtx,
+  source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; keys: ProviderKeys },
+  snippets: { title: string; snippet: string }[]
+): Promise<HeardFit[]> {
+  if (snippets.length === 0) return []
+  const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: source.account._id })
+  const reads = await classifierProvider(source.keys).classify(
+    classifyBriefOf(
+      source.account,
+      source.workspace,
+      snippets.map((thread) => ({ origin: 'web', text: `${thread.title}\n\n${thread.snippet}` })),
+      examples
+    )
+  )
+  return reads.map((read) => read.fit)
+}
+
 /** Threads read from their snippet: the classifier reads the title and the snippet, and what it keeps waits for the paste. */
 async function keepSnippets(
   ctx: ActionCtx,
@@ -134,22 +176,11 @@ async function keepSnippets(
   fresh: WebFound[],
   namesOf: (query: WebQuery) => string | null
 ): Promise<FoundOutcome> {
-  const { account, workspace, keys } = source
-  const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
-  const reads =
-    fresh.length === 0
-      ? []
-      : await classifierProvider(keys).classify(
-          classifyBriefOf(
-            account,
-            workspace,
-            fresh.map((thread) => ({ origin: 'web', text: `${thread.title}\n\n${thread.snippet}` })),
-            examples
-          )
-        )
+  const { account } = source
+  const fits = await readSnippets(ctx, source, fresh)
   const found = fresh.map((thread, index) => {
-    const read = reads[index]
-    if (read === undefined) throw new Error(`the classifier read ${reads.length} of ${fresh.length} found threads`)
+    const fit = fits[index]
+    if (fit === undefined) throw new Error(`the classifier read ${fits.length} of ${fresh.length} found threads`)
     return {
       externalId: thread.externalId,
       thread: {
@@ -162,7 +193,7 @@ async function keepSnippets(
         community: thread.community,
       },
       names: namesOf(thread.query),
-      fit: read.fit,
+      fit,
     }
   })
   return ctx.runMutation(internal.internal.webSearch.storeFoundMutation, {
