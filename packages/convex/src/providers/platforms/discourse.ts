@@ -1,4 +1,4 @@
-import { discourseItemId, discourseItemOf, forumHost, type DiscussionPost, type Forum, type ImportedPost } from '@stepradar/shared'
+import { discourseItemId, discourseItemOf, forumHost, type DiscussionPost, type Forum, type AccountItem } from '@stepradar/shared'
 import { z } from 'zod'
 import { refusal } from '../../lib/errors'
 import { htmlText } from '../html'
@@ -164,7 +164,7 @@ const RATE_LIMIT_WAIT_MAX_S = 60
  * description. A search shows no views, so a found thread's reach is its
  * first post's likes; a posted item's reach is how many read it. Discourse
  * shows a visitor no one's mentions, so mentions are left out: answers under
- * the account's own posts come with the comments. A forum hides the profile
+ * the account's own items come with the comments. A forum hides the profile
  * of a user new to it from visitors, and a user can hide their own: that
  * account's posts are then read through the search, which lists them all
  * the same. The categories, the guidelines, a search and a found topic's
@@ -227,10 +227,10 @@ export function discourseReader(forum: Forum): PlatformReader {
       if (!more || posts.length >= max) return { posts: posts.slice(0, max), more: more || posts.length > max }
     }
   }
-  /** The account's own posts read through the search, each one whole from its post: what `activity` reads of a profile a visitor cannot open. */
-  const activityBySearch = async (query: ActivityQuery): Promise<ImportedPost[]> => {
+  /** The account's own items read through the search, each one whole from its post: what `activity` reads of a profile a visitor cannot open. */
+  const activityBySearch = async (query: ActivityQuery): Promise<AccountItem[]> => {
     const { posts } = await postsBy(query.handle, query.since, ACTIVITY_ITEMS)
-    const items = await inBatches(posts, async ({ post, topic }): Promise<ImportedPost | null> => {
+    const items = await inBatches(posts, async ({ post, topic }): Promise<AccountItem | null> => {
       const whole = await wholePost(post.id)
       // A post deleted since the search listed it.
       if (whole === null) return null
@@ -319,8 +319,8 @@ export function discourseReader(forum: Forum): PlatformReader {
       return whole.flatMap((thread) => (thread === null ? [] : [thread]))
     },
 
-    async activity(query: ActivityQuery): Promise<ImportedPost[]> {
-      const items: ImportedPost[] = []
+    async activity(query: ActivityQuery): Promise<AccountItem[]> {
+      const items: AccountItem[] = []
       for (let offset = 0; offset < ACTIVITY_ITEMS; offset += 30) {
         const path = `/user_actions.json?username=${encodeURIComponent(query.handle)}&filter=${NEW_TOPIC},${REPLY}&offset=${offset}`
         const page = await read(path)

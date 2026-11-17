@@ -16,7 +16,7 @@ import {
   draftRank,
   editShareOf,
   staleAt,
-  type ImportedPost,
+  type AccountItem,
   type Posted,
   asksForLink,
   itemTextOf,
@@ -30,7 +30,7 @@ import {
   type ClassifierExample,
   type ReplyThread,
   foundByListener,
-  buyerAsk,
+  customerAsk,
   CLASSIFIER_EXAMPLE_TEXT_MAX,
   SKIP_WHY_LABELS,
   type SkipWhy,
@@ -75,7 +75,7 @@ type ReplyEvent =
   | { type: 'passed'; reason: string; at: number }
   | { type: 'stale' }
   | { type: 'posted'; text: string; posted: Posted }
-  | { type: 'matched'; item: ImportedPost; editShare: number | null }
+  | { type: 'matched'; item: AccountItem; editShare: number | null }
   | { type: 'skipped'; why: SkipWhy | undefined }
   | { type: 'asked' }
   | { type: 'pasted'; text: string; fit: HeardFit; thread: ReplyThread; at: number }
@@ -156,22 +156,22 @@ export interface HeardOutcome {
   stale: number
   /** The kept thread drawing answers fastest, when one is rising (shared `isRising`); the operator is told at once. */
   rising: RisingThread | null
-  /** The likeliest customer among the kept threads that ask for what the sponsor does (shared `buyerAsk`); the operator is told at once. */
-  buyer: BuyerThread | null
+  /** The likeliest customer among the kept threads that ask for what the sponsor does (shared `customerAsk`); the operator is told at once. */
+  customer: CustomerThread | null
 }
 
 /** A found thread whose author asks for what the sponsor does, as the push names it. */
-export interface BuyerThread {
+export interface CustomerThread {
   replyId: Id<'replies'>
   /** Its title, or its first words where the platform posts no title. */
   about: string
   community: string | null
-  /** Why it is pushed (shared `buyerAsk`): "asks for a recommendation", "names Typeform". */
+  /** Why it is pushed (shared `customerAsk`): "asks for a recommendation", "names Typeform". */
   why: string
 }
 
-/** A kept found thread that asks for what the sponsor does (shared `buyerAsk`), with its score and why. */
-export interface BuyerCandidate {
+/** A kept found thread that asks for what the sponsor does (shared `customerAsk`), with its score and why. */
+export interface CustomerCandidate {
   replyId: Id<'replies'>
   thread: { title: string | null; text: string; community: string | null }
   score: number
@@ -179,8 +179,8 @@ export interface BuyerCandidate {
 }
 
 /** The likeliest customer among the kept threads that ask, as the push names it; null with none. */
-export function likeliestBuyer(buyers: BuyerCandidate[]): BuyerThread | null {
-  const [likeliest] = [...buyers].sort((a, b) => b.score - a.score)
+export function likeliestCustomer(customers: CustomerCandidate[]): CustomerThread | null {
+  const [likeliest] = [...customers].sort((a, b) => b.score - a.score)
   if (likeliest === undefined) return null
   const { replyId, thread, why } = likeliest
   return { replyId, about: thread.title ?? thread.text, community: thread.community, why }
@@ -312,7 +312,7 @@ async function storeJudged(
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
   const rising: { replyId: Id<'replies'>; post: HeardThread; read: RisingRead }[] = []
-  const buyers: BuyerCandidate[] = []
+  const customers: CustomerCandidate[] = []
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
@@ -333,14 +333,14 @@ async function storeJudged(
     })
     const read = origin === 'search' ? risingRead(post, args.now) : null
     if (read !== null) rising.push({ replyId, post, read })
-    const why = foundByListener(origin) ? buyerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors }) : null
-    if (why !== null) buyers.push({ replyId, thread: post, score: fit.score, why })
+    const why = foundByListener(origin) ? customerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors }) : null
+    if (why !== null) customers.push({ replyId, thread: post, score: fit.score, why })
     kept += 1
   }
   // One push a sweep for the likeliest customer who asks, and one for the thread drawing answers fastest unless it is the
   // same thread: the rest wait on the replies page like any other.
-  const buyer = likeliestBuyer(buyers)
-  const [fastest] = rising.filter((thread) => thread.replyId !== buyer?.replyId).sort((a, b) => b.read.perHour - a.read.perHour)
+  const customer = likeliestCustomer(customers)
+  const [fastest] = rising.filter((thread) => thread.replyId !== customer?.replyId).sort((a, b) => b.read.perHour - a.read.perHour)
   for (const { post } of args.heard) {
     if (!answersComment(post)) continue
     const answer = await ctx.db
@@ -362,7 +362,7 @@ async function storeJudged(
             comments: fastest.read.comments,
             minutes: fastest.read.minutes,
           },
-    buyer,
+    customer,
   }
 }
 
@@ -372,7 +372,7 @@ async function storeJudged(
  */
 export async function skipStale(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
   let stale = 0
-  for (const status of ['found', 'heard', 'draft'] as const) {
+  for (const status of ['unread', 'heard', 'draft'] as const) {
     for (const reply of await repliesWithStatus(ctx, account._id, status)) {
       if (now <= staleAt(reply, account.platform)) continue
       await moveReply(ctx, reply, { type: 'stale' })
@@ -440,7 +440,7 @@ export async function markReplyPosted(
  * one their words gave it. A reply the operator moved meanwhile stays where
  * it is.
  */
-export async function matchReply(ctx: MutationCtx, account: Doc<'accounts'>, replyId: Id<'replies'>, item: ImportedPost): Promise<boolean> {
+export async function matchReply(ctx: MutationCtx, account: Doc<'accounts'>, replyId: Id<'replies'>, item: AccountItem): Promise<boolean> {
   const reply = await replyOf(ctx, replyId)
   if (!canApplyReply(reply.status, 'matched')) return false
   // A reply the operator marked posted keeps the edit share their words gave it.
@@ -461,7 +461,7 @@ export async function openReply(ctx: MutationCtx, replyId: Id<'replies'>, now: n
  * waiting or being written, is passed on with it, so no draft lingers for a
  * comment nobody will answer.
  */
-export async function dismissComment(ctx: MutationCtx, commentId: Id<'comments'>, now: number): Promise<void> {
+export async function letGoOfComment(ctx: MutationCtx, commentId: Id<'comments'>, now: number): Promise<void> {
   const comment = await ctx.db.get(commentId)
   if (!comment) throw new Error(`comment ${commentId} not found`)
   if (comment.status !== 'new') throw refusal('Only a comment that waits for its answer can be let go.')
@@ -471,7 +471,7 @@ export async function dismissComment(ctx: MutationCtx, commentId: Id<'comments'>
     .first()
   if (answer?.status === 'draft') await moveReply(ctx, answer, { type: 'skipped', why: undefined })
   if (answer?.status === 'heard') await moveReply(ctx, answer, { type: 'passed', reason: 'You let the comment go.', at: now })
-  await ctx.db.patch(commentId, { status: 'dismissed' })
+  await ctx.db.patch(commentId, { status: 'let_go' })
 }
 
 /** The operator passes on a draft. */
@@ -549,7 +549,7 @@ export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: nu
     ),
     beingWritten: await of('heard'),
     // Found on the web, waiting for the operator's paste (ADR 0008): the likeliest customer first.
-    found: (await of('found')).sort((a, b) => b.fit.score - a.fit.score),
+    unread: (await of('unread')).sort((a, b) => b.fit.score - a.fit.score),
     posted: by(replyRowsOf(await postedReplies(ctx, account._id), now), wentOutAt).slice(0, HISTORY_ROWS),
     skipped: by(await of('skipped'), (reply) => reply.writtenAt ?? reply.heardAt).slice(0, HISTORY_ROWS),
     // What the classifier read and kept no reply for, with why (core/dropped.ts): the operator can draft one anyway.
@@ -573,7 +573,7 @@ export async function storePasted(
     .query('replies')
     .withIndex('by_account_target', (q) => q.eq('accountId', account._id).eq('inReplyTo', pasted.link.externalId))
     .first()
-  if (existing?.status === 'found') {
+  if (existing?.status === 'unread') {
     // A thread the web search found, pasted now: the writer drafts from its whole text.
     await moveReply(ctx, existing, { type: 'pasted', text: pasted.text, fit: pasted.fit, thread: existing.thread, at: now })
     await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })

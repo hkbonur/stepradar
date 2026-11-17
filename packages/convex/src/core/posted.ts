@@ -36,7 +36,7 @@ export type PostedItem =
       /** What it answers: the thread's title, or its text where it has none. */
       answers: string
     })
-  | (PostedBase & { kind: 'item'; _id: Id<'accountPosts'>; text: string })
+  | (PostedBase & { kind: 'item'; _id: Id<'accountItems'>; text: string })
 
 /** The replies that went out, newest first. */
 export function postedItems(replies: Doc<'replies'>[]): PostedItem[] {
@@ -72,7 +72,7 @@ export async function itemsWithoutDraft(
 ): Promise<PostedItem[]> {
   const drafted = new Set(replies.flatMap((reply) => postedItemOf(reply.posted)?.externalId ?? []))
   const items = await ctx.db
-    .query('accountPosts')
+    .query('accountItems')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('postedAt', since))
     .collect()
   return items.flatMap((item): PostedItem[] => {

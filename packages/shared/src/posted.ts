@@ -1,4 +1,4 @@
-import type { ImportedPost } from './history'
+import type { AccountItem } from './history'
 
 /**
  * How a reply went out: the operator said they posted it, with no
@@ -24,7 +24,7 @@ export function saidPosted(at: number, link: { url: string; externalId: string }
 }
 
 /** What the match writes on what it found: the item's time, id and link, with the edit share decided for it. */
-export function foundPosted(item: ImportedPost, editShare: number | null): Posted {
+export function foundPosted(item: AccountItem, editShare: number | null): Posted {
   return {
     kind: 'found',
     at: item.postedAt,

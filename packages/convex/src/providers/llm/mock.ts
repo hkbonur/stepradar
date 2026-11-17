@@ -15,7 +15,7 @@ import {
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
-  AccountPostSample,
+  AccountItemSample,
   LlmProvider,
   ProfileBrief,
   ProposalBrief,
@@ -64,7 +64,7 @@ export const mockLlm: LlmProvider = {
     const mostly = LENGTH_WORDS[dominantLength(stats.lengthMix)]
     return {
       language: majorityLanguage([...brief.top, ...brief.newest]),
-      summary: `${brief.account.name} mostly writes ${mostly}, in a ${brief.account.tone} tone. Learned from ${stats.sampleSize} of the account's own posts.`,
+      summary: `${brief.account.name} mostly writes ${mostly}, in a ${brief.account.tone} tone. Learned from ${stats.sampleSize} of the account's own items.`,
       traits: [`Mostly ${mostly}`, EMOJI_TRAITS[stats.emoji], HASHTAG_TRAITS[stats.hashtags], `Tone: ${brief.account.tone}`],
     }
   },
@@ -128,7 +128,7 @@ function dominantLength(mix: LengthMix): PostLength {
 }
 
 /** The language most of the posts carry; English when X named none. A tie goes to the language seen first. */
-function majorityLanguage(posts: AccountPostSample[]): string {
+function majorityLanguage(posts: AccountItemSample[]): string {
   const counts = new Map<string, number>()
   for (const post of posts) {
     if (post.lang === null) continue

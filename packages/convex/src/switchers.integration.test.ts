@@ -56,7 +56,7 @@ describe('switchers', () => {
     if (first === undefined) throw new Error('no switcher listed')
     await t.mutation(api.private.switchers.contacted, { switcherId: first.switcher._id })
     expect((await switchersOnToday(t)).total).toBe(found.total - 1)
-    await expect(t.mutation(api.private.switchers.dismiss, { switcherId: first.switcher._id })).rejects.toThrow('already marked')
+    await expect(t.mutation(api.private.switchers.letGo, { switcherId: first.switcher._id })).rejects.toThrow('already marked')
     const contacted = await t.run((ctx) => ctx.db.get(first.switcher._id))
     expect(contacted).toMatchObject({ status: 'contacted', decidedAt: expect.any(Number) })
   })
@@ -79,7 +79,7 @@ describe('switchers', () => {
     const [after] = (await switchersOnToday(t)).shown
     expect(after?.switcher.message).toMatchObject({ text, draftedAt: expect.any(Number) })
 
-    await t.mutation(api.private.switchers.dismiss, { switcherId: row.switcher._id })
+    await t.mutation(api.private.switchers.letGo, { switcherId: row.switcher._id })
     await expect(t.action(api.private.switchers.draftMessage, { switcherId: row.switcher._id })).rejects.toThrow('already marked')
   })
 })

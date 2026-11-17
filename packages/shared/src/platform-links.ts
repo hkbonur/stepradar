@@ -88,7 +88,7 @@ export function parsePostedLink(place: PlatformPlace, url: string | undefined): 
   const link = url?.trim()
   if (!link) return { kind: 'none' }
   const read = readLink(place, link)
-  if (read === null) return { kind: 'invalid', problem: `That is no link to your post or reply on ${placeLabel(place)}.` }
+  if (read === null) return { kind: 'invalid', problem: `That is no link to your item on ${placeLabel(place)}.` }
   return { kind: 'link', url: link, externalId: read.externalId }
 }
 

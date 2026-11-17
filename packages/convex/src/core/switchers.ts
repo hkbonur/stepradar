@@ -83,7 +83,7 @@ export async function waitingSwitchers(ctx: Reader): Promise<{ shown: SwitcherRo
 export async function decideSwitcher(
   ctx: MutationCtx,
   switcherId: Id<'switchers'>,
-  status: 'contacted' | 'dismissed',
+  status: 'contacted' | 'let_go',
   now: number
 ): Promise<void> {
   const switcher = await ctx.db.get(switcherId)

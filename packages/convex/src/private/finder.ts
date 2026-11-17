@@ -1,4 +1,4 @@
-import { buyerPlaceOf, finderQueries, forumHost, placeOf, snippetVerdict, type BuyerPlace } from '@stepradar/shared'
+import { customerPlaceOf, finderQueries, forumHost, placeOf, snippetVerdict, type CustomerPlace } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { action } from '../_generated/server'
@@ -24,9 +24,9 @@ const PLACES_SHOWN = 10
 const EXAMPLES_SHOWN = 3
 
 export interface FoundPlace {
-  place: BuyerPlace
+  place: CustomerPlace
   /** Threads there whose author the classifier read as a customer. */
-  buyers: number
+  customers: number
   /** Threads there the web search found for the queries. */
   found: number
   examples: { title: string; url: string }[]
@@ -53,14 +53,14 @@ export const find = action({
       ['site:reddit.com', '-site:reddit.com'].map((where) => ({ q: `${query.q} ${where}`, within: 'any' as const }))
     )
     const threads = (await askWeb(webSearchProvider(keys), searches)).flatMap(({ result }) => {
-      const place = buyerPlaceOf(result.url)
+      const place = customerPlaceOf(result.url)
       return place === null ? [] : [{ place, title: result.title, snippet: result.snippet, url: result.url }]
     })
     const fits = await readSnippets(ctx, { account, workspace, keys }, threads)
     const met: string[] =
       account === null ? [] : await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id })
     const own = account === null ? null : placeOf(account)
-    const listening = (place: BuyerPlace) => {
+    const listening = (place: CustomerPlace) => {
       if (own === null) return false
       if (place.kind === 'subreddit') return own.platform === 'reddit' && met.some((name) => sameCommunity(name, place.name))
       return own.platform === 'forum' && forumHost(own.forum) === place.host
@@ -70,11 +70,11 @@ export const find = action({
       const fit = fits[index]
       if (fit === undefined) throw new Error(`the classifier read ${fits.length} of ${threads.length} threads`)
       const key = thread.place.kind === 'subreddit' ? `r/${thread.place.name.toLowerCase()}` : thread.place.host
-      const row = places.get(key) ?? { place: thread.place, buyers: 0, found: 0, examples: [], listening: listening(thread.place) }
+      const row = places.get(key) ?? { place: thread.place, customers: 0, found: 0, examples: [], listening: listening(thread.place) }
       row.found += 1
       const verdict = snippetVerdict({ title: thread.title, text: thread.snippet, community: null }, fit, workspace.sponsorName)
       if (verdict.kind === 'keep') {
-        row.buyers += 1
+        row.customers += 1
         if (row.examples.length < EXAMPLES_SHOWN) row.examples.push({ title: thread.title, url: thread.url })
       }
       places.set(key, row)
@@ -83,8 +83,8 @@ export const find = action({
       asked: searches.length,
       read: threads.length,
       places: [...places.values()]
-        .filter((row) => row.buyers > 0)
-        .sort((a, b) => b.buyers - a.buyers || b.found - a.found)
+        .filter((row) => row.customers > 0)
+        .sort((a, b) => b.customers - a.customers || b.found - a.found)
         .slice(0, PLACES_SHOWN),
     }
   },

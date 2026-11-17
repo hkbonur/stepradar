@@ -2,7 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import type { FunctionReturnType } from 'convex/server'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import {
-  ONBOARDING_ACCOUNTS_MAX,
+  SETUP_ACCOUNTS_MAX,
   PLATFORMS,
   PLATFORM_HANDLES,
   REPLIES_PER_DAY_DEFAULT,
@@ -35,11 +35,11 @@ import { platformsInWords } from '@/lib/platforms'
 // `count` skips the first question: the sidebar's + adds one account through the same flow. `first` is the first run's
 // last setup step: the root keeps the setup's layout, without the sidebar, until the roster is built.
 const searchSchema = z.object({
-  count: z.number().int().min(1).max(ONBOARDING_ACCOUNTS_MAX).optional().catch(undefined),
+  count: z.number().int().min(1).max(SETUP_ACCOUNTS_MAX).optional().catch(undefined),
   first: z.boolean().optional().catch(undefined),
 })
 
-export const Route = createFileRoute('/onboarding')({ component: OnboardingPage, validateSearch: searchSchema })
+export const Route = createFileRoute('/setup_/accounts')({ component: AccountSetupPage, validateSearch: searchSchema })
 
 /** Where the flow stands: how many to build, one account at a time, then the roster it built. */
 type Step = { kind: 'count' } | { kind: 'account'; index: number; total: number } | { kind: 'done'; created: Id<'accounts'>[] }
@@ -56,11 +56,11 @@ const PART_LABELS: Record<Part, string> = {
 }
 
 /** The accounts the workspace already has, as the setup's query names them. */
-type Roster = NonNullable<FunctionReturnType<typeof api.private.onboarding.start>>['roster']
+type Roster = NonNullable<FunctionReturnType<typeof api.private.accountSetup.start>>['roster']
 
-function OnboardingPage() {
+function AccountSetupPage() {
   const search = Route.useSearch()
-  const start = useQuery(api.private.onboarding.start, {})
+  const start = useQuery(api.private.accountSetup.start, {})
   const [step, setStep] = React.useState<Step>(() =>
     search.count === undefined ? { kind: 'count' } : { kind: 'account', index: 0, total: search.count }
   )
@@ -120,7 +120,7 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
     <div className="max-w-2xl">
       {props.steps && <div className="mb-8">{props.steps}</div>}
       <PageHeader
-        title={props.firstRun ? 'Build your roster' : 'Add accounts'}
+        title={props.firstRun ? 'Add your accounts' : 'Add accounts'}
         lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and voice. Its agents find the threads where someone may need ${props.sponsorName}, and draft a reply for you to post to each.`}
       />
       {/* Where the customers ask comes first: an account listens only where it is made (ADR 0008). */}
@@ -138,7 +138,7 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
         <p className="text-ash">You set each one up in turn, and can add more one at a time later.</p>
         <fieldset className="flex flex-wrap gap-2">
           <legend className="sr-only">Accounts</legend>
-          {Array.from({ length: ONBOARDING_ACCOUNTS_MAX }, (_, offset) => offset + 1).map((value) => (
+          {Array.from({ length: SETUP_ACCOUNTS_MAX }, (_, offset) => offset + 1).map((value) => (
             <label
               key={value}
               className="flex h-9 min-w-12 cursor-pointer items-center justify-center rounded-lg border border-mist px-3 tabular has-[:checked]:border-ink has-[:checked]:bg-paper-warm has-[:focus-visible]:outline-2"
@@ -189,9 +189,9 @@ function AccountStep(props: {
   roster: Roster
   onCreated: (accountId: Id<'accounts'>) => void
 }) {
-  const propose = useAction(api.private.onboarding.propose)
-  const checkForum = useAction(api.private.onboarding.checkForum)
-  const create = useMutation(api.private.onboarding.create)
+  const propose = useAction(api.private.accountSetup.propose)
+  const checkForum = useAction(api.private.accountSetup.checkForum)
+  const create = useMutation(api.private.accountSetup.create)
   const [part, setPart] = React.useState<Part>('who')
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -380,7 +380,11 @@ function AccountStep(props: {
             <Field label="Bio" hint="One sentence for its profile, which you put there yourself." className="sm:col-span-2">
               <Input value={draft.bio} onChange={(event) => patch({ bio: event.target.value })} />
             </Field>
-            <Field label="Account bible" hint="How it speaks, what it shows, what it never says." className="sm:col-span-2">
+            <Field
+              label="Account bible"
+              hint="Who it is and how it speaks. What it must never say goes in a rule."
+              className="sm:col-span-2"
+            >
               <Textarea value={draft.bible} onChange={(event) => patch({ bible: event.target.value })} rows={4} />
             </Field>
             <Field
@@ -500,7 +504,7 @@ function DoneStep(props: { created: Id<'accounts'>[]; roster: Roster }) {
   const only = built.length === 1 ? built[0] : undefined
   return (
     <div className="max-w-2xl">
-      <PageHeader title={only === undefined ? 'Roster ready' : 'Account created'} />
+      <PageHeader title={only === undefined ? 'Accounts ready' : 'Account created'} />
       <div className="card space-y-4">
         <StepHeading>{only === undefined ? 'Your accounts are set up.' : `${only.name} is set up.`}</StepHeading>
         <p className="text-ash">

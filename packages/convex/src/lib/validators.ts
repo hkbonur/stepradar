@@ -1,6 +1,6 @@
 import { v, type Validator } from 'convex/values'
 import {
-  ACCOUNT_POST_SOURCES,
+  ACCOUNT_ITEM_SOURCES,
   AGENT_ROLES,
   CHECKLIST_STATUSES,
   HABITS,
@@ -60,7 +60,7 @@ export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
 export const checklistStatusValidator = literals(CHECKLIST_STATUSES)
 export const habitValidator = literals(HABITS)
-export const accountPostSourceValidator = literals(ACCOUNT_POST_SOURCES)
+export const accountItemSourceValidator = literals(ACCOUNT_ITEM_SOURCES)
 export const memoryKindValidator = literals(MEMORY_KINDS)
 export const memoryStatusValidator = literals(MEMORY_STATUSES)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
@@ -178,7 +178,7 @@ export const voiceValidator = v.object({
   learnedAt: v.number(),
 })
 
-/** Imported posts by where they came from (shared ACCOUNT_POST_SOURCES), every source present. */
+/** Imported posts by where they came from (shared ACCOUNT_ITEM_SOURCES), every source present. */
 export const accountSourceCountsValidator = v.object({ archive: v.number(), paste: v.number(), api: v.number(), mock: v.number() })
 
 /** The voice counts over an account's originals (shared `VoiceCounts`): originals of each length, and those with an emoji or a hashtag. */
@@ -188,8 +188,8 @@ export const voiceCountsValidator = v.object({
   withHashtag: v.number(),
 })
 
-/** One post of an account's history as the studio parsed it (shared `ImportedPost`). */
-export const importedPostValidator = v.object({
+/** One post of an account's history as the studio parsed it (shared `AccountItem`). */
+export const accountItemValidator = v.object({
   externalId: v.string(),
   parts: v.array(v.string()),
   postedAt: v.number(),

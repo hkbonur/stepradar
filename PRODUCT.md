@@ -36,7 +36,7 @@ Stepradar never posts. It hands the operator a few judged replies a day to peopl
 - The unit is an account: one of the operator's own accounts on one platform. The sponsor (the operator's product) is stored on the workspace, never written into copy or prompts.
 - Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat.
 - Each reply is judged before the operator reads it; a weak one is passed on with the reason. A posted reply is final: what counts after it went out is whether someone answered it.
-- Hacker News and Discourse forums have read APIs. Reddit's needs an approved app, which new apps rarely get, so a daily web search (Google through Serper, on the operator's key) finds Reddit threads and threads that rank for what a buyer types; a Reddit thread found that way waits for the operator to paste it before anything is drafted (ADR 0008). X runs by hand until its reader comes; LinkedIn runs by hand. No browser extension in v1 (ADR 0004).
+- Hacker News and Discourse forums have read APIs. Reddit's needs an approved app, which new apps rarely get, so a daily web search (Google through Serper, on the operator's key) finds Reddit threads and threads that rank for what a customer types; a Reddit thread found that way waits for the operator to paste it before anything is drafted (ADR 0008). X runs by hand until its reader comes; LinkedIn runs by hand. No browser extension in v1 (ADR 0004).
 - Undecided: user accounts, billing and several workspaces per install.
 
 ## Brand Commitments
@@ -56,7 +56,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 3. **Affiliation is said out loud.** A draft that names the product says the operator builds it. A draft never speaks as a customer, and a community whose rules forbid self-promotion never hears the product's name.
 4. **Where customers ask, nowhere else.** A found thread is kept only when someone there may need the product: asking for a tool, weighing one, stuck with a competitor (ADR 0007). Reach decides nothing. Most drafts still help without naming the product; the sponsor dial caps the ones that name it unasked.
 5. **A reply worth posting, or none.** The writer reads the whole thread and what was already answered; a judge reads every reply before the operator does, and a weak one is passed on with the reason.
-6. **Signals and drafts, nothing else.** What does not find a buyer or write a better reply is not built: no posts, no reach, no strategy, no chat (ADR 0008).
+6. **Signals and drafts, nothing else.** What does not find a customer or write a better reply is not built: no posts, no reach, no strategy, no chat (ADR 0008).
 7. **Nothing silent.** Missing keys, expired connections and platforms without an API surface as checklist items or manual steps, never as mock data pretending to be real.
 
 ## Anti-references
@@ -67,9 +67,9 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 
 ## Surfaces
 
-- **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), where buyers ask (the community finder), then the operator's accounts there.
+- **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), where customers ask (the community finder), then the operator's accounts there.
 - **Today** (home): comments waiting with their drafted answers, reply drafts, threads found on the web to paste, people stuck with a competitor (switchers) to write to by hand, and next steps.
-- **Account**: its settings and reply budget, what the listener read and kept, communities with their rules, where buyers ask (the community finder), connection, voice, its rules and facts, and its recent jobs with what each did.
+- **Account**: its settings and reply budget, what the listener read and kept, communities with their rules, where customers ask (the community finder), connection, voice, its rules and facts, and its recent jobs with what each did.
 - **Replies and posted items**: open the thread, copy, mark as posted, skip with why, paste a thread, the threads the listener dropped with why and Draft a reply on any of them; what went out with the comments under it.
 - **Checklist**: everything waiting on the operator: connections, keys, manual steps.
 - **Providers**: which platform readers run in mock or real mode, what each can do, and the devices that get notifications.

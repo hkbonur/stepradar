@@ -1,5 +1,5 @@
 import {
-  ACCOUNT_POST_SOURCES,
+  ACCOUNT_ITEM_SOURCES,
   POST_LENGTHS,
   VOICE_SAMPLE_MIN,
   countVoice,
@@ -7,8 +7,8 @@ import {
   voiceEditProblems,
   voiceSampleSize,
   wentOutAt,
-  type AccountPostSource,
-  type ImportedPost,
+  type AccountItemSource,
+  type AccountItem,
   type VoiceCounts,
   type VoiceEdit,
   ARCHIVE_PLATFORM,
@@ -65,22 +65,22 @@ export async function accountCountsOf(ctx: Reader, accountId: Id<'accounts'>): P
  * twice adds nothing. A post repeated
  * within one batch is stored once.
  */
-export async function insertAccountPosts(
+export async function insertAccountItems(
   ctx: MutationCtx,
-  args: { accountId: Id<'accounts'>; source: AccountPostSource; posts: ImportedPost[] }
+  args: { accountId: Id<'accounts'>; source: AccountItemSource; posts: AccountItem[] }
 ): Promise<{ added: number; skipped: number }> {
   const counts = await accountCountsOf(ctx, args.accountId)
   if (counts !== null && counts.clearing) throw refusal(HISTORY_BEING_DELETED)
   const importedAt = Date.now()
-  const added: ImportedPost[] = []
+  const added: AccountItem[] = []
   for (const post of args.posts) {
     if (post.parts.length === 0) throw new Error(`imported post ${post.externalId} has no parts`)
     const existing = await ctx.db
-      .query('accountPosts')
+      .query('accountItems')
       .withIndex('by_account_external', (q) => q.eq('accountId', args.accountId).eq('externalId', post.externalId))
       .first()
     if (existing) continue
-    await ctx.db.insert('accountPosts', {
+    await ctx.db.insert('accountItems', {
       accountId: args.accountId,
       externalId: post.externalId,
       parts: post.parts,
@@ -111,12 +111,12 @@ export async function insertAccountPosts(
   return { added: added.length, skipped }
 }
 
-type CountedPost = Pick<Doc<'accountPosts'>, 'source' | 'parts' | 'isReply'>
+type CountedPost = Pick<Doc<'accountItems'>, 'source' | 'parts' | 'isReply'>
 type Counts = Pick<Doc<'accountCounts'>, 'bySource' | 'originals'>
 
 /** The counts with `posts` added (`sign` 1) or taken off (-1). Null counts are an account's before its first import: all zero. */
 function shiftedCounts(counts: Counts | null, posts: CountedPost[], sign: 1 | -1): Counts {
-  const bySource: Record<AccountPostSource, number> = counts === null ? { archive: 0, paste: 0, api: 0, mock: 0 } : { ...counts.bySource }
+  const bySource: Record<AccountItemSource, number> = counts === null ? { archive: 0, paste: 0, api: 0, mock: 0 } : { ...counts.bySource }
   for (const post of posts) bySource[post.source] += sign
   const change = countVoice(posts)
   const before: VoiceCounts = counts === null ? countVoice([]) : counts.originals
@@ -133,34 +133,34 @@ function shiftedCounts(counts: Counts | null, posts: CountedPost[], sign: 1 | -1
 }
 
 /** The newest imported posts, replies included. */
-export async function newestAccountPostsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountPosts'>[]> {
+export async function newestAccountItemsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountItems'>[]> {
   return ctx.db
-    .query('accountPosts')
+    .query('accountItems')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId))
     .order('desc')
     .take(limit)
 }
 
-/** The account's own posts with the most likes plus reposts, newest first among equals. */
-export async function topOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountPosts'>[]> {
+/** The account's own items with the most likes plus reposts, newest first among equals. */
+export async function topOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountItems'>[]> {
   return ctx.db
-    .query('accountPosts')
+    .query('accountItems')
     .withIndex('by_account_reply_engagement', (q) => q.eq('accountId', accountId).eq('isReply', false))
     .order('desc')
     .take(limit)
 }
 
-/** The account's newest own posts. */
-export async function newestOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountPosts'>[]> {
+/** The account's newest own items. */
+export async function newestOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountItems'>[]> {
   return ctx.db
-    .query('accountPosts')
+    .query('accountItems')
     .withIndex('by_account_reply_posted', (q) => q.eq('accountId', accountId).eq('isReply', false))
     .order('desc')
     .take(limit)
 }
 
 /** What the account's audience gave a post: likes plus reposts, the order "top posts" means. */
-export function engagementOf(post: Pick<ImportedPost, 'likes' | 'reposts'>): number {
+export function engagementOf(post: Pick<AccountItem, 'likes' | 'reposts'>): number {
   return post.likes + post.reposts
 }
 
@@ -170,13 +170,13 @@ export interface AccountTotals {
   originals: number
   replies: number
   /** Every source, zero included. */
-  bySource: Record<AccountPostSource, number>
+  bySource: Record<AccountItemSource, number>
 }
 
 /** The totals a counts row comes to; without a row the account holds no imported post. */
 export function accountTotals(counts: Counts | null): AccountTotals {
   if (counts === null) return { count: 0, originals: 0, replies: 0, bySource: { archive: 0, paste: 0, api: 0, mock: 0 } }
-  const count = ACCOUNT_POST_SOURCES.reduce((sum, source) => sum + counts.bySource[source], 0)
+  const count = ACCOUNT_ITEM_SOURCES.reduce((sum, source) => sum + counts.bySource[source], 0)
   const originals = voiceSampleSize(counts.originals)
   return { count, originals, replies: count - originals, bySource: { ...counts.bySource } }
 }
@@ -221,7 +221,7 @@ export function assertVoiceEdit(edit: VoiceEdit): VoiceEdit {
 export async function deleteHistoryPage(ctx: MutationCtx, accountId: Id<'accounts'>): Promise<{ deleted: number; more: boolean }> {
   const counts = await accountCountsOf(ctx, accountId)
   const page = await ctx.db
-    .query('accountPosts')
+    .query('accountItems')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId))
     .take(DELETE_PAGE_SIZE)
   for (const post of page) await ctx.db.delete(post._id)

@@ -5,7 +5,7 @@ import { internalAction, internalMutation } from '../_generated/server'
 import { storeMatches, type MatchResult } from '../core/match'
 import { refusal } from '../lib/errors'
 import { providersMode } from '../lib/env'
-import { importedPostValidator } from '../lib/validators'
+import { accountItemValidator } from '../lib/validators'
 import { cannotRead } from '../providers/platforms'
 import { actionReader } from './connections'
 
@@ -35,7 +35,7 @@ export const match = internalAction({
 })
 
 export const store = internalMutation({
-  args: { accountId: v.id('accounts'), items: v.array(importedPostValidator), mock: v.boolean() },
+  args: { accountId: v.id('accounts'), items: v.array(accountItemValidator), mock: v.boolean() },
   handler: async (ctx, args): Promise<MatchResult> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)

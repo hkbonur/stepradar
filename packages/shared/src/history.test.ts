@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePastedPosts, parseXArchive } from './history'
+import { parsePastedItems, parseXArchive } from './history'
 
 /** A tweets.js the way X's "Download your data" writes it, cut down to the fields the import reads. */
 const ARCHIVE = `window.YTD.tweets.part0 = [
@@ -69,7 +69,7 @@ const ARCHIVE = `window.YTD.tweets.part0 = [
 describe('parseXArchive', () => {
   const posts = parseXArchive(ARCHIVE)
 
-  it('keeps the account’s own posts, newest first, and leaves retweets out', () => {
+  it('keeps the account’s own items, newest first, and leaves retweets out', () => {
     expect(posts.map((post) => post.externalId)).toEqual(['4000', '3000', '1000'])
   })
 
@@ -143,35 +143,35 @@ describe('parseXArchive', () => {
   })
 })
 
-describe('parsePastedPosts', () => {
+describe('parsePastedItems', () => {
   const NOW = Date.UTC(2026, 9, 13, 12, 0, 0)
 
   it('splits on a line of three dashes, trims, and drops empty posts', () => {
-    const posts = parsePastedPosts('  First post.\n---\n\nSecond post,\non two lines.\n  ---  \n\n---\nThird post.\r\n---\r\n', NOW)
+    const posts = parsePastedItems('  First post.\n---\n\nSecond post,\non two lines.\n  ---  \n\n---\nThird post.\r\n---\r\n', NOW)
     expect(posts.map((post) => post.parts)).toEqual([['First post.'], ['Second post,\non two lines.'], ['Third post.']])
   })
 
   it('keeps dashes inside a line as text', () => {
-    expect(parsePastedPosts('Before --- after\n----\nstill one', NOW).map((post) => post.parts)).toEqual([
+    expect(parsePastedItems('Before --- after\n----\nstill one', NOW).map((post) => post.parts)).toEqual([
       ['Before --- after\n----\nstill one'],
     ])
   })
 
   it('dates the first post newest, one minute apart, with no counts and no language', () => {
-    const posts = parsePastedPosts('One\n---\nTwo', NOW)
+    const posts = parsePastedItems('One\n---\nTwo', NOW)
     expect(posts.map((post) => post.postedAt)).toEqual([NOW, NOW - 60_000])
     expect(posts[0]).toMatchObject({ likes: 0, reposts: 0, replies: 0, parentId: null, lang: null })
   })
 
   it('ids each post by a stable hash of its text', () => {
-    const [first, second] = parsePastedPosts('One\n---\nTwo', NOW)
+    const [first, second] = parsePastedItems('One\n---\nTwo', NOW)
     expect(first?.externalId).toMatch(/^paste-[0-9a-f]{8}$/)
     expect(first?.externalId).not.toBe(second?.externalId)
-    expect(parsePastedPosts('Two\n---\nOne', NOW + 1).map((post) => post.externalId)).toEqual([second?.externalId, first?.externalId])
+    expect(parsePastedItems('Two\n---\nOne', NOW + 1).map((post) => post.externalId)).toEqual([second?.externalId, first?.externalId])
   })
 
   it('returns nothing for an empty paste', () => {
-    expect(parsePastedPosts('  \n---\n ', NOW)).toEqual([])
+    expect(parsePastedItems('  \n---\n ', NOW)).toEqual([])
   })
 })
 

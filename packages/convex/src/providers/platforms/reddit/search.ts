@@ -22,7 +22,7 @@ const listingSchema = z.object({ data: z.object({ children: z.array(childSchema)
  * Reddit's search, through the OAuth API (its public JSON refuses most
  * servers): the newest threads of the week for each term, in the account's
  * communities when it has any, else everywhere. A fullname is the id, as the
- * account's own posts have it.
+ * account's own items have it.
  */
 export async function redditSearch(session: RedditSession, query: SearchQuery): Promise<FoundThread[]> {
   const found: FoundThread[] = []

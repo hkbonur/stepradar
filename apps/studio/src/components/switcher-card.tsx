@@ -12,7 +12,7 @@ import { useCardActions } from '@/lib/use-card-actions'
 
 type SwitcherRow = FunctionReturnType<typeof api.private.today.view>['switchers']['shown'][number]
 
-type SwitcherAction = 'contacted' | 'dismiss' | 'draft'
+type SwitcherAction = 'contacted' | 'let_go' | 'draft'
 
 /**
  * Someone the listener found stuck with a competitor (ADR 0007), as one
@@ -24,7 +24,7 @@ type SwitcherAction = 'contacted' | 'dismiss' | 'draft'
  */
 export function SwitcherCard(props: { row: SwitcherRow; isNew: boolean; onDone: (message: string, focusStatus: boolean) => void }) {
   const contacted = useMutation(api.private.switchers.contacted)
-  const dismiss = useMutation(api.private.switchers.dismiss)
+  const letGoOf = useMutation(api.private.switchers.letGo)
   const draftMessage = useAction(api.private.switchers.draftMessage)
   const card = React.useRef<HTMLElement>(null)
   const actions = useCardActions<SwitcherAction>(card, props.onDone)
@@ -37,7 +37,7 @@ export function SwitcherCard(props: { row: SwitcherRow; isNew: boolean; onDone: 
         ref={card}
         label={`${who}, stuck with ${switcher.stuckWith.competitor}`}
         message={actions.leaving}
-        busy={actions.busy('dismiss')}
+        busy={actions.busy('let_go')}
         onUndo={actions.undo}
       />
     )
@@ -99,7 +99,7 @@ export function SwitcherCard(props: { row: SwitcherRow; isNew: boolean; onDone: 
           </Button>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={() => actions.later('dismiss', letGo, () => dismiss({ switcherId: switcher._id }))}>
+          <Button size="sm" variant="ghost" onClick={() => actions.later('let_go', letGo, () => letGoOf({ switcherId: switcher._id }))}>
             Let go
             <span className="sr-only"> of {who}</span>
           </Button>

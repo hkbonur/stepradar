@@ -39,7 +39,7 @@ import { errorMessage } from '@/lib/errors'
 import { plural, relativeTime } from '@/lib/format'
 
 /** The page's lists, each a tab, named by the reply status's own label, and last the threads the classifier dropped. */
-const VIEWS = ['waiting', 'found', 'heard', 'posted', 'skipped', 'dropped'] as const
+const VIEWS = ['waiting', 'unread', 'heard', 'posted', 'skipped', 'dropped'] as const
 type RepliesView = (typeof VIEWS)[number]
 
 const searchSchema = z.object({ view: z.enum(VIEWS).optional() })
@@ -89,10 +89,10 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
     setStatus(message)
     if (focusStatus) statusRef.current?.focus()
   }
-  const all = [...data.waiting, ...data.found, ...data.beingWritten, ...data.posted, ...data.skipped]
+  const all = [...data.waiting, ...data.unread, ...data.beingWritten, ...data.posted, ...data.skipped]
   const counts: Record<RepliesView, number> = {
     waiting: data.waiting.length,
-    found: data.found.length,
+    unread: data.unread.length,
     heard: data.beingWritten.length,
     posted: data.posted.length,
     skipped: data.skipped.length,
@@ -100,7 +100,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
   }
   const labels: Record<RepliesView, string> = {
     waiting: REPLY_STATUS_LABELS.draft,
-    found: REPLY_STATUS_LABELS.found,
+    unread: REPLY_STATUS_LABELS.unread,
     heard: REPLY_STATUS_LABELS.heard,
     posted: REPLY_STATUS_LABELS.posted,
     skipped: REPLY_STATUS_LABELS.skipped,
@@ -131,11 +131,11 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
             ))}
           </div>
           {/* Found on the web where nothing reads the whole thread: the operator pastes it, and the writer drafts (ADR 0008). */}
-          <div hidden={props.view !== 'found'} className="space-y-3">
-            {data.found.length === 0 && (
+          <div hidden={props.view !== 'unread'} className="space-y-3">
+            {data.unread.length === 0 && (
               <Empty>Nothing found on the web waits for you. The web search looks once a day where nothing else reads.</Empty>
             )}
-            {data.found.map((reply) => (
+            {data.unread.map((reply) => (
               <FoundCard key={reply._id} reply={reply} place={data.account} isNew={false} onDone={onDone} />
             ))}
           </div>

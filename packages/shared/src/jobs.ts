@@ -19,7 +19,7 @@ export const JOB_KINDS = {
   listen: { role: 'researcher' },
   web_search: { role: 'researcher' },
   write_replies: { role: 'writer' },
-  // The match: which of the account's own posts and comments came from which draft (docs/plan.md, slice 5).
+  // The match: which of the account's own items and comments came from which draft (docs/plan.md, slice 5).
   match: { role: 'analyst' },
 } as const satisfies Record<string, { role: AgentRole }>
 

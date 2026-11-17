@@ -8,20 +8,20 @@ import {
   accountHistoryOf,
   assertVoiceEdit,
   deleteHistoryPage,
-  insertAccountPosts,
-  newestAccountPostsOf,
+  insertAccountItems,
+  newestAccountItemsOf,
   requireArchiveAccount,
   voiceSampleOf,
   type AccountTotals,
 } from '../core/history'
 import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
-import { importedPostValidator } from '../lib/validators'
+import { accountItemValidator } from '../lib/validators'
 import { cannotRead } from '../providers/platforms'
 import { accountReader } from '../core/connections'
 
 /**
- * The voice page: the account's own posts as its history, and the voice
+ * The voice page: the account's own items as its history, and the voice
  * learned from them. The studio parses an X archive or a paste in the
  * browser and sends the posts here in batches; importing through the
  * account's platform reader and learning the voice are jobs. Importing only
@@ -32,20 +32,20 @@ import { accountReader } from '../core/connections'
 const LIST_LIMIT_MAX = 100
 
 /** Store a batch of posts the studio parsed from an archive or a paste. Posts the account already holds are skipped. */
-export const importPosts = mutation({
+export const importItems = mutation({
   args: {
     accountId: v.id('accounts'),
     source: v.union(v.literal('archive'), v.literal('paste')),
-    posts: v.array(importedPostValidator),
+    posts: v.array(accountItemValidator),
   },
   handler: async (ctx, args): Promise<{ added: number; skipped: number }> => {
     await requireArchiveAccount(ctx, args.accountId)
     if (args.posts.length > IMPORT_BATCH_MAX) throw refusal(`Import at most ${IMPORT_BATCH_MAX} posts at a time.`)
-    return insertAccountPosts(ctx, args)
+    return insertAccountItems(ctx, args)
   },
 })
 
-/** Queue the researcher to read the account's own posts, when its platform reader can. */
+/** Queue the researcher to read the account's own items, when its platform reader can. */
 export const importHistory = mutation({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<Id<'jobs'>> => {
@@ -59,10 +59,10 @@ export const importHistory = mutation({
 /** The newest `limit` imported posts, the totals over all of them, and whether Clear history is still deleting them. */
 export const history = query({
   args: { accountId: v.id('accounts'), limit: v.number() },
-  handler: async (ctx, args): Promise<{ posts: Doc<'accountPosts'>[]; totals: AccountTotals; clearing: boolean }> => {
+  handler: async (ctx, args): Promise<{ posts: Doc<'accountItems'>[]; totals: AccountTotals; clearing: boolean }> => {
     assertLimit(args.limit)
     const { totals, clearing } = await accountHistoryOf(ctx, args.accountId)
-    return { posts: await newestAccountPostsOf(ctx, args.accountId, args.limit), totals, clearing }
+    return { posts: await newestAccountItemsOf(ctx, args.accountId, args.limit), totals, clearing }
   },
 })
 

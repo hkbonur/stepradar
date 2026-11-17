@@ -17,14 +17,14 @@ function AccountsPage() {
         title="Accounts"
         lead={`Each account is one of your own, on ${platformsInWords('disjunction')}. Stepradar listens and drafts for it; you post.`}
         actions={
-          <LinkButton to="/onboarding" search={{ count: 1 }} variant="primary">
+          <LinkButton to="/setup/accounts" search={{ count: 1 }} variant="primary">
             New account
           </LinkButton>
         }
       />
       {!accounts && <Skeleton className="h-40 rounded-xl" />}
       {accounts && accounts.length === 0 && (
-        <Empty action={<LinkButton to="/onboarding">Build your roster</LinkButton>}>No accounts yet.</Empty>
+        <Empty action={<LinkButton to="/setup/accounts">Add your accounts</LinkButton>}>No accounts yet.</Empty>
       )}
       {accounts && accounts.length > 0 && (
         <Card flush>

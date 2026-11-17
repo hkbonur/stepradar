@@ -38,7 +38,7 @@ export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', since))
     .collect()
   const history = await ctx.db
-    .query('accountPosts')
+    .query('accountItems')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('postedAt', since))
     .collect()
   const targets = new Map<string, CommentTarget>()
@@ -101,7 +101,7 @@ export async function storeComments(
       url: thread.url,
       community: thread.community ?? undefined,
       postedAt: thread.postedAt,
-      status: isFresh ? 'new' : 'dismissed',
+      status: isFresh ? 'new' : 'let_go',
       heardAt: args.now,
       mock: args.mock,
     })
@@ -162,7 +162,7 @@ export async function followAnswer(
 ): Promise<void> {
   const comment = await commentOf(ctx, accountId, commentId)
   if (comment === null || comment.status === 'answered') return
-  const status = answer === null ? 'dismissed' : COMMENT_STATUS_OF_ANSWER[answer]
+  const status = answer === null ? 'let_go' : COMMENT_STATUS_OF_ANSWER[answer]
   if (status !== comment.status) await ctx.db.patch(comment._id, { status })
 }
 
@@ -186,7 +186,7 @@ export async function expireComments(ctx: MutationCtx, accountId: Id<'accounts'>
       .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', comment.externalId))
       .first()
     if (answer !== null) continue
-    await ctx.db.patch(comment._id, { status: 'dismissed' })
+    await ctx.db.patch(comment._id, { status: 'let_go' })
     expired += 1
   }
   return expired

@@ -13,14 +13,14 @@ import type { ReplyStatus } from './replies'
  * to answer when first read, or the account or the operator passed on its
  * answer.
  */
-export const COMMENT_STATUSES = ['new', 'answered', 'dismissed'] as const
+export const COMMENT_STATUSES = ['new', 'answered', 'let_go'] as const
 export type CommentStatus = (typeof COMMENT_STATUSES)[number]
 
 /** What a comment's status says on the Posted page. */
 export const COMMENT_STATUS_LABELS: Record<CommentStatus, string> = {
   new: 'Waits for your answer',
   answered: 'Answered',
-  dismissed: 'Let go',
+  let_go: 'Let go',
 }
 
 /**
@@ -29,11 +29,11 @@ export const COMMENT_STATUS_LABELS: Record<CommentStatus, string> = {
  * gone stale lets it go.
  */
 export const COMMENT_STATUS_OF_ANSWER: Record<ReplyStatus, CommentStatus> = {
-  found: 'new',
+  unread: 'new',
   heard: 'new',
   draft: 'new',
   posted: 'answered',
-  skipped: 'dismissed',
+  skipped: 'let_go',
 }
 
 /** How far back the comment poll reads: the account's items posted within it, and the comments under them. */

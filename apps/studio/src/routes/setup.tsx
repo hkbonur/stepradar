@@ -26,7 +26,7 @@ export const Route = createFileRoute('/setup')({ component: SetupPage })
  * promote, then the Anthropic key the agents write with (ADR 0005), stored as
  * that step ends so the writer can propose the product's profile in the next
  * one: what a search asks for. Saving makes the
- * workspace and hands over to the account onboarding, the setup's last step.
+ * workspace and hands over to the account step, the setup's last.
  * The key can wait in mock mode, and the profile can stay empty: the
  * Providers page takes both later.
  */
@@ -105,7 +105,7 @@ function SetupPage() {
     setError(null)
     try {
       await create({ ...fields, appUrl: window.location.origin })
-      await navigate({ to: '/onboarding', search: { first: true }, replace: true })
+      await navigate({ to: '/setup/accounts', search: { first: true }, replace: true })
     } catch (caught) {
       setError(errorMessage(caught))
       setSaving(false)

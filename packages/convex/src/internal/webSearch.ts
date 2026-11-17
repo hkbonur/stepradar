@@ -20,7 +20,7 @@ import { listens } from '../core/budget'
 import { askForKey } from '../core/checklist'
 import { storeFound, type FoundOutcome } from '../core/found'
 import { readBefore } from '../core/replies'
-import { queueBuyerNotification } from '../core/notifications'
+import { queueCustomerNotification } from '../core/notifications'
 import { providersMode } from '../lib/env'
 import { heardFitValidator, replyThreadValidator } from '../lib/validators'
 import { classifierProvider, classifyBriefOf, workspaceBriefOf } from '../providers/classifier'
@@ -228,7 +228,7 @@ export const storeFoundMutation = internalMutation({
     if (!account) throw new Error(`account ${args.accountId} not found`)
     const now = Date.now()
     const outcome = await storeFound(ctx, account, { found: args.found, now, mock: args.mock })
-    if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock, waits: 'paste' })
+    if (outcome.customer !== null) await queueCustomerNotification(ctx, account, outcome.customer, { now, mock: args.mock, waits: 'paste' })
     return outcome
   },
 })

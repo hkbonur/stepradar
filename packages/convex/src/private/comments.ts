@@ -1,9 +1,9 @@
 import { v } from 'convex/values'
 import { mutation } from '../_generated/server'
-import { dismissComment } from '../core/replies'
+import { letGoOfComment } from '../core/replies'
 
 /** The operator lets a comment go: no answer is coming, and its draft, if one waits, goes with it. */
-export const dismiss = mutation({
+export const letGo = mutation({
   args: { commentId: v.id('comments') },
-  handler: async (ctx, args) => dismissComment(ctx, args.commentId, Date.now()),
+  handler: async (ctx, args) => letGoOfComment(ctx, args.commentId, Date.now()),
 })

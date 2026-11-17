@@ -1,12 +1,12 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
 import {
-  ACCOUNT_POST_SOURCES,
-  ACCOUNT_POST_SOURCE_LABELS,
+  ACCOUNT_ITEM_SOURCES,
+  ACCOUNT_ITEM_SOURCE_LABELS,
   IMPORT_BATCH_MAX,
-  parsePastedPosts,
+  parsePastedItems,
   parseXArchive,
-  type ImportedPost,
+  type AccountItem,
   ARCHIVE_PLATFORM,
   needsConnection,
   placeLabel,
@@ -45,10 +45,10 @@ export function HistorySection(props: {
   totals: HistoryTotals
   /** Whether Clear history is still deleting the posts, a page at a time. */
   clearing: boolean
-  /** The newest import_history job, or null when the account's posts were never imported through its reader. */
+  /** The newest import_history job, or null when the account's items were never imported through its platform reader. */
   importJob: Doc<'jobs'> | null
   place: PlatformPlace
-  /** Whether the account's platform reader reads its own posts; the card is left out where it cannot. */
+  /** Whether the account's platform reader reads its own items; the card is left out where it cannot. */
   readsActivity: boolean
   mock: boolean
 }) {
@@ -62,7 +62,7 @@ export function HistorySection(props: {
     statusRef.current?.focus()
   }
   return (
-    <Card title="History" description="The account's own posts, which the voice is learned from.">
+    <Card title="History" description="The account's own items, which the voice is learned from.">
       <HistoryTotalsLine accountId={props.accountId} totals={props.totals} clearing={props.clearing} onCleared={onCleared} />
       <p ref={statusRef} tabIndex={-1} aria-live="polite" className="mt-1 text-xs">
         <ClearStatus clearing={props.clearing} cleared={cleared && props.totals.count === 0} />
@@ -74,7 +74,7 @@ export function HistorySection(props: {
           {props.place.platform === ARCHIVE_PLATFORM && (
             <>
               <ArchiveUpload key={`archive-${clears}`} accountId={props.accountId} />
-              <PastePosts key={`paste-${clears}`} accountId={props.accountId} />
+              <PasteItems key={`paste-${clears}`} accountId={props.accountId} />
             </>
           )}
           {props.readsActivity && (
@@ -82,7 +82,7 @@ export function HistorySection(props: {
           )}
           {!props.readsActivity && props.place.platform !== ARCHIVE_PLATFORM && (
             <p className="text-xs text-ash">
-              Stepradar cannot read this account's posts on {placeLabel(props.place)} yet.
+              Stepradar cannot read this account's items on {placeLabel(props.place)} yet.
               {needsConnection(props.place.platform) && ' Connect the account above to import them.'}
             </p>
           )}
@@ -107,7 +107,7 @@ function ClearStatus(props: { clearing: boolean; cleared: boolean }) {
 function HistoryTotalsLine(props: { accountId: Id<'accounts'>; totals: HistoryTotals; clearing: boolean; onCleared: () => void }) {
   const totals = props.totals
   if (totals.count === 0) return <p className="text-ash">No posts imported yet.</p>
-  const sources = ACCOUNT_POST_SOURCES.filter((source) => totals.bySource[source] > 0)
+  const sources = ACCOUNT_ITEM_SOURCES.filter((source) => totals.bySource[source] > 0)
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
       <div className="space-y-0.5">
@@ -120,7 +120,7 @@ function HistoryTotalsLine(props: { accountId: Id<'accounts'>; totals: HistoryTo
           {sources.map((source, index) => (
             <React.Fragment key={source}>
               {index > 0 && ' · '}
-              {ACCOUNT_POST_SOURCE_LABELS[source]}{' '}
+              {ACCOUNT_ITEM_SOURCE_LABELS[source]}{' '}
               <span className="tabular font-mono text-[11px]">{totals.bySource[source].toLocaleString()}</span>
             </React.Fragment>
           ))}
@@ -204,10 +204,10 @@ function ClearHistory(props: { accountId: Id<'accounts'>; count: number; onClear
  * importing the same file again picks up where it stopped. Resolves true when
  * every chunk went through.
  */
-function usePostImport(accountId: Id<'accounts'>, source: 'archive' | 'paste') {
-  const importPosts = useMutation(api.private.history.importPosts)
+function useItemImport(accountId: Id<'accounts'>, source: 'archive' | 'paste') {
+  const importItems = useMutation(api.private.history.importItems)
   const [progress, setProgress] = React.useState<ImportProgress>({ status: 'idle' })
-  const run = async (read: () => ImportedPost[] | Promise<ImportedPost[]>): Promise<boolean> => {
+  const run = async (read: () => AccountItem[] | Promise<AccountItem[]>): Promise<boolean> => {
     let sent = 0
     setProgress({ status: 'reading' })
     try {
@@ -220,7 +220,7 @@ function usePostImport(accountId: Id<'accounts'>, source: 'archive' | 'paste') {
       let skipped = 0
       for (const batch of chunk(posts, IMPORT_BATCH_MAX)) {
         setProgress({ status: 'sending', sent, total: posts.length })
-        const result = await importPosts({ accountId, source, posts: batch })
+        const result = await importItems({ accountId, source, posts: batch })
         added += result.added
         skipped += result.skipped
         sent += batch.length
@@ -236,7 +236,7 @@ function usePostImport(accountId: Id<'accounts'>, source: 'archive' | 'paste') {
 }
 
 function ArchiveUpload(props: { accountId: Id<'accounts'> }) {
-  const [progress, run] = usePostImport(props.accountId, 'archive')
+  const [progress, run] = useItemImport(props.accountId, 'archive')
   const inputId = React.useId()
   const hintId = React.useId()
   const busy = progress.status === 'reading' || progress.status === 'sending'
@@ -273,15 +273,15 @@ function ArchiveUpload(props: { accountId: Id<'accounts'> }) {
   )
 }
 
-function PastePosts(props: { accountId: Id<'accounts'> }) {
+function PasteItems(props: { accountId: Id<'accounts'> }) {
   const [text, setText] = React.useState('')
-  const [progress, run] = usePostImport(props.accountId, 'paste')
+  const [progress, run] = useItemImport(props.accountId, 'paste')
   const textareaId = React.useId()
   const ruleId = React.useId()
   const busy = progress.status === 'reading' || progress.status === 'sending'
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const imported = await run(() => parsePastedPosts(text))
+    const imported = await run(() => parsePastedItems(text))
     if (imported) setText('')
   }
   return (
@@ -314,7 +314,7 @@ function PastePosts(props: { accountId: Id<'accounts'> }) {
 }
 
 /**
- * The account's own posts, read through its platform's reader by a
+ * The account's own items, read through its platform reader by a
  * researcher job. In mock mode the job makes up plausible posts for the
  * niche, and the card says so before the operator clicks; a reader that
  * cannot read them refuses by name.
@@ -337,7 +337,7 @@ function ImportFromReader(props: { accountId: Id<'accounts'>; place: PlatformPla
     <div className="flex flex-col gap-3 rounded-lg bg-paper-tint p-4">
       <div>
         <h3 className="text-sm font-medium">{label}</h3>
-        <p className="mt-1 text-xs text-ash">Reads the account's own posts through its platform's reader.</p>
+        <p className="mt-1 text-xs text-ash">Reads the account's own items through its platform reader.</p>
         <MockNote when={props.mock}>Mock providers: this makes up plausible posts for the niche; it does not read the account.</MockNote>
       </div>
       <div>

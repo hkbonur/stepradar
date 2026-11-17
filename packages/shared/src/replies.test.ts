@@ -11,7 +11,7 @@ import {
   FORUM_SEARCH_FRESH_MS,
   heardVerdict,
   snippetVerdict,
-  FOUND_WAIT_MS,
+  UNREAD_WAIT_MS,
   namesSponsor,
   replyProblems,
   replyRuleCovers,
@@ -54,13 +54,13 @@ describe('what the listener keeps', () => {
     expect(heardVerdict(heard(), CONTEXT)).toEqual({ kind: 'keep' })
   })
 
-  it("drops the account's own posts, answered posts and old posts", () => {
+  it("drops the account's own items, answered posts and old posts", () => {
     expect(heardVerdict(heard({ author: { handle: '@Ada_Builds', name: 'Ada' } }), CONTEXT).kind).toBe('drop')
     expect(heardVerdict(heard(), { ...CONTEXT, answered: new Set(['1840']) }).kind).toBe('drop')
     expect(heardVerdict(heard({ postedAt: NOW - REPLY_FRESH_MS.search - 1 }), CONTEXT).kind).toBe('drop')
   })
 
-  it('keeps a found post from an author with few followers: a buyer is a buyer (ADR 0007)', () => {
+  it('keeps a found post from an author with few followers: a customer is a customer (ADR 0007)', () => {
     expect(heardVerdict(heard({ author: { handle: 'tomtries', name: 'Tom' }, reach: 40 }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 
@@ -159,7 +159,7 @@ describe('a post that offers or seeks work', () => {
     }
   })
 
-  it('keeps a buyer who asks for help, and a pasted post whatever it says', () => {
+  it('keeps a customer who asks for help, and a pasted post whatever it says', () => {
     expect(heardVerdict(heard({ text: 'Looking for a Typeform alternative that chases clients for documents' }), CONTEXT)).toEqual({
       kind: 'keep',
     })
@@ -207,7 +207,7 @@ describe('a draft that waits', () => {
   })
 
   it('lets a thread found on the web wait for the paste three days after it was heard', () => {
-    expect(staleAt({ ...written, status: 'found', origin: 'web', writtenAt: undefined }, 'reddit')).toBe(NOW - 2 * HOUR + FOUND_WAIT_MS)
+    expect(staleAt({ ...written, status: 'unread', origin: 'web', writtenAt: undefined }, 'reddit')).toBe(NOW - 2 * HOUR + UNREAD_WAIT_MS)
   })
 
   it('keeps a forum topic draft while the topic still takes answers, and a pasted one a day', () => {

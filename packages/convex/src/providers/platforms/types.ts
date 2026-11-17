@@ -1,7 +1,7 @@
 import {
   type DiscussionPost,
   type HeardThread,
-  type ImportedPost,
+  type AccountItem,
   type Platform,
   type ReplyThread,
   placeLabel,
@@ -59,7 +59,7 @@ export interface MentionsQuery {
   since: number
 }
 
-/** Whose own posts to read: the account, and the instant its newest post is dated just before. */
+/** Whose own items to read: the account, and the instant its newest post is dated just before. */
 export interface ActivityQuery {
   handle: string
   /** Only what was posted since: the match reads the window it matches in, the history import everything (0). */
@@ -105,8 +105,8 @@ export interface PlatformReader {
   readonly search?: (query: SearchQuery) => Promise<FoundThread[]>
   /** What is said to the account: posts that mention it and comments under its posts, newest first. */
   readonly mentions?: (query: MentionsQuery) => Promise<HeardMention[]>
-  /** The account's own posts, newest first, a thread folded into its root as shared `parseXArchive` does: the history import. */
-  readonly activity?: (query: ActivityQuery) => Promise<ImportedPost[]>
+  /** The account's own items, newest first, a thread folded into its root as shared `parseXArchive` does: the history import. */
+  readonly activity?: (query: ActivityQuery) => Promise<AccountItem[]>
   /**
    * The comments under the account's items since a time: under each item
    * asked for (Hacker News), or every answer in the account's inbox (Reddit).
@@ -159,13 +159,13 @@ export class ConnectionRevoked extends Error {}
 const CAPABILITY_WORDS: Record<ReaderCapability, string> = {
   search: 'threads to answer or learn from',
   mentions: 'what is said to the account',
-  activity: "the account's own posts",
+  activity: "the account's own items",
   comments: 'the comments under a post',
   rules: "a community's rules",
   community: 'where a thread was said',
 }
 
-/** The refusal for a step the account's platform reader cannot do: "Stepradar cannot read the account's own posts on X yet." */
+/** The refusal for a step the account's platform reader cannot do: "Stepradar cannot read the account's own items on X yet." */
 export function cannotRead(place: PlatformPlace, capability: ReaderCapability): string {
   return `Stepradar cannot read ${CAPABILITY_WORDS[capability]} on ${placeLabel(place)} yet.`
 }

@@ -26,7 +26,7 @@ const COMMENTS_SHOWN = 10
 const DRAFTS_SHOWN = 5
 
 /** How many threads found on the web Today lists for the operator to paste; the rest wait on each account's replies page. */
-const FOUND_SHOWN = 5
+const UNREAD_SHOWN = 5
 
 const DAY_MS = 86_400_000
 
@@ -62,7 +62,7 @@ export async function todayView(ctx: Reader, now: number) {
       waiting.push({ comment, account, answer })
     }
     drafts.push(...(await repliesWithStatus(ctx, account._id, 'draft')))
-    found.push(...(await repliesWithStatus(ctx, account._id, 'found')))
+    found.push(...(await repliesWithStatus(ctx, account._id, 'unread')))
   }
 
   // Every draft shows once: an answer with its comment, the rest in the list.
@@ -104,7 +104,7 @@ export async function todayView(ctx: Reader, now: number) {
   return {
     comments: { shown: comments.slice(0, COMMENTS_SHOWN), total: comments.length },
     drafts: { shown: ranked.slice(0, DRAFTS_SHOWN), total: ranked.length },
-    found: { shown: waitingPaste.slice(0, FOUND_SHOWN), total: waitingPaste.length },
+    unread: { shown: waitingPaste.slice(0, UNREAD_SHOWN), total: waitingPaste.length },
     // The people stuck with a competitor, for the operator to write to (ADR 0007).
     switchers: await waitingSwitchers(ctx),
     // What to do next, by the rules (core/steps.ts), a link away: the comments step is left out, since Today lists them itself.

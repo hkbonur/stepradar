@@ -138,7 +138,7 @@ describe('notifications', () => {
           community: 'nocode',
         },
         fit: HEARD_FIT,
-        status: 'found',
+        status: 'unread',
         text: '',
         operatorAsked: false,
         heardAt: NOW - HOUR,

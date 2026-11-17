@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
-import { insertAccountPosts } from '../core/history'
+import { insertAccountItems } from '../core/history'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
@@ -104,7 +104,7 @@ export const run = internalMutation({
     // Ada took over an X account that already had a history: the hand-written posts and replies, and the voice
     // the analyst learned from them.
     const adaHistory = adaXHistory(now)
-    await insertAccountPosts(ctx, { accountId: adaId, source: 'mock', posts: adaHistory })
+    await insertAccountItems(ctx, { accountId: adaId, source: 'mock', posts: adaHistory })
     await ctx.db.patch(adaId, { voice: { ...ADA_VOICE_TEXT, ...voiceStats(adaHistory.map(voicedPostOf)), learnedAt: now - 3 * DAY_MS } })
 
     // Ada's rules and facts, the list the writer reads before every reply.
@@ -280,7 +280,7 @@ async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number):
 const TABLES = {
   workspaces: true,
   accounts: true,
-  accountPosts: true,
+  accountItems: true,
   accountCounts: true,
   replies: true,
   switchers: true,

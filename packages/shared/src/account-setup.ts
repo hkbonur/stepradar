@@ -2,7 +2,7 @@ import { PLATFORM_HANDLES, PLATFORM_KIND_LABELS, placeLabel, samePlace, type Pla
 import { namesSponsor, sameHandle } from './replies'
 
 /**
- * Onboarding: the flow that adds the operator's own accounts, one step per
+ * The setup's account step: the flow that adds the operator's own accounts, one step per
  * account, on the first run and one at a time later. The operator names the
  * account (its platform, its handle there and its name) with its niche and
  * audience; the writer proposes how it sounds, and the
@@ -10,7 +10,7 @@ import { namesSponsor, sameHandle } from './replies'
  */
 
 /** How many accounts the first run adds at most; more are added one at a time. */
-export const ONBOARDING_ACCOUNTS_MAX = 5
+export const SETUP_ACCOUNTS_MAX = 5
 
 /**
  * Which of the operator's accounts it is, and who it talks to: what the

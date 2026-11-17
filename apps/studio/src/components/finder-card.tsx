@@ -12,7 +12,7 @@ type Found = FunctionReturnType<typeof api.private.finder.find>
 type FoundPlace = Found['places'][number]
 
 /**
- * Where buyers ask (ADR 0008): on request, the community finder asks the
+ * Where customers ask (ADR 0008): on request, the community finder asks the
  * product profile's queries on Reddit and the open web, and lists the places
  * where the classifier read customers asking, most first, with a few of
  * their threads. It reads titles and snippets only, so the counts say where
@@ -37,7 +37,7 @@ export function FinderCard(props: { accountId?: Id<'accounts'>; description?: st
   }
   return (
     <Card
-      title="Where buyers ask"
+      title="Where customers ask"
       description={props.description ?? "From the web search's titles and snippets: where to look, not whom to answer."}
       actions={
         <Button size="sm" busy={state.status === 'finding'} onClick={() => void run()}>
@@ -90,7 +90,7 @@ function PlaceRow(props: { row: FoundPlace }) {
           {name}
         </a>
         <span className="text-xs text-ash">
-          <span className="tabular">{row.buyers}</span> {plural(row.buyers, 'customer', 'customers')} asking of{' '}
+          <span className="tabular">{row.customers}</span> {plural(row.customers, 'customer', 'customers')} asking of{' '}
           <span className="tabular">{row.found}</span> {plural(row.found, 'thread', 'threads')}
           {row.listening && ' · you listen here'}
         </span>

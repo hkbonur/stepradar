@@ -78,10 +78,10 @@ describe('Today', () => {
     expect(today.drafts.total).toBe(3)
 
     // Let the comment go: its draft goes with it, off the replies page.
-    await t.mutation(api.private.comments.dismiss, { commentId })
+    await t.mutation(api.private.comments.letGo, { commentId })
     expect((await t.query(api.private.today.view, { now: Date.now() })).comments.total).toBe(0)
     expect((await t.run((ctx) => ctx.db.get(answer)))?.status).toBe('skipped')
-    await expect(t.mutation(api.private.comments.dismiss, { commentId })).rejects.toThrow(
+    await expect(t.mutation(api.private.comments.letGo, { commentId })).rejects.toThrow(
       'Only a comment that waits for its answer can be let go.'
     )
   })
@@ -105,7 +105,7 @@ describe('Today', () => {
         })
       )
     const letGo = await comment('c-1', NOW - HOUR)
-    await t.mutation(api.private.comments.dismiss, { commentId: letGo })
+    await t.mutation(api.private.comments.letGo, { commentId: letGo })
     // A pass that judged it before the operator let it go stores no answer for it.
     await t.mutation(internal.internal.replies.storeHeardMutation, {
       accountId: account._id,
@@ -130,12 +130,12 @@ describe('Today', () => {
       ],
     })
     expect(await t.run((ctx) => ctx.db.query('replies').collect())).toEqual([])
-    expect((await t.run((ctx) => ctx.db.get(letGo)))?.status).toBe('dismissed')
+    expect((await t.run((ctx) => ctx.db.get(letGo)))?.status).toBe('let_go')
 
     // Two days without an answer: the next poll's store lets it go.
     const cold = await comment('c-2', NOW - 49 * HOUR)
     await t.mutation(internal.internal.comments.store, { accountId: account._id, heard: [], mock: true })
-    expect((await t.run((ctx) => ctx.db.get(cold)))?.status).toBe('dismissed')
+    expect((await t.run((ctx) => ctx.db.get(cold)))?.status).toBe('let_go')
   })
 
   it('lists a comment that was let go with its answer again once the operator picks it, and answers it once', async () => {
@@ -150,7 +150,7 @@ describe('Today', () => {
         text: 'Which queue?',
         url: 'https://x.com/dana_ops/status/1850000000000000001',
         postedAt: NOW - 3 * 24 * HOUR,
-        status: 'dismissed',
+        status: 'let_go',
         heardAt: NOW - 3 * 24 * HOUR,
         mock: true,
       })

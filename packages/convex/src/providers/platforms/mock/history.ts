@@ -1,4 +1,4 @@
-import type { ImportedPost } from '@stepradar/shared'
+import type { AccountItem } from '@stepradar/shared'
 import type { ActivityQuery } from '../types'
 
 /**
@@ -89,7 +89,7 @@ interface Topic {
  * written by hand with ids of its own, so importing in mock mode adds
  * this generated set next to it.
  */
-export function mockXHistory(query: ActivityQuery): ImportedPost[] {
+export function mockXHistory(query: ActivityQuery): AccountItem[] {
   const random = seededRandom(query.handle)
   const tag = hashtagOf(query.niche)
   const shapes = shuffle(
@@ -98,7 +98,7 @@ export function mockXHistory(query: ActivityQuery): ImportedPost[] {
   )
   let postedAt = query.now
   let hashtags = 0
-  return shapes.map((shape, index): ImportedPost => {
+  return shapes.map((shape, index): AccountItem => {
     postedAt -= Math.round((14 + random() * 16) * 3_600_000)
     const topic: Topic = { subject: query.niche.toLowerCase(), niche: query.niche }
     const externalId = `mock-${query.handle}-${String(index + 1).padStart(2, '0')}`

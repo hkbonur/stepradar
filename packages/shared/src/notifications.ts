@@ -2,12 +2,12 @@
  * Notifications (docs/plan.md, "Notifier: web push"): a push about new
  * comments within ten minutes of them, several in one, a morning digest, and
  * a rising thread the listener found (shared replies.ts `risingRead`), and
- * a found thread whose author asks for what the sponsor does (`buyerAsk`).
+ * a found thread whose author asks for what the sponsor does (`customerAsk`).
  * Nothing is pushed in the operator's quiet hours: a comment or the digest
  * waits for their end, and a rising thread is not pushed at all.
  */
 
-export const NOTIFICATION_KINDS = ['comment', 'digest', 'rising', 'buyer'] as const
+export const NOTIFICATION_KINDS = ['comment', 'digest', 'rising', 'customer'] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
 /** A notification waits to be pushed, is being pushed, then went out to the devices or failed on all of them. */

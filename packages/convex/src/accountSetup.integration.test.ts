@@ -18,7 +18,7 @@ const NORA: AccountIdentity = {
 }
 
 type Test = ReturnType<typeof setup>
-type CreateArgs = FunctionArgs<typeof api.private.onboarding.create>
+type CreateArgs = FunctionArgs<typeof api.private.accountSetup.create>
 
 const PRODUCT = {
   sponsorName: 'Ledgerly',
@@ -40,14 +40,14 @@ async function withProduct(): Promise<Test> {
 }
 
 async function roster(t: Test) {
-  const start = await t.query(api.private.onboarding.start, {})
+  const start = await t.query(api.private.accountSetup.start, {})
   if (start === null) throw new Error('no workspace')
   return start.roster
 }
 
 async function proposeAndCreate(t: Test, identity: AccountIdentity) {
-  const proposal = await t.action(api.private.onboarding.propose, identity)
-  const accountId = await t.mutation(api.private.onboarding.create, createArgs(identity, proposal))
+  const proposal = await t.action(api.private.accountSetup.propose, identity)
+  const accountId = await t.mutation(api.private.accountSetup.create, createArgs(identity, proposal))
   return { proposal, accountId }
 }
 
@@ -55,8 +55,8 @@ describe('first-run setup', () => {
   it('has no workspace until the operator names the product, then keeps it with the studio origin for links', async () => {
     const t = setup()
     expect(await t.query(api.private.workspace.get, {})).toBeNull()
-    expect(await t.query(api.private.onboarding.start, {})).toBeNull()
-    await expect(t.action(api.private.onboarding.propose, NORA)).rejects.toThrow('Set up your product first')
+    expect(await t.query(api.private.accountSetup.start, {})).toBeNull()
+    await expect(t.action(api.private.accountSetup.propose, NORA)).rejects.toThrow('Set up your product first')
 
     await t.mutation(api.private.workspace.create, PRODUCT)
     expect(await t.query(api.private.workspace.get, {})).toMatchObject({
@@ -117,7 +117,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe('onboarding', () => {
+describe('account setup', () => {
   it('builds an account once the product is set up, with the reply budget it was given', async () => {
     const t = await withProduct()
     expect(await roster(t)).toEqual([])
@@ -190,20 +190,20 @@ describe('onboarding', () => {
     const t = await withProduct()
     await proposeAndCreate(t, NORA)
     // On X a handle has no case, so Nora_Notion is the account the roster has.
-    await expect(t.action(api.private.onboarding.propose, { ...NORA, handle: 'Nora_Notion' })).rejects.toThrow(
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, handle: 'Nora_Notion' })).rejects.toThrow(
       'The X handle Nora_Notion is taken.'
     )
     const hackerNews: AccountIdentity = { ...NORA, platform: 'hackernews', handle: 'Nora_Notion' }
-    const proposal = await t.action(api.private.onboarding.propose, hackerNews)
-    await expect(t.mutation(api.private.onboarding.create, createArgs({ ...NORA, handle: 'NORA_NOTION' }, proposal))).rejects.toThrow(
+    const proposal = await t.action(api.private.accountSetup.propose, hackerNews)
+    await expect(t.mutation(api.private.accountSetup.create, createArgs({ ...NORA, handle: 'NORA_NOTION' }, proposal))).rejects.toThrow(
       'The X handle NORA_NOTION is taken.'
     )
-    await expect(t.action(api.private.onboarding.propose, { ...NORA, handle: 'nora.notion' })).rejects.toThrow(
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, handle: 'nora.notion' })).rejects.toThrow(
       'X handles are 1 to 15 letters, digits or underscores.'
     )
 
     // The same handle on Hacker News is another account, and Hacker News reads a username as it is spelled, so it keeps its case.
-    const accountId = await t.mutation(api.private.onboarding.create, createArgs(hackerNews, proposal))
+    const accountId = await t.mutation(api.private.accountSetup.create, createArgs(hackerNews, proposal))
     const page = await t.query(api.private.accounts.get, { accountId })
     expect(page?.account).toMatchObject({ handle: 'Nora_Notion', platform: 'hackernews' })
     expect((await roster(t)).map((account) => [account.platform, account.handle])).toEqual([
@@ -215,14 +215,14 @@ describe('onboarding', () => {
   it('finds the forum at the address the operator gives, and takes a username once per forum', async () => {
     const t = await withProduct()
     // In mock mode every forum is a Discourse forum named by its host.
-    const forum = await t.action(api.private.onboarding.checkForum, { address: 'https://community.n8n.io/t/webhook-retries/296315' })
+    const forum = await t.action(api.private.accountSetup.checkForum, { address: 'https://community.n8n.io/t/webhook-retries/296315' })
     expect(forum).toEqual({ origin: 'https://community.n8n.io', name: 'community.n8n.io', software: 'discourse' })
-    await expect(t.action(api.private.onboarding.checkForum, { address: 'http://community.n8n.io' })).rejects.toThrow(
+    await expect(t.action(api.private.accountSetup.checkForum, { address: 'http://community.n8n.io' })).rejects.toThrow(
       'Stepradar reads a forum over https only.'
     )
     const onN8n: AccountIdentity = { ...NORA, platform: 'forum', forum, handle: 'Nora Notes' }
     await proposeAndCreate(t, onN8n)
-    await expect(t.action(api.private.onboarding.propose, { ...onN8n, handle: 'nora notes' })).rejects.toThrow(
+    await expect(t.action(api.private.accountSetup.propose, { ...onN8n, handle: 'nora notes' })).rejects.toThrow(
       'The community.n8n.io handle nora notes is taken.'
     )
     // The same username on another forum is another account.
@@ -235,10 +235,10 @@ describe('onboarding', () => {
       ['forum', 'Nora Notes', 'https://community.zapier.com'],
     ])
     // A forum account names its forum, and no other account has one.
-    await expect(t.action(api.private.onboarding.propose, { ...NORA, platform: 'forum' })).rejects.toThrow(
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, platform: 'forum' })).rejects.toThrow(
       'Give the forum’s address, and Stepradar finds the forum there.'
     )
-    await expect(t.action(api.private.onboarding.propose, { ...NORA, forum })).rejects.toThrow('a x account has a forum')
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, forum })).rejects.toThrow('a x account has a forum')
   })
 
   it('saves a new bio without asking for it on the checklist, and refuses a budget past its range', async () => {
@@ -271,19 +271,19 @@ describe('onboarding', () => {
   it('says which key is missing in real mode before the writer proposes, in words the studio shows', async () => {
     const t = await withProduct()
     vi.stubEnv('PROVIDERS_MODE', 'real')
-    const proposing = t.action(api.private.onboarding.propose, NORA)
+    const proposing = t.action(api.private.accountSetup.propose, NORA)
     await expect(proposing).rejects.toBeInstanceOf(ConvexError)
     await expect(proposing).rejects.toThrow('The Anthropic API key is not set. Add it on the Providers page.')
   })
 
   it('refuses a proposal without a niche, and an account past its limits', async () => {
     const t = await withProduct()
-    await expect(t.action(api.private.onboarding.propose, { ...NORA, niche: ' ' })).rejects.toThrow(
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, niche: ' ' })).rejects.toThrow(
       'Say what the account is about: its niche.'
     )
-    const proposal = await t.action(api.private.onboarding.propose, NORA)
+    const proposal = await t.action(api.private.accountSetup.propose, NORA)
     const base = createArgs(NORA, proposal)
-    await expect(t.mutation(api.private.onboarding.create, { ...base, sponsorDial: 2 })).rejects.toThrow(
+    await expect(t.mutation(api.private.accountSetup.create, { ...base, sponsorDial: 2 })).rejects.toThrow(
       'The sponsor dial is between 0 and 1.'
     )
     expect(await roster(t)).toEqual([])

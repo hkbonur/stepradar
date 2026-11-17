@@ -17,7 +17,7 @@ import type { PushOutcome } from '../providers/notifier/types'
 import { addDays, dayKey, hourAt, instantAt } from './dates'
 import { workspaceOf } from './workspace'
 import { nextSteps, nextStepsInput } from './steps'
-import { repliesWithStatus, type BuyerThread, type RisingThread } from './replies'
+import { repliesWithStatus, type CustomerThread, type RisingThread } from './replies'
 
 /**
  * Notifications (shared notifications.ts): what a batch of comments and the
@@ -133,31 +133,31 @@ export async function queueRisingNotification(
 
 /**
  * A found thread whose author asks for what the sponsor does (shared
- * `buyerAsk`): pushed at once to the account's replies page, where its reply
+ * `customerAsk`): pushed at once to the account's replies page, where its reply
  * is being written. Unlike a rising thread it is still worth answering after
  * the quiet hours, so it waits for their end.
  */
-export async function queueBuyerNotification(
+export async function queueCustomerNotification(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
-  buyer: BuyerThread,
+  customer: CustomerThread,
   args: { now: number; mock: boolean; waits: 'writing' | 'paste' }
 ): Promise<void> {
   const workspace = await workspaceOf(ctx, account)
-  const where = buyer.community === null ? placeLabel(placeOf(account)) : communityLabel(account.platform, buyer.community)
+  const where = customer.community === null ? placeLabel(placeOf(account)) : communityLabel(account.platform, customer.community)
   const payload: NotificationPayload = {
-    title: `A possible customer in ${where}: "${notificationText(buyer.about, RISING_ABOUT_MAX)}"`,
+    title: `A possible customer in ${where}: "${notificationText(customer.about, RISING_ABOUT_MAX)}"`,
     body:
       args.waits === 'writing'
-        ? `Their post ${buyer.why}. Your reply is being written on the replies page of ${accountInWords(account)}.`
-        : `Their post ${buyer.why}. Found on the web: paste the thread on Today and the writer drafts your reply.`,
+        ? `Their post ${customer.why}. Your reply is being written on the replies page of ${accountInWords(account)}.`
+        : `Their post ${customer.why}. Found on the web: paste the thread on Today and the writer drafts your reply.`,
     url: `/accounts/${account._id}/replies`,
-    tag: `buyer-${buyer.replyId}`,
+    tag: `customer-${customer.replyId}`,
   }
   await queueNotification(
     ctx,
     workspace,
-    { kind: 'buyer', accountId: account._id, commentIds: [], ...payload },
+    { kind: 'customer', accountId: account._id, commentIds: [], ...payload },
     { now: args.now, mock: args.mock }
   )
 }
@@ -249,7 +249,7 @@ export async function morningDigestOf(ctx: Reader, accounts: Doc<'accounts'>[], 
   let comments = 0
   for (const account of accounts) {
     replies += (await repliesWithStatus(ctx, account._id, 'draft')).length
-    found += (await repliesWithStatus(ctx, account._id, 'found')).length
+    found += (await repliesWithStatus(ctx, account._id, 'unread')).length
     const waiting = await ctx.db
       .query('comments')
       .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'new'))

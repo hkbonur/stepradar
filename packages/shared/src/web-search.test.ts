@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyerPlaceOf, finderQueries, postedAtOf, queriesOfDay, webQueries, webSiteOf } from './web-search'
+import { customerPlaceOf, finderQueries, postedAtOf, queriesOfDay, webQueries, webSiteOf } from './web-search'
 
 const PROFILE = { competitors: ['Typeform', 'Tally'], searchTerms: ['collect client documents'] }
 
@@ -55,10 +55,16 @@ describe('the community finder', () => {
   })
 
   it('places a Reddit thread in its subreddit and a forum thread on its host, and no article anywhere', () => {
-    expect(buyerPlaceOf('https://www.reddit.com/r/smallbusiness/comments/abc/forms/')).toEqual({ kind: 'subreddit', name: 'smallbusiness' })
-    expect(buyerPlaceOf('https://community.make.com/t/typeform-alternative/12345')).toEqual({ kind: 'forum', host: 'community.make.com' })
-    expect(buyerPlaceOf('https://www.reddit.com/r/smallbusiness/')).toBeNull()
-    expect(buyerPlaceOf('https://zapier.com/blog/best-form-builder')).toBeNull()
-    expect(buyerPlaceOf('not a link')).toBeNull()
+    expect(customerPlaceOf('https://www.reddit.com/r/smallbusiness/comments/abc/forms/')).toEqual({
+      kind: 'subreddit',
+      name: 'smallbusiness',
+    })
+    expect(customerPlaceOf('https://community.make.com/t/typeform-alternative/12345')).toEqual({
+      kind: 'forum',
+      host: 'community.make.com',
+    })
+    expect(customerPlaceOf('https://www.reddit.com/r/smallbusiness/')).toBeNull()
+    expect(customerPlaceOf('https://zapier.com/blog/best-form-builder')).toBeNull()
+    expect(customerPlaceOf('not a link')).toBeNull()
   })
 })

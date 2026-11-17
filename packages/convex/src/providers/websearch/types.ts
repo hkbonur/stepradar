@@ -1,6 +1,6 @@
 /**
  * A search engine's results for one query (ADR 0008): where a thread ranks
- * for what a buyer types. Asked this week (new threads) or with no time limit
+ * for what a customer types. Asked this week (new threads) or with no time limit
  * (threads as they rank now, however old).
  */
 export interface WebSearchQuery {

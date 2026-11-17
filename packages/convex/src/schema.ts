@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import {
-  accountPostSourceValidator,
+  accountItemSourceValidator,
   postedValidator,
   accountSourceCountsValidator,
   agentRoleValidator,
@@ -55,12 +55,12 @@ export default defineSchema({
     name: v.string(),
     handle: v.string(),
     niche: v.string(),
-    // Who the account talks to, asked for at onboarding (docs/plan.md, slice 13) and read by the writer.
-    // Absent on an account created before onboarding asked for it.
+    // Who the account talks to, asked for at setup (docs/plan.md, slice 13) and read by the writer.
+    // Absent on an account created before the setup asked for it.
     audience: v.optional(v.string()),
     tone: v.string(),
     bio: v.string(),
-    // The account "bible": how it speaks, what it never says. Read by the writer.
+    // The account's bible (CONTEXT.md): who it is and how it speaks. Read by the writer.
     bible: v.string(),
     // How the account says it builds the sponsor (CONTEXT.md, "Affiliation line"); a draft naming the sponsor says it as written.
     affiliationLine: v.string(),
@@ -74,7 +74,7 @@ export default defineSchema({
     repliesPerDay: v.number(),
     paused: v.boolean(),
     timezone: v.string(),
-    // How the X account this account took over writes, learned from its imported posts (accountPosts) and
+    // How the X account this account took over writes, learned from its imported posts (accountItems) and
     // edited by the operator. Absent until the analyst learns it, and again once the history is cleared.
     voice: v.optional(voiceValidator),
     createdAt: v.number(),
@@ -85,7 +85,7 @@ export default defineSchema({
   // The history of the X account an account took over (docs/plan.md, slice 5): imported from the X archive,
   // pasted by the operator, or read from the timeline. Read only: importing never posts, likes or follows.
   // A self-thread is one row with its parts, root first.
-  accountPosts: defineTable({
+  accountItems: defineTable({
     accountId: v.id('accounts'),
     // The X id of the post (a thread's root), or `paste-<hash>` for a pasted post; unique per account.
     externalId: v.string(),
@@ -107,7 +107,7 @@ export default defineSchema({
     isReply: v.boolean(),
     // The language X detected; absent when it could not tell.
     lang: v.optional(v.string()),
-    source: accountPostSourceValidator,
+    source: accountItemSourceValidator,
     importedAt: v.number(),
   })
     .index('by_account_posted', ['accountId', 'postedAt'])
@@ -123,7 +123,7 @@ export default defineSchema({
     accountId: v.id('accounts'),
     // Every imported post by where it came from; together, all of them.
     bySource: accountSourceCountsValidator,
-    // The account's own posts counted for the voice (shared VoiceCounts); together, the originals.
+    // The account's own items counted for the voice (shared VoiceCounts); together, the originals.
     originals: voiceCountsValidator,
     // Clear history is deleting the posts a page at a time; importing and learning the voice wait until it is done.
     clearing: v.boolean(),

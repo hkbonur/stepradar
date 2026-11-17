@@ -4,14 +4,14 @@ import {
   postedItemOf,
   sameThread,
   textSimilarity,
-  type AccountPostSource,
-  type ImportedPost,
+  type AccountItemSource,
+  type AccountItem,
   type Platform,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { answerComments } from './comments'
-import { insertAccountPosts } from './history'
+import { insertAccountItems } from './history'
 import { postedSince } from './posted'
 import { matchReply, repliesWithStatus } from './replies'
 
@@ -45,10 +45,10 @@ export interface ReplyCandidate {
  * were found before and are left alone.
  */
 export function matchItems(
-  items: ImportedPost[],
+  items: AccountItem[],
   replies: ReplyCandidate[],
   context: { known: ReadonlySet<string>; platform: Platform }
-): { id: Id<'replies'>; item: ImportedPost }[] {
+): { id: Id<'replies'>; item: AccountItem }[] {
   const byId = new Map(items.filter((item) => !context.known.has(item.externalId)).map((item) => [item.externalId, item]))
   const linked = replies.flatMap((reply) => {
     const item = reply.externalId === null ? undefined : byId.get(reply.externalId)
@@ -67,7 +67,7 @@ export function matchItems(
 }
 
 /** A comment came from a reply that answers what it answers, in one thread (shared `sameThread`), and was written before it was posted. */
-function replyQualifies(item: ImportedPost, reply: ReplyCandidate, platform: Platform): boolean {
+function replyQualifies(item: AccountItem, reply: ReplyCandidate, platform: Platform): boolean {
   if (item.parentId === null || reply.writtenAt > item.postedAt) return false
   return sameThread(platform, item.parentId, reply.inReplyTo)
 }
@@ -77,7 +77,7 @@ function replyQualifies(item: ImportedPost, reply: ReplyCandidate, platform: Pla
  * closest texts first, then the draft opened most recently, then the item
  * posted first.
  */
-function closestPairs(items: ImportedPost[], drafts: ReplyCandidate[], platform: Platform): { id: Id<'replies'>; item: ImportedPost }[] {
+function closestPairs(items: AccountItem[], drafts: ReplyCandidate[], platform: Platform): { id: Id<'replies'>; item: AccountItem }[] {
   const pairs = items.flatMap((item) =>
     drafts
       .filter((draft) => replyQualifies(item, draft, platform))
@@ -86,7 +86,7 @@ function closestPairs(items: ImportedPost[], drafts: ReplyCandidate[], platform:
   pairs.sort((a, b) => b.similarity - a.similarity || (b.openedAt ?? -1) - (a.openedAt ?? -1) || a.item.postedAt - b.item.postedAt)
   const usedItems = new Set<string>()
   const usedDrafts = new Set<string>()
-  const chosen: { id: Id<'replies'>; item: ImportedPost }[] = []
+  const chosen: { id: Id<'replies'>; item: AccountItem }[] = []
   for (const { item, draft } of pairs) {
     if (usedItems.has(item.externalId) || usedDrafts.has(draft.id)) continue
     usedItems.add(item.externalId)
@@ -169,14 +169,14 @@ export interface MatchResult {
 export async function storeMatches(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
-  items: ImportedPost[],
-  args: { source: AccountPostSource; now: number }
+  items: AccountItem[],
+  args: { source: AccountItemSource; now: number }
 ): Promise<MatchResult> {
   const candidates = await candidatesOf(ctx, account._id, args.now)
   let replies = 0
   for (const { id, item } of matchItems(items, candidates.replies, { known: candidates.known, platform: account.platform }))
     if (await matchReply(ctx, account, id, item)) replies += 1
-  const { added } = await insertAccountPosts(ctx, { accountId: account._id, source: args.source, posts: items })
+  const { added } = await insertAccountItems(ctx, { accountId: account._id, source: args.source, posts: items })
   // An item under a comment is the operator's answer to it, drafted or not.
   const answered = await answerComments(
     ctx,

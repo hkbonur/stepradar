@@ -10,9 +10,9 @@ export const contacted = mutation({
 })
 
 /** The operator lets someone stuck with a competitor go. */
-export const dismiss = mutation({
+export const letGo = mutation({
   args: { switcherId: v.id('switchers') },
-  handler: async (ctx, args) => decideSwitcher(ctx, args.switcherId, 'dismissed', Date.now()),
+  handler: async (ctx, args) => decideSwitcher(ctx, args.switcherId, 'let_go', Date.now()),
 })
 
 /** The operator asks the writer for a message to someone stuck with a competitor; they send it by hand (ADR 0004). */

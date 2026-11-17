@@ -22,7 +22,7 @@ import { llmProvider } from '../providers/llm'
 import { forumAt } from '../providers/platforms'
 
 /**
- * Onboarding: the flow that adds the operator's own accounts on the first run
+ * The setup's account step: the flow that adds the operator's own accounts on the first run
  * and one at a time after it. The operator names the account; the writer
  * proposes how it sounds from its niche and audience; the operator edits it
  * in place and sets its reply budget and sponsor dial.
@@ -109,7 +109,7 @@ export const checkForum = action({
 export const propose = action({
   args: identityFields,
   handler: async (ctx, args): Promise<AccountProposal> => {
-    const context = await ctx.runQuery(internal.private.onboarding.proposalContext, {})
+    const context = await ctx.runQuery(internal.private.accountSetup.proposalContext, {})
     const identity = identityOf(args)
     const problems = namedAccountProblems(identity, context.roster)
     if (problems.length > 0) throw refusal(problems.join(' '))

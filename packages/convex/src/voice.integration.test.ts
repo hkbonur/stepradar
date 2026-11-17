@@ -3,7 +3,7 @@ import {
   emptySponsorProfile,
   voiceEditProblems,
   voiceStats,
-  type ImportedPost,
+  type AccountItem,
   type Voice,
 } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -59,10 +59,10 @@ async function runJob(t: Test, kind: 'import_history' | 'learn_voice', accountId
   return job
 }
 
-async function accountPostsOf(t: Test, accountId: Id<'accounts'>): Promise<Doc<'accountPosts'>[]> {
+async function accountItemsOf(t: Test, accountId: Id<'accounts'>): Promise<Doc<'accountItems'>[]> {
   return t.run((ctx) =>
     ctx.db
-      .query('accountPosts')
+      .query('accountItems')
       .withIndex('by_account_posted', (q) => q.eq('accountId', accountId))
       .collect()
   )
@@ -87,7 +87,7 @@ describe('taking over an X account', () => {
     const first = await runJob(t, 'import_history', accountId)
     expect(first.status).toBe('done')
     expect(first.result).toEqual({ added: MOCK_HISTORY_SIZE, skipped: 0 })
-    const rows = await accountPostsOf(t, accountId)
+    const rows = await accountItemsOf(t, accountId)
     expect(MOCK_HISTORY_SIZE).toBe(40)
     expect(rows.length).toBe(40)
     expect(rows.every((row) => row.source === 'mock')).toBe(true)
@@ -105,7 +105,7 @@ describe('taking over an X account', () => {
     const second = await runJob(t, 'import_history', accountId)
     expect(second.status).toBe('done')
     expect(second.result).toEqual({ added: 0, skipped: 40 })
-    expect((await accountPostsOf(t, accountId)).length).toBe(40)
+    expect((await accountItemsOf(t, accountId)).length).toBe(40)
   })
 
   it('import_history in real mode fails the job by name, since no X reader reads its posts yet', async () => {
@@ -115,7 +115,7 @@ describe('taking over an X account', () => {
     const job = await runJob(t, 'import_history', accountId)
     expect(job.status).toBe('failed')
     expect(job.error).toBe(cannotRead({ platform: 'x' }, 'activity'))
-    expect((await accountPostsOf(t, accountId)).length).toBe(0)
+    expect((await accountItemsOf(t, accountId)).length).toBe(0)
   })
 
   it('learn_voice in mock mode writes a voice whose length mix is the counted one', async () => {
@@ -128,7 +128,7 @@ describe('taking over an X account', () => {
     expect(empty.error).toBe('Import at least 10 posts first; there are 0.')
 
     await runJob(t, 'import_history', accountId)
-    const rows = await accountPostsOf(t, accountId)
+    const rows = await accountItemsOf(t, accountId)
 
     const job = await runJob(t, 'learn_voice', accountId)
     expect(job.status).toBe('done')
@@ -152,7 +152,7 @@ describe('taking over an X account', () => {
     const t = setup()
     const accountId = await xAccount(t)
     const now = Date.now()
-    const bulk = (count: number, prefix: string): ImportedPost[] =>
+    const bulk = (count: number, prefix: string): AccountItem[] =>
       Array.from({ length: count }, (_, index) => ({
         externalId: `${prefix}-${index}`,
         parts: [`Post ${index} about n8n.`],
@@ -168,7 +168,7 @@ describe('taking over an X account', () => {
       }))
     const posts = bulk(DELETE_PAGE_SIZE + 120, 'bulk')
     for (const batch of [posts.slice(0, DELETE_PAGE_SIZE), posts.slice(DELETE_PAGE_SIZE)]) {
-      await t.mutation(api.private.history.importPosts, { accountId, source: 'archive', posts: batch })
+      await t.mutation(api.private.history.importItems, { accountId, source: 'archive', posts: batch })
     }
     const imported = await t.query(api.private.history.history, { accountId, limit: 1 })
     expect(imported.totals).toEqual({
@@ -196,7 +196,7 @@ describe('taking over an X account', () => {
     expect(during.totals.count).toBe(120)
     expect(during.totals.originals + during.totals.replies).toBe(120)
     // A post imported now would be deleted with the rest, and a voice learned now would be cleared.
-    await expect(t.mutation(api.private.history.importPosts, { accountId, source: 'paste', posts: bulk(1, 'late') })).rejects.toThrow(
+    await expect(t.mutation(api.private.history.importItems, { accountId, source: 'paste', posts: bulk(1, 'late') })).rejects.toThrow(
       HISTORY_BEING_DELETED
     )
     await expect(t.mutation(api.private.history.learnVoice, { accountId })).rejects.toThrow(HISTORY_BEING_DELETED)
@@ -210,7 +210,7 @@ describe('taking over an X account', () => {
       totals: { count: 0, originals: 0, replies: 0, bySource: { archive: 0, paste: 0, api: 0, mock: 0 } },
       clearing: false,
     })
-    expect(await accountPostsOf(t, accountId)).toEqual([])
+    expect(await accountItemsOf(t, accountId)).toEqual([])
     expect((await accountOf(t, accountId)).voice).toBeUndefined()
   })
 })

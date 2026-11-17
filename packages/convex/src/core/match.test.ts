@@ -1,4 +1,4 @@
-import { editShareOf, textSimilarity, type ImportedPost } from '@stepradar/shared'
+import { editShareOf, textSimilarity, type AccountItem } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { Id } from '../_generated/dataModel'
 import { matchItems, type ReplyCandidate } from './match'
@@ -7,7 +7,7 @@ const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 9, 14, 10)
 const NONE = { known: new Set<string>(), platform: 'reddit' as const }
 
-function item(overrides: Partial<ImportedPost> & Pick<ImportedPost, 'externalId'>): ImportedPost {
+function item(overrides: Partial<AccountItem> & Pick<AccountItem, 'externalId'>): AccountItem {
   return {
     parts: ['A comment.'],
     postedAt: NOW,

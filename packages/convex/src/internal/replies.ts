@@ -43,7 +43,7 @@ import {
 } from '../core/replies'
 import { accountBriefOf, voiceBriefOf } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
-import { queueBuyerNotification, queueRisingNotification } from '../core/notifications'
+import { queueCustomerNotification, queueRisingNotification } from '../core/notifications'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
 import {
@@ -276,7 +276,8 @@ export const storeHeardMutation = internalMutation({
     await storeDropped(ctx, account, args.dropped, { now, mock: args.mock })
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
     if (outcome.rising !== null) await queueRisingNotification(ctx, account, outcome.rising, { now, mock: args.mock })
-    if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock, waits: 'writing' })
+    if (outcome.customer !== null)
+      await queueCustomerNotification(ctx, account, outcome.customer, { now, mock: args.mock, waits: 'writing' })
     return outcome
   },
 })

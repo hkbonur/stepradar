@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { identityProblems, proposalProblems, takenHandleProblem } from './onboarding'
+import { identityProblems, proposalProblems, takenHandleProblem } from './account-setup'
 
 const IDENTITY = {
   platform: 'x' as const,

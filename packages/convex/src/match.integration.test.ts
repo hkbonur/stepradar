@@ -1,4 +1,4 @@
-import { MATCH_WINDOW_MS, type ImportedPost, type Platform } from '@stepradar/shared'
+import { MATCH_WINDOW_MS, type AccountItem, type Platform } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
@@ -8,7 +8,7 @@ import { mockXHistory } from './providers/platforms/mock/history'
 import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-// The mock reader lists the mock history as the account's own posts; each test says which posts the operator made.
+// The mock reader lists the mock history as the account's own items; each test says which posts the operator made.
 vi.mock('./providers/platforms/mock/history', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./providers/platforms/mock/history')>()
   return { ...actual, mockXHistory: vi.fn(actual.mockXHistory) }
@@ -30,11 +30,11 @@ afterEach(() => {
 })
 
 /** What the operator posted, as the account's platform reader lists it. */
-function postedByOperator(items: ImportedPost[]): void {
+function postedByOperator(items: AccountItem[]): void {
   vi.mocked(mockXHistory).mockReturnValue(items)
 }
 
-function own(overrides: Partial<ImportedPost> & Pick<ImportedPost, 'externalId'>): ImportedPost {
+function own(overrides: Partial<AccountItem> & Pick<AccountItem, 'externalId'>): AccountItem {
   return {
     parts: ['Honestly? Idempotency keys. We dedupe on the event id in Postgres.'],
     postedAt: NOW - HOUR,
@@ -109,7 +109,7 @@ describe('the match', () => {
     })
     expect(found?.posted?.editShare).toBeUndefined()
     // Both items join the history; the story, which no draft points at, was posted without a draft.
-    const history = await t.run((ctx) => ctx.db.query('accountPosts').collect())
+    const history = await t.run((ctx) => ctx.db.query('accountItems').collect())
     expect(history.map((row) => [row.externalId, row.isReply, row.community]).sort()).toEqual([
       ['40', false, 'Show HN'],
       ['41', true, 'Hacker News'],

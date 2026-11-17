@@ -6,7 +6,7 @@ import { internalAction, internalMutation, internalQuery } from '../_generated/s
 import { accountCountsOf, newestOriginalsOf, topOriginalsOf, voiceSampleOf } from '../core/history'
 import { accountBriefOf } from '../core/accounts'
 import { closeItemsWith } from '../core/checklist'
-import { llmProvider, type AccountPostSample } from '../providers/llm'
+import { llmProvider, type AccountItemSample } from '../providers/llm'
 import { voiceValidator } from '../lib/validators'
 
 /**
@@ -59,9 +59,9 @@ interface VoiceReading {
   /** The account's counts row, null before its first import. */
   counts: Doc<'accountCounts'> | null
   /** The `read` most engaging originals, most engaging first. */
-  top: Doc<'accountPosts'>[]
+  top: Doc<'accountItems'>[]
   /** The `read` newest originals that are not among the top, newest first. */
-  newest: Doc<'accountPosts'>[]
+  newest: Doc<'accountItems'>[]
 }
 
 /** What the analyst learns a voice from, in one read: the counts, and the originals the model reads verbatim. */
@@ -88,6 +88,6 @@ export const storeVoice = internalMutation({
   },
 })
 
-function sampleOf(post: Doc<'accountPosts'>): AccountPostSample {
+function sampleOf(post: Doc<'accountItems'>): AccountItemSample {
   return { parts: post.parts, lang: post.lang ?? null, likes: post.likes, reposts: post.reposts }
 }

@@ -10,7 +10,7 @@ import { PLATFORM_IN_WORDS, X_POST_LIMIT, platformLength, type Platform } from '
 
 /**
  * Where the thread a reply answers came from: a post that mentions the
- * account, a comment under one of its own posts, a thread the listener
+ * account, a comment under one of its own items, a thread the listener
  * found by searching its platform, a thread the daily web search
  * found (ADR 0008), or a thread the operator pasted where no reader searches.
  */
@@ -19,7 +19,7 @@ export type ReplyOrigin = (typeof REPLY_ORIGINS)[number]
 
 export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
   mention: 'Mentioned the account',
-  comment: 'Answered its post',
+  comment: 'Answered its item',
   search: 'Found by the listener',
   web: 'Found on the web',
   pasted: 'Picked by you',
@@ -39,11 +39,11 @@ export function foundByListener(origin: ReplyOrigin): origin is FoundOrigin {
  * it; a posted reply is final. Skipped: the writer, a rule, the judge, the
  * sponsor filter or the operator passed on it, or the draft went stale.
  */
-export const REPLY_STATUSES = ['found', 'heard', 'draft', 'posted', 'skipped'] as const
+export const REPLY_STATUSES = ['unread', 'heard', 'draft', 'posted', 'skipped'] as const
 export type ReplyStatus = (typeof REPLY_STATUSES)[number]
 
 export const REPLY_STATUS_LABELS: Record<ReplyStatus, string> = {
-  found: 'Waits for your paste',
+  unread: 'Waits for your paste',
   heard: 'Being written',
   draft: 'Waiting for you',
   posted: 'Posted',
@@ -65,11 +65,11 @@ interface ReplyEventRule {
 export const REPLY_EVENTS = {
   written: { from: ['heard'], to: 'draft' },
   passed: { from: ['heard'], to: 'skipped' },
-  stale: { from: ['found', 'heard', 'draft'], to: 'skipped' },
+  stale: { from: ['unread', 'heard', 'draft'], to: 'skipped' },
   // The operator pasted a thread found on the web: the writer drafts from its whole text.
-  pasted: { from: ['found'], to: 'heard', refusal: (at) => `This thread is ${at}; only one that waits for your paste takes it.` },
+  pasted: { from: ['unread'], to: 'heard', refusal: (at) => `This thread is ${at}; only one that waits for your paste takes it.` },
   posted: { from: ['draft'], to: 'posted', refusal: (at) => `This reply is ${at}; only a reply waiting for you can be marked posted.` },
-  skipped: { from: ['found', 'draft'], to: 'skipped', refusal: (at) => `This reply is ${at}; only one waiting for you can be skipped.` },
+  skipped: { from: ['unread', 'draft'], to: 'skipped', refusal: (at) => `This reply is ${at}; only one waiting for you can be skipped.` },
   asked: { from: ['skipped'], to: 'heard', refusal: () => 'Only a post the account passed on can be asked for again.' },
   // The match found it among the account's own items: a draft goes out, a reply marked posted gets the platform's words.
   matched: { from: ['draft', 'posted'], to: 'posted' },
@@ -143,7 +143,7 @@ export function risingRead(thread: { postedAt: number; comments: number | null }
  * How old a thread may be to still get an answer: a found thread goes cold
  * within the day, a mention or a comment keeps two, and a thread the operator
  * pasted is answered however old it is, like one the web search found: it
- * ranks for what a buyer types, so people still read it (ADR 0008).
+ * ranks for what a customer types, so people still read it (ADR 0008).
  */
 export const REPLY_FRESH_MS = {
   mention: 48 * HOUR_MS,
@@ -214,7 +214,7 @@ export function draftRank(
 }
 
 /** How long a thread found on the web waits for the operator's paste before it is let go. */
-export const FOUND_WAIT_MS = 72 * HOUR_MS
+export const UNREAD_WAIT_MS = 72 * HOUR_MS
 
 /** A draft nobody posted within a day answers a conversation that moved on, so it is skipped as stale. */
 export const DRAFT_STALE_MS = 24 * HOUR_MS
@@ -233,7 +233,7 @@ type WaitingTimes = { heardAt: number; writtenAt?: number; openedAt?: number }
 
 /**
  * When a reply that waits goes stale. A thread found on the web waits
- * FOUND_WAIT_MS for the operator's paste. Otherwise OPENED_DRAFT_STALE_MS
+ * UNREAD_WAIT_MS for the operator's paste. Otherwise OPENED_DRAFT_STALE_MS
  * after the operator last opened it, else DRAFT_STALE_MS after it was written (or
  * heard when it was not written yet), or when its thread stops being worth
  * answering on `platform` (`replyFreshMs`), whichever comes later: a forum
@@ -243,7 +243,7 @@ export function staleAt(
   reply: WaitingTimes & { status: ReplyStatus; origin: ReplyOrigin; thread: { postedAt: number | null } },
   platform: Platform
 ): number {
-  if (reply.status === 'found') return reply.heardAt + FOUND_WAIT_MS
+  if (reply.status === 'unread') return reply.heardAt + UNREAD_WAIT_MS
   if (reply.openedAt !== undefined) return reply.openedAt + OPENED_DRAFT_STALE_MS
   const waited = (reply.writtenAt ?? reply.heardAt) + DRAFT_STALE_MS
   const fresh = replyFreshMs(reply.origin, platform)
@@ -342,12 +342,12 @@ export const REPLY_FIT_MIN = 0.6
  * (ADR 0007): they ask, they ask for a tool, or they complain about the one
  * they have. A discussion or anything else is someone else's conversation.
  */
-const BUYER_INTENTS: readonly HeardIntent[] = ['question', 'recommendation', 'complaint']
+const CUSTOMER_INTENTS: readonly HeardIntent[] = ['question', 'recommendation', 'complaint']
 
 /**
  * A post the rules keep stays kept only when the classifier finds it
  * relevant and worth an answer. A found thread also needs an author who
- * asks for something (BUYER_INTENTS) and a fit of REPLY_FIT_MIN; otherwise
+ * asks for something (CUSTOMER_INTENTS) and a fit of REPLY_FIT_MIN; otherwise
  * it is dropped unseen, with the classifier's reason. A found thread that
  * asks about the sponsor (`asksAboutSponsor`) is kept whatever the
  * classifier read: it is the likeliest customer, and the operator sees it
@@ -359,7 +359,7 @@ export function fitVerdict(fit: HeardFit, origin: ReplyOrigin, aboutSponsor: boo
   if (!fit.relevant) return { kind: 'drop', reason: `${found ? 'no customer' : 'off topic'}: ${fit.reason}` }
   if (!fit.replyWorthy) return { kind: 'drop', reason: `nothing worth saying back: ${fit.reason}` }
   if (!found) return { kind: 'keep' }
-  if (!BUYER_INTENTS.includes(fit.intent)) return { kind: 'drop', reason: `asks for nothing (${fit.intent}): ${fit.reason}` }
+  if (!CUSTOMER_INTENTS.includes(fit.intent)) return { kind: 'drop', reason: `asks for nothing (${fit.intent}): ${fit.reason}` }
   if (fit.score < REPLY_FIT_MIN) return { kind: 'drop', reason: `a loose fit: ${fit.reason}` }
   return { kind: 'keep' }
 }
@@ -398,7 +398,7 @@ export interface DiscussionPost {
  * posts, threads it answered or passed on, threads past their freshness
  * on the platform (`replyFreshMs`), and found posts that offer or seek work
  * (`offersWork`) are dropped. Reach decides nothing: a
- * buyer with forty followers is still a buyer, and a stranger's thread that
+ * customer with forty followers is still a customer, and a stranger's thread that
  * names the sponsor is the likeliest customer of all (ADR 0007).
  */
 export function heardVerdict(
@@ -435,20 +435,20 @@ export function offersWork(post: { title: string | null; text: string; community
   return OFFERS_WORK.some((pattern) => pattern.test(said))
 }
 
-/** A found thread kept at this score or more is pushed at once when its author asks for a tool (`buyerAsk`, ADR 0008). */
-export const BUYER_PUSH_MIN = 0.85
+/** A found thread kept at this score or more is pushed at once when its author asks for a tool (`customerAsk`, ADR 0008). */
+export const CUSTOMER_PUSH_MIN = 0.85
 
 /**
  * Why a kept found thread is worth the operator's attention now: it names
  * the sponsor or one of its competitors, or asks for a recommendation, at
- * BUYER_PUSH_MIN or more; null when it does not.
+ * CUSTOMER_PUSH_MIN or more; null when it does not.
  */
-export function buyerAsk(
+export function customerAsk(
   thread: { title: string | null; text: string },
   fit: HeardFit,
   sponsor: { name: string; competitors: readonly string[] }
 ): string | null {
-  if (fit.score < BUYER_PUSH_MIN) return null
+  if (fit.score < CUSTOMER_PUSH_MIN) return null
   if (asksAboutSponsor(thread, sponsor.name)) return `asks about ${sponsor.name}`
   const competitor = sponsor.competitors.find((name) => asksAboutSponsor(thread, name))
   if (competitor !== undefined) return `names ${competitor}`

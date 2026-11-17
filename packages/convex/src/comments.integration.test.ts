@@ -72,7 +72,7 @@ describe('the comment poll', () => {
     expect(comments.map((row) => [row.externalId, row.inReplyTo ?? null, row.status]).sort()).toEqual(
       [
         ['c-fresh', itemId, 'new'],
-        ['c-old', itemId, 'dismissed'],
+        ['c-old', itemId, 'let_go'],
         [expect.any(String), null, 'new'],
       ].sort()
     )
@@ -168,7 +168,7 @@ describe('the comment poll', () => {
     expect(await status()).toBe('new')
     if (!answer) throw new Error('no answer')
     await t.mutation(api.private.replies.skip, { replyId: answer._id })
-    expect(await status()).toBe('dismissed')
+    expect(await status()).toBe('let_go')
   })
 
   it('stores and announces comments but drafts no answer while replies are off', async () => {

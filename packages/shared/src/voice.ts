@@ -1,4 +1,4 @@
-import type { ImportedPost } from './history'
+import type { AccountItem } from './history'
 import { xLength } from './platforms'
 
 /**
@@ -9,7 +9,7 @@ import { xLength } from './platforms'
  * the account is written in this voice.
  */
 
-/** How long one of the account's own posts runs: a one-liner, a full post, or a thread. */
+/** How long one of the account's own items runs: a one-liner, a full post, or a thread. */
 export const POST_LENGTHS = ['short', 'medium', 'long'] as const
 export type PostLength = (typeof POST_LENGTHS)[number]
 
@@ -37,7 +37,7 @@ export function postLengthOf(parts: string[]): PostLength {
   return xLength(first) <= SHORT_POST_MAX ? 'short' : 'medium'
 }
 
-/** How often a habit (emoji, hashtags) shows up in the account's own posts. */
+/** How often a habit (emoji, hashtags) shows up in the account's own items. */
 export const HABITS = ['never', 'rare', 'often'] as const
 export type Habit = (typeof HABITS)[number]
 
@@ -86,7 +86,7 @@ export interface VoicedPost {
 }
 
 /** An imported post as the voice counts it: a reply when it answers something. */
-export function voicedPostOf(post: ImportedPost): VoicedPost {
+export function voicedPostOf(post: AccountItem): VoicedPost {
   return { parts: post.parts, isReply: post.parentId !== null }
 }
 

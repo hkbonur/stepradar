@@ -19,7 +19,7 @@ import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
 /** Today's lists, each a tab: the comments waiting, the reply drafts, the threads found on the web to paste, the people stuck with a competitor. */
-const TABS = ['comments', 'replies', 'found', 'switchers'] as const
+const TABS = ['comments', 'replies', 'unread', 'switchers'] as const
 type TodayTab = (typeof TABS)[number]
 
 const searchSchema = z.object({ tab: z.enum(TABS).optional() })
@@ -38,7 +38,7 @@ type TodayView = NonNullable<ReturnType<typeof useStableQuery<typeof api.private
 function firstTab(today: TodayView): TodayTab {
   if (today.comments.total > 0) return 'comments'
   if (today.drafts.total > 0) return 'replies'
-  if (today.found.total > 0) return 'found'
+  if (today.unread.total > 0) return 'unread'
   if (today.switchers.total > 0) return 'switchers'
   return 'comments'
 }
@@ -68,7 +68,7 @@ function TodayPage() {
   const day = formatDay(todayKey(), { weekday: 'long', month: 'long', day: 'numeric' })
 
   // The first run has no roster: Today has nothing to show, so the operator builds one first.
-  if (accounts !== undefined && accounts.length === 0) return <Navigate to="/onboarding" search={{ first: true }} replace />
+  if (accounts !== undefined && accounts.length === 0) return <Navigate to="/setup/accounts" search={{ first: true }} replace />
 
   return (
     <>
@@ -106,7 +106,7 @@ function TodayPage() {
 
 /** How many of each list wait, as the lead's sentence counts them. */
 function waitingOf(today: TodayView): Waiting {
-  return { comments: today.comments.total, drafts: today.drafts.total, found: today.found.total, switchers: today.switchers.total }
+  return { comments: today.comments.total, drafts: today.drafts.total, unread: today.unread.total, switchers: today.switchers.total }
 }
 
 /** The lists' place while Today's first answer loads: the tab row and two cards, so nothing jumps when they arrive. */
@@ -155,7 +155,7 @@ function Inbox(props: {
   tab: TodayTab
   onDone: (message: string, focusStatus: boolean) => void
 }) {
-  const { comments, drafts, found, switchers } = props.today
+  const { comments, drafts, unread, switchers } = props.today
   const tabLink = (tab: TodayTab) => ({
     to: '/' as const,
     search: (prev: z.infer<typeof searchSchema>) => ({ ...prev, tab }),
@@ -178,12 +178,12 @@ function Inbox(props: {
             link: tabLink('replies'),
           },
           {
-            key: 'found',
+            key: 'unread',
             label: 'Found on the web',
             short: 'On the web',
-            count: found.total,
-            current: props.tab === 'found',
-            link: tabLink('found'),
+            count: unread.total,
+            current: props.tab === 'unread',
+            link: tabLink('unread'),
           },
           {
             key: 'switchers',
@@ -228,14 +228,14 @@ function Inbox(props: {
           </p>
         )}
       </div>
-      <div hidden={props.tab !== 'found'} className="space-y-3">
-        {found.total === 0 && (
+      <div hidden={props.tab !== 'unread'} className="space-y-3">
+        {unread.total === 0 && (
           <Empty>
             Nothing found on the web waits. Once a day the web search looks on Reddit and your forums for people who ask for what your
             product does.
           </Empty>
         )}
-        {found.shown.map((row) => (
+        {unread.shown.map((row) => (
           <FoundCard
             key={row.reply._id}
             reply={row.reply}
@@ -244,7 +244,7 @@ function Inbox(props: {
               <Link
                 to="/accounts/$accountId/replies"
                 params={{ accountId: row.account._id }}
-                search={{ view: 'found' }}
+                search={{ view: 'unread' }}
                 className="hover:underline"
               >
                 <AccountLabel account={row.account} />
@@ -254,9 +254,9 @@ function Inbox(props: {
             onDone={props.onDone}
           />
         ))}
-        {found.total > found.shown.length && (
+        {unread.total > unread.shown.length && (
           <p className="text-xs text-ash">
-            The {found.shown.length} likeliest customers; {found.total - found.shown.length} more wait on the accounts' replies pages.
+            The {unread.shown.length} likeliest customers; {unread.total - unread.shown.length} more wait on the accounts' replies pages.
           </p>
         )}
       </div>

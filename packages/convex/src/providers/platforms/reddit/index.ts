@@ -7,7 +7,7 @@ import { redditRules, redditSearch } from './search'
 /**
  * Reddit, through its OAuth API: search as the app for any account, and once
  * the operator connected the account, search as it, hear its mentions, and
- * read its own posts and comments and the answers in its inbox, refreshing
+ * read its own items and comments and the answers in its inbox, refreshing
  * the grant once per reader. The app's keys are
  * the operator's (core/keys.ts), read where each request is made.
  */

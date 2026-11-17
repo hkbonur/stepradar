@@ -190,7 +190,7 @@ describe('engagement on X', () => {
 
     await expect(
       t.mutation(api.private.replies.markPosted, { replyId: first._id, text: first.text, url: 'https://example.com/1' })
-    ).rejects.toThrow('That is no link to your post or reply on X.')
+    ).rejects.toThrow('That is no link to your item on X.')
     // The operator edited the draft before posting it: the record keeps the words that went out.
     await t.mutation(api.private.replies.markPosted, { replyId: first._id, text: '  Edited before posting.  ' })
     const after = await view(t, account)
@@ -280,7 +280,7 @@ describe('engagement on X', () => {
     const t = setup()
     const account = await t.run(async (ctx) => {
       const account = await insertAccount(ctx)
-      await insertHeard(ctx, account, 'buyer', HEARD_FIT.score, 'Which tool chases clients for missing files?')
+      await insertHeard(ctx, account, 'customer', HEARD_FIT.score, 'Which tool chases clients for missing files?')
       await insertHeard(ctx, account, 'how-to', HEARD_FIT.score, 'How do I loop over items in n8n?')
       await insertHeard(ctx, account, 'late', HEARD_FIT.score, 'Anyone know a form tool for agencies?')
       return account
@@ -294,7 +294,7 @@ describe('engagement on X', () => {
     await t.run(async (ctx) => {
       for (const reply of replies) await ctx.db.patch(reply._id, { status: 'draft', text: 'A draft.' })
     })
-    await operatorPosts(t, { ...byTarget('buyer'), text: 'A draft.' })
+    await operatorPosts(t, { ...byTarget('customer'), text: 'A draft.' })
     await t.mutation(api.private.replies.skip, { replyId: byTarget('how-to')._id, why: 'not_a_customer' })
     await t.mutation(api.private.replies.skip, { replyId: byTarget('late')._id, why: 'already_answered' })
     const skipped = await t.run((ctx) => ctx.db.get(byTarget('how-to')._id))

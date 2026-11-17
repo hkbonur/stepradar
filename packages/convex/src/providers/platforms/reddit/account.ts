@@ -1,4 +1,4 @@
-import type { ImportedPost } from '@stepradar/shared'
+import type { AccountItem } from '@stepradar/shared'
 import { z } from 'zod'
 import type { ActivityQuery, CommentsQuery, HeardMention, MentionsQuery, PlatformComment } from '../types'
 import type { RedditSession } from './oauth'
@@ -44,11 +44,11 @@ const ACTIVITY_ITEMS = 100
  * comment and names no language. Fullnames are the ids, so the match can
  * tell a post from a comment (docs/plan.md, slice 5).
  */
-export async function redditActivity(session: RedditSession, query: ActivityQuery): Promise<ImportedPost[]> {
+export async function redditActivity(session: RedditSession, query: ActivityQuery): Promise<AccountItem[]> {
   const listing = listingSchema.parse(
     await session.get(`/user/${encodeURIComponent(query.handle)}/overview?limit=${ACTIVITY_ITEMS}&raw_json=1`)
   )
-  return listing.data.children.flatMap((thing): ImportedPost[] => {
+  return listing.data.children.flatMap((thing): AccountItem[] => {
     if (thing.kind === 'more' || thing.data.created_utc * 1000 < query.since) return []
     const base = {
       externalId: thing.data.name,
@@ -136,7 +136,7 @@ const mentionsSchema = z.object({ data: z.object({ children: z.array(messageSche
 /**
  * The comments that mention the account since a time, from its inbox, as
  * threads the reply answers by the comment's fullname. Answers under the
- * account's own posts are the comment poll's (docs/plan.md, slice 6), so
+ * account's own items are the comment poll's (docs/plan.md, slice 6), so
  * only mentions are read here. Reddit lists no score beside a message.
  */
 export async function redditMentions(session: RedditSession, query: MentionsQuery): Promise<HeardMention[]> {

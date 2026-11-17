@@ -1,7 +1,7 @@
-import { buyerAsk, snippetVerdict, type HeardFit, type ReplyThread } from '@stepradar/shared'
+import { customerAsk, snippetVerdict, type HeardFit, type ReplyThread } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
-import { REPLY_SEARCH_PER_SWEEP, likeliestBuyer, readBefore, skipStale, type BuyerCandidate, type BuyerThread } from './replies'
+import { REPLY_SEARCH_PER_SWEEP, likeliestCustomer, readBefore, skipStale, type CustomerCandidate, type CustomerThread } from './replies'
 import { storeDropped, type DroppedRead } from './dropped'
 import { workspaceOf } from './workspace'
 
@@ -26,7 +26,7 @@ export interface FoundOutcome {
   kept: number
   stale: number
   dropped: number
-  buyer: BuyerThread | null
+  customer: CustomerThread | null
 }
 
 /**
@@ -65,7 +65,7 @@ export async function storeFound(
       })
   }
   await storeDropped(ctx, account, dropped, args)
-  const buyers: BuyerCandidate[] = []
+  const customers: CustomerCandidate[] = []
   const kept = keep.sort((a, b) => b.fit.score - a.fit.score).slice(0, REPLY_SEARCH_PER_SWEEP)
   for (const found of kept) {
     const replyId = await ctx.db.insert('replies', {
@@ -75,14 +75,14 @@ export async function storeFound(
       thread: found.thread,
       ...(found.names === null ? {} : { names: found.names }),
       fit: found.fit,
-      status: 'found',
+      status: 'unread',
       text: '',
       operatorAsked: false,
       heardAt: args.now,
       mock: args.mock,
     })
-    const why = buyerAsk(found.thread, found.fit, { name: sponsorName, competitors: sponsorProfile.competitors })
-    if (why !== null) buyers.push({ replyId, thread: found.thread, score: found.fit.score, why })
+    const why = customerAsk(found.thread, found.fit, { name: sponsorName, competitors: sponsorProfile.competitors })
+    if (why !== null) customers.push({ replyId, thread: found.thread, score: found.fit.score, why })
   }
-  return { kept: kept.length, stale, dropped: dropped.length, buyer: likeliestBuyer(buyers) }
+  return { kept: kept.length, stale, dropped: dropped.length, customer: likeliestCustomer(customers) }
 }

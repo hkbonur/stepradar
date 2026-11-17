@@ -48,7 +48,7 @@ function VoicePage() {
       tab="voice"
       lead={
         data != null && (
-          <span className="text-ash">How the account writes on {placeLabel(placeOf(data.account))}, learned from its own posts.</span>
+          <span className="text-ash">How the account writes on {placeLabel(placeOf(data.account))}, learned from its own items.</span>
         )
       }
     >
@@ -188,7 +188,7 @@ function VoiceSection(props: { account: Doc<'accounts'>; originals: number; job:
       {/* Visible text, not a tooltip: a disabled button does not reliably show one. */}
       {tooFew && (
         <p className="text-xs text-ash">
-          The voice is learned from at least {VOICE_SAMPLE_MIN} of the account's own posts, replies not counted;{' '}
+          The voice is learned from at least {VOICE_SAMPLE_MIN} of the account's own items, replies not counted;{' '}
           {plural(props.originals, 'there is', 'there are')} <span className="tabular">{props.originals}</span>.
         </p>
       )}
@@ -228,7 +228,7 @@ function VoiceDetails(props: { accountId: Id<'accounts'>; voice: Voice }) {
           <dt className="text-xs text-ash">Hashtags</dt>
           <dd>{HABIT_WORDS[voice.hashtags]}</dd>
         </dl>
-        <p className="text-xs text-ash">Counted from the account's own posts.</p>
+        <p className="text-xs text-ash">Counted from the account's own items.</p>
       </div>
     </div>
   )

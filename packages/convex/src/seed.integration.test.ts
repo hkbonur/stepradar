@@ -1,4 +1,4 @@
-import { REPLIES_PER_DAY_DEFAULT, parsePastedPosts, parseXArchive, type ImportedPost } from '@stepradar/shared'
+import { REPLIES_PER_DAY_DEFAULT, parsePastedItems, parseXArchive, type AccountItem } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { setup } from '../test/setup'
@@ -57,15 +57,15 @@ describe('taking over an X account', () => {
     await t.mutation(internal.internal.seed.run, {})
     const archive = parseXArchive(JSON.stringify(archiveOf(3, 1)))
     const accountId = await t.mutation(api.private.accounts.create, newAccount)
-    const importPosts = (source: 'archive' | 'paste', posts: ImportedPost[]) =>
-      t.mutation(api.private.history.importPosts, { accountId, source, posts })
-    expect(await importPosts('archive', archive)).toEqual({ added: 4, skipped: 0 })
+    const importItems = (source: 'archive' | 'paste', posts: AccountItem[]) =>
+      t.mutation(api.private.history.importItems, { accountId, source, posts })
+    expect(await importItems('archive', archive)).toEqual({ added: 4, skipped: 0 })
     // The same archive again adds nothing: posts are matched by their X id.
-    expect(await importPosts('archive', archive)).toEqual({ added: 0, skipped: 4 })
+    expect(await importItems('archive', archive)).toEqual({ added: 0, skipped: 4 })
     // A paste matches by a hash of the text, so a post pasted twice, in one batch or two, is stored once.
-    const pasted = parsePastedPosts('Pasted one.\n---\nPasted two.\n---\nPasted one.')
-    expect(await importPosts('paste', pasted)).toEqual({ added: 2, skipped: 1 })
-    expect(await importPosts('paste', parsePastedPosts('Pasted two.'))).toEqual({ added: 0, skipped: 1 })
+    const pasted = parsePastedItems('Pasted one.\n---\nPasted two.\n---\nPasted one.')
+    expect(await importItems('paste', pasted)).toEqual({ added: 2, skipped: 1 })
+    expect(await importItems('paste', parsePastedItems('Pasted two.'))).toEqual({ added: 0, skipped: 1 })
 
     const history = await t.query(api.private.history.history, { accountId, limit: 2 })
     expect(history.totals).toEqual({ count: 6, originals: 5, replies: 1, bySource: { archive: 4, paste: 2, api: 0, mock: 0 } })
@@ -74,7 +74,7 @@ describe('taking over an X account', () => {
     // X could not tell the language of a pasted post, so the row has none.
     const stored = await t.run((ctx) =>
       ctx.db
-        .query('accountPosts')
+        .query('accountItems')
         .withIndex('by_account_posted', (q) => q.eq('accountId', accountId))
         .collect()
     )
@@ -84,7 +84,7 @@ describe('taking over an X account', () => {
     expect(stored.find((post) => post.externalId === '100')?.parts).toEqual(['Original 1.', 'The second part of the first thread.'])
 
     const tooMany = Array.from({ length: 501 }, (_, index) => ({ ...pasted[0]!, externalId: `bulk-${index}` }))
-    await expect(importPosts('paste', tooMany)).rejects.toThrow('Import at most 500 posts at a time.')
+    await expect(importItems('paste', tooMany)).rejects.toThrow('Import at most 500 posts at a time.')
 
     // Import from X is the researcher's job; the mutation only queues it.
     const jobId = await t.mutation(api.private.history.importHistory, { accountId })
@@ -97,17 +97,17 @@ describe('taking over an X account', () => {
     await t.mutation(internal.internal.seed.run, {})
     const accountId = await t.mutation(api.private.accounts.create, newAccount)
     // Three originals and two replies: replies are not the account's own voice, so there are three.
-    await t.mutation(api.private.history.importPosts, {
+    await t.mutation(api.private.history.importItems, {
       accountId,
       source: 'archive',
       posts: parseXArchive(JSON.stringify(archiveOf(3, 2))),
     })
     await expect(t.mutation(api.private.history.learnVoice, { accountId })).rejects.toThrow('Import at least 10 posts first; there are 3.')
 
-    await t.mutation(api.private.history.importPosts, {
+    await t.mutation(api.private.history.importItems, {
       accountId,
       source: 'paste',
-      posts: parsePastedPosts(Array.from({ length: 7 }, (_, index) => `Pasted post ${index + 1}.`).join('\n---\n')),
+      posts: parsePastedItems(Array.from({ length: 7 }, (_, index) => `Pasted post ${index + 1}.`).join('\n---\n')),
     })
     const jobId = await t.mutation(api.private.history.learnVoice, { accountId })
     const job = await t.run((ctx) => ctx.db.get(jobId))

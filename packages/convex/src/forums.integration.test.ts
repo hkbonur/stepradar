@@ -5,7 +5,7 @@ import { mockXHistory } from './providers/platforms/mock/history'
 import { HEARD_FIT, N8N_FORUM, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-// The mock reader lists the mock history as the account's own posts; the match test says which the operator made.
+// The mock reader lists the mock history as the account's own items; the match test says which the operator made.
 vi.mock('./providers/platforms/mock/history', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./providers/platforms/mock/history')>()
   return { ...actual, mockXHistory: vi.fn(actual.mockXHistory) }

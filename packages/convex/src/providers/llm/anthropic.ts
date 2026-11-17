@@ -25,7 +25,7 @@ import type { WriterMemory } from '../../core/memory'
 import { requireKey, type ProviderKeys } from '../../core/keys'
 import type {
   AccountBrief,
-  AccountPostSample,
+  AccountItemSample,
   LlmProvider,
   PostedLately,
   ProfileBrief,
@@ -204,7 +204,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
             type: 'text',
             text: [
               `You are the analyst for ${brief.account.name} (@${brief.account.handle}), an account on X in the niche "${brief.account.niche}".`,
-              "Read the account's own posts and describe how it writes, so a writer can post in the same voice. Describe the style, not the topics.",
+              "Read the account's own items and describe how it writes, so a writer can post in the same voice. Describe the style, not the topics.",
             ].join('\n'),
           },
         ],
@@ -217,7 +217,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
               brief.newest.length > 0 ? `The newest posts:\n${samplesBlock(brief.newest)}` : '',
               [
                 'Return:',
-                '- language: the BCP 47 tag of the language the account posts in (en, nb, tr, ...), the one most of its posts are written in.',
+                '- language: the BCP 47 tag of the language the account posts in (en, nb, tr, ...), the one most of its items are written in.',
                 '- summary: two or three sentences on how the account sounds, written for the writer who will imitate it.',
                 `- traits: 1 to ${VOICE_TRAITS_MAX} recurring moves, each a short phrase (how it opens, line breaks, lists, punctuation, questions, how it closes).`,
               ].join('\n'),
@@ -264,7 +264,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
                 'Return:',
                 '- tone: three to six words on how it sounds.',
                 '- bio: one sentence for its profile on what it helps with and for whom. It claims no clients, years, fixes, tests or results.',
-                '- bible: three to five sentences on how it speaks, what it shows, and what it never says. Give it no backstory or experiences to claim: it explains from what it knows.',
+                '- bible: three to five sentences on who it is and how it speaks. Give it no backstory or experiences to claim: it explains from what it knows.',
                 `- affiliationLine: one short sentence, in its voice, that says the operator builds ${brief.sponsorName} and names it ("I'm building ${brief.sponsorName}, so take this with salt"). Every draft that names the sponsor says it.`,
               ].join('\n'),
             ]
@@ -365,7 +365,7 @@ const HABIT_WORDS: Record<Habit, string> = {
 }
 
 /** The account's posts verbatim, with their engagement, a thread's parts separated by ---. */
-function samplesBlock(samples: AccountPostSample[]): string {
+function samplesBlock(samples: AccountItemSample[]): string {
   return samples
     .map((sample) => `<post likes="${sample.likes}" reposts="${sample.reposts}">\n${sample.parts.join('\n---\n')}\n</post>`)
     .join('\n')
@@ -430,9 +430,9 @@ const REPLY_JUDGE_SYSTEM = [
 
 const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
   mention: 'It mentions you.',
-  comment: 'It answers one of your posts.',
+  comment: 'It answers one of your items.',
   search: 'You found it where you take part; its author does not know you yet.',
-  web: 'You found it on the web, where it ranks for what a buyer searches; its author does not know you yet, and people still read it.',
+  web: 'You found it on the web, where it ranks for what a customer searches; its author does not know you yet, and people still read it.',
   pasted: 'Your operator found it and wants you to answer it.',
 }
 

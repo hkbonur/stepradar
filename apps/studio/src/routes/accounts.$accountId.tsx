@@ -73,7 +73,7 @@ function AccountPage() {
 
 /**
  * The account at a glance, as cards in two columns: what waits on the
- * operator, the communities met and where buyers ask; the account's pages in one line each,
+ * operator, the communities met and where customers ask; the account's pages in one line each,
  * the profile and the jobs beside them.
  */
 function Overview(props: { data: AccountData }) {

@@ -5,7 +5,7 @@ import type { SponsorProfile } from './workspace'
  * The daily web search (ADR 0008): the product profile's words asked of a
  * search engine, within the account's place (`site:`), so threads are found
  * where no platform reader searches (Reddit without its API, any forum) and
- * where they rank for what a buyer types.
+ * where they rank for what a customer types.
  */
 
 /** How many of the profile's queries an account's daily web search asks; each is asked twice, this week and as it ranks now. */
@@ -103,13 +103,13 @@ export function finderQueries(sponsorName: string, profile: SponsorProfile): Web
 }
 
 /** Where a thread the finder found was said: a subreddit, or the host of a forum. */
-export type BuyerPlace = { kind: 'subreddit'; name: string } | { kind: 'forum'; host: string }
+export type CustomerPlace = { kind: 'subreddit'; name: string } | { kind: 'forum'; host: string }
 
 /** A path that names a thread on forum software (a Discourse topic, a thread, a question), not an article or a product page. */
 const THREAD_PATH = /\/(t|topic|topics|thread|threads|discussion|discussions|questions)\//i
 
 /** Where a result's thread was said; null for a page that is no thread (a blog post, a listicle, a product page). */
-export function buyerPlaceOf(url: string): BuyerPlace | null {
+export function customerPlaceOf(url: string): CustomerPlace | null {
   if (!URL.canParse(url)) return null
   const parsed = new URL(url)
   const host = parsed.host.replace(/^(www|old)\./, '')

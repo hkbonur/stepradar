@@ -33,7 +33,7 @@ describe('the web search', () => {
     // Threads that name the sponsor are kept by rule and score highest (ADR 0007), so they fill the pass.
     expect(result).toMatchObject({ asked: 4, snippets: { kept: 3 } })
     const found = await t.run((ctx) => ctx.db.query('replies').collect())
-    expect(found.every((reply) => reply.status === 'found' && reply.origin === 'web' && reply.thread.author === null)).toBe(true)
+    expect(found.every((reply) => reply.status === 'unread' && reply.origin === 'web' && reply.thread.author === null)).toBe(true)
     const [waiting] = found
     if (waiting === undefined) throw new Error('no thread found')
     expect(waiting.thread.text).toContain('Formstep')
@@ -94,7 +94,7 @@ describe('the community finder', () => {
       [{ kind: 'subreddit', name: 'nocode' }, true],
       [{ kind: 'forum', host: 'community.example.com' }, false],
     ])
-    expect(found.places[0]?.buyers).toBeGreaterThan(0)
+    expect(found.places[0]?.customers).toBeGreaterThan(0)
     expect(found.places[0]?.examples.length).toBeLessThanOrEqual(3)
 
     // Before any account exists the setup asks for the product alone: the same places, listened in by none.

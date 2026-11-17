@@ -150,8 +150,8 @@ function AccountRoster(props: { collapsed: boolean }) {
           Accounts
         </h2>
         <Link
-          to="/onboarding"
-          // One account through the onboarding flow; with no roster yet, the flow asks how many to build.
+          to="/setup/accounts"
+          // One account through the setup's account step; with no account yet, the flow asks how many to build.
           search={accounts !== undefined && accounts.length > 0 ? { count: 1 } : {}}
           aria-label="New account"
           title="New account"
@@ -173,7 +173,7 @@ function RosterBody(props: { accounts: AccountRow[] | undefined; selectedAccount
     // The rail has no room for the sentence; its + button already leads to the flow.
     if (props.collapsed) return null
     return (
-      <Link to="/onboarding" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
+      <Link to="/setup/accounts" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
         No account yet.
       </Link>
     )
@@ -325,9 +325,10 @@ function RootComponent() {
   const [drawer, setDrawer] = React.useState(false)
   const workspace = useQuery(api.private.workspace.get, {})
   const location = useLocation()
-  // The first run's last step builds the accounts on /onboarding, still in the setup's layout (setup.tsx hands over with `first`).
+  // The first run's last step builds the accounts on /setup/accounts, still in the setup's layout (setup.tsx hands over with `first`).
   const onSetup =
-    location.pathname === '/setup' || (location.pathname === '/onboarding' && 'first' in location.search && location.search.first === true)
+    location.pathname === '/setup' ||
+    (location.pathname === '/setup/accounts' && 'first' in location.search && location.search.first === true)
   // On a narrow screen the rail stays in the page's flow and the open sidebar lies over it; the wide preference is untouched.
   const open = narrow && drawer
   // Every page reads the product, so nothing renders until it is known, and the first run goes to the setup.

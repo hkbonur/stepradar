@@ -10,7 +10,7 @@ export function llmProvider(keys: ProviderKeys): LlmProvider {
 }
 export type {
   LlmProvider,
-  AccountPostSample,
+  AccountItemSample,
   AccountBrief,
   PostedLately,
   ReplyBrief,

@@ -93,7 +93,7 @@ describe('parsePostedLink', () => {
       expect(parsePostedLink({ platform: 'x' }, other).kind).toBe('invalid')
     expect(parsePostedLink({ platform: 'hackernews' }, 'https://x.com/ada/status/42')).toEqual({
       kind: 'invalid',
-      problem: 'That is no link to your post or reply on Hacker News.',
+      problem: 'That is no link to your item on Hacker News.',
     })
   })
 })

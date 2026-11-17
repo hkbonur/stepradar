@@ -20,7 +20,7 @@ export interface AccountBrief {
   /** Where it takes part, as the operator reads it: the platform's name, or a forum's (shared `placeLabel`). */
   placeName: string
   niche: string
-  /** Who the account talks to; none on an account created before onboarding asked. */
+  /** Who the account talks to; none on an account created before the setup asked. */
   audience?: string
   tone: string
   bible: string
@@ -134,8 +134,8 @@ export interface ReplyJudgment {
   fix: string
 }
 
-/** One of the account's own posts as the analyst reads it. */
-export interface AccountPostSample {
+/** One of the account's own items as the analyst reads it. */
+export interface AccountItemSample {
   parts: string[]
   /** X's language tag for the post; null when X could not tell. */
   lang: string | null
@@ -152,9 +152,9 @@ export interface VoiceBrief {
   account: AccountBrief
   stats: VoiceStats
   /** The originals with the most likes plus reposts, best first. */
-  top: AccountPostSample[]
+  top: AccountItemSample[]
   /** The newest originals not already in `top`, newest first. */
-  newest: AccountPostSample[]
+  newest: AccountItemSample[]
 }
 
 export interface VoiceDraft {
@@ -165,7 +165,7 @@ export interface VoiceDraft {
   traits: string[]
 }
 
-/** What the writer reads to propose how one of the operator's accounts sounds and what it covers, at onboarding. */
+/** What the writer reads to propose how one of the operator's accounts sounds and what it covers, at setup. */
 export interface ProposalBrief {
   platform: Platform
   /** Where it takes part: the platform's name, or a forum's (shared `placeLabel`). */

@@ -35,7 +35,7 @@ describe('platform readers', () => {
       cannotRead({ platform: 'linkedin' }, 'activity')
     )
     // The archive and the paste are X's formats.
-    await expect(t.mutation(api.private.history.importPosts, { accountId: account._id, source: 'paste', posts: [] })).rejects.toThrow(
+    await expect(t.mutation(api.private.history.importItems, { accountId: account._id, source: 'paste', posts: [] })).rejects.toThrow(
       ARCHIVE_NEEDS_X
     )
   })

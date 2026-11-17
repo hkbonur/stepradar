@@ -1,4 +1,4 @@
-import type { ImportedPost, ReplyOrigin, ReplyStatus, SponsorProfile, StuckWith, VoiceEdit } from '@stepradar/shared'
+import type { AccountItem, ReplyOrigin, ReplyStatus, SponsorProfile, StuckWith, VoiceEdit } from '@stepradar/shared'
 
 /**
  * The demo's hand-written content (internal/seed.ts): the history of the X
@@ -8,7 +8,7 @@ import type { ImportedPost, ReplyOrigin, ReplyStatus, SponsorProfile, StuckWith,
  */
 
 /** One post of the X account Ada took over, newest first. */
-interface SeededAccountPost {
+interface SeededAccountItem {
   parts: string[]
   likes: number
   reposts: number
@@ -24,7 +24,7 @@ interface SeededAccountPost {
  * timeline's, so Import from X in mock mode adds its 40 generated posts next
  * to these.
  */
-const ADA_X_ORIGINALS: SeededAccountPost[] = [
+const ADA_X_ORIGINALS: SeededAccountItem[] = [
   { parts: ['Every workflow needs an error workflow. Every single one.'], likes: 287, reposts: 35, replies: 14 },
   {
     parts: [
@@ -252,7 +252,7 @@ const ADA_X_ORIGINALS: SeededAccountPost[] = [
 ]
 
 /** Ada's replies to other people on the same account; the voice is not learned from these. */
-const ADA_X_REPLIES: SeededAccountPost[] = [
+const ADA_X_REPLIES: SeededAccountItem[] = [
   {
     parts: ['@maria_ops Yes, the Wait node survives a restart. The state is in the database, not in memory.'],
     likes: 12,
@@ -301,7 +301,7 @@ export const ADA_VOICE_TEXT: VoiceEdit = {
 }
 
 /** Ada's hand-written X history as a timeline: one post every day and a half, newest first, replies in between. */
-export function adaXHistory(now: number): ImportedPost[] {
+export function adaXHistory(now: number): AccountItem[] {
   const originals = ADA_X_ORIGINALS.map((post) => ({ ...post, parentId: null }))
   const replies = ADA_X_REPLIES.map((post, index) => ({ ...post, parentId: `seed-someone-${index + 1}` }))
   // A reply after every ninth original, so the timeline reads the way an account does.

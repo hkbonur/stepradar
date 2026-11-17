@@ -364,7 +364,7 @@ describe('a user whose profile a visitor cannot open', () => {
   })
 })
 
-describe("the account's own posts", () => {
+describe("the account's own items", () => {
   it('reads its topics and replies, a reply by its number in the topic, one cut short read whole, and stops at the first older page', async () => {
     const action = (fields: Record<string, unknown>) => ({
       action_type: 5,

@@ -10,10 +10,10 @@ import type { Platform } from './platforms'
  */
 
 /** Where an imported post came from. `mock` is the history the mock X provider serves until the X API keys exist. */
-export const ACCOUNT_POST_SOURCES = ['archive', 'paste', 'api', 'mock'] as const
-export type AccountPostSource = (typeof ACCOUNT_POST_SOURCES)[number]
+export const ACCOUNT_ITEM_SOURCES = ['archive', 'paste', 'api', 'mock'] as const
+export type AccountItemSource = (typeof ACCOUNT_ITEM_SOURCES)[number]
 
-export const ACCOUNT_POST_SOURCE_LABELS: Record<AccountPostSource, string> = {
+export const ACCOUNT_ITEM_SOURCE_LABELS: Record<AccountItemSource, string> = {
   archive: 'Archive',
   paste: 'Pasted',
   api: 'Read from its platform',
@@ -26,7 +26,7 @@ export const IMPORT_BATCH_MAX = 500
 /** The platform whose archive and paste the history import reads: X's tweets.js and X's own copy-paste. */
 export const ARCHIVE_PLATFORM = 'x' satisfies Platform
 
-export interface ImportedPost {
+export interface AccountItem {
   /** The X id of the post (the root's, for a self-thread), or `paste-<hash>` for a pasted post. */
   externalId: string
   /** One entry for a single post, several for a self-thread, root first. */
@@ -50,7 +50,7 @@ export interface ImportedPost {
 }
 
 /** What an item says, its parts in one text. */
-export function itemTextOf(item: Pick<ImportedPost, 'parts'>): string {
+export function itemTextOf(item: Pick<AccountItem, 'parts'>): string {
   return item.parts.join('\n\n')
 }
 
@@ -83,7 +83,7 @@ const NOT_AN_ARCHIVE = 'This is not an X archive tweets.js file.'
  * posted, and the counts stay the root's. A reply to a post outside the file
  * is a reply to someone else.
  */
-export function parseXArchive(fileText: string): ImportedPost[] {
+export function parseXArchive(fileText: string): AccountItem[] {
   const archived = readArchive(fileText)
   const kept = archived.filter((post) => !post.full_text.startsWith('RT @'))
 
@@ -210,7 +210,7 @@ const PASTE_SEPARATOR = /^[ \t]*---[ \t]*$/m
  * posts carry no counts and no language, and each id is a hash of its text,
  * so pasting the same post twice imports it once.
  */
-export function parsePastedPosts(text: string, now: number = Date.now()): ImportedPost[] {
+export function parsePastedItems(text: string, now: number = Date.now()): AccountItem[] {
   return text
     .replace(/\r\n?/g, '\n')
     .split(PASTE_SEPARATOR)

@@ -98,8 +98,8 @@ describe('connecting a Reddit account', () => {
       appUrl: 'http://localhost:3300',
     })
     const identity = { platform: 'reddit' as const, handle: 'Nora_Builds', name: 'Nora', niche: 'n8n', audience: 'ops leads' }
-    const proposal = await t.action(api.private.onboarding.propose, identity)
-    const accountId = await t.mutation(api.private.onboarding.create, {
+    const proposal = await t.action(api.private.accountSetup.propose, identity)
+    const accountId = await t.mutation(api.private.accountSetup.create, {
       ...identity,
       ...proposal,
       repliesPerDay: 3,

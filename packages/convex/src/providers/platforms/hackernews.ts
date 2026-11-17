@@ -1,4 +1,4 @@
-import { hackerNewsCommunityOfTitle, type ImportedPost } from '@stepradar/shared'
+import { hackerNewsCommunityOfTitle, type AccountItem } from '@stepradar/shared'
 import { z } from 'zod'
 import { refusal } from '../../lib/errors'
 import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
@@ -54,7 +54,7 @@ const HN_ITEM_URL = 'https://news.ycombinator.com/item?id='
 const FETCH_BATCH = 20
 
 /**
- * Hacker News: search through the Algolia API, and the account's own posts
+ * Hacker News: search through the Algolia API, and the account's own items
  * and comments and the comments under them through the Firebase API. No key
  * needed; an account is its username.
  */
@@ -92,11 +92,11 @@ export const hackerNewsReader: PlatformReader = {
     return rankFound(found, query)
   },
 
-  async activity(query: ActivityQuery): Promise<ImportedPost[]> {
+  async activity(query: ActivityQuery): Promise<AccountItem[]> {
     const user = await userOf(query.handle)
     const items = await itemsSince((user.submitted ?? []).slice(0, ACTIVITY_ITEMS), query.since)
     return items.flatMap((item) => {
-      const post = importedPostOf(item)
+      const post = accountItemOf(item)
       return post === null ? [] : [post]
     })
   },
@@ -170,7 +170,7 @@ async function itemsSince(ids: number[], since: number): Promise<Item[]> {
  * comment's likes are 0, and it names no language. A job or a poll is no
  * post of the account's.
  */
-export function importedPostOf(item: Item): ImportedPost | null {
+export function accountItemOf(item: Item): AccountItem | null {
   const base = { externalId: String(item.id), postedAt: item.time * 1000, url: `${HN_ITEM_URL}${item.id}`, reposts: 0, lang: null }
   if (item.type === 'story') {
     const title = item.title ?? ''

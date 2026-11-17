@@ -119,7 +119,7 @@ export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedT
     thread: row.thread,
     ...(row.names === undefined ? {} : { names: row.names }),
     fit: row.fit,
-    status: row.snippet ? 'found' : 'heard',
+    status: row.snippet ? 'unread' : 'heard',
     text: '',
     operatorAsked: !row.snippet,
     heardAt: now,

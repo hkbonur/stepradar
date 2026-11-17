@@ -27,9 +27,9 @@ const NO_DRAFT: Record<Exclude<WaitingComment['answer']['kind'], 'draft'>, strin
  * Let go, which lets it go after a few seconds that Undo can take back.
  */
 export function CommentRow(props: { row: WaitingComment; isNew: boolean; onDone: (message: string, focusStatus: boolean) => void }) {
-  const dismiss = useMutation(api.private.comments.dismiss)
+  const letGoOf = useMutation(api.private.comments.letGo)
   const card = React.useRef<HTMLElement>(null)
-  const actions = useCardActions<'dismiss'>(card, props.onDone)
+  const actions = useCardActions<'let_go'>(card, props.onDone)
   const { comment, account, answer } = props.row
   const who = handleOf({ platform: account.platform, handle: comment.author.handle })
   const done = `Let ${who}'s comment go.`
@@ -44,7 +44,7 @@ export function CommentRow(props: { row: WaitingComment; isNew: boolean; onDone:
   }
   if (actions.leaving !== null) {
     return (
-      <UndoRow ref={card} label={`Comment from ${who}`} message={actions.leaving} busy={actions.busy('dismiss')} onUndo={actions.undo} />
+      <UndoRow ref={card} label={`Comment from ${who}`} message={actions.leaving} busy={actions.busy('let_go')} onUndo={actions.undo} />
     )
   }
 
@@ -58,7 +58,7 @@ export function CommentRow(props: { row: WaitingComment; isNew: boolean; onDone:
         <div className="rounded-lg bg-paper-warm px-3 py-2">
           <p className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-ash">
             <span className="font-mono text-graphite">{who}</span>
-            <span>· {comment.inReplyTo === undefined ? 'Named the account' : 'Answered its post'}</span>
+            <span>· {comment.inReplyTo === undefined ? 'Named the account' : 'Answered its item'}</span>
             <a href={comment.url} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink">
               {relativeTime(comment.postedAt)}
               <span className="sr-only">, open the comment</span>
@@ -70,7 +70,7 @@ export function CommentRow(props: { row: WaitingComment; isNew: boolean; onDone:
       </div>
       <div className="card-band flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-ash">{NO_DRAFT[answer.kind]}</p>
-        <Button size="sm" variant="ghost" onClick={() => actions.later('dismiss', done, () => dismiss({ commentId: comment._id }))}>
+        <Button size="sm" variant="ghost" onClick={() => actions.later('let_go', done, () => letGoOf({ commentId: comment._id }))}>
           Let go
           <span className="sr-only"> of {who}'s comment</span>
         </Button>
