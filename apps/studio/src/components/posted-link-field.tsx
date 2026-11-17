@@ -38,7 +38,7 @@ export function PostedLinkField(props: {
         placeholder={props.placeholder}
         aria-invalid={problem !== null}
         aria-describedby={described}
-        className={cn({ 'h-7 text-xs': props.compact })}
+        className={cn({ 'h-7 text-xs pointer-coarse:h-10 pointer-coarse:text-base': props.compact })}
       />
       {props.hint !== undefined && (
         <span id={`${id}-hint`} className="text-xs text-ash">

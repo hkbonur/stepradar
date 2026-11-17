@@ -15,6 +15,8 @@ import { Alert, Card, Empty, LinkButton, PageHeader, Skeleton, TabNav } from '@/
 import { WeekStrip } from '@/components/week-strip'
 import { cn } from '@/lib/cn'
 import { formatDay, plural, todayKey, weekStart } from '@/lib/format'
+import { useLastVisit } from '@/lib/use-last-visit'
+import { waitingLine, type Waiting } from '@/lib/waiting'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
@@ -50,10 +52,12 @@ function firstTab(today: TodayView): TodayTab {
 
 /**
  * Today (docs/plan.md, "Studio screens"): what the operator does next, from
- * the top. Failures and the checklist as alerts; then the comments that wait
- * for an answer, the reply drafts that deserve the next minute most, the
- * people stuck with a competitor and the posts due today, one tab each, every item its own card; beside them the
- * next steps and how the accounts are doing; under them the week.
+ * the top. The lead says in one sentence what waits; failures and the
+ * checklist as alerts; then the next steps, and the comments that wait for an
+ * answer, the reply drafts that deserve the next minute most, the people
+ * stuck with a competitor and the posts due today, one tab each, every item
+ * its own card; beside them, from 1280px, the next steps above how the
+ * accounts are doing; under them the week.
  */
 function TodayPage() {
   const search = Route.useSearch()
@@ -62,32 +66,42 @@ function TodayPage() {
   const now = useNow(TODAY_CLOCK_MS)
   // The last answer stays while the next hour's loads, so nothing the operator is editing unmounts.
   const today = useStableQuery(api.private.today.view, { now: Math.floor(now / TODAY_STEP_MS) * TODAY_STEP_MS })
+  const lastVisit = useLastVisit()
   const [status, setStatus] = React.useState<string | null>(null)
   const statusRef = React.useRef<HTMLParagraphElement>(null)
   const week = search.week ?? weekStart(todayKey())
-  const onDone = (message: string) => {
+  // A card that left takes focus to its neighbour itself; the status line takes it only when no card is left.
+  const onDone = (message: string, focusStatus: boolean) => {
     setStatus(message)
-    statusRef.current?.focus()
+    if (focusStatus) statusRef.current?.focus()
   }
+  const day = formatDay(todayKey(), { weekday: 'long', month: 'long', day: 'numeric' })
 
   // The first run has no roster: Today has nothing to show, so the operator builds one first.
   if (accounts !== undefined && accounts.length === 0) return <Navigate to="/onboarding" search={{ first: true }} replace />
 
   return (
     <>
-      <PageHeader title="Today" lead={formatDay(todayKey(), { weekday: 'long', month: 'long', day: 'numeric' })} />
+      <PageHeader title="Today" lead={today === undefined ? day : `${day}. ${waitingLine(waitingOf(today))}`} />
       <p ref={statusRef} tabIndex={-1} aria-live="polite" className={cn('text-sm outline-none', { 'mb-4': status !== null })}>
         {status}
       </p>
-      {today === undefined && <Skeleton className="h-96 rounded-xl" />}
       {today !== undefined && <Alerts today={today} />}
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 space-y-4">
-          {today !== undefined && <Inbox today={today} tab={search.tab ?? firstTab(today)} onDone={onDone} />}
+      {/*
+        One column under 1280px: the next steps, the lists, then the rail. From 1280px the lists take the
+        first column and the next steps head the rail, above how the accounts are doing.
+      */}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[auto_1fr]">
+        {today !== undefined && <NextSteps steps={today.nextSteps} />}
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          {today === undefined ? (
+            <InboxSkeleton />
+          ) : (
+            <Inbox today={today} lastVisit={lastVisit} tab={search.tab ?? firstTab(today)} onDone={onDone} />
+          )}
         </div>
         {/* These read their own queries, so they show without waiting for Today's. */}
-        <aside aria-label="How the accounts are doing" className="space-y-4">
-          {today !== undefined && <NextSteps steps={today.nextSteps} />}
+        <aside aria-label="How the accounts are doing" className="space-y-4 xl:col-start-2 xl:row-start-2">
           <HomeOverview />
           <NotificationList />
         </aside>
@@ -95,9 +109,27 @@ function TodayPage() {
       <div className="mt-6">
         <WeekStrip
           week={week}
-          onWeek={(next) => navigate({ search: (prev) => ({ ...prev, week: next === weekStart(todayKey()) ? undefined : next }) })}
+          onWeek={(next) =>
+            navigate({ search: (prev) => ({ ...prev, week: next === weekStart(todayKey()) ? undefined : next }), resetScroll: false })
+          }
         />
       </div>
+    </>
+  )
+}
+
+/** How many of each list wait, as the lead's sentence counts them. */
+function waitingOf(today: TodayView): Waiting {
+  return { comments: today.comments.total, drafts: today.drafts.total, switchers: today.switchers.total, due: today.due.length }
+}
+
+/** The lists' place while Today's first answer loads: the tab row and two cards, so nothing jumps when they arrive. */
+function InboxSkeleton() {
+  return (
+    <>
+      <Skeleton className="h-10" />
+      <Skeleton className="h-64 rounded-xl" />
+      <Skeleton className="h-64 rounded-xl" />
     </>
   )
 }
@@ -105,7 +137,7 @@ function TodayPage() {
 /** What went wrong and what only the operator can do, above everything else: failed posts in red, the checklist in amber. */
 function Alerts(props: { today: TodayView }) {
   const { failed, checklist } = props.today
-  if (failed.length === 0 && checklist === 0) return null
+  if (failed.length === 0 && checklist.total === 0) return null
   return (
     <div className="mb-6 space-y-3">
       {failed.length > 0 && (
@@ -122,27 +154,44 @@ function Alerts(props: { today: TodayView }) {
           </ul>
         </Alert>
       )}
-      {checklist > 0 && (
+      {checklist.total > 0 && (
         <Alert
           tone="warning"
-          title={`${checklist} ${plural(checklist, 'checklist item waits', 'checklist items wait')} on you`}
+          title={`${checklist.total} ${plural(checklist.total, 'checklist item waits', 'checklist items wait')} on you`}
           action={
             <LinkButton to="/checklist" size="sm">
               Open the checklist
             </LinkButton>
           }
         >
-          Steps only you can take: connections, keys, links to paste.
+          {checklist.oldest === null
+            ? 'Steps only you can take: connections, keys, links to paste.'
+            : `The oldest: ${checklist.oldest}${checklist.total > 1 ? `, and ${checklist.total - 1} more.` : ''}`}
         </Alert>
       )}
     </div>
   )
 }
 
-/** The four lists that wait on the operator, one tab each; every panel stays mounted, so a half-edited draft survives a tab switch. */
-function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: string) => void }) {
+/**
+ * The four lists that wait on the operator, one tab each; every panel stays
+ * mounted, so a half-edited draft survives a tab switch, and a switch keeps
+ * the scroll where it is. What arrived since the operator last left Today is
+ * marked new.
+ */
+function Inbox(props: {
+  today: TodayView
+  lastVisit: number | null
+  tab: TodayTab
+  onDone: (message: string, focusStatus: boolean) => void
+}) {
   const { comments, drafts, switchers, due } = props.today
-  const tabLink = (tab: TodayTab) => ({ to: '/' as const, search: (prev: z.infer<typeof searchSchema>) => ({ ...prev, tab }) })
+  const tabLink = (tab: TodayTab) => ({
+    to: '/' as const,
+    search: (prev: z.infer<typeof searchSchema>) => ({ ...prev, tab }),
+    resetScroll: false,
+  })
+  const isNew = (at: number | undefined) => props.lastVisit !== null && at !== undefined && at > props.lastVisit
   return (
     <>
       <TabNav
@@ -163,7 +212,7 @@ function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: strin
       <div hidden={props.tab !== 'comments'} className="space-y-3">
         {comments.total === 0 && <Empty>No comment waits for an answer. A new one shows here and on your devices.</Empty>}
         {comments.shown.map((row) => (
-          <CommentRow key={row.comment._id} row={row} onDone={props.onDone} />
+          <CommentRow key={row.comment._id} row={row} isNew={isNew(row.comment.heardAt)} onDone={props.onDone} />
         ))}
         {comments.total > comments.shown.length && (
           <p className="text-xs text-ash">
@@ -183,6 +232,7 @@ function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: strin
                 <AccountLabel account={row.account} />
               </Link>
             }
+            isNew={isNew(row.reply.writtenAt)}
             onDone={props.onDone}
           />
         ))}
@@ -199,7 +249,7 @@ function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: strin
           </Empty>
         )}
         {switchers.shown.map((row) => (
-          <SwitcherCard key={row.switcher._id} row={row} onDone={props.onDone} />
+          <SwitcherCard key={row.switcher._id} row={row} isNew={isNew(row.switcher.foundAt)} onDone={props.onDone} />
         ))}
         {switchers.total > switchers.shown.length && (
           <p className="text-xs text-ash">
@@ -219,14 +269,17 @@ function Inbox(props: { today: TodayView; tab: TodayTab; onDone: (message: strin
   )
 }
 
-/** At most three things worth doing next (core/steps.ts), each linked to where it is done. */
+/**
+ * At most three things worth doing next (core/steps.ts, the comments step
+ * left out by core/today.ts since the Comments tab lists them), each linked
+ * to where it is done, above the lists on a narrow screen and atop the rail
+ * on a wide one. With none, the card is left out: the lead says what waits.
+ */
 function NextSteps(props: { steps: TodayView['nextSteps'] }) {
+  if (props.steps.length === 0) return null
   return (
-    <Card title="Next steps" count={props.steps.length} flush>
-      {props.steps.length === 0 && (
-        <p className="card-x py-4 text-sm text-ash">Nothing more to do now. The steps come from the numbers as they move.</p>
-      )}
-      <ol className="divide-y divide-mist empty:hidden">
+    <Card title="Next steps" count={props.steps.length} flush className="xl:col-start-2 xl:row-start-1">
+      <ol className="divide-y divide-mist">
         {props.steps.map((step) => (
           <li key={`${step.kind}-${step.accountId}`}>
             <NextStepLink step={step} />
@@ -254,7 +307,7 @@ function NextStepLink(props: { step: NextStep }) {
       href={step.url}
       onClick={open}
       {...(inStudio ? {} : { target: '_blank', rel: 'noreferrer' })}
-      className="flex items-start gap-3 card-x py-3 text-sm outline-none hover:bg-paper-tint focus-visible:bg-paper-tint"
+      className="flex items-start gap-3 card-x py-3 text-sm outline-none hover:bg-paper-tint focus-visible:bg-paper-tint focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset"
     >
       <span className="min-w-0 flex-1">{step.text}</span>
       {inStudio ? (

@@ -5,10 +5,11 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { Link } from '@tanstack/react-router'
 import { AccountLabel } from './account-mark'
+import { LIST_CARD, NewMark, UndoRow } from './list-card'
 import { ReplyEditor } from './reply-editor'
-import { Button, ErrorLine } from './ui'
-import { errorMessage } from '@/lib/errors'
+import { Button, ClampedText, ErrorLine } from './ui'
 import { relativeTime } from '@/lib/format'
+import { useCardActions } from '@/lib/use-card-actions'
 
 type WaitingComment = FunctionReturnType<typeof api.private.today.view>['comments']['shown'][number]
 
@@ -23,52 +24,55 @@ const NO_DRAFT: Record<Exclude<WaitingComment['answer']['kind'], 'draft'>, strin
  * A comment that waits for its answer, as one card: who answered whom, then
  * the answer drafted for it, posted from the same card as any reply, whose
  * Skip lets the comment go too. Where no draft waits, the comment quoted and
- * Let it go, which lets it go.
+ * Let go, which lets it go after a few seconds that Undo can take back.
  */
-export function CommentRow(props: { row: WaitingComment; onDone: (message: string) => void }) {
+export function CommentRow(props: { row: WaitingComment; isNew: boolean; onDone: (message: string, focusStatus: boolean) => void }) {
   const dismiss = useMutation(api.private.comments.dismiss)
-  const [state, setState] = React.useState<{ status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }>({
-    status: 'idle',
-  })
+  const card = React.useRef<HTMLElement>(null)
+  const actions = useCardActions<'dismiss'>(card, props.onDone)
   const { comment, account, answer } = props.row
   const who = handleOf({ platform: account.platform, handle: comment.author.handle })
-  const letGo = async () => {
-    if (state.status === 'saving') return
-    setState({ status: 'saving' })
-    try {
-      await dismiss({ commentId: comment._id })
-      props.onDone(`Let ${who}'s comment go.`)
-    } catch (caught) {
-      setState({ status: 'error', message: errorMessage(caught) })
-    }
-  }
+  const done = `Let ${who}'s comment go.`
   const heading = (
     <Link to="/accounts/$accountId" params={{ accountId: account._id }} className="hover:underline">
       <AccountLabel account={account} />
     </Link>
   )
   // A drafted answer quotes its comment itself, above the editor.
-  if (answer.kind === 'draft') return <ReplyEditor reply={answer.reply} place={account} heading={heading} onDone={props.onDone} />
+  if (answer.kind === 'draft') {
+    return <ReplyEditor reply={answer.reply} place={account} heading={heading} isNew={props.isNew} onDone={props.onDone} />
+  }
+  if (actions.leaving !== null) {
+    return (
+      <UndoRow ref={card} label={`Comment from ${who}`} message={actions.leaving} busy={actions.busy('dismiss')} onUndo={actions.undo} />
+    )
+  }
+
   return (
-    <article className="surface">
+    <article ref={card} tabIndex={-1} aria-label={`Comment from ${who}`} className={LIST_CARD}>
       <div className="card-pad space-y-3">
-        <div className="text-xs">{heading}</div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
+          {heading}
+          {props.isNew && <NewMark />}
+        </div>
         <div className="rounded-lg bg-paper-warm px-3 py-2">
           <p className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-ash">
             <span className="font-mono text-graphite">{who}</span>
             <span>· {comment.inReplyTo === undefined ? 'Named the account' : 'Answered its post'}</span>
             <a href={comment.url} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink">
               {relativeTime(comment.postedAt)}
+              <span className="sr-only">, open the comment</span>
             </a>
           </p>
-          <p className="mt-1 text-sm whitespace-pre-line text-graphite">{comment.text}</p>
+          <ClampedText text={comment.text} lines={4} more="Show the whole comment" className="mt-1 text-sm text-graphite" />
         </div>
-        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+        {actions.state.status === 'error' && <ErrorLine>{actions.state.message}</ErrorLine>}
       </div>
       <div className="card-band flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-ash">{NO_DRAFT[answer.kind]}</p>
-        <Button size="sm" variant="ghost" busy={state.status === 'saving'} onClick={() => void letGo()}>
-          Let it go
+        <Button size="sm" variant="ghost" onClick={() => actions.later('dismiss', done, () => dismiss({ commentId: comment._id }))}>
+          Let go
+          <span className="sr-only"> of {who}'s comment</span>
         </Button>
       </div>
     </article>

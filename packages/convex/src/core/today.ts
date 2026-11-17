@@ -109,11 +109,20 @@ export async function todayView(ctx: Reader, now: number) {
     // The people stuck with a competitor, for the operator to write to (ADR 0007).
     switchers: await waitingSwitchers(ctx),
     due,
-    // What to do next, by the rules (core/steps.ts): the comments are on this page, the rest a link away.
-    nextSteps: nextSteps(await nextStepsInput(ctx, accounts, now), now).slice(0, NEXT_STEPS_SHOWN),
+    // What to do next, by the rules (core/steps.ts), a link away: the comments step is left out, since Today lists them itself.
+    nextSteps: nextSteps(await nextStepsInput(ctx, accounts, now), now)
+      .filter((step) => step.kind !== 'comments')
+      .slice(0, NEXT_STEPS_SHOWN),
     failed,
-    checklist: checklist.length,
+    // The count, and the oldest item's title, so the alert says what kind of step waits.
+    checklist: { total: checklist.length, oldest: oldestTitle(checklist) },
   }
+}
+
+/** The title of the item that has waited longest, or null with none open. */
+function oldestTitle(items: Doc<'checklistItems'>[]): string | null {
+  const [oldest] = [...items].sort((a, b) => a.createdAt - b.createdAt)
+  return oldest === undefined ? null : oldest.title
 }
 
 function commentAnswerOf(

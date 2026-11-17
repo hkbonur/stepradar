@@ -24,8 +24,10 @@ type ButtonSize = 'sm' | 'md'
 /** Shared by Button and LinkButton, so a link that looks like a button is the same size, focus ring and all. */
 function buttonClass(variant: ButtonVariant, size: ButtonSize, className: string | undefined): string {
   return cn(
-    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-fog disabled:cursor-not-allowed disabled:opacity-50',
+    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-ash disabled:cursor-not-allowed disabled:opacity-50',
+    // A finger needs 40px where a pointer needs 28 or 32.
     { 'h-8 px-3 text-sm': size === 'md', 'h-7 px-2.5 text-xs': size === 'sm' },
+    'pointer-coarse:h-10',
     BUTTON[variant],
     className
   )
@@ -143,10 +145,96 @@ export function Pill(props: { tint: StatusTint; children: React.ReactNode; class
   )
 }
 
-/** Takes a `ref` like the element (React 19 passes it as a prop), so the post editor can move focus between parts. */
+/** Whether the browser sizes a textarea to its text by itself (`field-sizing: content`). */
+const SIZES_TO_CONTENT = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
+
+/**
+ * Grows with its text up to 60% of the window, then scrolls (DESIGN.md,
+ * Input / Textarea), so a long draft is read whole instead of through a
+ * three-line slot. A browser without `field-sizing` gets the same from the
+ * text's scroll height. Takes a `ref` like the element (React 19 passes it as
+ * a prop), so the post editor can move focus between parts.
+ */
 export function Textarea(props: React.ComponentProps<'textarea'>) {
-  const { className, ...rest } = props
-  return <textarea {...rest} className={cn('field h-auto min-h-20 resize-y py-2 leading-relaxed', className)} />
+  const { className, ref, ...rest } = props
+  const node = React.useRef<HTMLTextAreaElement | null>(null)
+  React.useLayoutEffect(() => {
+    const field = node.current
+    if (SIZES_TO_CONTENT || field === null) return
+    const fit = () => {
+      field.style.height = 'auto'
+      field.style.height = `${field.scrollHeight + 2}px`
+    }
+    fit()
+    // A field in a hidden tab panel measures nothing; it fits again once it shows, or the window's width moves its lines.
+    let width = field.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth === width) return
+      width = field.clientWidth
+      fit()
+    })
+    observer.observe(field)
+    return () => observer.disconnect()
+  }, [props.value])
+  return (
+    <textarea
+      {...rest}
+      ref={(element) => {
+        node.current = element
+        if (typeof ref === 'function') return ref(element)
+        if (ref) ref.current = element
+        return undefined
+      }}
+      className={cn('field h-auto max-h-[60vh] min-h-20 resize-y py-2 leading-relaxed [field-sizing:content]', className)}
+    />
+  )
+}
+
+/**
+ * Someone else's words, clamped to a few lines with a control that shows
+ * them whole, so a long thread never pushes the operator's own draft off the
+ * screen. The control shows only when the clamp hides something.
+ */
+export function ClampedText(props: { text: string; lines: 4 | 6; more: string; className?: string }) {
+  const [whole, setWhole] = React.useState(false)
+  const [clipped, setClipped] = React.useState(false)
+  const node = React.useRef<HTMLParagraphElement>(null)
+  const id = React.useId()
+  React.useLayoutEffect(() => {
+    const element = node.current
+    if (element === null || whole) return
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [props.text, whole])
+  return (
+    <>
+      <p
+        ref={node}
+        id={id}
+        className={cn(
+          'whitespace-pre-line',
+          { 'line-clamp-4': !whole && props.lines === 4, 'line-clamp-6': !whole && props.lines === 6 },
+          props.className
+        )}
+      >
+        {props.text}
+      </p>
+      {(clipped || whole) && (
+        <button
+          type="button"
+          aria-expanded={whole}
+          aria-controls={id}
+          onClick={() => setWhole((current) => !current)}
+          className="mt-1 inline-flex items-center rounded-sm text-xs font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-10"
+        >
+          {whole ? 'Show less' : props.more}
+        </button>
+      )}
+    </>
+  )
 }
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
@@ -348,7 +436,7 @@ export function Collapsible(props: {
     <details open={props.defaultOpen} className={cn('group', props.className)}>
       <summary
         className={cn(
-          'flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-fog [&::-webkit-details-marker]:hidden',
+          'flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden',
           { 'rounded-md py-1': !props.inset, 'card-x py-3 hover:bg-paper-tint': props.inset }
         )}
       >
@@ -384,9 +472,22 @@ export interface TabItem {
  * hairline track with the current view raised on paper.
  */
 export function TabNav(props: { label: string; items: TabItem[]; segmented?: boolean; className?: string }) {
+  const nav = React.useRef<HTMLElement>(null)
+  const current = props.items.find((item) => item.current)?.key
+  // On a phone the row is wider than the screen: the current tab is scrolled into it, so a view opened by its address shows which it is.
+  React.useLayoutEffect(() => {
+    const row = nav.current
+    const tab = row?.querySelector('[aria-current="page"]')
+    if (!row || !tab) return
+    const edge = 16
+    const box = row.getBoundingClientRect()
+    const at = tab.getBoundingClientRect()
+    if (at.right > box.right) row.scrollLeft += at.right - box.right + edge
+    else if (at.left < box.left) row.scrollLeft -= box.left - at.left + edge
+  }, [current])
   if (props.segmented) {
     return (
-      <nav aria-label={props.label} className={cn('max-w-full overflow-x-auto', props.className)}>
+      <nav ref={nav} aria-label={props.label} className={cn('max-w-full overflow-x-auto', props.className)}>
         <ul className="flex w-max gap-0.5 rounded-lg bg-hairline-strong p-0.5">
           {props.items.map((item) => (
             <li key={item.key}>
@@ -394,7 +495,7 @@ export function TabNav(props: { label: string; items: TabItem[]; segmented?: boo
                 {...item.link}
                 aria-current={item.current ? 'page' : undefined}
                 className={cn(
-                  'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-fog',
+                  'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ash',
                   { 'bg-paper text-ink shadow-[0_1px_2px_0_oklch(0%_0_0/0.08)]': item.current, 'text-ash hover:text-ink': !item.current }
                 )}
               >
@@ -408,7 +509,12 @@ export function TabNav(props: { label: string; items: TabItem[]; segmented?: boo
     )
   }
   return (
-    <nav aria-label={props.label} className={cn('-mx-1 overflow-x-auto border-b border-mist', props.className)}>
+    // Clipped vertically, so the current rule's -1px overlap never adds a scrollbar; on a phone the row scrolls sideways and fades at the edge while more of it waits.
+    <nav
+      ref={nav}
+      aria-label={props.label}
+      className={cn('-mx-1 scroll-fade-x overflow-x-auto overflow-y-hidden border-b border-mist [scrollbar-width:none]', props.className)}
+    >
       <ul className="flex min-w-max gap-1 px-1">
         {props.items.map((item) => (
           <li key={item.key}>
@@ -416,7 +522,7 @@ export function TabNav(props: { label: string; items: TabItem[]; segmented?: boo
               {...item.link}
               aria-current={item.current ? 'page' : undefined}
               className={cn(
-                '-mb-px flex h-10 items-center gap-2 border-b-2 px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-fog',
+                '-mb-px flex h-10 items-center gap-2 border-b-2 px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset',
                 { 'border-ink text-ink': item.current, 'border-transparent text-ash hover:text-ink': !item.current }
               )}
             >

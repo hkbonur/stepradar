@@ -5,51 +5,56 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { Link } from '@tanstack/react-router'
 import { AccountLabel } from './account-mark'
-import { Button, ErrorLine, ExternalLinkButton, Pill, Textarea } from './ui'
-import { errorMessage } from '@/lib/errors'
+import { LIST_CARD, NewMark, UndoRow } from './list-card'
+import { Button, ClampedText, ErrorLine, ExternalLinkButton, Pill, Textarea } from './ui'
 import { relativeTime } from '@/lib/format'
+import { useCardActions } from '@/lib/use-card-actions'
 
 type SwitcherRow = FunctionReturnType<typeof api.private.today.view>['switchers']['shown'][number]
 
 type SwitcherAction = 'contacted' | 'dismiss' | 'draft'
-
-type SaveState = { status: 'idle' } | { status: 'saving'; action: SwitcherAction } | { status: 'error'; message: string }
 
 /**
  * Someone the listener found stuck with a competitor (ADR 0007), as one
  * card: who, which competitor and what they are stuck on, their post quoted
  * with a link to it, and their page, where the operator writes to them by
  * hand. The writer drafts a message only when the operator asks; Contacted
- * and Let go take them off Today.
+ * takes them off Today, and so does Let go, after a few seconds that Undo can
+ * take back.
  */
-export function SwitcherCard(props: { row: SwitcherRow; onDone: (message: string) => void }) {
+export function SwitcherCard(props: { row: SwitcherRow; isNew: boolean; onDone: (message: string, focusStatus: boolean) => void }) {
   const contacted = useMutation(api.private.switchers.contacted)
   const dismiss = useMutation(api.private.switchers.dismiss)
   const draftMessage = useAction(api.private.switchers.draftMessage)
-  const [state, setState] = React.useState<SaveState>({ status: 'idle' })
+  const card = React.useRef<HTMLElement>(null)
+  const actions = useCardActions<SwitcherAction>(card, props.onDone)
+  const id = React.useId()
   const { switcher, account, who, profileUrl } = props.row
-  const run = async (action: SwitcherAction, send: () => Promise<unknown>, done: string | null) => {
-    if (state.status === 'saving') return
-    setState({ status: 'saving', action })
-    try {
-      await send()
-      setState({ status: 'idle' })
-      if (done !== null) props.onDone(done)
-    } catch (caught) {
-      setState({ status: 'error', message: errorMessage(caught) })
-    }
+  const letGo = `Let ${who} go.`
+  if (actions.leaving !== null) {
+    return (
+      <UndoRow
+        ref={card}
+        label={`${who}, stuck with ${switcher.stuckWith.competitor}`}
+        message={actions.leaving}
+        busy={actions.busy('dismiss')}
+        onUndo={actions.undo}
+      />
+    )
   }
-  const busy = (action: SwitcherAction) => state.status === 'saving' && state.action === action
   return (
-    <article className="surface">
+    <article ref={card} tabIndex={-1} aria-labelledby={id} className={LIST_CARD}>
       <div className="card-pad space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <Link to="/accounts/$accountId" params={{ accountId: account._id }} className="hover:underline">
             <AccountLabel account={account} />
           </Link>
-          <Pill tint="alert-amber">Stuck with {switcher.stuckWith.competitor}</Pill>
+          <span className="flex items-center gap-2">
+            {props.isNew && <NewMark />}
+            <Pill tint="alert-amber">Stuck with {switcher.stuckWith.competitor}</Pill>
+          </span>
         </div>
-        <p className="text-sm">
+        <p id={id} className="text-sm">
           <span className="font-medium">{switcher.author.name}</span> <span className="font-mono text-xs text-ash">{who}</span>:{' '}
           {switcher.stuckWith.problem}
         </p>
@@ -63,16 +68,17 @@ export function SwitcherCard(props: { row: SwitcherRow; onDone: (message: string
               className="underline decoration-fog hover:text-ink hover:decoration-ink"
             >
               {relativeTime(switcher.postedAt)}
+              <span className="sr-only">, open their post</span>
             </a>
           </p>
-          {switcher.title && <p className="mt-1 text-sm font-medium">{switcher.title}</p>}
-          <p className="mt-1 line-clamp-6 text-sm whitespace-pre-line text-graphite">{switcher.text}</p>
+          {switcher.title && <h3 className="mt-1 text-sm font-medium">{switcher.title}</h3>}
+          <ClampedText text={switcher.text} lines={6} more="Show the whole post" className="mt-1 text-sm text-graphite" />
         </div>
         {switcher.message !== undefined && (
           // A new draft replaces what the operator typed into the last one.
           <MessageDraft key={switcher.message.draftedAt} text={switcher.message.text} to={who} />
         )}
-        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+        {actions.state.status === 'error' && <ErrorLine>{actions.state.message}</ErrorLine>}
       </div>
       <div className="card-band flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
@@ -86,27 +92,25 @@ export function SwitcherCard(props: { row: SwitcherRow; onDone: (message: string
           <Button
             size="sm"
             variant="outline"
-            busy={busy('draft')}
-            onClick={() => void run('draft', () => draftMessage({ switcherId: switcher._id }), null)}
+            busy={actions.busy('draft')}
+            onClick={() => void actions.run('draft', () => draftMessage({ switcherId: switcher._id }), null)}
           >
             {switcher.message === undefined ? 'Draft a message' : 'Draft again'}
           </Button>
         </div>
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            busy={busy('dismiss')}
-            onClick={() => void run('dismiss', () => dismiss({ switcherId: switcher._id }), `Let ${who} go.`)}
-          >
+          <Button size="sm" variant="ghost" onClick={() => actions.later('dismiss', letGo, () => dismiss({ switcherId: switcher._id }))}>
             Let go
+            <span className="sr-only"> of {who}</span>
           </Button>
           <Button
             size="sm"
-            busy={busy('contacted')}
-            onClick={() => void run('contacted', () => contacted({ switcherId: switcher._id }), `Marked ${who} as contacted.`)}
+            variant="primary"
+            busy={actions.busy('contacted')}
+            onClick={() => void actions.run('contacted', () => contacted({ switcherId: switcher._id }), `Marked ${who} as contacted.`)}
           >
             Contacted
+            <span className="sr-only"> {who}</span>
           </Button>
         </div>
       </div>
@@ -141,6 +145,7 @@ function MessageDraft(props: { text: string; to: string }) {
       <div className="flex items-center gap-3">
         <Button size="sm" variant="outline" onClick={() => void copy()}>
           {copied ? 'Copied' : 'Copy'}
+          <span className="sr-only"> your message to {props.to}</span>
         </Button>
         <p className="text-xs text-ash">Many communities treat an unasked product message as spam: read their rules first.</p>
       </div>

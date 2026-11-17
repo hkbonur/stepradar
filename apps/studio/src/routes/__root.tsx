@@ -374,6 +374,13 @@ function RootComponent() {
   if (onSetup) return <SetupLayout />
   return (
     <div className="flex min-h-dvh bg-canvas">
+      {/* The first stop for the keyboard, shown only once focused: past the sidebar's nav and roster, straight to the page. */}
+      <a
+        href="#page"
+        className="sr-only z-30 rounded-lg bg-ink px-3 py-2 text-sm font-medium text-paper focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to the page
+      </a>
       {narrow ? (
         <div className="w-14 shrink-0">
           <Sidebar
@@ -388,7 +395,7 @@ function RootComponent() {
       {open && (
         <button type="button" aria-label="Close the menu" className="fixed inset-0 z-20 bg-ink/20" onClick={() => setDrawer(false)} />
       )}
-      <main className="min-w-0 flex-1">
+      <main id="page" tabIndex={-1} className="min-w-0 flex-1 outline-none">
         <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6">
           <Outlet />
         </div>

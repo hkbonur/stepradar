@@ -72,11 +72,12 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
   const data = props.data
   const platform = data.account.platform
   // One status line for the page: marking posted, skipping or asking moves the card the button sat in to another tab.
+  // A reply card hands focus to its neighbour itself and asks the line to take it only when no card is left.
   const statusRef = React.useRef<HTMLParagraphElement>(null)
   const [status, setStatus] = React.useState<string | null>(null)
-  const onDone = (message: string) => {
+  const onDone = (message: string, focusStatus = true) => {
     setStatus(message)
-    statusRef.current?.focus()
+    if (focusStatus) statusRef.current?.focus()
   }
   const all = [...data.waiting, ...data.beingWritten, ...data.posted, ...data.skipped]
   const counts: Record<RepliesView, number> = {
@@ -112,7 +113,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
           <div hidden={props.view !== 'waiting'} className="space-y-3">
             {data.waiting.length === 0 && <Empty>Nothing waits for you. The listener looks for threads to answer every hour.</Empty>}
             {data.waiting.map((reply) => (
-              <ReplyEditor key={reply._id} reply={reply} place={data.account} onDone={onDone} />
+              <ReplyEditor key={reply._id} reply={reply} place={data.account} isNew={false} onDone={onDone} />
             ))}
           </div>
           {/* What the writer has not drafted yet: it drafts within the day's budget, so the rest waits for tomorrow's. */}

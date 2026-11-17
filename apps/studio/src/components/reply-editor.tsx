@@ -7,7 +7,6 @@ import {
   handleOf,
   type Platform,
   type PlatformPlace,
-  placeLabel,
   PLATFORM_DRAFT_SHAPES,
   REPLY_LIMITS,
   platformLength,
@@ -20,9 +19,11 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { CharacterCounter } from './character-counter'
 import { PostedLinkField } from './posted-link-field'
-import { Button, ErrorLine, ExternalLinkButton, Textarea } from './ui'
-import { errorMessage } from '@/lib/errors'
+import { LIST_CARD, NewMark, UndoRow } from './list-card'
+import { Button, ClampedText, ErrorLine, ExternalLinkButton, Textarea } from './ui'
 import { formatCount, relativeTime } from '@/lib/format'
+import { useKeptText } from '@/lib/use-kept-text'
+import { useCardActions } from '@/lib/use-card-actions'
 
 /**
  * A reply draft as the replies page and Today show it: the thread it
@@ -40,17 +41,22 @@ export function answering(thread: ReplyRow['thread'], platform: Platform): strin
 /**
  * The thread a reply answers, quoted: who wrote it and its reach, where it
  * came from, when it was posted, and a link to it on its platform; what
- * nothing read (a pasted thread's author or time) is left out.
+ * nothing read (a pasted thread's author or time) is left out, and so is a
+ * reach of nothing. Its text is clamped to four lines with Show the whole
+ * thread, so the draft under it stays in view; a title that only repeats the
+ * text's start (a pasted thread or a comment, titled by their first words) is
+ * left out.
  */
 export function ThreadQuote(props: { reply: ReplyRow; platform: Platform }) {
   const thread = props.reply.thread
+  const title = thread.title !== null && !thread.text.startsWith(thread.title) ? thread.title : null
   return (
     <div className="rounded-lg bg-paper-warm px-3 py-2">
       <p className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-ash">
         {thread.author && <span className="font-medium text-graphite">{thread.author.name}</span>}
         {thread.author && <span className="font-mono">{handleOf({ platform: props.platform, handle: thread.author.handle })}</span>}
         {thread.community && <span>{communityLabel(props.platform, thread.community)}</span>}
-        {thread.reach !== null && (
+        {thread.reach !== null && thread.reach > 0 && (
           <span>
             <span className="tabular">{formatCount(thread.reach)}</span> {REACH_LABELS[props.platform]}
           </span>
@@ -59,10 +65,11 @@ export function ThreadQuote(props: { reply: ReplyRow; platform: Platform }) {
         {props.reply.pillar && <span>· {props.reply.pillar}</span>}
         <a href={thread.url} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink hover:decoration-ink">
           {thread.postedAt === null ? 'Open thread' : relativeTime(thread.postedAt)}
+          {thread.postedAt !== null && <span className="sr-only">, open the thread</span>}
         </a>
       </p>
-      {thread.title && <p className="mt-1 text-sm font-medium">{thread.title}</p>}
-      <p className="mt-1 text-sm whitespace-pre-line text-graphite">{thread.text}</p>
+      {title !== null && <h3 className="mt-1 text-sm font-medium">{title}</h3>}
+      <ClampedText text={thread.text} lines={4} more="Show the whole thread" className="mt-1 text-sm text-graphite" />
     </div>
   )
 }
@@ -74,15 +81,18 @@ const SHAPE_LABELS: Record<DraftShape, (author: string) => string> = {
   points: (author) => `Talking points for your comment to ${author}`,
 }
 
-/** Why the draft has its shape, under the field. */
+/** Why the draft has its shape, under the field: one line, since every card on Today repeats it. */
 const SHAPE_HINTS: Record<DraftShape, string> = {
   text: 'Ready to post as it stands, or edited.',
-  rewrite: 'Many subreddits and forums remove text that reads machine-written: post it in your own words, then paste what you posted here.',
-  points: 'Hacker News removes generated comments: write the comment yourself from these points, then paste what you posted here.',
+  rewrite: 'Subreddits and forums remove text that reads machine-written: post your own words, then paste them here.',
+  points: 'Hacker News removes generated comments: write yours from these points, then paste it here.',
 }
 
-type EditorAction = 'posted' | 'skip'
-type EditorState = { status: 'idle' } | { status: 'saving'; action: EditorAction } | { status: 'error'; message: string }
+/** A limit at most this long can be met by a reply, so its counter shows from the first character; a longer one shows only near it. */
+const COUNTED_FROM_START = 1_250
+
+/** How near a long limit a draft must come before its counter shows. */
+const COUNTER_NEAR = 0.8
 
 /**
  * A draft the operator posts by hand, as one card: the thread it answers, the
@@ -90,22 +100,31 @@ type EditorState = { status: 'idle' } | { status: 'saving'; action: EditorAction
  * platform's rule, its problems as the operator types, then a band of actions:
  * Open thread and Copy (each stamps when the draft was opened), the link to it
  * once posted, I posted it, which records the words as they stand (ADR 0004),
- * and Skip, which passes on it.
+ * and Skip, which passes on it after a few seconds that Undo can take back.
+ * The operator's edits are kept in the browser until the draft goes out or is
+ * passed on. When the card leaves the list, focus moves to the card next to
+ * it (`onDone`'s second argument asks the page's status line to take it when
+ * none is left).
  */
 export function ReplyEditor(props: {
   reply: ReplyRow
   place: PlatformPlace
   /** One line above the thread: whose it is, or who answered whom. */
   heading?: React.ReactNode
-  onDone: (message: string) => void
+  /** Written since the operator last left Today; never on the replies page, which keeps no visit. */
+  isNew: boolean
+  onDone: (message: string, focusStatus: boolean) => void
 }) {
   const platform = props.place.platform
   const markPosted = useMutation(api.private.replies.markPosted)
   const skip = useMutation(api.private.replies.skip)
-  const [text, setText] = React.useState(props.reply.text)
-  const [url, setUrl] = React.useState('')
-  const [state, setState] = React.useState<EditorState>({ status: 'idle' })
+  const [text, setText, forgetText] = useKeptText(`reply-text:${props.reply._id}`, props.reply.text)
+  const [url, setUrl, forgetUrl] = useKeptText(`reply-link:${props.reply._id}`, '')
+  const card = React.useRef<HTMLElement>(null)
+  const actions = useCardActions<'posted' | 'skip'>(card, props.onDone)
+  const [copied, setCopied] = React.useState(false)
   const id = React.useId()
+  const labelId = `${id}-label`
   const counterId = `${id}-counter`
   const problemsId = `${id}-problems`
   const hintId = `${id}-hint`
@@ -113,46 +132,51 @@ export function ReplyEditor(props: {
   const problems = replyProblems(text, platform)
   const linkInvalid = parsePostedLink(props.place, url).kind === 'invalid'
   const shape = PLATFORM_DRAFT_SHAPES[platform]
+  const length = platformLength(text, platform)
+  const limit = REPLY_LIMITS[platform]
+  const counted = limit <= COUNTED_FROM_START || length >= limit * COUNTER_NEAR
   const opened = useMutation(api.private.replies.opened)
   const stampOpened = () => void opened({ replyId: props.reply._id })
   const copy = async () => {
     await navigator.clipboard.writeText(text)
+    setCopied(true)
     stampOpened()
   }
   const author = answering(props.reply.thread, platform)
-  const run = async (action: EditorAction, send: () => Promise<unknown>, done: string) => {
-    if (state.status === 'saving') return
-    setState({ status: 'saving', action })
-    try {
-      await send()
-      setState({ status: 'idle' })
-      props.onDone(done)
-    } catch (caught) {
-      setState({ status: 'error', message: errorMessage(caught) })
-    }
+  // The edits are kept until the draft goes out or is passed on.
+  const forget = () => {
+    forgetText()
+    forgetUrl()
   }
+  // Passing on a comment's answer lets the comment go with it (shared COMMENT_STATUS_OF_ANSWER).
+  const skipped =
+    props.reply.origin === 'comment' || props.reply.origin === 'mention' ? `Let ${author}'s comment go.` : `Skipped ${author}'s post.`
+  if (actions.leaving !== null) {
+    return <UndoRow ref={card} label={`Reply to ${author}`} message={actions.leaving} busy={actions.busy('skip')} onUndo={actions.undo} />
+  }
+
   return (
-    <article className="surface">
+    <article ref={card} tabIndex={-1} aria-labelledby={labelId} className={LIST_CARD}>
       <div className="card-pad space-y-3">
-        {props.heading !== undefined && <div className="text-xs">{props.heading}</div>}
+        <ReplyMeta heading={props.heading} isNew={props.isNew} openedAt={props.reply.openedAt} />
         <ThreadQuote reply={props.reply} platform={platform} />
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-3">
-            <label htmlFor={id} className="text-xs font-medium text-graphite">
+            <label id={labelId} htmlFor={id} className="text-xs font-medium text-graphite">
               {SHAPE_LABELS[shape](author)}
               {props.reply.operatorAsked && <span className="font-normal text-ash"> · you asked for this one</span>}
             </label>
-            <CharacterCounter id={counterId} length={platformLength(text, platform)} limit={REPLY_LIMITS[platform]} />
+            {counted && <CharacterCounter id={counterId} length={length} limit={limit} />}
           </div>
           <Textarea
             id={id}
             value={text}
-            aria-describedby={`${hintId} ${counterId} ${problemsId}`}
-            aria-invalid={problems.length > 0 || state.status === 'error'}
+            aria-describedby={`${hintId} ${counted ? `${counterId} ` : ''}${problemsId}`}
+            aria-invalid={problems.length > 0 || actions.state.status === 'error'}
             onChange={(event) => {
               setText(event.target.value)
-              // The refusal was about the words; new words make it stale.
-              if (state.status === 'error') setState({ status: 'idle' })
+              setCopied(false)
+              actions.clearError()
             }}
           />
           {/* What the judge found the draft adds to its thread, or its doubt about a reply the operator asked for. */}
@@ -170,7 +194,7 @@ export function ReplyEditor(props: {
             ))}
           </ul>
         </div>
-        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+        {actions.state.status === 'error' && <ErrorLine>{actions.state.message}</ErrorLine>}
       </div>
       {/* The actions, on their own band: open and copy at the left, then say it went out. */}
       <div className="card-band space-y-2">
@@ -181,12 +205,14 @@ export function ReplyEditor(props: {
         <div className="flex flex-wrap items-start gap-2">
           <ExternalLinkButton href={props.reply.thread.url} size="sm" variant="ghost" onClick={stampOpened}>
             Open thread
+            <span className="sr-only"> {author} wrote</span>
             <ArrowSquareOutIcon aria-hidden size={12} />
           </ExternalLinkButton>
           {/* Talking points are for writing from, not for pasting. */}
           {shape !== 'points' && (
             <Button size="sm" variant="outline" onClick={() => void copy()}>
-              Copy
+              {copied ? 'Copied' : 'Copy'}
+              <span className="sr-only"> your reply to {author}</span>
             </Button>
           )}
           <PostedLinkField
@@ -195,40 +221,60 @@ export function ReplyEditor(props: {
             showLabel={false}
             value={url}
             onChange={setUrl}
-            placeholder={`Link to your reply on ${placeLabel(props.place)} (optional)`}
+            placeholder="Link to your reply (optional)"
             compact
             className="min-w-56 flex-1"
           />
           <Button
             size="sm"
             variant="primary"
-            busy={state.status === 'saving' && state.action === 'posted'}
+            busy={actions.busy('posted')}
             disabled={problems.length > 0 || linkInvalid}
             onClick={() =>
-              void run('posted', () => markPosted({ replyId: props.reply._id, text, url }), `Marked your reply to ${author} posted.`)
-            }
-          >
-            I posted it
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            busy={state.status === 'saving' && state.action === 'skip'}
-            onClick={() =>
-              void run(
-                'skip',
-                () => skip({ replyId: props.reply._id }),
-                // Passing on a comment's answer lets the comment go with it (shared COMMENT_STATUS_OF_ANSWER).
-                props.reply.origin === 'comment' || props.reply.origin === 'mention'
-                  ? `Let ${author}'s comment go.`
-                  : `Skipped ${author}'s post.`
+              void actions.run(
+                'posted',
+                () => markPosted({ replyId: props.reply._id, text, url }).then(forget),
+                `Marked your reply to ${author} posted.`
               )
             }
           >
+            I posted it
+            <span className="sr-only">: your reply to {author}</span>
+          </Button>
+          {/* Set apart from I posted it, and taken back by Undo for a few seconds, since a slip here passes on a judged draft. */}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="sm:ml-2"
+            onClick={() => actions.later('skip', skipped, () => skip({ replyId: props.reply._id }).then(forget))}
+          >
             Skip
+            <span className="sr-only">
+              {' '}
+              {author}'s {props.reply.origin === 'comment' || props.reply.origin === 'mention' ? 'comment' : 'post'}
+            </span>
           </Button>
         </div>
       </div>
     </article>
+  )
+}
+
+/**
+ * The line above the thread: whose card it is (the heading), and at the
+ * right whether it is new since the operator last left Today and when its
+ * thread was opened or its draft copied, so a second look knows what it
+ * already read.
+ */
+function ReplyMeta(props: { heading: React.ReactNode; isNew: boolean; openedAt: number | undefined }) {
+  if (props.heading === undefined && !props.isNew && props.openedAt === undefined) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+      {props.heading ?? <span />}
+      <span className="flex items-center gap-2 text-ash">
+        {props.isNew && <NewMark />}
+        {props.openedAt !== undefined && <span>Opened {relativeTime(props.openedAt)}</span>}
+      </span>
+    </div>
   )
 }

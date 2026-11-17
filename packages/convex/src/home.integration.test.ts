@@ -11,7 +11,10 @@ describe('home overview', () => {
 
     // What waits on the operator is Today: the seed's open checklist and its reply drafts are there.
     const today = await t.query(api.private.today.view, { now: Date.now() })
-    expect(today.checklist).toBe((await t.query(api.private.checklist.list, {})).filter((item) => item.status === 'open').length)
+    const open = (await t.query(api.private.checklist.list, {})).filter((item) => item.status === 'open')
+    expect(today.checklist.total).toBe(open.length)
+    // The alert names the item that has waited longest.
+    expect(today.checklist.oldest).toBe([...open].sort((a, b) => a.createdAt - b.createdAt)[0]?.title ?? null)
     // The seed has no comment rows, so every reply draft is in Today's list, its mention's answer among them.
     const drafts = await t.run(async (ctx) => (await ctx.db.query('replies').collect()).filter((reply) => reply.status === 'draft'))
     expect(today.drafts.total).toBe(drafts.length)

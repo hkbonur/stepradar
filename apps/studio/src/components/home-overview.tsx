@@ -4,6 +4,7 @@ import { ACCOUNT_REACH_LABELS } from '@stepradar/shared'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
+import React from 'react'
 import { AccountMark } from './account-mark'
 import { Card, Skeleton } from './ui'
 import { formatCount, relativeTime } from '@/lib/format'
@@ -14,25 +15,69 @@ const ROW_LINK = 'underline decoration-fog underline-offset-2 hover:decoration-i
 
 /**
  * Today's rail: how each account moved over the last week, what each reached
- * over the report's window, and what the accounts changed on their own this
- * week, each its own card; what waits on the operator is Today itself.
+ * over the report's window, and the accounts' journals this week, each its
+ * own card; what waits on the operator is Today itself. While no account has
+ * a number read, the two number cards are one line, and an account with
+ * nothing read is named once under the rows that have numbers.
  */
 export function HomeOverview() {
   const overview = useQuery(api.private.home.overview, {})
   if (overview === undefined) return <Skeleton className="h-64 rounded-xl" />
+  const nothingRead =
+    overview.growth.accounts.every((row) => !growthRead(row)) && overview.reached.accounts.every((row) => row.reach === null)
   return (
     <>
-      <Growth growth={overview.growth} />
-      <Reached reached={overview.reached} />
+      {nothingRead ? (
+        <Card title={`Reached, last ${overview.reached.days} days`} actions={<ReportsLink />}>
+          <p className="text-sm text-ash">
+            {overview.reached.accounts.length === 0 ? 'No account yet.' : 'Nothing read yet for any account.'}
+          </p>
+        </Card>
+      ) : (
+        <>
+          <Growth growth={overview.growth} />
+          <Reached reached={overview.reached} />
+        </>
+      )}
       <Changes changes={overview.changes} />
     </>
+  )
+}
+
+function ReportsLink() {
+  return (
+    <Link to="/reports" className={`text-xs text-ash ${ROW_LINK}`}>
+      Reports
+    </Link>
+  )
+}
+
+/** Whether a growth row has a number to show: its platform counts clicks or reach, and both weeks were read. */
+function growthRead(row: Overview['growth']['accounts'][number]): boolean {
+  return row.clicks !== null || row.gained !== null
+}
+
+/** The accounts with nothing read, named once in one ash line instead of a "not read" row each. */
+function NotReadLine(props: { accounts: Overview['reached']['accounts'][number]['account'][] }) {
+  if (props.accounts.length === 0) return null
+  return (
+    <li className="text-xs text-ash">
+      Nothing read yet for{' '}
+      {props.accounts.map((account, index) => (
+        <React.Fragment key={account._id}>
+          {index > 0 && (index === props.accounts.length - 1 ? ' and ' : ', ')}
+          <AccountName account={account} />
+        </React.Fragment>
+      ))}
+      .
+    </li>
   )
 }
 
 function Changes(props: { changes: Overview['changes'] }) {
   const { changes } = props
   return (
-    <Card title="Changed on their own" description="This week, by the analyst and the researcher.">
+    <Card title="Journal" description="This week's changes to the accounts' strategy, by the analyst and the researcher.">
       {changes.count === 0 && <p className="text-sm text-ash">Nothing yet. Each account reviews its strategy on Mondays.</p>}
       <ul className="space-y-3 text-sm empty:hidden">
         {changes.entries.map((entry) => (
@@ -81,7 +126,7 @@ function Growth(props: { growth: Overview['growth'] }) {
     >
       {growth.accounts.length === 0 && <p className="text-sm text-ash">No account yet.</p>}
       <ul className="space-y-3 text-sm empty:hidden">
-        {growth.accounts.map((row) => (
+        {growth.accounts.filter(growthRead).map((row) => (
           <li key={row.account._id} className="min-w-0">
             <Link to="/reports/$accountId" params={{ accountId: row.account._id }} className="font-medium hover:underline">
               <AccountName account={row.account} />
@@ -92,10 +137,10 @@ function Growth(props: { growth: Overview['growth'] }) {
               {row.gained !== null && (
                 <Moved now={row.gained} before={row.before.gained} unit={ACCOUNT_REACH_LABELS[row.account.platform].toLowerCase()} signed />
               )}
-              {row.clicks === null && row.gained === null && <span className="text-ash">Nothing read yet.</span>}
             </p>
           </li>
         ))}
+        <NotReadLine accounts={growth.accounts.filter((row) => !growthRead(row)).map((row) => row.account)} />
       </ul>
     </Card>
   )
@@ -105,28 +150,24 @@ function Growth(props: { growth: Overview['growth'] }) {
 function Reached(props: { reached: Overview['reached'] }) {
   const { reached } = props
   return (
-    <Card
-      title={`Reached, last ${reached.days} days`}
-      actions={
-        <Link to="/reports" className={`text-xs text-ash ${ROW_LINK}`}>
-          Reports
-        </Link>
-      }
-    >
+    <Card title={`Reached, last ${reached.days} days`} actions={<ReportsLink />}>
       {reached.accounts.length === 0 && <p className="text-sm text-ash">No account yet.</p>}
       <ul className="space-y-2 text-sm empty:hidden">
-        {reached.accounts.map((row) => (
-          <li key={row.account._id} className="tabular grid grid-cols-[auto_1fr_auto] items-center gap-2">
-            <AccountMark platform={row.account.platform} size={20} state="idle" />
-            <Link to="/reports/$accountId" params={{ accountId: row.account._id }} className="truncate hover:underline">
-              <AccountName account={row.account} />
-            </Link>
-            <span className={row.reach === null ? 'text-ash' : undefined}>
-              {row.reach === null ? 'not read' : `${formatCount(row.reach)} ${row.reachLabel.toLowerCase()}`}
-              {row.clicks !== null && <span className="ml-2 text-xs text-ash">{formatCount(row.clicks)} clicks</span>}
-            </span>
-          </li>
-        ))}
+        {reached.accounts
+          .filter((row) => row.reach !== null)
+          .map((row) => (
+            <li key={row.account._id} className="tabular grid grid-cols-[auto_1fr_auto] items-center gap-2">
+              <AccountMark platform={row.account.platform} size={20} state="idle" />
+              <Link to="/reports/$accountId" params={{ accountId: row.account._id }} className="truncate hover:underline">
+                <AccountName account={row.account} />
+              </Link>
+              <span>
+                {row.reach === null ? null : `${formatCount(row.reach)} ${row.reachLabel.toLowerCase()}`}
+                {row.clicks !== null && <span className="ml-2 text-xs text-ash">{formatCount(row.clicks)} clicks</span>}
+              </span>
+            </li>
+          ))}
+        <NotReadLine accounts={reached.accounts.filter((row) => row.reach === null).map((row) => row.account)} />
       </ul>
       {reached.mock && <p className="mt-2 text-xs text-ash">Mock numbers.</p>}
     </Card>
