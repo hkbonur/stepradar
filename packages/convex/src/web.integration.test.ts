@@ -96,5 +96,12 @@ describe('the community finder', () => {
     ])
     expect(found.places[0]?.buyers).toBeGreaterThan(0)
     expect(found.places[0]?.examples.length).toBeLessThanOrEqual(3)
+
+    // Before any account exists the setup asks for the product alone: the same places, listened in by none.
+    const first = await t.action(api.private.finder.find, {})
+    expect(first.places.map((row) => [row.place, row.listening])).toEqual([
+      [{ kind: 'subreddit', name: 'nocode' }, false],
+      [{ kind: 'forum', host: 'community.example.com' }, false],
+    ])
   })
 })

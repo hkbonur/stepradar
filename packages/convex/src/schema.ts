@@ -30,6 +30,7 @@ import {
   voiceCountsValidator,
   voiceValidator,
   skipWhyValidator,
+  foundOriginValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -63,8 +64,6 @@ export default defineSchema({
     bible: v.string(),
     // How the account says it builds the sponsor (CONTEXT.md, "Affiliation line"); a draft naming the sponsor says it as written.
     affiliationLine: v.string(),
-    // What the listener searches for, besides the words of the sponsor's profile.
-    pillars: v.array(v.string()),
     // The one platform the account takes part on (CONTEXT.md, "Account").
     platform: platformValidator,
     // The forum a forum account takes part on, present on a forum account only: read through shared `placeOf`.
@@ -85,7 +84,7 @@ export default defineSchema({
 
   // The history of the X account an account took over (docs/plan.md, slice 5): imported from the X archive,
   // pasted by the operator, or read from the timeline. Read only: importing never posts, likes or follows.
-  // A self-thread is one row with its parts, root first. Example posts are the ones the voice page shows as showing the voice best.
+  // A self-thread is one row with its parts, root first.
   accountPosts: defineTable({
     accountId: v.id('accounts'),
     // The X id of the post (a thread's root), or `paste-<hash>` for a pasted post; unique per account.
@@ -109,12 +108,10 @@ export default defineSchema({
     // The language X detected; absent when it could not tell.
     lang: v.optional(v.string()),
     source: accountPostSourceValidator,
-    example: v.boolean(),
     importedAt: v.number(),
   })
     .index('by_account_posted', ['accountId', 'postedAt'])
     .index('by_account_external', ['accountId', 'externalId'])
-    .index('by_account_example', ['accountId', 'example'])
     // The originals (isReply false) most engaging first, and newest first: the top posts and what the analyst reads.
     .index('by_account_reply_engagement', ['accountId', 'isReply', 'engagement', 'postedAt'])
     .index('by_account_reply_posted', ['accountId', 'isReply', 'postedAt']),
@@ -154,8 +151,6 @@ export default defineSchema({
     // The platform's id of the post or comment it answers; one row per thread per account, so nothing is answered twice.
     inReplyTo: v.string(),
     thread: replyThreadValidator,
-    // The pillar a search matched the post on; absent on a mention or a reply.
-    pillar: v.optional(v.string()),
     // The name or phrase of the sponsor's profile the search found the thread by (a competitor, a search term); absent when none did.
     names: v.optional(v.string()),
     // The classifier's read of the post when the listener heard it; Today ranks drafts by it (docs/plan.md, slice 7).
@@ -186,6 +181,30 @@ export default defineSchema({
     .index('by_account_written', ['accountId', 'writtenAt'])
     .index('by_account_posted', ['accountId', 'posted.at'])
     .index('by_status_heard', ['status', 'heardAt']),
+
+  // A found thread the classifier read and kept no reply for (CONTEXT.md, "Dropped thread"): remembered so the listener
+  // reads it once, listed on the replies page with why, where the operator can draft a reply anyway (core/dropped.ts).
+  droppedThreads: defineTable({
+    accountId: v.id('accounts'),
+    // The platform's id of the post read: a forum reply as its topic and number, read once per account.
+    externalId: v.string(),
+    origin: foundOriginValidator,
+    thread: replyThreadValidator,
+    // The name or phrase of the sponsor's profile the search found it by; absent when none did.
+    names: v.optional(v.string()),
+    fit: heardFitValidator,
+    // Why it was dropped, as the classifier's verdict says it (shared `fitVerdict`).
+    reason: v.string(),
+    // Read from the web search's title and snippet only, where no reader reads the thread whole (Reddit without its API).
+    snippet: v.boolean(),
+    droppedAt: v.number(),
+    // Until when the listener leaves it unread (shared `droppedKeepMs`); the next store of the account deletes it after.
+    keepUntil: v.number(),
+    mock: v.boolean(),
+  })
+    .index('by_account_external', ['accountId', 'externalId'])
+    .index('by_account_dropped', ['accountId', 'droppedAt'])
+    .index('by_account_keep', ['accountId', 'keepUntil']),
 
   // Someone's answer under one of the account's posts or replies, or a mention of the account (shared comments.ts).
   // A fresh one gets an answer: a reply whose inReplyTo is this comment's externalId.
@@ -328,8 +347,6 @@ export default defineSchema({
     finishedAt: v.optional(v.number()),
   })
     .index('by_status', ['status'])
-    // Each agent's queue on the Agents page: one role's jobs in one status, oldest first.
-    .index('by_role_status', ['role', 'status'])
     .index('by_account', ['accountId'])
     // The account's newest job of one kind, such as its last voice learned, however many other jobs came since.
     .index('by_account_kind', ['accountId', 'kind']),

@@ -127,6 +127,30 @@ async function hearPasted(
   return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit: read.fit })
 }
 
+/**
+ * A reply to a thread the classifier dropped, which the operator wants all
+ * the same (core/dropped.ts): the writer answers only where it knows the
+ * community's rules, so they are read first, as for a pasted thread.
+ */
+export const draftDropped = action({
+  args: { droppedId: v.id('droppedThreads') },
+  handler: async (ctx, args): Promise<Id<'replies'>> => {
+    const row = await ctx.runQuery(internal.internal.replies.droppedRow, { droppedId: args.droppedId })
+    const community = row.thread.community
+    if (!row.snippet && community !== null) {
+      const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: row.accountId })
+      const keys = await ctx.runQuery(internal.internal.keys.stored, {})
+      const reader = actionReader(ctx, account, connection, keys)
+      const [failed] = (await readCommunityRules(ctx, { account, reader, keys }, [community])).unread
+      if (failed) {
+        const label = communityLabel(account.platform, failed.name)
+        throw refusal(`Stepradar could not read the rules of ${label}: ${failed.error} Paste the thread with its rules instead.`)
+      }
+    }
+    return ctx.runMutation(internal.internal.replies.replyFromDroppedMutation, { droppedId: args.droppedId })
+  },
+})
+
 /** The operator copied a draft or opened the thread it answers. */
 export const opened = mutation({
   args: { replyId: v.id('replies') },

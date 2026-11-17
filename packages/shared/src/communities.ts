@@ -13,7 +13,7 @@ export type SelfPromotion = (typeof SELF_PROMOTION)[number]
 export const SELF_PROMOTION_LABELS: Record<SelfPromotion, string> = {
   allowed: 'Self-promotion allowed',
   forbidden: 'No self-promotion',
-  unknown: 'Self-promotion unclear',
+  unknown: 'Rules say nothing on self-promotion',
 }
 
 /** Where a Hacker News story was said: Show HN, Ask HN, or the front page. */

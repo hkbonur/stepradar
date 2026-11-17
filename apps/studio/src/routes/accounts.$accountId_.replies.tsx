@@ -38,8 +38,8 @@ import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { plural, relativeTime } from '@/lib/format'
 
-/** The page's lists, each a tab, named by the reply status's own label. */
-const VIEWS = ['waiting', 'found', 'heard', 'posted', 'skipped'] as const
+/** The page's lists, each a tab, named by the reply status's own label, and last the threads the classifier dropped. */
+const VIEWS = ['waiting', 'found', 'heard', 'posted', 'skipped', 'dropped'] as const
 type RepliesView = (typeof VIEWS)[number]
 
 const searchSchema = z.object({ view: z.enum(VIEWS).optional() })
@@ -56,6 +56,7 @@ export const Route = createFileRoute('/accounts/$accountId_/replies')({ componen
  */
 type RepliesData = NonNullable<FunctionReturnType<typeof api.private.replies.list>>
 type Reply = RepliesData['waiting'][number]
+type Dropped = RepliesData['dropped'][number]
 
 /**
  * An account's replies (DESIGN.md, Replies page), in the account's frame: the
@@ -95,6 +96,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
     heard: data.beingWritten.length,
     posted: data.posted.length,
     skipped: data.skipped.length,
+    dropped: data.dropped.length,
   }
   const labels: Record<RepliesView, string> = {
     waiting: REPLY_STATUS_LABELS.draft,
@@ -102,6 +104,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
     heard: REPLY_STATUS_LABELS.heard,
     posted: REPLY_STATUS_LABELS.posted,
     skipped: REPLY_STATUS_LABELS.skipped,
+    dropped: 'Dropped',
   }
   return (
     <>
@@ -173,6 +176,25 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
                   {data.skipped.map((reply) => (
                     <li key={reply._id}>
                       <SkippedRow reply={reply} platform={platform} onDone={onDone} />
+                    </li>
+                  ))}
+                </CardList>
+              </Card>
+            )}
+          </div>
+          {/* What the classifier read and kept no reply for, with why: read once, listed a few days (core/dropped.ts). */}
+          <div hidden={props.view !== 'dropped'}>
+            {data.dropped.length === 0 && (
+              <Empty>
+                Nothing dropped lately. A thread the listener reads and finds no customer in shows here for a few days, with why.
+              </Empty>
+            )}
+            {data.dropped.length > 0 && (
+              <Card description="Read once and not read again. Draft a reply where the listener got it wrong." flush>
+                <CardList>
+                  {data.dropped.map((row) => (
+                    <li key={row._id}>
+                      <DroppedRow row={row} platform={platform} onDone={onDone} />
                     </li>
                   ))}
                 </CardList>
@@ -386,6 +408,46 @@ function SkippedRow(props: { reply: Reply; platform: Platform; onDone: (message:
         <p className="min-w-0 flex-1 text-xs text-ash">{reply.skipReason}</p>
         <Button size="sm" busy={state.status === 'saving'} onClick={() => void click()}>
           Write a reply
+        </Button>
+      </div>
+      {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+    </div>
+  )
+}
+
+/**
+ * A found thread the classifier dropped, with why (core/dropped.ts). Draft a
+ * reply asks the writer for one anyway, written first; a thread read only
+ * from a search engine's snippet waits for the operator's paste instead.
+ */
+function DroppedRow(props: { row: Dropped; platform: Platform; onDone: (message: string) => void }) {
+  const draft = useAction(api.private.replies.draftDropped)
+  const [state, setState] = React.useState<FormState>({ status: 'idle' })
+  const row = props.row
+  const click = async () => {
+    if (state.status === 'saving') return
+    setState({ status: 'saving' })
+    try {
+      await draft({ droppedId: row._id })
+      setState({ status: 'idle' })
+      props.onDone(
+        row.snippet
+          ? 'It waits for your paste: open the thread and paste it under Waits for your paste.'
+          : `The writer is drafting a reply to ${answering(row.thread, props.platform)}. It waits for you once written.`
+      )
+    } catch (caught) {
+      setState({ status: 'error', message: errorMessage(caught) })
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <ThreadQuote reply={row} platform={props.platform} />
+      <div className="flex items-start gap-3">
+        <p className="min-w-0 flex-1 text-xs text-ash">
+          Dropped {relativeTime(row.droppedAt)}: {row.reason}
+        </p>
+        <Button size="sm" busy={state.status === 'saving'} onClick={() => void click()}>
+          Draft a reply
         </Button>
       </div>
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}

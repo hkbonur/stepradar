@@ -4,24 +4,22 @@ import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { NotificationSettings } from '@/components/notification-settings'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
+import { JobList, failedJobs } from '@/components/job-list'
 import { ProviderKeys } from '@/components/provider-keys'
 import { Alert, Button, Card, Collapsible, ErrorLine, Field, Input, Mono, PageHeader, Pill, Skeleton } from '@/components/ui'
-import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
-import { relativeTime } from '@/lib/format'
 
 export const Route = createFileRoute('/providers')({ component: ProvidersPage })
 
 function ProvidersPage() {
   const status = useQuery(api.private.providers.status, {})
-  const retry = useMutation(api.private.jobs.retry)
   if (!status) return <Skeleton className="h-96 rounded-xl" />
-  const failed = status.recentJobs.filter((job) => job.status === 'failed').length
+  const failed = failedJobs(status.recentJobs)
   return (
     <>
       <PageHeader
         title="Providers"
-        lead="Where the drafts and the numbers come from, your product, and the devices that get notifications."
+        lead="What reads each platform and drafts, your product and keys, and the devices that get notifications."
       />
       {status.mode === 'mock' ? (
         <Alert tone="info" title="Running in mock mode" className="mb-6">
@@ -111,33 +109,7 @@ function ProvidersPage() {
               defaultOpen={failed > 0}
               meta={failed > 0 && <span className="text-signal-red-deep">{failed} failed</span>}
             >
-              <ul className="space-y-1.5 font-mono text-[11px]">
-                {status.recentJobs.map((job) => (
-                  <li key={job._id} className="flex flex-wrap items-center gap-2">
-                    <span
-                      aria-hidden
-                      className={cn('size-1.5 shrink-0 rounded-full', {
-                        'bg-field-green': job.status === 'done',
-                        'bg-signal-red': job.status === 'failed',
-                        'bg-note-blue': job.status === 'running',
-                        'bg-fog': job.status === 'queued',
-                      })}
-                    />
-                    <span className="text-graphite">{job.kind}</span>
-                    <span className="text-ash">
-                      {job.status}
-                      {job.attempts > 1 && ` · attempt ${job.attempts}`}
-                    </span>
-                    <span className="ml-auto text-ash">{relativeTime(job.finishedAt ?? job.startedAt ?? job.createdAt)}</span>
-                    {job.status === 'failed' && (
-                      <button type="button" className="text-ink hover:underline" onClick={() => retry({ jobId: job._id })}>
-                        retry
-                      </button>
-                    )}
-                    {job.error && <span className="basis-full truncate text-signal-red-deep">{job.error}</span>}
-                  </li>
-                ))}
-              </ul>
+              <JobList jobs={status.recentJobs} />
             </Collapsible>
           </Card>
         </div>

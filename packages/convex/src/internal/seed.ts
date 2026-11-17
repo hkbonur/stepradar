@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
-import { insertAccountPosts, topOriginalsOf } from '../core/history'
+import { insertAccountPosts } from '../core/history'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
@@ -74,7 +74,6 @@ export const run = internalMutation({
       bible:
         'Ada speaks in short sentences and says the point first. She never says "game changer" or "insane". She admits when a tool is the wrong choice. She calls readers "you", never "guys".',
       affiliationLine: "I'm building Formstep, so take this with salt.",
-      pillars: ['n8n tutorials', 'AI agent workflows', 'Automation fails'],
       platform: 'x',
       sponsorDial: 0.4,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
@@ -94,7 +93,6 @@ export const run = internalMutation({
       bible:
         'Max says what the agent did, then what broke, and what he would do differently. He never promises an agent "just works". He says "the agent" not "the AI".',
       affiliationLine: 'I work on Formstep, so weigh this accordingly.',
-      pillars: ['Claude Code recipes', 'MCP servers', 'Agents in production'],
       platform: 'x',
       sponsorDial: 0.3,
       repliesPerDay: 3,
@@ -104,10 +102,9 @@ export const run = internalMutation({
     })
 
     // Ada took over an X account that already had a history: the hand-written posts and replies, and the voice
-    // the analyst learned from them, with her five most engaging originals marked as examples.
+    // the analyst learned from them.
     const adaHistory = adaXHistory(now)
     await insertAccountPosts(ctx, { accountId: adaId, source: 'mock', posts: adaHistory })
-    for (const example of await topOriginalsOf(ctx, adaId, 5)) await ctx.db.patch(example._id, { example: true })
     await ctx.db.patch(adaId, { voice: { ...ADA_VOICE_TEXT, ...voiceStats(adaHistory.map(voicedPostOf)), learnedAt: now - 3 * DAY_MS } })
 
     // Ada's rules and facts, the list the writer reads before every reply.
@@ -132,8 +129,7 @@ export const run = internalMutation({
           reach: reply.author.followers,
           community: null,
         },
-        pillar: reply.pillar,
-        fit: seededFit(reply.hoursAgo, reply.pillar ? `asks about ${reply.pillar}` : 'spoken to the account'),
+        fit: seededFit(reply.hoursAgo, reply.about ? `asks about ${reply.about}` : 'spoken to the account'),
         status: reply.status,
         text: reply.text,
         ...(reply.status === 'skipped' ? { skipReason: reply.skipReason } : {}),
@@ -171,7 +167,6 @@ export const run = internalMutation({
         reach: 2_300,
         community: null,
       },
-      pillar: 'Agents in production',
       fit: { ...seededFit(1, 'asks for a tool to collect answers in an agent run'), intent: 'recommendation' },
       status: 'heard',
       text: '',
@@ -193,7 +188,6 @@ export const run = internalMutation({
       bio: 'I answer n8n questions with the setting that fixed it for me.',
       bible: 'Ada answers the question asked, with the node and the setting. She posts the workflow JSON only when it helps.',
       affiliationLine: "I'm building Formstep, so take this with salt.",
-      pillars: ['webhooks', 'error workflows', 'forms in workflows'],
       platform: 'forum',
       forum: N8N_FORUM,
       sponsorDial: 0.1,
@@ -298,6 +292,7 @@ const TABLES = {
   pushSubscriptions: true,
   checklistItems: true,
   jobs: true,
+  droppedThreads: true,
   providerKeys: false,
 } satisfies Record<TableNames, boolean>
 

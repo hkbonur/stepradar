@@ -25,7 +25,7 @@ export const Route = createFileRoute('/setup')({ component: SetupPage })
  * A welcome that says what Stepradar does, then the product the accounts
  * promote, then the Anthropic key the agents write with (ADR 0005), stored as
  * that step ends so the writer can propose the product's profile in the next
- * one: what a search asks for beyond each account's pillars. Saving makes the
+ * one: what a search asks for. Saving makes the
  * workspace and hands over to the account onboarding, the setup's last step.
  * The key can wait in mock mode, and the profile can stay empty: the
  * Providers page takes both later.
@@ -178,7 +178,7 @@ function SetupPage() {
       {step === 'profile' && (
         <form className="card space-y-5" onSubmit={save} noValidate>
           <StepHeading
-            lead={`Threads rarely say a product's pitch. They name what people use today, or call the thing by a plain word. The writer proposes both for ${draft.sponsorName.trim()} from its website, and a search asks for them beside each account's pillars; change anything, or leave it empty and fill it in later on the Providers page.`}
+            lead={`Threads rarely say a product's pitch. They name what people use today, or call the thing by a plain word. The writer proposes both for ${draft.sponsorName.trim()} from its website, and a search asks for them with its name; change anything, or leave it empty and fill it in later on the Providers page.`}
           >
             What should Stepradar search for?
           </StepHeading>

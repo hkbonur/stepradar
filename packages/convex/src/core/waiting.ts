@@ -1,6 +1,7 @@
 import type { Doc } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { listens } from './budget'
+import { byChecklistRank } from '@stepradar/shared'
 
 type Reader = { db: QueryCtx['db'] }
 
@@ -34,10 +35,13 @@ export async function waitingOn(ctx: Reader, account: Doc<'accounts'>): Promise<
             .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'new'))
             .collect()
         ).length,
-    checklist: await ctx.db
-      .query('checklistItems')
-      .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'open'))
-      .collect(),
+    // What holds back most first (shared `byChecklistRank`).
+    checklist: (
+      await ctx.db
+        .query('checklistItems')
+        .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'open'))
+        .collect()
+    ).sort(byChecklistRank),
   }
 }
 

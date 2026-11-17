@@ -172,7 +172,7 @@ export function ProfileFields(props: {
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       <Field
         label="Competitors"
-        hint={`Other products people compare it with, comma separated, up to ${SPONSOR_PROFILE_LIMITS.competitors.count}. Searched by name beside each account's pillars.`}
+        hint={`Other products people compare it with, comma separated, up to ${SPONSOR_PROFILE_LIMITS.competitors.count}. Searched by name.`}
       >
         <Input
           name="competitors"
@@ -184,7 +184,7 @@ export function ProfileFields(props: {
       </Field>
       <Field
         label="Search terms"
-        hint={`What people call what it does, one to three words each, comma separated, up to ${SPONSOR_PROFILE_LIMITS.searchTerms.count}. Searched beside each account's pillars.`}
+        hint={`What people call what it does, one to three words each, comma separated, up to ${SPONSOR_PROFILE_LIMITS.searchTerms.count}. Searched as written.`}
       >
         <Input
           name="searchTerms"

@@ -15,35 +15,30 @@ export function rankFound(found: FoundThread[], query: Pick<SearchQuery, 'limit'
   return [...seen.values()].sort((a, b) => b.postedAt - a.postedAt).slice(0, query.limit)
 }
 
-/** One query's terms: the account's own, or the names and phrases of the sponsor's profile (`named`). */
+/** One query's terms: none for what is new where the account takes part, or the names and phrases of the sponsor's profile (`named`). */
 export type TermGroup = Pick<SearchQuery, 'terms' | 'named'>
 
 /**
- * The groups of terms a reader's search is asked, one query each: the
- * account's own terms, then the sponsor's profile's as names (shared
- * `profileSearchTerms`). Each query keeps its own limit, so a loose profile
- * term never crowds a pillar's thread out before the classifier reads it. A
- * group with no term is not asked.
+ * The groups a reader's search is asked, one query each: what is new where
+ * the account takes part, with no term (a forum's new topics; a reader that
+ * searches only by words finds nothing there), then the sponsor's name and
+ * its profile's as names (shared `profileSearchTerms`). Each query keeps its
+ * own limit, so a loose profile term never crowds a new topic out before the
+ * classifier reads it.
  */
-export function askedTerms(own: string[], profile: string[]): TermGroup[] {
-  const groups: TermGroup[] = [{ terms: own }, { terms: profile, named: true }]
-  return groups.filter((group) => group.terms.length > 0)
+export function askedTerms(named: string[]): TermGroup[] {
+  return named.length === 0 ? [{ terms: [] }] : [{ terms: [] }, { terms: named, named: true }]
 }
 
 /**
- * What a reader finds for an account: one query for each group of terms it
- * is asked (`askedTerms`), one after the other since they read one platform,
- * as one list. The account's own threads come first, in the order their
- * query found them, so a search with no profile finds what it found before
- * there was one; the profile's follow, and a thread both found is kept once,
- * in its first place, with the topics of both.
+ * What a reader finds for an account: one query for each group (`askedTerms`),
+ * one after the other since they read one platform, as one list. What is new
+ * comes first, in the order its query found it; the profile's follow, and a
+ * thread both found is kept once, in its first place, with the topics of both.
  */
-export async function searchTermGroups(
-  terms: { own: string[]; profile: string[] },
-  search: (group: TermGroup) => Promise<FoundThread[]>
-): Promise<FoundThread[]> {
+export async function searchTermGroups(named: string[], search: (group: TermGroup) => Promise<FoundThread[]>): Promise<FoundThread[]> {
   const found = new Map<string, FoundThread>()
-  for (const group of askedTerms(terms.own, terms.profile)) {
+  for (const group of askedTerms(named)) {
     for (const thread of await search(group)) {
       const first = found.get(thread.externalId)
       found.set(thread.externalId, first ? { ...first, topics: [...new Set([...first.topics, ...thread.topics])] } : thread)

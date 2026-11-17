@@ -126,7 +126,7 @@ describe('the connected Reddit reader', () => {
       },
     })
     const read = reader()
-    expect(await read.activity({ handle: 'Nora_Builds', since: 0, niche: 'n8n', pillars: ['n8n'], now: NOW })).toEqual([
+    expect(await read.activity({ handle: 'Nora_Builds', since: 0, niche: 'n8n', now: NOW })).toEqual([
       {
         externalId: 't3_abc',
         parts: ['How do you retry a webhook?\n\nMine runs twice.'],
@@ -153,7 +153,7 @@ describe('the connected Reddit reader', () => {
       },
     ])
     // What was posted before the time asked is left out.
-    const since = await read.activity({ handle: 'Nora_Builds', since: NOW - 5_400_000, niche: 'n8n', pillars: ['n8n'], now: NOW })
+    const since = await read.activity({ handle: 'Nora_Builds', since: NOW - 5_400_000, niche: 'n8n', now: NOW })
     expect(since.map((post) => post.externalId)).toEqual(['t3_abc'])
     // The answers in the inbox since the time asked, by what they answer; a mention is heard as a mention, a message skipped.
     expect(await read.comments({ items: ['t3_abc'], since: NOW - 86_400_000, known: new Set() })).toEqual([
@@ -172,14 +172,12 @@ describe('the connected Reddit reader', () => {
 
   it('says the grant was revoked when Reddit no longer accepts it', async () => {
     stubReddit({}, Response.json({ error: 'invalid_grant' }, { status: 400 }))
-    await expect(reader().activity({ handle: 'Nora_Builds', since: 0, niche: 'n8n', pillars: ['n8n'], now: NOW })).rejects.toBeInstanceOf(
-      ConnectionRevoked
-    )
+    await expect(reader().activity({ handle: 'Nora_Builds', since: 0, niche: 'n8n', now: NOW })).rejects.toBeInstanceOf(ConnectionRevoked)
   })
 
   it("names the operator's app keys when Reddit refuses the app, and leaves the grant alone", async () => {
     stubReddit({}, new Response('Unauthorized', { status: 401 }))
-    const read = reader().activity({ handle: 'Nora_Builds', since: 0, niche: 'n8n', pillars: ['n8n'], now: NOW })
+    const read = reader().activity({ handle: 'Nora_Builds', since: 0, niche: 'n8n', now: NOW })
     await expect(read).rejects.toThrow('Reddit refused the OAuth app: check the Reddit app ID and secret on the Providers page.')
     await expect(read).rejects.not.toBeInstanceOf(ConnectionRevoked)
   })
@@ -225,6 +223,7 @@ describe('the connected Reddit reader', () => {
       limit: 5,
       communities: ['n8n', 'zapier'],
       sponsorName: 'Formstep',
+      niche: 'n8n',
     })
     expect(asked).toEqual(['/r/n8n+zapier/search?q=webhooks&sort=new&t=week&limit=5&raw_json=1&restrict_sr=1'])
     expect(found).toEqual([
@@ -303,7 +302,6 @@ describe('the connected Reddit reader', () => {
         author: { handle: 'dana', name: 'dana' },
         reach: null,
         community: 'n8n',
-        pillar: null,
         comments: null,
       },
     ])

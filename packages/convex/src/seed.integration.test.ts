@@ -1,8 +1,6 @@
-import { REPLIES_PER_DAY_DEFAULT, VOICE_EXAMPLES_MAX, parsePastedPosts, parseXArchive, type ImportedPost } from '@stepradar/shared'
+import { REPLIES_PER_DAY_DEFAULT, parsePastedPosts, parseXArchive, type ImportedPost } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
-import type { Doc, Id } from './_generated/dataModel'
-import { historySummary } from './core/history'
 import { setup } from '../test/setup'
 
 const TIMEZONE = 'Europe/Oslo'
@@ -82,7 +80,6 @@ describe('taking over an X account', () => {
     )
     expect(stored.filter((post) => post.source === 'paste').map((post) => post.lang)).toEqual([undefined, undefined])
     expect(stored.filter((post) => post.source === 'archive').map((post) => post.lang)).toEqual(['en', 'en', 'en', 'en'])
-    expect(stored.some((post) => post.example)).toBe(false)
     // The self-thread is one row, root first.
     expect(stored.find((post) => post.externalId === '100')?.parts).toEqual(['Original 1.', 'The second part of the first thread.'])
 
@@ -123,7 +120,7 @@ describe('taking over an X account', () => {
     const ada = await seededAda(t)
     const learned = ada.voice
     if (!learned) throw new Error('the seed has no voice for Ada')
-    expect(await t.run((ctx) => historySummary(ctx, ada._id))).toEqual({ posts: 40, examples: 5 })
+    expect((await t.query(api.private.history.history, { accountId: ada._id, limit: 1 })).totals.count).toBe(40)
     expect(learned).toMatchObject({ language: 'en', sampleSize: 36, emoji: 'rare', hashtags: 'rare' })
 
     const updateVoice = (edit: { language: string; summary: string; traits: string[] }) =>
@@ -156,36 +153,12 @@ describe('taking over an X account', () => {
     )
   })
 
-  it('keeps at most eight examples, shows them first, and clears them with the history', async () => {
+  it('clears the history and the voice learned from it', async () => {
     const t = setup()
     await t.mutation(internal.internal.seed.run, {})
     const ada = await seededAda(t)
-    const top: Doc<'accountPosts'>[] = await t.query(api.private.history.topPosts, { accountId: ada._id, limit: 10 })
-    const examples = top.filter((post) => post.example)
-    expect(examples.length).toBe(5)
-    // Examples first, then the other originals by likes plus reposts; no reply is a candidate.
-    expect(top.slice(0, 5).every((post) => post.example)).toBe(true)
-    expect(top.length).toBe(15)
-    expect(top.some((post) => post.isReply)).toBe(false)
-    const others = top.slice(5).map((post) => post.likes + post.reposts)
-    expect(others).toEqual([...others].sort((a, b) => b - a))
-
-    const candidates = top.slice(5)
-    const setExample = (accountPostId: Id<'accountPosts'>, example: boolean) =>
-      t.mutation(api.private.history.setExample, { accountPostId, example })
-    for (const post of candidates.slice(0, VOICE_EXAMPLES_MAX - 5)) await setExample(post._id, true)
-    const ninth = candidates[VOICE_EXAMPLES_MAX - 5]
-    if (!ninth) throw new Error('not enough top posts')
-    await expect(setExample(ninth._id, true)).rejects.toThrow('A voice keeps at most 8 example posts; unmark one first.')
-    // Marking one that already is an example changes nothing and is not refused.
-    await setExample(candidates[0]!._id, true)
-    await setExample(examples[0]!._id, false)
-    await setExample(ninth._id, true)
-    expect(await t.run((ctx) => historySummary(ctx, ada._id))).toEqual({ posts: 40, examples: 8 })
-
     expect(await t.mutation(api.private.history.clearHistory, { accountId: ada._id })).toEqual({ deleted: 40, more: false })
     expect((await t.run((ctx) => ctx.db.get(ada._id)))?.voice).toBeUndefined()
-    expect(await t.run((ctx) => historySummary(ctx, ada._id))).toEqual({ posts: 0, examples: 0 })
     expect((await t.query(api.private.history.history, { accountId: ada._id, limit: 10 })).totals.count).toBe(0)
   })
 })
@@ -226,7 +199,6 @@ const newAccount = {
   bio: 'One shipped feature a week.',
   bible: 'Iris shows the change before she names it.',
   affiliationLine: "I'm building Formstep, so take this with salt.",
-  pillars: ['Shipping'],
   platform: 'x' as const,
   sponsorDial: 0.3,
   repliesPerDay: REPLIES_PER_DAY_DEFAULT,

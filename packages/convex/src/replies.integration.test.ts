@@ -136,7 +136,7 @@ describe('engagement on X', () => {
       return fits.map((fit, index) => (brief.posts[index]?.origin === 'mention' ? { ...fit, relevant: false, reason: 'small talk' } : fit))
     })
     await listenNow(t, account)
-    // The mock listener hears five posts a query, and a sweep asks two (the pillars, the sponsor's name); the rules drop the ones
+    // The mock listener hears five posts a query, and a sweep asks two (what is new, the sponsor's name); the rules drop the ones
     // too old to answer before the classifier reads.
     const read = spy.mock.calls.flatMap(([brief]) => brief.posts)
     spy.mockRestore()
@@ -150,7 +150,7 @@ describe('engagement on X', () => {
     for (const reply of all) expect(reply.fit).toMatchObject({ relevant: true, replyWorthy: true })
   })
 
-  it("hears what the sponsor's profile adds, in a query of its own beside the pillars", async () => {
+  it("hears what the sponsor's profile adds, in a query of its own beside what is new", async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     await setBudget(t, account, 20)
@@ -169,7 +169,7 @@ describe('engagement on X', () => {
     await listenNow(t, account)
     const read = classify.mock.calls.flatMap(([brief]) => brief.posts)
     classify.mockRestore()
-    // The classifier reads the pillars' posts as before, and the competitor's beside them.
+    // The classifier reads what is new as before, and the competitor's posts beside it.
     expect(read.some((post) => NAMED.test(post.text))).toBe(true)
     expect(read.some((post) => !NAMED.test(post.text))).toBe(true)
   })
@@ -268,7 +268,8 @@ describe('engagement on X', () => {
       await insertHeard(ctx, { ...account, platform: 'forum' }, 'topic-1')
       return { ...account, platform: 'forum' as const }
     })
-    const store = () => t.mutation(internal.internal.replies.storeHeardMutation, { accountId: account._id, mock: true, heard: [] })
+    const store = () =>
+      t.mutation(internal.internal.replies.storeHeardMutation, { accountId: account._id, mock: true, heard: [], dropped: [] })
     vi.setSystemTime(Date.now() + DRAFT_STALE_MS + WINDOW_MS)
     expect((await store()).stale).toBe(0)
     vi.setSystemTime(Date.now() + 2 * DRAFT_STALE_MS)
@@ -349,7 +350,7 @@ describe('engagement on X', () => {
       for (let posted = 0; posted < 4; posted += 1) await insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000 })
       await insertHeard(ctx, account, 'tally', HEARD_FIT.score, 'Just use Tally for the intake form.')
       await insertHeard(ctx, account, 'term', HEARD_FIT.score, 'Which client intake form do you send?')
-      await insertHeard(ctx, account, 'pillar')
+      await insertHeard(ctx, account, 'unnamed')
       for (const reply of await ctx.db.query('replies').collect()) {
         if (reply.inReplyTo === 'tally') await ctx.db.patch(reply._id, { names: 'Tally' })
         if (reply.inReplyTo === 'term') await ctx.db.patch(reply._id, { names: 'client intake form' })

@@ -43,7 +43,6 @@ function heard(overrides: Partial<HeardThread> = {}): HeardThread {
     author: { handle: 'dana_automates', name: 'Dana Ruiz' },
     reach: 12_400,
     community: null,
-    pillar: 'n8n tutorials',
     ...overrides,
   }
 }
@@ -51,7 +50,7 @@ function heard(overrides: Partial<HeardThread> = {}): HeardThread {
 const CONTEXT = { platform: 'x' as const, accountHandle: 'ada_builds', answered: new Set<string>(), now: NOW }
 
 describe('what the listener keeps', () => {
-  it('keeps a recent post with reach in the pillars', () => {
+  it('keeps a recent post', () => {
     expect(heardVerdict(heard(), CONTEXT)).toEqual({ kind: 'keep' })
   })
 

@@ -8,7 +8,6 @@ const BRIEF: ClassifyBrief = {
   placeName: 'Reddit',
   niche: 'n8n automations',
   audience: 'ops leads',
-  pillars: ['n8n tutorials', 'webhook retries'],
   sponsorName: 'Formstep',
   sponsorPitch: 'Forms that workflows send to one customer.',
   competitors: [],

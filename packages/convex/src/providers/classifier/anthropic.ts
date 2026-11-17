@@ -32,7 +32,6 @@ function system(brief: ClassifyBrief): string {
     `You sort posts on ${brief.placeName} for the people behind ${brief.sponsorName}: ${brief.sponsorPitch}`,
     `Their operator answers by hand, as themselves, to be there when someone who could use ${brief.sponsorName} asks. You only sort.`,
     `The niche: ${brief.niche}.${brief.audience ? ` The people ${brief.sponsorName} is for: ${brief.audience}.` : ''}`,
-    `Its pillars: ${brief.pillars.join('; ')}.`,
     brief.competitors.length > 0
       ? `People compare ${brief.sponsorName} with: ${brief.competitors.join(', ')}. Someone who asks for, weighs, recommends or struggles with one of these has the problem ${brief.sponsorName} solves. A post that only lists one among many tools, an advert or a job post does not.`
       : '',

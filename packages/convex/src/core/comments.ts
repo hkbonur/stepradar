@@ -68,7 +68,8 @@ export async function commentWaits(ctx: Reader, accountId: Id<'accounts'>, exter
   return (await commentOf(ctx, accountId, externalId))?.status === 'new'
 }
 
-function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<Doc<'comments'> | null> {
+/** One of the account's comments by the platform's id; null when no poll stored it. */
+export function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<Doc<'comments'> | null> {
   return ctx.db
     .query('comments')
     .withIndex('by_account_external', (q) => q.eq('accountId', accountId).eq('externalId', externalId))
@@ -144,7 +145,6 @@ function heardOf(comment: Doc<'comments'>): HeardComment {
     author: comment.author,
     reach: null,
     community: comment.community ?? null,
-    pillar: null,
     comments: null,
   }
 }

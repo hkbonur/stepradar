@@ -3,14 +3,11 @@ import type { FunctionReturnType } from 'convex/server'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import {
   ONBOARDING_ACCOUNTS_MAX,
-  PILLARS_MAX,
-  PILLARS_MIN,
   PLATFORMS,
   PLATFORM_HANDLES,
   REPLIES_PER_DAY_DEFAULT,
   REPLIES_PER_DAY_MAX,
   REPLIES_PER_DAY_MIN,
-  parsePillars,
   namedAccountProblems,
   proposalProblems,
   type AccountIdentity,
@@ -29,6 +26,7 @@ import React from 'react'
 import { z } from 'zod'
 import { AccountMark, AccountName } from '@/components/account-mark'
 import { NICHE_HINT, repliesPerDayHint } from '@/components/account-profile'
+import { FinderCard } from '@/components/finder-card'
 import { SetupSteps } from '@/components/setup-steps'
 import { Button, ErrorLine, Field, Input, LinkButton, PageHeader, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
@@ -125,6 +123,10 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
         title={props.firstRun ? 'Build your roster' : 'Add accounts'}
         lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and voice. Its agents find the threads where someone may need ${props.sponsorName}, and draft a reply for you to post to each.`}
       />
+      {/* Where the customers ask comes first: an account listens only where it is made (ADR 0008). */}
+      <div className="mb-6">
+        <FinderCard description={`Find first where people ask for what ${props.sponsorName} does, then add an account there.`} />
+      </div>
       <form
         className="card space-y-4"
         onSubmit={(event) => {
@@ -168,7 +170,6 @@ interface Draft {
   name: string
   handle: string
   tone: string
-  pillars: string
   bio: string
   bible: string
   affiliationLine: string
@@ -200,7 +201,6 @@ function AccountStep(props: {
     name: '',
     handle: '',
     tone: '',
-    pillars: '',
     bio: '',
     bible: '',
     affiliationLine: '',
@@ -223,7 +223,6 @@ function AccountStep(props: {
   })
   const proposal = (): AccountProposal => ({
     tone: draft.tone,
-    pillars: parsePillars(draft.pillars),
     bio: draft.bio,
     bible: draft.bible,
     affiliationLine: draft.affiliationLine,
@@ -243,7 +242,7 @@ function AccountStep(props: {
         return
       }
       const proposed = await propose(identityAt(at))
-      patch({ ...proposed, pillars: proposed.pillars.join(', '), forum: at.platform === 'forum' ? at.forum : null })
+      patch({ ...proposed, forum: at.platform === 'forum' ? at.forum : null })
       setBusy(false)
       setPart('profile')
     } catch (caught) {
@@ -301,7 +300,7 @@ function AccountStep(props: {
         >
           <StepHeading>Which of your accounts is it, and who is it for?</StepHeading>
           <p className="text-ash">
-            The writer proposes a tone, pillars, a bio, a bible and an affiliation line from these. You edit all of it next.
+            The writer proposes a tone, a bio, a bible and an affiliation line from these. You edit all of it next.
           </p>
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-xs font-medium text-graphite">Platform</legend>
@@ -371,16 +370,12 @@ function AccountStep(props: {
         >
           <StepHeading>How {draft.name.trim()} sounds</StepHeading>
           <p className="text-ash">
-            The writer's proposal for {draft.audience.trim()}. Change anything; every reply reads the tone and the bible, and the listener
-            searches the pillars.
+            The writer's proposal for {draft.audience.trim()}. Change anything; every reply reads the tone and the bible.
           </p>
           {place?.platform === 'forum' && <ForumRead forum={place.forum} />}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tone">
+            <Field label="Tone" className="sm:col-span-2">
               <Input value={draft.tone} onChange={(event) => patch({ tone: event.target.value })} />
-            </Field>
-            <Field label="Content pillars" hint={`The ${PILLARS_MIN} to ${PILLARS_MAX} topics it talks about, comma separated.`}>
-              <Input value={draft.pillars} onChange={(event) => patch({ pillars: event.target.value })} />
             </Field>
             <Field label="Bio" hint="One sentence for its profile, which you put there yourself." className="sm:col-span-2">
               <Input value={draft.bio} onChange={(event) => patch({ bio: event.target.value })} />

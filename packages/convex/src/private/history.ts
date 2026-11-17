@@ -8,12 +8,9 @@ import {
   accountHistoryOf,
   assertVoiceEdit,
   deleteHistoryPage,
-  examplePostsOf,
   insertAccountPosts,
   newestAccountPostsOf,
   requireArchiveAccount,
-  setExamplePost,
-  topOriginalsOf,
   voiceSampleOf,
   type AccountTotals,
 } from '../core/history'
@@ -69,24 +66,6 @@ export const history = query({
   },
 })
 
-/**
- * The account's example posts first, then up to `limit` other originals by
- * likes plus reposts: the first evidence of what works for this account.
- * Replies to other people are not candidates; the writer writes originals.
- */
-export const topPosts = query({
-  args: { accountId: v.id('accounts'), limit: v.number() },
-  handler: async (ctx, args): Promise<Doc<'accountPosts'>[]> => {
-    assertLimit(args.limit)
-    const examples = (await examplePostsOf(ctx, args.accountId)).filter((post) => !post.isReply)
-    // The examples are among the top originals too, so reading past them by their number leaves `limit` others.
-    const top = (await topOriginalsOf(ctx, args.accountId, args.limit + examples.length))
-      .filter((post) => !post.example)
-      .slice(0, args.limit)
-    return [...examples, ...top]
-  },
-})
-
 /** Queue the analyst to learn the voice, once there are enough originals to learn from. */
 export const learnVoice = mutation({
   args: { accountId: v.id('accounts') },
@@ -107,12 +86,6 @@ export const updateVoice = mutation({
     const edit = assertVoiceEdit({ language: args.language, summary: args.summary, traits: args.traits })
     await ctx.db.patch(args.accountId, { voice: { ...account.voice, ...edit } })
   },
-})
-
-/** Mark or unmark an imported post as an example of the account's voice. */
-export const setExample = mutation({
-  args: { accountPostId: v.id('accountPosts'), example: v.boolean() },
-  handler: async (ctx, args) => setExamplePost(ctx, args.accountPostId, args.example),
 })
 
 /**

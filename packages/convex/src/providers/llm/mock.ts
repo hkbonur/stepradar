@@ -174,7 +174,7 @@ function profileFor(brief: ProfileBrief): SponsorProfile {
 
 /**
  * A mock proposal, deterministic from the niche: the niche's first real word
- * is the topic, and the pillars, bio and bible are templates around the
+ * is the topic, and the bio and bible are templates around the
  * topic, the audience and the account's name.
  */
 function proposalFor(brief: ProposalBrief): AccountProposal {
@@ -183,7 +183,6 @@ function proposalFor(brief: ProposalBrief): AccountProposal {
   const topic = titleCase(topicWord)
   return {
     tone: 'plain, friendly, specific',
-    pillars: [`${topic} how-tos`, `${topic} mistakes and fixes`, `${topic} questions answered`],
     bio: `${topic} for ${brief.audience}, one short answer at a time.`,
     affiliationLine: `I'm building ${brief.sponsorName}, so take this with salt.`,
     bible: [

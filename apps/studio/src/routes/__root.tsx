@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { ListChecksIcon, PlugsIcon, PlusIcon, RobotIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
+import { ListChecksIcon, PlugsIcon, PlusIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useQuery } from 'convex/react'
@@ -14,7 +14,6 @@ import { cn } from '@/lib/cn'
 const NAV = [
   { to: '/', label: 'Today', icon: SunIcon, exact: true },
   { to: '/accounts', label: 'Accounts', icon: UsersThreeIcon, exact: true },
-  { to: '/agents', label: 'Agents', icon: RobotIcon, exact: false },
   { to: '/checklist', label: 'Checklist', icon: ListChecksIcon, exact: false },
   { to: '/providers', label: 'Providers', icon: PlugsIcon, exact: false },
 ] as const

@@ -90,9 +90,8 @@ interface Topic {
  * this generated set next to it.
  */
 export function mockXHistory(query: ActivityQuery): ImportedPost[] {
-  if (query.pillars.length === 0) throw new Error('mock X history needs at least one content pillar')
   const random = seededRandom(query.handle)
-  const tag = hashtagOf(query.pillars)
+  const tag = hashtagOf(query.niche)
   const shapes = shuffle(
     (Object.keys(BAG) as (keyof typeof BAG)[]).flatMap((shape) => Array.from({ length: BAG[shape] }, () => shape)),
     random
@@ -101,8 +100,7 @@ export function mockXHistory(query: ActivityQuery): ImportedPost[] {
   let hashtags = 0
   return shapes.map((shape, index): ImportedPost => {
     postedAt -= Math.round((14 + random() * 16) * 3_600_000)
-    const pillar = pick(query.pillars, random)
-    const topic: Topic = { subject: pillar.toLowerCase(), niche: query.niche }
+    const topic: Topic = { subject: query.niche.toLowerCase(), niche: query.niche }
     const externalId = `mock-${query.handle}-${String(index + 1).padStart(2, '0')}`
     if (shape === 'reply') {
       const likes = Math.floor(random() * 20)
@@ -132,13 +130,11 @@ export function mockXHistory(query: ActivityQuery): ImportedPost[] {
   })
 }
 
-/** The first word of the first pillar that makes a hashtag, so "n8n tutorials" tags #n8n. */
-function hashtagOf(pillars: string[]): string {
-  for (const pillar of pillars) {
-    const word = (pillar.split(/\s+/)[0] ?? '').replace(/[^\p{L}\p{N}_]/gu, '')
-    if (word.length > 0) return word
-  }
-  throw new Error('no content pillar makes a hashtag')
+/** The niche's first word as a hashtag, so "n8n tutorials" tags #n8n. */
+function hashtagOf(niche: string): string {
+  const word = (niche.split(/\s+/)[0] ?? '').replace(/[^\p{L}\p{N}_]/gu, '')
+  if (word.length === 0) throw new Error('the niche makes no hashtag')
+  return word
 }
 
 /** mulberry32 seeded by an FNV-1a hash of the text: small, fast, and the same sequence for the same text everywhere. */

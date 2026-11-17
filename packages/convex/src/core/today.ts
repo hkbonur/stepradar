@@ -1,4 +1,4 @@
-import { draftRank } from '@stepradar/shared'
+import { REPLY_STATUSES, byChecklistRank, draftRank, foundByListener } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
@@ -6,6 +6,7 @@ import { listens } from './budget'
 import { NEXT_STEPS_SHOWN, nextSteps, nextStepsInput } from './steps'
 import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
 import { waitingSwitchers } from './switchers'
+import { droppedSince } from './dropped'
 
 /**
  * Today, the home page (docs/plan.md, "Studio screens"): what the operator
@@ -26,6 +27,8 @@ const DRAFTS_SHOWN = 5
 
 /** How many threads found on the web Today lists for the operator to paste; the rest wait on each account's replies page. */
 const FOUND_SHOWN = 5
+
+const DAY_MS = 86_400_000
 
 /**
  * Where a waiting comment's answer stands: drafted for the operator to post,
@@ -108,15 +111,30 @@ export async function todayView(ctx: Reader, now: number) {
     nextSteps: nextSteps(await nextStepsInput(ctx, accounts), now)
       .filter((step) => step.kind !== 'comments')
       .slice(0, NEXT_STEPS_SHOWN),
-    // The count, and the oldest item's title, so the alert says what kind of step waits.
-    checklist: { total: checklist.length, oldest: oldestTitle(checklist) },
+    // The count, and the title of the item that holds back most (shared `byChecklistRank`), so the alert says what to do first.
+    checklist: { total: checklist.length, first: [...checklist].sort(byChecklistRank)[0]?.title ?? null },
+    listened: await listenedSince(ctx, accounts, now - DAY_MS),
   }
 }
 
-/** The title of the item that has waited longest, or null with none open. */
-function oldestTitle(items: Doc<'checklistItems'>[]): string | null {
-  const [oldest] = [...items].sort((a, b) => a.createdAt - b.createdAt)
-  return oldest === undefined ? null : oldest.title
+/**
+ * What the listeners and the web search made of the last day, for Today's
+ * lead, so a day with nothing to answer still says they read: how many found
+ * threads they kept and how many they dropped (core/dropped.ts), and whether
+ * any account listens at all.
+ */
+async function listenedSince(ctx: Reader, accounts: Doc<'accounts'>[], since: number) {
+  let dropped = 0
+  for (const account of accounts) dropped += await droppedSince(ctx, account._id, since)
+  let kept = 0
+  for (const status of REPLY_STATUSES) {
+    const rows = await ctx.db
+      .query('replies')
+      .withIndex('by_status_heard', (q) => q.eq('status', status).gte('heardAt', since))
+      .collect()
+    kept += rows.filter((reply) => foundByListener(reply.origin) && !reply.operatorAsked).length
+  }
+  return { kept, dropped, listening: accounts.some((account) => !account.paused && listens(account)) }
 }
 
 function commentAnswerOf(

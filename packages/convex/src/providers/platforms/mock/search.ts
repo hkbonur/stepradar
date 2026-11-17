@@ -68,9 +68,11 @@ const STORIES: Record<SearchedPlatform, Story[]> = {
 export function mockSearch(source: SearchedPlatform): (query: SearchQuery) => Promise<FoundThread[]> {
   return async (query) => {
     const now = Date.now()
-    // The fixed stories are about automation and agents; an account in another niche hears stories about its own terms.
+    // The fixed stories are about automation and agents; an account in another niche hears stories about its own terms,
+    // or its niche when the search asks none (a forum's new topics).
+    const terms = query.terms.length > 0 ? query.terms : [query.niche]
     const fixed = STORIES[source]
-    const stories = fixed.some((story) => termBonus(query.terms, story.topics) > 0) ? fixed : nicheStories(source, query.terms)
+    const stories = fixed.some((story) => termBonus(terms, story.topics) > 0) ? fixed : nicheStories(source, terms)
     // A Reddit or forum search kept to communities finds its stories there, as other threads than the ones found everywhere.
     const kept = source !== 'hackernews' && query.communities !== null && query.communities.length > 0 ? query.communities : null
     return stories.slice(0, query.limit).map((story, index) => ({
@@ -80,7 +82,7 @@ export function mockSearch(source: SearchedPlatform): (query: SearchQuery) => Pr
       text: story.summary,
       postedAt: now - (6 + index * 24) * HOUR_MS,
       author: { handle: 'mock_author', name: 'mock_author' },
-      reach: 100 - index * 17 + termBonus(query.terms, story.topics),
+      reach: 100 - index * 17 + termBonus(terms, story.topics),
       community: communityOf(source, kept, index, story),
       comments: COMMENTS[index] ?? 0,
       topics: story.topics,

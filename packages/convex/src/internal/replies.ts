@@ -19,6 +19,7 @@ import {
   placeOf,
   placeLabel,
   type DiscussionPost,
+  type HeardFit,
   type HeardThread,
   writingTells,
 } from '@stepradar/shared'
@@ -45,7 +46,15 @@ import { workspaceOf } from '../core/workspace'
 import { queueBuyerNotification, queueRisingNotification } from '../core/notifications'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
-import { heardFitValidator, heardThreadValidator, stuckWithValidator, threadLinkValidator, writtenReplyValidator } from '../lib/validators'
+import {
+  droppedReadValidator,
+  heardFitValidator,
+  heardThreadValidator,
+  stuckWithValidator,
+  threadLinkValidator,
+  writtenReplyValidator,
+} from '../lib/validators'
+import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
 import { storeSwitchers } from '../core/switchers'
 import { cannotRead, readerKeys, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
@@ -68,16 +77,11 @@ import { draftChecked } from './drafting'
 /** How many threads one query of a sweep keeps over all its terms, the ones that move most first. */
 const LISTEN_SEARCH_LIMIT = 10
 
-/** A found thread as the listener hears it: found by search, matched to the first pillar among its topics, and to the first name of the sponsor's profile that found it. */
-function heardOf(thread: FoundThread, pillars: string[], profile: string[]): HeardThread {
+/** A found thread as the listener hears it: found by search, with the first name of the sponsor's profile that found it. */
+function heardOf(thread: FoundThread, profile: string[]): HeardThread {
   const { topics, ...heard } = thread
   const names = topics.find((topic) => profile.includes(topic))
-  return {
-    ...heard,
-    origin: 'search',
-    pillar: topics.find((topic) => pillars.includes(topic)) ?? null,
-    ...(names === undefined ? {} : { names }),
-  }
+  return { ...heard, origin: 'search', ...(names === undefined ? {} : { names }) }
 }
 
 /** The communities the account's Reddit or forum search keeps to (core/communities.ts `searchedCommunities`). */
@@ -101,17 +105,15 @@ async function sweepSearch(
   return mixSweep(inOwn, everywhere, limit)
 }
 
-/** How many of the threads the classifier dropped a pass names in its result, each with why. */
-const DROPPED_SHOWN = 10
-
 /**
  * What one pass of the listener's path did: the rows it kept or passed on,
  * the communities whose rules it could not read, how many threads the
- * classifier read, and the first of the ones it dropped, each with why.
+ * classifier read and how many of them it dropped; the dropped threads
+ * themselves, with why, are on the replies page (core/dropped.ts).
  */
-export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: string[]; switchers: number }
+export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: number; switchers: number }
 
-/** The listener's sweep: what is said in the account's pillars and in the words of the sponsor's profile, kept where it is worth answering. Mentions and comments come through the comment poll (internal/comments.ts). */
+/** The listener's sweep: what is new where the account takes part and what is said in the words of the sponsor's profile, kept where it is worth answering. Mentions and comments come through the comment poll (internal/comments.ts). */
 export const listen = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
@@ -129,19 +131,20 @@ export const listen = internalAction({
     const own = listensInMetCommunities(account.platform)
       ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId })
       : []
+    // The threads dropped before are not read again (core/dropped.ts): a reader that reads a found thread whole skips them first.
+    const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId }))
     // A found thread is fresh for less long than a mention, so the search looks only that far back: older ones would crowd out what can be answered.
-    const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName }
-    // The pillars, then the sponsor's own name and what its profile adds: a thread that asks about the sponsor, names a
-    // competitor or says a search term, found by no pillar (ADR 0007). Only the profile's names are said to the writer.
+    const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName, niche: account.niche, known }
+    // What is new where the account takes part (a forum's new topics; a reader that searches by words asks nothing here),
+    // then the sponsor's own name and what its profile adds: a thread that asks about the sponsor, names a competitor or
+    // says a search term (ADR 0007). Only the profile's names are said to the writer.
     const profile = profileSearchTerms(workspace.sponsorProfile)
     const named = [...new Set([workspace.sponsorName, ...profile])]
-    const found = await searchTermGroups({ own: account.pillars, profile: named }, (group) =>
-      sweepSearch(search, { ...query, ...group }, own)
-    )
+    const found = await searchTermGroups(named, (group) => sweepSearch(search, { ...query, ...group }, own))
     return judgeAndStore(
       ctx,
       { account, workspace, reader, keys },
-      found.map((thread) => heardOf(thread, account.pillars, profile))
+      found.filter((thread) => !known.has(thread.externalId)).map((thread) => heardOf(thread, profile))
     )
   },
 })
@@ -190,18 +193,44 @@ export async function judgeAndStore(
   const kept = judged
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
     .map(({ post, fit }) => ({ post, fit }))
+  // Only a found thread the classifier dropped is remembered: one held back by unread rules or by the sweep's limit, a
+  // comment and a mention are read again next time.
+  const dropped = judged.flatMap(({ post, fit }) => {
+    const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
+    return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason) : []
+  })
   const outcome: HeardOutcome = await ctx.runMutation(internal.internal.replies.storeHeardMutation, {
     accountId: account._id,
     heard: kept,
+    dropped,
     mock: providersMode() === 'mock',
   })
-  // What the classifier dropped is said too: a sweep that kept nothing read the place all the same.
-  const dropped = judged.flatMap(({ post, fit }) => {
-    const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
-    return verdict.kind === 'drop' ? [`${post.title ?? post.text.slice(0, 60)}: ${verdict.reason}`] : []
-  })
-  return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.slice(0, DROPPED_SHOWN), switchers }
+  return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.length, switchers }
 }
+
+/** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment or a mention, which is read again. */
+function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
+  const { origin, externalId, comments: _comments, names, ...thread } = post
+  if (!foundByListener(origin)) return []
+  return [{ externalId, origin, thread, ...(names === undefined ? {} : { names }), fit, reason, snippet: false }]
+}
+
+/** A dropped thread the operator wants a reply to (core/dropped.ts `droppedOf`). */
+export const droppedRow = internalQuery({
+  args: { droppedId: v.id('droppedThreads') },
+  handler: async (ctx, args): Promise<Doc<'droppedThreads'>> => droppedOf(ctx, args.droppedId),
+})
+
+export const replyFromDroppedMutation = internalMutation({
+  args: { droppedId: v.id('droppedThreads') },
+  handler: async (ctx, args): Promise<Id<'replies'>> => replyFromDropped(ctx, args.droppedId, Date.now()),
+})
+
+/** The ids of the found threads the account dropped and still remembers (core/dropped.ts). */
+export const droppedKnown = internalQuery({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args): Promise<string[]> => [...(await droppedIds(ctx, args.accountId, Date.now()))],
+})
 
 /** Keeps the people a pass found stuck with a competitor, each thread once; how many were new. */
 export const storeSwitchersMutation = internalMutation({
@@ -235,6 +264,7 @@ export const storeHeardMutation = internalMutation({
   args: {
     accountId: v.id('accounts'),
     heard: v.array(v.object({ post: heardThreadValidator, fit: heardFitValidator })),
+    dropped: v.array(droppedReadValidator),
     mock: v.boolean(),
   },
   handler: async (ctx, args): Promise<HeardOutcome> => {
@@ -242,6 +272,8 @@ export const storeHeardMutation = internalMutation({
     if (!account) throw new Error(`account ${args.accountId} not found`)
     const now = Date.now()
     const outcome = await storeHeard(ctx, account, { heard: args.heard, now, mock: args.mock })
+    // In the same mutation as what was kept, so a pass that fails remembers nothing it did not store.
+    await storeDropped(ctx, account, args.dropped, { now, mock: args.mock })
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
     if (outcome.rising !== null) await queueRisingNotification(ctx, account, outcome.rising, { now, mock: args.mock })
     if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock, waits: 'writing' })
@@ -413,7 +445,6 @@ function briefFor(
     platform: account.platform,
     origin: reply.origin,
     thread: reply.thread,
-    pillar: reply.pillar ?? null,
     sponsorName: context.sponsorName,
     sponsorPitch: context.sponsorPitch,
     affiliationLine: account.affiliationLine,

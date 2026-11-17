@@ -17,9 +17,11 @@ type FoundPlace = Found['places'][number]
  * where the classifier read customers asking, most first, with a few of
  * their threads. It reads titles and snippets only, so the counts say where
  * to look. A subreddit the account does not listen in yet is met by pasting
- * one of its threads on the replies page.
+ * one of its threads on the replies page. Without an account (the setup,
+ * before any exists) it reads for the product alone, so the accounts are
+ * made where the customers ask.
  */
-export function FinderCard(props: { accountId: Id<'accounts'> }) {
+export function FinderCard(props: { accountId?: Id<'accounts'>; description?: string }) {
   const find = useAction(api.private.finder.find)
   const [state, setState] = React.useState<
     { status: 'idle' } | { status: 'finding' } | { status: 'found'; found: Found } | { status: 'error'; message: string }
@@ -28,7 +30,7 @@ export function FinderCard(props: { accountId: Id<'accounts'> }) {
     if (state.status === 'finding') return
     setState({ status: 'finding' })
     try {
-      setState({ status: 'found', found: await find({ accountId: props.accountId }) })
+      setState({ status: 'found', found: await find(props.accountId === undefined ? {} : { accountId: props.accountId }) })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
     }
@@ -36,7 +38,7 @@ export function FinderCard(props: { accountId: Id<'accounts'> }) {
   return (
     <Card
       title="Where buyers ask"
-      description="From the web search's titles and snippets: where to look, not whom to answer."
+      description={props.description ?? "From the web search's titles and snippets: where to look, not whom to answer."}
       actions={
         <Button size="sm" busy={state.status === 'finding'} onClick={() => void run()}>
           {state.status === 'found' ? 'Find again' : 'Find'}

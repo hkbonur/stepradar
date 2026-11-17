@@ -130,7 +130,6 @@ export const create = mutation({
   args: {
     ...identityFields,
     tone: v.string(),
-    pillars: v.array(v.string()),
     bio: v.string(),
     bible: v.string(),
     affiliationLine: v.string(),

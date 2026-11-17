@@ -34,10 +34,18 @@ export interface FoundPlace {
   listening: boolean
 }
 
+/**
+ * Find for an account, which says where it listens already, or for the
+ * workspace alone, before any account exists: the setup asks it first, so
+ * the accounts are made where the customers ask.
+ */
 export const find = action({
-  args: { accountId: v.id('accounts') },
+  args: { accountId: v.optional(v.id('accounts')) },
   handler: async (ctx, args): Promise<{ asked: number; read: number; places: FoundPlace[] }> => {
-    const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
+    const { account, workspace } =
+      args.accountId === undefined
+        ? { account: null, workspace: await ctx.runQuery(internal.internal.data.getWorkspace, {}) }
+        : await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     // The operator asked for it, so a missing key is said to them (ADR 0002).
     if (providersMode() === 'real') requireKey(keys, 'SERPER_API_KEY')
@@ -49,12 +57,14 @@ export const find = action({
       return place === null ? [] : [{ place, title: result.title, snippet: result.snippet, url: result.url }]
     })
     const fits = await readSnippets(ctx, { account, workspace, keys }, threads)
-    const met: string[] = await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id })
-    const own = placeOf(account)
-    const listening = (place: BuyerPlace) =>
-      place.kind === 'subreddit'
-        ? own.platform === 'reddit' && met.some((name) => sameCommunity(name, place.name))
-        : own.platform === 'forum' && forumHost(own.forum) === place.host
+    const met: string[] =
+      account === null ? [] : await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id })
+    const own = account === null ? null : placeOf(account)
+    const listening = (place: BuyerPlace) => {
+      if (own === null) return false
+      if (place.kind === 'subreddit') return own.platform === 'reddit' && met.some((name) => sameCommunity(name, place.name))
+      return own.platform === 'forum' && forumHost(own.forum) === place.host
+    }
     const places = new Map<string, FoundPlace>()
     threads.forEach((thread, index) => {
       const fit = fits[index]

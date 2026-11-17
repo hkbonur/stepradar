@@ -175,6 +175,7 @@ describe('the Discourse search', () => {
       limit: 5,
       communities: null,
       sponsorName: 'Formstep',
+      niche: 'n8n',
       open: true as const,
     }
     const found = await search(query)
@@ -231,7 +232,7 @@ describe('the Discourse search', () => {
     })
     const search = discourseReader(FORUM).search
     if (!search) throw new Error('the Discourse reader searches')
-    const found = await search({ terms: [], since: NOW - 86_400_000, limit: 5, communities: null, sponsorName: 'Formstep' })
+    const found = await search({ terms: [], since: NOW - 86_400_000, limit: 5, communities: null, sponsorName: 'Formstep', niche: 'n8n' })
     expect(found).toEqual([])
   })
 })
@@ -270,6 +271,7 @@ describe("the Discourse search for a name of the sponsor's profile", () => {
       limit: 5,
       communities: null,
       sponsorName: 'Formstep',
+      niche: 'n8n',
     })
     expect(found).toEqual([
       expect.objectContaining({
@@ -324,7 +326,7 @@ describe('a user whose profile a visitor cannot open', () => {
       '/posts/646.json': post(6, { id: 646, cooked: '<p>Yes, on the form node.</p>', reply_to_post_number: 3 }),
     })
     const reader = discourseReader(FORUM)
-    const items = await reader.activity?.({ handle: 'onurhkb', since: NOW - 7 * 86_400_000, niche: 'n8n', pillars: [], now: NOW })
+    const items = await reader.activity?.({ handle: 'onurhkb', since: NOW - 7 * 86_400_000, niche: 'n8n', now: NOW })
     expect(items).toEqual([
       expect.objectContaining({
         externalId: '50',
@@ -352,11 +354,11 @@ describe('a user whose profile a visitor cannot open', () => {
   it('refuses a user who does not exist, and one the forum shows none of', async () => {
     stubForum({})
     const reader = discourseReader(FORUM)
-    await expect(reader.activity?.({ handle: 'nobody', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
+    await expect(reader.activity?.({ handle: 'nobody', since: 0, niche: '', now: NOW })).rejects.toThrow(
       'n8n Community has no user named nobody.'
     )
     stubForum({ '/u/ada.json': { user: { username: 'ada' } } })
-    await expect(discourseReader(FORUM).activity?.({ handle: 'ada', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
+    await expect(discourseReader(FORUM).activity?.({ handle: 'ada', since: 0, niche: '', now: NOW })).rejects.toThrow(
       "n8n Community shows a visitor none of ada's posts."
     )
   })
@@ -401,7 +403,7 @@ describe("the account's own posts", () => {
     })
     const activity = discourseReader(FORUM).activity
     if (!activity) throw new Error('the Discourse reader reads the account')
-    const items = await activity({ handle: 'ada', since: NOW - 7 * 86_400_000, niche: 'n8n', pillars: [], now: NOW })
+    const items = await activity({ handle: 'ada', since: NOW - 7 * 86_400_000, niche: 'n8n', now: NOW })
     expect(items).toEqual([
       expect.objectContaining({
         externalId: '50',

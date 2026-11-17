@@ -4,8 +4,6 @@ import { z } from 'zod'
 import {
   asksAboutSponsor,
   SWITCHER_MESSAGE_LIMIT,
-  PILLARS_MAX,
-  PILLARS_MIN,
   VOICE_TRAITS_MAX,
   type Habit,
   type AccountProposal,
@@ -67,11 +65,9 @@ const voiceDraftSchema = z.object({
   traits: z.array(z.string()),
 })
 
-// Structured outputs drop array bounds, so the pillar count is said in the prompt; the operator edits the proposal anyway.
 const accountProposalSchema = z.object({
   affiliationLine: z.string(),
   tone: z.string(),
-  pillars: z.array(z.string()),
   bio: z.string(),
   bible: z.string(),
 })
@@ -131,7 +127,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           {
             role: 'user',
             content: [
-              `Write a reply on ${brief.account.placeName} to this thread${threadPlace(brief)}. ${ORIGIN_CONTEXT[brief.origin]}${brief.pillar === null ? '' : ` Your pillar it touches: ${brief.pillar}.`}`,
+              `Write a reply on ${brief.account.placeName} to this thread${threadPlace(brief)}. ${ORIGIN_CONTEXT[brief.origin]}`,
               threadBlock(brief.thread),
               discussionInstruction(brief.discussion),
               namedInstruction(brief),
@@ -262,12 +258,11 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           {
             role: 'user',
             content: [
-              `Propose how ${brief.name} sounds and what it covers on ${brief.placeName}. Niche: ${brief.niche}. Audience: ${brief.audience}.`,
+              `Propose how ${brief.name} sounds on ${brief.placeName}. Niche: ${brief.niche}. Audience: ${brief.audience}.`,
               roster ? `The workspace already runs these; do not repeat their angle:\n${roster}` : '',
               [
                 'Return:',
                 '- tone: three to six words on how it sounds.',
-                `- pillars: ${PILLARS_MIN} to ${PILLARS_MAX} content pillars, each two to five words, the recurring topics it covers.`,
                 '- bio: one sentence for its profile on what it helps with and for whom. It claims no clients, years, fixes, tests or results.',
                 '- bible: three to five sentences on how it speaks, what it shows, and what it never says. Give it no backstory or experiences to claim: it explains from what it knows.',
                 `- affiliationLine: one short sentence, in its voice, that says the operator builds ${brief.sponsorName} and names it ("I'm building ${brief.sponsorName}, so take this with salt"). Every draft that names the sponsor says it.`,
@@ -283,7 +278,6 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
       const proposal = response.parsed_output
       return {
         tone: proposal.tone.trim(),
-        pillars: proposal.pillars.map((pillar) => pillar.trim()).filter((pillar) => pillar.length > 0),
         bio: proposal.bio.trim(),
         bible: proposal.bible.trim(),
         affiliationLine: proposal.affiliationLine.trim(),
@@ -349,7 +343,6 @@ function pitchWords(pitch: string): string {
 function writerSystem(account: AccountBrief): string {
   return [
     `You are ${account.name} (${handleOf(account)}), who takes part on ${account.placeName} in the niche "${account.niche}".`,
-    `Content pillars: ${account.pillars.join('; ')}.`,
     `How you write:\n- ${WRITING_RULES.join('\n- ')}`,
   ].join('\n')
 }
@@ -438,7 +431,7 @@ const REPLY_JUDGE_SYSTEM = [
 const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
   mention: 'It mentions you.',
   comment: 'It answers one of your posts.',
-  search: 'You found it searching your pillars; its author does not know you yet.',
+  search: 'You found it where you take part; its author does not know you yet.',
   web: 'You found it on the web, where it ranks for what a buyer searches; its author does not know you yet, and people still read it.',
   pasted: 'Your operator found it and wants you to answer it.',
 }

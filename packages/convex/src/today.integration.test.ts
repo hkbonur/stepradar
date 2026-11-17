@@ -110,6 +110,7 @@ describe('Today', () => {
     await t.mutation(internal.internal.replies.storeHeardMutation, {
       accountId: account._id,
       mock: true,
+      dropped: [],
       heard: [
         {
           post: {
@@ -122,7 +123,6 @@ describe('Today', () => {
             author: { handle: 'dana_ops', name: 'Dana' },
             reach: null,
             community: null,
-            pillar: null,
             comments: null,
           },
           fit: HEARD_FIT,
@@ -136,5 +136,61 @@ describe('Today', () => {
     const cold = await comment('c-2', NOW - 49 * HOUR)
     await t.mutation(internal.internal.comments.store, { accountId: account._id, heard: [], mock: true })
     expect((await t.run((ctx) => ctx.db.get(cold)))?.status).toBe('dismissed')
+  })
+
+  it('lists a comment that was let go with its answer again once the operator picks it, and answers it once', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    const commentId = await t.run((ctx) =>
+      ctx.db.insert('comments', {
+        accountId: account._id,
+        externalId: '1850000000000000001',
+        inReplyTo: '1840',
+        author: { handle: 'dana_ops', name: 'Dana' },
+        text: 'Which queue?',
+        url: 'https://x.com/dana_ops/status/1850000000000000001',
+        postedAt: NOW - 3 * 24 * HOUR,
+        status: 'dismissed',
+        heardAt: NOW - 3 * 24 * HOUR,
+        mock: true,
+      })
+    )
+    await t.action(api.private.replies.pasteThread, {
+      accountId: account._id,
+      url: 'https://x.com/dana_ops/status/1850000000000000001',
+      text: 'Which queue?',
+    })
+    expect((await t.run((ctx) => ctx.db.get(commentId)))?.status).toBe('new')
+    const [answer] = await t.run((ctx) => ctx.db.query('replies').collect())
+    expect(answer).toMatchObject({ origin: 'comment', operatorAsked: true, inReplyTo: '1850000000000000001' })
+    await t.finishAllScheduledFunctions(() => {})
+    const today = await t.query(api.private.today.view, { now: Date.now() })
+    expect(today.comments.shown.map((row) => [row.comment._id, row.answer.kind])).toEqual([[commentId, 'draft']])
+    expect(today.drafts.total).toBe(0)
+
+    // A poll that judged the comment meanwhile adds no second answer.
+    await t.mutation(internal.internal.replies.storeHeardMutation, {
+      accountId: account._id,
+      mock: true,
+      dropped: [],
+      heard: [
+        {
+          post: {
+            origin: 'comment',
+            externalId: '1850000000000000001',
+            url: 'https://x.com/dana_ops/status/1850000000000000001',
+            title: null,
+            text: 'Which queue?',
+            postedAt: NOW - 3 * 24 * HOUR,
+            author: { handle: 'dana_ops', name: 'Dana' },
+            reach: null,
+            community: null,
+            comments: null,
+          },
+          fit: HEARD_FIT,
+        },
+      ],
+    })
+    expect(await t.run(async (ctx) => (await ctx.db.query('replies').collect()).length)).toBe(1)
   })
 })

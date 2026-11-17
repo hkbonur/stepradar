@@ -50,7 +50,7 @@ describe('the Hacker News reader', () => {
     })
     const reader = hackerNewsReader.activity
     if (!reader) throw new Error('the Hacker News reader reads activity')
-    expect(await reader({ handle: 'nora_demo', since: 0, niche: 'n8n', pillars: ['n8n'], now: NOW })).toEqual([
+    expect(await reader({ handle: 'nora_demo', since: 0, niche: 'n8n', now: NOW })).toEqual([
       {
         externalId: '41',
         parts: ['Show HN: Retries that never run twice'],
@@ -85,7 +85,7 @@ describe('the Hacker News reader', () => {
     const asked = stubFirebase({ 'user/nora_demo': { id: 'nora_demo', karma: 310, submitted: ids }, ...items })
     const reader = hackerNewsReader.activity
     if (!reader) throw new Error('the Hacker News reader reads activity')
-    const posts = await reader({ handle: 'nora_demo', since: NOW - 3 * 3_600_000, niche: 'n8n', pillars: ['n8n'], now: NOW })
+    const posts = await reader({ handle: 'nora_demo', since: NOW - 3 * 3_600_000, niche: 'n8n', now: NOW })
     expect(posts.map((post) => post.externalId)).toEqual(['100', '99', '98'])
     expect(asked.filter((path) => path.startsWith('item/'))).toHaveLength(20)
   })
@@ -94,7 +94,7 @@ describe('the Hacker News reader', () => {
     stubFirebase({})
     const reader = hackerNewsReader.activity
     if (!reader) throw new Error('the Hacker News reader reads activity')
-    await expect(reader({ handle: 'nobody_here', since: 0, niche: 'n8n', pillars: ['n8n'], now: NOW })).rejects.toThrow(
+    await expect(reader({ handle: 'nobody_here', since: 0, niche: 'n8n', now: NOW })).rejects.toThrow(
       'Hacker News has no user named nobody_here.'
     )
   })
@@ -159,7 +159,7 @@ describe('the Hacker News search', () => {
     )
     const search = hackerNewsReader.search
     if (!search) throw new Error('the Hacker News reader searches')
-    expect(await search({ terms: ['webhooks'], since: 0, limit: 5, communities: null, sponsorName: 'Formstep' })).toEqual([
+    expect(await search({ terms: ['webhooks'], since: 0, limit: 5, communities: null, sponsorName: 'Formstep', niche: 'n8n' })).toEqual([
       {
         externalId: '41',
         url: 'https://news.ycombinator.com/item?id=41',
@@ -183,7 +183,7 @@ describe('the Hacker News search', () => {
     )
     const search = hackerNewsReader.search
     if (!search) throw new Error('the Hacker News reader searches')
-    expect(await search({ terms: ['forms'], since: 0, limit: 5, communities: null, sponsorName: 'Formstep' })).toMatchObject([
+    expect(await search({ terms: ['forms'], since: 0, limit: 5, communities: null, sponsorName: 'Formstep', niche: 'n8n' })).toMatchObject([
       { externalId: '42', text: '', reach: 0, comments: 0 },
     ])
   })

@@ -14,7 +14,7 @@ import { Alert, Card, Empty, LinkButton, PageHeader, Skeleton, TabNav } from '@/
 import { cn } from '@/lib/cn'
 import { formatDay, plural, todayKey } from '@/lib/format'
 import { useLastVisit } from '@/lib/use-last-visit'
-import { waitingLine, type Waiting } from '@/lib/waiting'
+import { listenedLine, waitingLine, type Waiting } from '@/lib/waiting'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
@@ -72,7 +72,12 @@ function TodayPage() {
 
   return (
     <>
-      <PageHeader title="Today" lead={today === undefined ? day : `${day}. ${waitingLine(waitingOf(today))}`} />
+      <PageHeader
+        title="Today"
+        lead={
+          today === undefined ? day : [`${day}.`, waitingLine(waitingOf(today)), listenedLine(today.listened)].filter(Boolean).join(' ')
+        }
+      />
       <p ref={statusRef} tabIndex={-1} aria-live="polite" className={cn('text-sm outline-none', { 'mb-4': status !== null })}>
         {status}
       </p>
@@ -130,9 +135,9 @@ function Alerts(props: { today: TodayView }) {
           </LinkButton>
         }
       >
-        {checklist.oldest === null
-          ? 'Steps only you can take: connections, keys, a bio to paste.'
-          : `The oldest: ${checklist.oldest}${checklist.total > 1 ? `, and ${checklist.total - 1} more.` : ''}`}
+        {checklist.first === null
+          ? 'Steps only you can take: keys and connections.'
+          : `First: ${checklist.first}${checklist.total > 1 ? `, and ${checklist.total - 1} more.` : ''}`}
       </Alert>
     </div>
   )
@@ -160,14 +165,30 @@ function Inbox(props: {
   return (
     <>
       <TabNav
+        fit
         label="What waits on you"
         items={[
           { key: 'comments', label: 'Comments', count: comments.total, current: props.tab === 'comments', link: tabLink('comments') },
-          { key: 'replies', label: 'Replies to post', count: drafts.total, current: props.tab === 'replies', link: tabLink('replies') },
-          { key: 'found', label: 'Found on the web', count: found.total, current: props.tab === 'found', link: tabLink('found') },
+          {
+            key: 'replies',
+            label: 'Replies to post',
+            short: 'Replies',
+            count: drafts.total,
+            current: props.tab === 'replies',
+            link: tabLink('replies'),
+          },
+          {
+            key: 'found',
+            label: 'Found on the web',
+            short: 'On the web',
+            count: found.total,
+            current: props.tab === 'found',
+            link: tabLink('found'),
+          },
           {
             key: 'switchers',
             label: 'Stuck with a competitor',
+            short: 'Switchers',
             count: switchers.total,
             current: props.tab === 'switchers',
             link: tabLink('switchers'),

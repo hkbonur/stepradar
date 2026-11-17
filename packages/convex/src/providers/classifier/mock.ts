@@ -4,11 +4,12 @@ import type { ClassifierProvider, ClassifyBrief } from './types'
 /** Words too common to say what a post is about. */
 const COMMON_WORDS = new Set(['and', 'are', 'for', 'from', 'how', 'into', 'that', 'the', 'this', 'what', 'with', 'you', 'your'])
 
-/** The words a post shares with the account's pillars and niche, three letters or more and not common, in any case. */
+/** The words a post shares with the account's niche, three letters or more and not common, in any case. */
 function sharedWords(text: string, brief: ClassifyBrief): string[] {
   const topic = new Set(
-    [...brief.pillars, brief.niche]
-      .flatMap((phrase) => phrase.toLowerCase().split(/[^a-z0-9]+/))
+    brief.niche
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
       .filter((word) => word.length >= 3 && !COMMON_WORDS.has(word))
   )
   return [...new Set(text.toLowerCase().split(/[^a-z0-9]+/))].filter((word) => topic.has(word))
@@ -24,7 +25,7 @@ function intentOf(text: string): HeardIntent {
 /**
  * A deterministic read: a mention or a reply under the account's post is
  * always on topic, since its author spoke to the account; a found post is
- * relevant when it shares a word with the pillars or the niche, or names the
+ * relevant when it shares a word with the niche, or names the
  * sponsor, which scores highest (ADR 0007). The score grows with the words
  * shared.
  */

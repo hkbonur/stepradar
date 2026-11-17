@@ -50,7 +50,7 @@ export function answering(thread: ReplyRow['thread'], platform: Platform): strin
  * text's start (a pasted thread or a comment, titled by their first words) is
  * left out.
  */
-export function ThreadQuote(props: { reply: ReplyRow; platform: Platform }) {
+export function ThreadQuote(props: { reply: Pick<ReplyRow, 'thread' | 'origin'>; platform: Platform }) {
   const thread = props.reply.thread
   const title = thread.title !== null && !thread.text.startsWith(thread.title) ? thread.title : null
   return (
@@ -65,7 +65,6 @@ export function ThreadQuote(props: { reply: ReplyRow; platform: Platform }) {
           </span>
         )}
         <span>· {REPLY_ORIGIN_LABELS[props.reply.origin]}</span>
-        {props.reply.pillar && <span>· {props.reply.pillar}</span>}
         <a href={thread.url} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink hover:decoration-ink">
           {thread.postedAt === null ? 'Open thread' : relativeTime(thread.postedAt)}
           {thread.postedAt !== null && <span className="sr-only">, open the thread</span>}
@@ -87,8 +86,9 @@ const SHAPE_LABELS: Record<DraftShape, (author: string) => string> = {
 /** Why the draft has its shape, under the field: one line, since every card on Today repeats it. */
 const SHAPE_HINTS: Record<DraftShape, string> = {
   text: 'Ready to post as it stands, or edited.',
-  rewrite: 'Subreddits and forums remove text that reads machine-written: post your own words, then paste them here.',
-  points: 'Hacker News removes generated comments: write yours from these points, then paste it here.',
+  rewrite:
+    'Subreddits and forums remove text that reads machine-written: post it in your own words, then put what you posted in the box above.',
+  points: 'Hacker News removes generated comments: write yours from these points, then put what you posted in the box above.',
 }
 
 /** A limit at most this long can be met by a reply, so its counter shows from the first character; a longer one shows only near it. */

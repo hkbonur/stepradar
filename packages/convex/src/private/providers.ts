@@ -3,6 +3,7 @@ import { query } from '../_generated/server'
 import { keyStatuses } from '../core/keys'
 import { hasEnv, providersMode } from '../lib/env'
 import { capabilitiesOf, readerKeys, realReader } from '../providers/platforms'
+import { jobRowOf } from '../core/jobs'
 
 /** A placeholder forum the Providers page builds the forum reader at, to say what it reads on Discourse; it is never read. */
 const SHOWN_FORUM = { origin: 'https://forum.example.com', name: 'A Discourse forum', software: 'discourse' } as const
@@ -21,7 +22,7 @@ function shownPlace(platform: Platform): PlatformPlace {
 export const status = query({
   args: {},
   handler: async (ctx) => {
-    const recentJobs = await ctx.db.query('jobs').order('desc').take(30)
+    const recentJobs = (await ctx.db.query('jobs').order('desc').take(30)).map(jobRowOf)
     const providerKeys = await keyStatuses(ctx)
     // Each key a provider needs, by name, whether set: the operator's and the deployment's alike, for the adapters' table.
     const set: Record<string, boolean> = {

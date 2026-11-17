@@ -5,15 +5,12 @@ import { namesSponsor, sameHandle } from './replies'
  * Onboarding: the flow that adds the operator's own accounts, one step per
  * account, on the first run and one at a time later. The operator names the
  * account (its platform, its handle there and its name) with its niche and
- * audience; the writer proposes how it sounds and what it covers, and the
+ * audience; the writer proposes how it sounds, and the
  * operator edits the proposal in place before it is created.
  */
 
 /** How many accounts the first run adds at most; more are added one at a time. */
 export const ONBOARDING_ACCOUNTS_MAX = 5
-
-export const PILLARS_MIN = 3
-export const PILLARS_MAX = 5
 
 /**
  * Which of the operator's accounts it is, and who it talks to: what the
@@ -34,7 +31,6 @@ type PlacedHandle = PlatformPlace & { handle: string }
 /** What the writer proposes for a new account, and what the operator edits before creating it. */
 export interface AccountProposal {
   tone: string
-  pillars: string[]
   bio: string
   bible: string
   /** How the account says it builds the sponsor, said as written in every draft that names it (CONTEXT.md, "Affiliation line"). */
@@ -45,14 +41,6 @@ export interface AccountProposal {
 export function namedAccountProblems(identity: AccountIdentity, accounts: readonly PlacedHandle[]): string[] {
   const taken = takenHandleProblem(identity, accounts)
   return [...identityProblems(identity), ...(taken === null ? [] : [taken])]
-}
-
-/** Pillars as the operator types them: comma separated, trimmed, empty ones dropped. */
-export function parsePillars(text: string): string[] {
-  return text
-    .split(',')
-    .map((pillar) => pillar.trim())
-    .filter((pillar) => pillar.length > 0)
 }
 
 /**
@@ -85,10 +73,6 @@ export function identityProblems(identity: AccountIdentity): string[] {
 export function proposalProblems(proposal: AccountProposal, sponsorName: string): string[] {
   const problems: string[] = []
   if (proposal.tone.trim().length === 0) problems.push('Describe the tone in a few words.')
-  if (proposal.pillars.length < PILLARS_MIN || proposal.pillars.length > PILLARS_MAX)
-    problems.push(`Give ${PILLARS_MIN} to ${PILLARS_MAX} content pillars, comma separated.`)
-  if (new Set(proposal.pillars.map((pillar) => pillar.toLowerCase())).size < proposal.pillars.length)
-    problems.push('Each content pillar is named once.')
   if (proposal.bio.trim().length === 0) problems.push('The account needs a bio.')
   if (proposal.bible.trim().length === 0) problems.push('The bible says how the account speaks and what it never says.')
   problems.push(...affiliationProblems(proposal.affiliationLine, sponsorName))

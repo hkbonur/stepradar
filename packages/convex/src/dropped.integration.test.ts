@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, internal } from './_generated/api'
+import type { Doc } from './_generated/dataModel'
+import { instantAt } from './core/dates'
+import { droppedIds, storeDropped } from './core/dropped'
+import { mockClassifier } from './providers/classifier/mock'
+import type { ClassifyBrief } from './providers/classifier/types'
+import { HEARD_FIT, N8N_FORUM, TIMEZONE, insertAccount } from '../test/fixtures'
+import { setup } from '../test/setup'
+
+type Test = ReturnType<typeof setup>
+
+const MORNING = instantAt('2026-10-14', 8, TIMEZONE)
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: MORNING, toFake: ['Date'], shouldAdvanceTime: true })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+async function listenNow(t: Test, account: Doc<'accounts'>): Promise<void> {
+  await t.mutation(api.private.replies.listenNow, { accountId: account._id })
+  await t.finishAllScheduledFunctions(() => {})
+}
+
+/** The classifier reads every post as `fit` says, and the posts of each read are counted. */
+function classifierReading(fit: typeof HEARD_FIT) {
+  const classify = mockClassifier.classify.bind(mockClassifier)
+  const reads: ClassifyBrief['posts'][] = []
+  vi.spyOn(mockClassifier, 'classify').mockImplementation(async (brief) => {
+    reads.push(brief.posts)
+    return (await classify(brief)).map((read) => ({ ...read, fit }))
+  })
+  return reads
+}
+
+const NO_CUSTOMER = { ...HEARD_FIT, relevant: false, reason: 'a beginner learning the basics' }
+
+describe('dropped threads', () => {
+  it('reads a found thread the classifier dropped once, lists it with why, and drafts it when the operator asks', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    const reads = classifierReading(NO_CUSTOMER)
+
+    await listenNow(t, account)
+    // A thread that names the sponsor is kept whatever the classifier read (ADR 0007); the rest are dropped.
+    const namesSponsor = (post: { text: string }) => /formstep/i.test(post.text)
+    const dropped = reads.flat().filter((post) => !namesSponsor(post))
+    expect(dropped.length).toBeGreaterThan(0)
+    const page = await t.query(api.private.replies.list, { accountId: account._id })
+    expect(page?.dropped).toHaveLength(dropped.length)
+    for (const row of page?.dropped ?? []) {
+      expect(row.origin).toBe('search')
+      expect(row.reason).toBe('no customer: a beginner learning the basics')
+    }
+
+    // The same window heard again reads none of the dropped ones.
+    reads.length = 0
+    await listenNow(t, account)
+    expect(reads.flat().filter((post) => !namesSponsor(post))).toEqual([])
+
+    const [row] = page?.dropped ?? []
+    if (row === undefined) throw new Error('nothing was dropped')
+    await t.action(api.private.replies.draftDropped, { droppedId: row._id })
+    await t.finishAllScheduledFunctions(() => {})
+    const after = await t.query(api.private.replies.list, { accountId: account._id })
+    expect(after?.dropped.map((dropped) => dropped._id)).not.toContain(row._id)
+    const drafted = after?.waiting.find((reply) => reply.inReplyTo === row.externalId)
+    expect(drafted).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft' })
+  })
+
+  it('reads again what a sweep kept past its limit, since the classifier did not drop it', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    await t.run(async (ctx) => {
+      await ctx.db.patch(account._id, { repliesPerDay: 20 })
+    })
+    const reads = classifierReading({ ...HEARD_FIT, score: 0.9 })
+    await listenNow(t, account)
+    const first = reads.flat().length
+    const kept = await t.run(async (ctx) => (await ctx.db.query('replies').collect()).length)
+    expect(first).toBeGreaterThan(kept)
+
+    reads.length = 0
+    await listenNow(t, account)
+    // The ones past the sweep's limit come back; the kept ones have a reply and do not.
+    expect(reads.flat()).toHaveLength(first - kept)
+    expect(await t.run(async (ctx) => (await ctx.db.query('droppedThreads').collect()).length)).toBe(0)
+  })
+
+  it('never remembers a comment or a mention, and forgets a dropped thread past its time', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    const thread = {
+      url: 'https://x.com/dana/status/1',
+      title: null,
+      text: 'hi',
+      postedAt: Date.now(),
+      author: null,
+      reach: null,
+      community: null,
+    }
+    await t.run(async (ctx) => {
+      await storeDropped(
+        ctx,
+        account,
+        [{ externalId: '1', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer', snippet: false }],
+        {
+          now: Date.now(),
+          mock: true,
+        }
+      )
+    })
+    expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, Date.now()))])).toEqual(['1'])
+    // On X a found thread is searched for twelve hours; it is remembered a day past that.
+    const later = Date.now() + 37 * 3_600_000
+    expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, later))])).toEqual([])
+    await t.run(async (ctx) => {
+      await storeDropped(ctx, account, [], { now: later, mock: true })
+    })
+    expect(await t.run(async (ctx) => (await ctx.db.query('droppedThreads').collect()).length)).toBe(0)
+  })
+
+  it('leaves out a forum post whose topic the account answered or passed on, but reads a comment in it', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const account = await insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' })
+      await ctx.db.insert('replies', {
+        accountId: account._id,
+        origin: 'pasted',
+        inReplyTo: '328494',
+        thread: {
+          url: 'https://community.n8n.io/t/x/328494',
+          title: null,
+          text: 'HVAC question',
+          postedAt: null,
+          author: null,
+          reach: null,
+          community: null,
+        },
+        fit: HEARD_FIT,
+        status: 'skipped',
+        skipReason: 'You passed on it: not a customer.',
+        skipWhy: 'not_a_customer',
+        text: '',
+        operatorAsked: true,
+        heardAt: Date.now(),
+        mock: true,
+      })
+      return account
+    })
+    const post = (externalId: string, origin: 'search' | 'comment') => ({
+      url: `https://community.n8n.io/t/x/${externalId}`,
+      title: 'HVAC question',
+      text: 'A consultant offers their services.',
+      postedAt: Date.now() - 600_000,
+      author: { handle: 'sam', name: 'Sam' },
+      reach: null,
+      community: 'Questions',
+      origin,
+      externalId,
+      comments: null,
+    })
+    const kept = await t.query(internal.internal.replies.ruledIn, {
+      accountId: account._id,
+      posts: [post('328494/5', 'search'), post('328494/6', 'comment'), post('3284940', 'search')],
+    })
+    expect(kept.map((heard) => heard.externalId)).toEqual(['328494/6', '3284940'])
+
+    // The operator's own skip said why; a draft that went stale says nothing of the topic's later posts.
+    await t.run(async (ctx) => {
+      const [reply] = await ctx.db.query('replies').collect()
+      if (reply === undefined) throw new Error('no reply')
+      await ctx.db.patch(reply._id, { skipReason: 'Went stale: nobody posted it while the thread still took answers.', skipWhy: undefined })
+    })
+    const afterStale = await t.query(internal.internal.replies.ruledIn, { accountId: account._id, posts: [post('328494/5', 'search')] })
+    expect(afterStale.map((heard) => heard.externalId)).toEqual(['328494/5'])
+  })
+})

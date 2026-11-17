@@ -97,7 +97,7 @@ export function ExternalLinkButton(props: {
 }
 
 /** A small ring in the current text color. Decorative: the words beside it say what is in progress. */
-export function Spinner() {
+function Spinner() {
   return <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />
 }
 
@@ -447,6 +447,8 @@ export function Collapsible(props: {
 export interface TabItem {
   key: string
   label: string
+  /** A shorter label for a phone, where the whole row should fit without scrolling; the label from 640px. */
+  short?: string
   count?: number
   current: boolean
   link: LinkProps
@@ -457,9 +459,10 @@ export interface TabItem {
  * current one in ink over a 2px ink rule, the rest ash. Links, not a tablist,
  * so each view has its address and the back button walks them. `segmented`
  * is the second level, for views inside a page that already has tabs: a
- * hairline track with the current view raised on paper.
+ * hairline track with the current view raised on paper. `fit` lays the tabs
+ * out two by two on a phone instead of scrolling them.
  */
-export function TabNav(props: { label: string; items: TabItem[]; segmented?: boolean; className?: string }) {
+export function TabNav(props: { label: string; items: TabItem[]; segmented?: boolean; fit?: boolean; className?: string }) {
   const nav = React.useRef<HTMLElement>(null)
   const current = props.items.find((item) => item.current)?.key
   // On a phone the row is wider than the screen: the current tab is scrolled into it, so a view opened by its address shows which it is.
@@ -503,24 +506,37 @@ export function TabNav(props: { label: string; items: TabItem[]; segmented?: boo
       aria-label={props.label}
       className={cn('-mx-1 scroll-fade-x overflow-x-auto overflow-y-hidden border-b border-mist [scrollbar-width:none]', props.className)}
     >
-      <ul className="flex min-w-max gap-1 px-1">
+      {/* `fit`: on a phone the tabs sit two by two, so every one shows without scrolling (Today's lists). */}
+      <ul className={cn('gap-1 px-1', props.fit ? 'grid grid-cols-2 sm:flex sm:min-w-max' : 'flex min-w-max')}>
         {props.items.map((item) => (
           <li key={item.key}>
             <Link
               {...item.link}
               aria-current={item.current ? 'page' : undefined}
               className={cn(
-                '-mb-px flex h-10 items-center gap-2 border-b-2 px-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset',
+                '-mb-px flex h-10 items-center gap-1.5 border-b-2 px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset sm:gap-2 sm:px-2.5',
                 { 'border-ink text-ink': item.current, 'border-transparent text-ash hover:text-ink': !item.current }
               )}
             >
-              {item.label}
+              <TabLabel item={item} />
               {item.count !== undefined && <Count value={item.count} />}
             </Link>
           </li>
         ))}
       </ul>
     </nav>
+  )
+}
+
+/** A tab's label, its short one on a phone where it has one. */
+function TabLabel(props: { item: TabItem }) {
+  const { label, short } = props.item
+  if (short === undefined) return <>{label}</>
+  return (
+    <>
+      <span className="sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{label}</span>
+    </>
   )
 }
 

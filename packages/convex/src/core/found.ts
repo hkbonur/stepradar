@@ -1,7 +1,8 @@
 import { buyerAsk, snippetVerdict, type HeardFit, type ReplyThread } from '@stepradar/shared'
-import type { Doc, Id } from '../_generated/dataModel'
-import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { REPLY_SEARCH_PER_SWEEP, likeliestBuyer, skipStale, type BuyerCandidate, type BuyerThread } from './replies'
+import type { Doc } from '../_generated/dataModel'
+import type { MutationCtx } from '../_generated/server'
+import { REPLY_SEARCH_PER_SWEEP, likeliestBuyer, readBefore, skipStale, type BuyerCandidate, type BuyerThread } from './replies'
+import { storeDropped, type DroppedRead } from './dropped'
 import { workspaceOf } from './workspace'
 
 /**
@@ -12,8 +13,6 @@ import { workspaceOf } from './workspace'
  * writer never drafts from a snippet.
  */
 
-type Reader = { db: QueryCtx['db'] }
-
 /** A thread the web search found, as the snippet tells it, with the classifier's read and the name of the profile its query asked about. */
 export interface FoundOnWeb {
   externalId: string
@@ -22,25 +21,12 @@ export interface FoundOnWeb {
   fit: HeardFit
 }
 
-/** What one pass kept, why it dropped the rest, and the likeliest customer to push. */
+/** What one pass kept, how many it dropped (core/dropped.ts keeps them, with why), and the likeliest customer to push. */
 export interface FoundOutcome {
   kept: number
   stale: number
-  dropped: string[]
+  dropped: number
   buyer: BuyerThread | null
-}
-
-/** Which of the ids the account never heard: a thread is answered, passed on or waits once per account. */
-export async function unheardIds(ctx: Reader, accountId: Id<'accounts'>, externalIds: readonly string[]): Promise<string[]> {
-  const unheard: string[] = []
-  for (const externalId of externalIds) {
-    const known = await ctx.db
-      .query('replies')
-      .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', externalId))
-      .first()
-    if (known === null) unheard.push(externalId)
-  }
-  return unheard
 }
 
 /**
@@ -55,21 +41,30 @@ export async function storeFound(
 ): Promise<FoundOutcome> {
   const stale = await skipStale(ctx, account, args.now)
   const { sponsorName, sponsorProfile } = await workspaceOf(ctx, account)
-  const unheard = new Set(
-    await unheardIds(
-      ctx,
-      account._id,
-      args.found.map((found) => found.externalId)
-    )
+  const read = await readBefore(
+    ctx,
+    account,
+    args.found.map((found) => found.externalId),
+    args.now
   )
-  const dropped: string[] = []
+  const dropped: DroppedRead[] = []
   const keep: FoundOnWeb[] = []
   for (const found of args.found) {
-    if (!unheard.has(found.externalId)) continue
+    if (read.has(found.externalId)) continue
     const verdict = snippetVerdict(found.thread, found.fit, sponsorName)
-    if (verdict.kind === 'drop') dropped.push(`${found.thread.title ?? found.thread.text.slice(0, 60)}: ${verdict.reason}`)
-    else keep.push(found)
+    if (verdict.kind === 'keep') keep.push(found)
+    else
+      dropped.push({
+        externalId: found.externalId,
+        origin: 'web',
+        thread: found.thread,
+        ...(found.names === null ? {} : { names: found.names }),
+        fit: found.fit,
+        reason: verdict.reason,
+        snippet: true,
+      })
   }
+  await storeDropped(ctx, account, dropped, args)
   const buyers: BuyerCandidate[] = []
   const kept = keep.sort((a, b) => b.fit.score - a.fit.score).slice(0, REPLY_SEARCH_PER_SWEEP)
   for (const found of kept) {
@@ -89,5 +84,5 @@ export async function storeFound(
     const why = buyerAsk(found.thread, found.fit, { name: sponsorName, competitors: sponsorProfile.competitors })
     if (why !== null) buyers.push({ replyId, thread: found.thread, score: found.fit.score, why })
   }
-  return { kept: kept.length, stale, dropped, buyer: likeliestBuyer(buyers) }
+  return { kept: kept.length, stale, dropped: dropped.length, buyer: likeliestBuyer(buyers) }
 }

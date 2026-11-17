@@ -2,7 +2,8 @@ import { namesSponsor } from '@stepradar/shared'
 import type { FoundThread, HeardMention, MentionsQuery, SearchQuery } from '../types'
 
 /**
- * The mock listener: plausible posts from the account's pillars until X
+ * The mock listener: plausible posts about the query's terms, or the
+ * account's niche when it asks none, until X
  * search access exists. Each three-hour window hears a fresh set, seeded by
  * the handle and the window, so a second sweep in the same window hears the
  * same posts (and answers none of them twice), and the next window hears new
@@ -30,12 +31,12 @@ const AUTHORS: Author[] = [
   { handle: 'tomtries', name: 'Tom Ek', followers: 410 },
 ]
 
-const FOUND: ((pillar: string) => string)[] = [
-  (pillar) => `Spent all day on ${inSentence(pillar)}. Why does nobody talk about what happens when a step fails halfway?`,
-  (pillar) => `What's your go-to setup for ${inSentence(pillar)}? Mine keeps breaking on Mondays.`,
-  (pillar) => `Unpopular opinion: most ${inSentence(pillar)} tutorials skip the only hard part, the error path.`,
-  (pillar) => `Is ${inSentence(pillar)} still worth learning, or is it all agents now?`,
-  (pillar) => `Three weeks into ${inSentence(pillar)} and I finally get why people name every step.`,
+const FOUND: ((topic: string) => string)[] = [
+  (topic) => `Spent all day on ${inSentence(topic)}. Why does nobody talk about what happens when a step fails halfway?`,
+  (topic) => `What's your go-to setup for ${inSentence(topic)}? Mine keeps breaking on Mondays.`,
+  (topic) => `Unpopular opinion: most ${inSentence(topic)} tutorials skip the only hard part, the error path.`,
+  (topic) => `Is ${inSentence(topic)} still worth learning, or is it all agents now?`,
+  (topic) => `Three weeks into ${inSentence(topic)} and I finally get why people name every step.`,
 ]
 
 const MENTIONS: ((handle: string) => string)[] = [
@@ -50,9 +51,9 @@ function pick<T>(items: readonly T[], index: number): T {
   return item
 }
 
-/** A pillar inside a sentence: "Automation fails" reads "automation fails", while "AI agents" and "n8n" keep their case. */
-function inSentence(pillar: string): string {
-  return /^[A-Z][a-z]/.test(pillar) ? pillar.charAt(0).toLowerCase() + pillar.slice(1) : pillar
+/** A topic inside a sentence: "Automation fails" reads "automation fails", while "AI agents" and "n8n" keep their case. */
+function inSentence(topic: string): string {
+  return /^[A-Z][a-z]/.test(topic) ? topic.charAt(0).toLowerCase() + topic.slice(1) : topic
 }
 
 /** The three-hour window an instant falls in: each window hears a fresh set. */
@@ -82,7 +83,6 @@ export async function mockMentions(query: MentionsQuery): Promise<HeardMention[]
     {
       ...xPost(seed, 0, pick(MENTIONS, seed)(query.handle), { hoursAgo: 1, author: pick(AUTHORS, seed + 5) }),
       origin: 'mention',
-      pillar: null,
       comments: null,
     },
   ]
@@ -95,8 +95,9 @@ export async function mockMentions(query: MentionsQuery): Promise<HeardMention[]
  */
 export async function mockXSearch(query: SearchQuery): Promise<FoundThread[]> {
   const window = windowOf(Date.now())
-  const seed = hash(`${query.terms.join('|')}:${window}`)
-  const termAt = (index: number) => pick(query.terms, seed + index)
+  const terms = query.terms.length > 0 ? query.terms : [query.niche]
+  const seed = hash(`${terms.join('|')}:${window}`)
+  const termAt = (index: number) => pick(terms, seed + index)
   const found = (index: number, text: string, at: { hoursAgo: number; author: Author; term: string }): FoundThread => ({
     ...xPost(seed, index, text, at),
     comments: 0,

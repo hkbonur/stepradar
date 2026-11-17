@@ -20,7 +20,6 @@ async function mockRedditMentions(query: MentionsQuery): Promise<HeardMention[]>
       author: { handle: 'ops_dana', name: 'ops_dana' },
       reach: null,
       community: 'n8n',
-      pillar: null,
       comments: null,
     },
   ]
@@ -40,7 +39,6 @@ async function mockForumRules(community: string): Promise<string> {
   ].join('\n')
 }
 
-/** A mock history: the X-shaped posts the history keeps, made from the account's niche and pillars, since the time asked. */
 /** A topic the web search found on a mock forum: a question a customer asks, posted two days ago, read whole. */
 function mockForumThread(origin: string) {
   return async (externalId: string): Promise<WholeThread> => ({

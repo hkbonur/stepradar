@@ -1,7 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
 import {
-  VOICE_EXAMPLES_MAX,
   VOICE_SAMPLE_MIN,
   VOICE_TRAITS_MAX,
   voiceEditProblems,
@@ -19,12 +18,11 @@ import React from 'react'
 import { HistorySection } from '@/components/account-history'
 import { ConnectButton } from '@/components/connect-button'
 import { LengthMixBar } from '@/components/length-mix-bar'
-import { PostParts } from '@/components/post-parts'
 import { JobState } from '@/components/status'
 import { AccountFrame } from '@/components/account-frame'
 import { Button, Card, ErrorLine, Field, type FormState, Input, Mono, Pill, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
-import { formatCount, formatDate, languageName, plural, relativeTime } from '@/lib/format'
+import { languageName, plural, relativeTime } from '@/lib/format'
 
 // `$accountId_`: the same /accounts/:id/voice address, outside the account page's route. The account page renders no
 // outlet, so a route nested under it would show the account page and never this one.
@@ -33,18 +31,12 @@ export const Route = createFileRoute('/accounts/$accountId_/voice')({ component:
 type AccountData = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>
 type Job = Doc<'jobs'>
 
-/** How many of the account's best originals the examples section lists after the examples, which all come first. */
-const TOP_POSTS_LIMIT = 20
-
-/** How many of those the list shows before Show more. */
-const TOP_POSTS_SHOWN = 5
-
 /** Emoji and hashtag habits as plain words. */
 const HABIT_WORDS: Record<Habit, string> = { never: 'Never', rare: 'Rarely', often: 'Often' }
 
 /**
- * An account's voice: its imported history, the voice the analyst learned
- * from it, and the posts marked as showing it best (DESIGN.md, Voice page).
+ * An account's voice: its imported history and the voice learned from it
+ * (DESIGN.md, Voice page).
  */
 function VoicePage() {
   const params = Route.useParams()
@@ -69,13 +61,12 @@ function VoicePage() {
 /** Split from the page so the history queries run once the account is known. */
 function VoiceSections(props: { data: AccountData }) {
   const account = props.data.account
-  // The history's totals are what the page reads (the query takes at least one post); the posts it lists come from topPosts.
+  // The history's totals are what the page reads (the query takes at least one post).
   const history = useQuery(api.private.history.history, { accountId: account._id, limit: 1 })
-  const topPosts = useQuery(api.private.history.topPosts, { accountId: account._id, limit: TOP_POSTS_LIMIT })
   // The newest 50 of the account's jobs: the page's two jobs are found among them, where the account's own 12 can miss them.
   const jobs = useQuery(api.private.jobs.recent, { accountId: account._id })
   const providers = useQuery(api.private.providers.status, {})
-  if (history === undefined || topPosts === undefined || jobs === undefined || providers === undefined) {
+  if (history === undefined || jobs === undefined || providers === undefined) {
     return <Skeleton className="h-96 rounded-xl" />
   }
   const newestJob = (kind: Job['kind']): Job | null => {
@@ -86,7 +77,6 @@ function VoiceSections(props: { data: AccountData }) {
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0 space-y-6">
         <VoiceSection account={account} originals={history.totals.originals} job={newestJob('learn_voice')} />
-        <ExamplesSection posts={topPosts} />
       </div>
       <div className="min-w-0 space-y-6">
         <AccountSection account={account} connection={props.data.connection} />
@@ -198,11 +188,11 @@ function VoiceSection(props: { account: Doc<'accounts'>; originals: number; job:
       {/* Visible text, not a tooltip: a disabled button does not reliably show one. */}
       {tooFew && (
         <p className="text-xs text-ash">
-          The analyst needs at least {VOICE_SAMPLE_MIN} of the account's own posts, replies not counted;{' '}
+          The voice is learned from at least {VOICE_SAMPLE_MIN} of the account's own posts, replies not counted;{' '}
           {plural(props.originals, 'there is', 'there are')} <span className="tabular">{props.originals}</span>.
         </p>
       )}
-      {voice && !tooFew && <p className="text-xs text-ash">Learning again replaces the language, summary, traits and examples.</p>}
+      {voice && !tooFew && <p className="text-xs text-ash">Learning again replaces the language, summary and traits.</p>}
       {/* Mounted before the first job exists, so the job appearing is announced, and every status after it, done included. */}
       <div aria-live="polite" className="mt-2">
         {props.job && <JobState job={props.job} />}
@@ -340,116 +330,5 @@ function VoiceForm(props: { accountId: Id<'accounts'>; voice: Voice }) {
         Save
       </Button>
     </form>
-  )
-}
-
-/**
- * The posts marked as showing the voice best, then the account's best
- * originals to pick more from. topPosts returns every example first, then the top originals, so
- * the split below is the whole of both.
- *
- * Both are one list, examples first and a "Top posts" separator between, with
- * every row keyed by its post in one array: ticking Example moves the row
- * within the list, so React moves its node instead of mounting a new one, and
- * focus stays on the box the operator ticked.
- */
-function ExamplesSection(props: { posts: Doc<'accountPosts'>[] }) {
-  const examples = props.posts.filter((post) => post.example)
-  const others = props.posts.filter((post) => !post.example)
-  const full = examples.length >= VOICE_EXAMPLES_MAX
-  const [showAll, setShowAll] = React.useState(false)
-  // The best few are enough to pick from; the rest wait behind Show more.
-  const shown = showAll ? others : others.slice(0, TOP_POSTS_SHOWN)
-  const rows = [
-    ...examples.map((post) => <AccountPostRow key={post._id} post={post} full={full} />),
-    others.length > 0 && <TopPostsSeparator key="top-posts" />,
-    ...shown.map((post) => <AccountPostRow key={post._id} post={post} full={full} />),
-  ]
-  return (
-    <Card
-      title="Examples"
-      count={examples.length}
-      description={
-        <>
-          The posts that show this voice best. <span className="tabular">{examples.length}</span> of {VOICE_EXAMPLES_MAX}
-          {full && '; untick one to mark another'}.
-        </>
-      }
-      flush
-    >
-      {props.posts.length === 0 && (
-        <p className="card-x py-4 text-sm text-ash">None of the account's own posts are here yet. Import its history beside this card.</p>
-      )}
-      {props.posts.length > 0 && <ul className="divide-y divide-mist">{rows}</ul>}
-      {others.length > shown.length && (
-        <div className="card-x border-t border-mist py-2">
-          <Button size="sm" variant="ghost" onClick={() => setShowAll(true)}>
-            Show <span className="tabular">{others.length - shown.length}</span> more
-          </Button>
-        </div>
-      )}
-    </Card>
-  )
-}
-
-/** Not a post: a heading between the examples and the top posts, so a screen reader counts only posts as list items. */
-function TopPostsSeparator() {
-  return (
-    <li role="presentation" className="card-x bg-paper-tint py-2">
-      <h3 className="text-xs font-medium text-graphite">Top posts</h3>
-    </li>
-  )
-}
-
-/**
- * One imported post with its engagement and the Example toggle. The checked
- * state is the server's: the box moves once the save lands, and a refused save
- * says why on the row, in a polite live region that stays mounted. While a
- * save is out the box is aria-busy and ignores clicks rather than going
- * disabled, which would drop focus. With eight examples marked, an unmarked
- * box waits until one is unticked.
- */
-function AccountPostRow(props: { post: Doc<'accountPosts'>; full: boolean }) {
-  const setExample = useMutation(api.private.history.setExample)
-  const [state, setState] = React.useState<FormState>({ status: 'idle' })
-  const textId = React.useId()
-  const post = props.post
-  const saving = state.status === 'saving'
-  const toggle = async (example: boolean) => {
-    // The box stays controlled by the server's value, so an ignored click leaves it as it was.
-    if (saving) return
-    setState({ status: 'saving' })
-    try {
-      await setExample({ accountPostId: post._id, example })
-      setState({ status: 'idle' })
-    } catch (caught) {
-      setState({ status: 'error', message: errorMessage(caught) })
-    }
-  }
-  return (
-    <li className="card-x flex items-start gap-4 py-3">
-      <div className="min-w-0 flex-1 space-y-1">
-        <div id={textId}>
-          <PostParts parts={post.parts} />
-        </div>
-        <p className="tabular font-mono text-[11px] text-ash">
-          {formatDate(post.postedAt)} · {formatCount(post.likes)} {plural(post.likes, 'like', 'likes')} · {formatCount(post.reposts)}{' '}
-          {plural(post.reposts, 'repost', 'reposts')}
-        </p>
-        <div aria-live="polite">{state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}</div>
-      </div>
-      <label className="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs">
-        <input
-          type="checkbox"
-          className="size-3.5 accent-ink"
-          checked={post.example}
-          disabled={props.full && !post.example}
-          aria-busy={saving}
-          aria-describedby={textId}
-          onChange={(event) => toggle(event.target.checked)}
-        />
-        Example
-      </label>
-    </li>
   )
 }

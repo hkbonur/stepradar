@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
-import { DELETE_PAGE_SIZE, HISTORY_BEING_DELETED, historySummary } from './core/history'
+import { DELETE_PAGE_SIZE, HISTORY_BEING_DELETED } from './core/history'
 import { enqueueJob } from './jobs/queue'
 import { MOCK_HISTORY_SIZE, cannotRead, mockXHistory } from './providers/platforms'
 import { setup } from '../test/setup'
@@ -17,7 +17,6 @@ import { setup } from '../test/setup'
 const TIMEZONE = 'Europe/Oslo'
 const HANDLE = 'xena.posts'
 const NICHE = 'automation for small teams'
-const PILLARS = ['n8n tutorials', 'AI agent workflows']
 
 type Test = ReturnType<typeof setup>
 
@@ -41,7 +40,6 @@ async function xAccount(t: Test): Promise<Id<'accounts'>> {
       bio: 'One automation a day.',
       bible: 'Xena says the point first.',
       affiliationLine: "I'm building Formstep, so take this with salt.",
-      pillars: PILLARS,
       platform: 'x',
       sponsorDial: 0.5,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
@@ -76,10 +74,6 @@ async function accountOf(t: Test, accountId: Id<'accounts'>): Promise<Doc<'accou
   return account
 }
 
-function engagement(post: Doc<'accountPosts'>): number {
-  return post.likes + post.reposts
-}
-
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.useRealTimers()
@@ -96,10 +90,10 @@ describe('taking over an X account', () => {
     const rows = await accountPostsOf(t, accountId)
     expect(MOCK_HISTORY_SIZE).toBe(40)
     expect(rows.length).toBe(40)
-    expect(rows.every((row) => row.source === 'mock' && !row.example)).toBe(true)
+    expect(rows.every((row) => row.source === 'mock')).toBe(true)
     expect(new Set(rows.map((row) => row.externalId)).size).toBe(40)
     // Deterministic per handle: the same ids, parts and counts the timeline serves on its own.
-    const served = mockXHistory({ handle: HANDLE, since: 0, niche: NICHE, pillars: PILLARS, now: Date.now() })
+    const served = mockXHistory({ handle: HANDLE, since: 0, niche: NICHE, now: Date.now() })
     expect(rows.map((row) => [row.externalId, row.parts, row.likes]).sort()).toEqual(
       served.map((post) => [post.externalId, post.parts, post.likes]).sort()
     )
@@ -124,7 +118,7 @@ describe('taking over an X account', () => {
     expect((await accountPostsOf(t, accountId)).length).toBe(0)
   })
 
-  it('learn_voice in mock mode writes a voice whose length mix is the counted one and marks 5 examples', async () => {
+  it('learn_voice in mock mode writes a voice whose length mix is the counted one', async () => {
     const t = setup()
     const accountId = await xAccount(t)
 
@@ -135,10 +129,6 @@ describe('taking over an X account', () => {
 
     await runJob(t, 'import_history', accountId)
     const rows = await accountPostsOf(t, accountId)
-    // An earlier mark the analyst does not pick: learning again replaces every mark.
-    const quiet = [...rows].filter((row) => !row.isReply).sort((a, b) => engagement(a) - engagement(b))[0]
-    if (!quiet) throw new Error('the mock history has no originals')
-    await t.run((ctx) => ctx.db.patch(quiet._id, { example: true }))
 
     const job = await runJob(t, 'learn_voice', accountId)
     expect(job.status).toBe('done')
@@ -154,16 +144,6 @@ describe('taking over an X account', () => {
     expect(voice.language).toBe('en')
     expect(voiceEditProblems(voice)).toEqual([])
     expect(voice.summary).toContain('plain')
-
-    // The five originals with the most likes plus reposts, and only those.
-    const after = await accountPostsOf(t, accountId)
-    const examples = after.filter((row) => row.example)
-    expect(examples.length).toBe(5)
-    expect(examples.every((row) => !row.isReply)).toBe(true)
-    const weakestExample = Math.min(...examples.map(engagement))
-    const strongestOther = Math.max(...after.filter((row) => !row.example && !row.isReply).map(engagement))
-    expect(weakestExample).toBeGreaterThanOrEqual(strongestOther)
-    expect(examples.some((row) => row._id === quiet._id)).toBe(false)
   })
 
   it('deletes a history bigger than a page one page at a time, and imports and learning wait until it is gone', async () => {
@@ -197,13 +177,6 @@ describe('taking over an X account', () => {
       replies: 62,
       bySource: { archive: DELETE_PAGE_SIZE + 120, paste: 0, api: 0, mock: 0 },
     })
-    // The top posts are read through the engagement index: most likes plus reposts first, the newest among equals, no replies.
-    const top = await t.query(api.private.history.topPosts, { accountId, limit: 5 })
-    const expected = posts
-      .filter((post) => post.parentId === null)
-      .sort((a, b) => b.likes + b.reposts - (a.likes + a.reposts) || b.postedAt - a.postedAt)
-      .slice(0, 5)
-    expect(top.map((post) => post.externalId)).toEqual(expected.map((post) => post.externalId))
     const learned: Voice = {
       language: 'en',
       summary: 'Short posts.',
@@ -239,6 +212,5 @@ describe('taking over an X account', () => {
     })
     expect(await accountPostsOf(t, accountId)).toEqual([])
     expect((await accountOf(t, accountId)).voice).toBeUndefined()
-    expect(await t.run((ctx) => historySummary(ctx, accountId))).toEqual({ posts: 0, examples: 0 })
   })
 })

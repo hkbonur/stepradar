@@ -15,7 +15,27 @@ export function classifierProvider(keys: ProviderKeys): ClassifierProvider {
   return providersMode() === 'real' ? anthropicClassifier(keys) : mockClassifier
 }
 
-/** What the classifier reads the account's posts against: its platform, niche, audience, pillars and its workspace's sponsor. */
+/**
+ * What the classifier reads threads against before any account exists (the
+ * community finder on the setup): the sponsor alone, its pitch as the niche,
+ * on Reddit and the open web, with no examples yet.
+ */
+export function workspaceBriefOf(workspace: Doc<'workspaces'>, posts: ClassifyBrief['posts']): ClassifyBrief {
+  return {
+    platform: 'reddit',
+    placeName: 'Reddit and the open web',
+    niche: workspace.sponsorPitch,
+    audience: undefined,
+    sponsorName: workspace.sponsorName,
+    sponsorPitch: workspace.sponsorPitch,
+    competitors: workspace.sponsorProfile.competitors,
+    searchTerms: workspace.sponsorProfile.searchTerms,
+    posts,
+    examples: [],
+  }
+}
+
+/** What the classifier reads the account's posts against: its platform, niche, audience and its workspace's sponsor. */
 export function classifyBriefOf(
   account: Doc<'accounts'>,
   workspace: Doc<'workspaces'>,
@@ -27,7 +47,6 @@ export function classifyBriefOf(
     placeName: placeLabel(placeOf(account)),
     niche: account.niche,
     audience: account.audience,
-    pillars: account.pillars,
     sponsorName: workspace.sponsorName,
     sponsorPitch: workspace.sponsorPitch,
     competitors: workspace.sponsorProfile.competitors,

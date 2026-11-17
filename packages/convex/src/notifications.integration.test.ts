@@ -72,6 +72,11 @@ async function subscribe(t: Test, endpoint: string) {
   return t.mutation(api.private.notifications.subscribe, { endpoint, p256dh: 'key', auth: 'secret', label: endpoint })
 }
 
+/** The newest notification as stored: a digest is pushed but left out of Today's in-app list. */
+async function newestNotification(t: ReturnType<typeof setup>) {
+  return t.run(async (ctx) => ctx.db.query('notifications').order('desc').first())
+}
+
 describe('notifications', () => {
   it("announces one poll's fresh comments in one notification, and records it in mock mode without pushing", async () => {
     const t = setup()
@@ -242,14 +247,16 @@ describe('notifications', () => {
     await t.finishAllScheduledFunctions(() => {})
     const devices = await t.query(api.private.notifications.settings, {})
     expect(devices.devices.map((device) => device._id)).toEqual([phone])
-    expect((await t.query(api.private.notifications.recent, {}))[0]).toMatchObject({ status: 'sent', devices: 1 })
+    expect(await newestNotification(t)).toMatchObject({ status: 'sent', devices: 1 })
+    // Today says what waits now, so its list leaves the morning's count out.
+    expect(await t.query(api.private.notifications.recent, {})).toEqual([])
 
     // A push service error other than a gone device is kept on the notification; with no device reached, it failed.
     await t.mutation(api.private.notifications.removeDevice, { subscriptionId: phone })
     await subscribe(t, 'https://push.example/broken')
     await queue()
     await t.finishAllScheduledFunctions(() => {})
-    expect((await t.query(api.private.notifications.recent, {}))[0]).toMatchObject({
+    expect(await newestNotification(t)).toMatchObject({
       status: 'failed',
       devices: 0,
       error: 'Received unexpected response code',
@@ -260,7 +267,7 @@ describe('notifications', () => {
     vi.stubEnv('VAPID_PRIVATE_KEY', '')
     await queue()
     await t.finishAllScheduledFunctions(() => {})
-    expect((await t.query(api.private.notifications.recent, {}))[0]).toMatchObject({
+    expect(await newestNotification(t)).toMatchObject({
       status: 'failed',
       error: 'VAPID_PRIVATE_KEY is not set on this deployment. The Providers page lists the keys each provider needs.',
     })

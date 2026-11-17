@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
-import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN, parsePillars, placeLabel, placeOf } from '@stepradar/shared'
+import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN, placeLabel, placeOf, profileEditLink } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import React from 'react'
 import { Button, Card, ErrorLine, Field, type FormState, Input, Textarea } from './ui'
@@ -17,7 +17,7 @@ export function repliesPerDayHint(repliesPerDay: number): string {
 
 /**
  * The account as it was set up, as one card: who it talks to, how many
- * replies it drafts a day, the sponsor dial, its pillars and its bio.
+ * replies it drafts a day, the sponsor dial and its bio.
  */
 export function ProfileCard(props: { account: Doc<'accounts'> }) {
   const account = props.account
@@ -38,10 +38,30 @@ export function ProfileCard(props: { account: Doc<'accounts'> }) {
         <Row label="Sponsor dial">
           <span className="tabular">{Math.round(account.sponsorDial * 100)}%</span> of the week's replies may name your product unasked
         </Row>
-        <Row label="Pillars">{account.pillars.join(', ')}</Row>
-        <Row label="Bio">{account.bio}</Row>
+        <Row label="Bio">
+          {account.bio}
+          <BioHint account={account} />
+        </Row>
       </dl>
     </Card>
+  )
+}
+
+/** Where the bio goes: the account's profile, which a reader of a reply opens next; once there, nothing to tick off. */
+function BioHint(props: { account: Doc<'accounts'> }) {
+  const link = profileEditLink(placeOf(props.account), props.account.handle)
+  return (
+    <span className="mt-1 block text-xs text-ash">
+      Put it on the account's profile: people who read a reply open it next.
+      {link !== null && (
+        <>
+          {' '}
+          <a href={link} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink hover:decoration-ink">
+            Open the profile
+          </a>
+        </>
+      )}
+    </span>
   )
 }
 
@@ -75,7 +95,6 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
         bio: text('bio'),
         bible: text('bible'),
         affiliationLine: text('affiliationLine'),
-        pillars: parsePillars(text('pillars')),
         sponsorDial: Number(form.get('sponsorDial')),
         repliesPerDay: Number(form.get('repliesPerDay')),
         timezone: text('timezone'),
@@ -98,11 +117,8 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
         <Field label="Audience" className="sm:col-span-2 lg:col-span-3" hint="Who it talks to. The writer reads it with the niche.">
           <Input name="audience" defaultValue={p.audience ?? ''} />
         </Field>
-        <Field label="Tone">
+        <Field label="Tone" className="sm:col-span-2 lg:col-span-3">
           <Input name="tone" defaultValue={p.tone} required />
-        </Field>
-        <Field label="Content pillars" hint="Comma separated." className="lg:col-span-2">
-          <Input name="pillars" defaultValue={p.pillars.join(', ')} required />
         </Field>
         <Field label="Bio" className="sm:col-span-2 lg:col-span-3">
           <Input name="bio" defaultValue={p.bio} required />

@@ -27,3 +27,24 @@ export function waitingLine(waiting: Waiting): string {
   const listed = words.length === 0 ? last : `${words.join(', ')} and ${last}`
   return `${listed} ${parts.length === 1 && first.count === 1 ? 'waits' : 'wait'} on you.`
 }
+
+/** What the listeners made of the last day, as Today's lead says it after what waits. */
+export interface Listened {
+  kept: number
+  dropped: number
+  listening: boolean
+}
+
+/**
+ * What the listeners read in the last day, in one sentence after what waits,
+ * so a quiet day still says they listened: "In the last day the listeners
+ * read 21 threads, kept none and dropped 21." Nothing when no account
+ * listens.
+ */
+export function listenedLine(listened: Listened): string | null {
+  if (!listened.listening) return null
+  const read = listened.kept + listened.dropped
+  if (read === 0) return 'The listeners found no new thread in the last day.'
+  const kept = listened.kept === 0 ? 'kept none' : `kept ${listened.kept}`
+  return `In the last day the listeners read ${read} new ${plural(read, 'thread', 'threads')}, ${kept} and dropped ${listened.dropped}.`
+}

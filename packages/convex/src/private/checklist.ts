@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
 import { accountRefOf } from '../core/accounts'
-import { ticksOffByHand } from '@stepradar/shared'
+import { byChecklistRank, ticksOffByHand } from '@stepradar/shared'
 import { refusal } from '../lib/errors'
 
 export const list = query({
@@ -22,7 +22,11 @@ export const list = query({
       if (!account) throw new Error(`account ${item.accountId} of checklist item ${item._id} not found`)
       out.push({ ...item, account: accountRefOf(account) })
     }
-    return out.sort((a, b) => (a.status === b.status ? b.createdAt - a.createdAt : a.status === 'open' ? -1 : 1))
+    // Open first, what holds back most at the top (shared `byChecklistRank`); then the newest done.
+    return out.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'open' ? -1 : 1
+      return a.status === 'open' ? byChecklistRank(a, b) : b.createdAt - a.createdAt
+    })
   },
 })
 

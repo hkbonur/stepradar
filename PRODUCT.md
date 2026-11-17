@@ -67,10 +67,9 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 
 ## Surfaces
 
-- **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), then the operator's accounts.
+- **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), where buyers ask (the community finder), then the operator's accounts there.
 - **Today** (home): comments waiting with their drafted answers, reply drafts, threads found on the web to paste, people stuck with a competitor (switchers) to write to by hand, and next steps.
-- **Account**: its settings and reply budget, communities with their rules, where buyers ask (the community finder), connection, voice, and its rules and facts.
-- **Replies and posted items**: open the thread, copy, mark as posted, skip with why, paste a thread; what went out with the comments under it.
-- **Agents**: what each agent is doing, what waits in its queue and what it did last.
+- **Account**: its settings and reply budget, what the listener read and kept, communities with their rules, where buyers ask (the community finder), connection, voice, its rules and facts, and its recent jobs with what each did.
+- **Replies and posted items**: open the thread, copy, mark as posted, skip with why, paste a thread, the threads the listener dropped with why and Draft a reply on any of them; what went out with the comments under it.
 - **Checklist**: everything waiting on the operator: connections, keys, manual steps.
 - **Providers**: which platform readers run in mock or real mode, what each can do, and the devices that get notifications.

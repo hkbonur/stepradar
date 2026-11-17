@@ -3,7 +3,6 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import { AccountMark, accountState, AccountName } from '@/components/account-mark'
 import { Card, Empty, LinkButton, Mono, PageHeader, Pill, Skeleton } from '@/components/ui'
-import { AGENTS_IN_WORDS } from '@/lib/agents'
 import { cn } from '@/lib/cn'
 import { handleOf } from '@stepradar/shared'
 import { platformsInWords } from '@/lib/platforms'
@@ -16,7 +15,7 @@ function AccountsPage() {
     <>
       <PageHeader
         title="Accounts"
-        lead={`Each account is one of your own, on ${platformsInWords('disjunction')}. ${AGENTS_IN_WORDS} work for it.`}
+        lead={`Each account is one of your own, on ${platformsInWords('disjunction')}. Stepradar listens and drafts for it; you post.`}
         actions={
           <LinkButton to="/onboarding" search={{ count: 1 }} variant="primary">
             New account
@@ -48,7 +47,6 @@ function AccountsPage() {
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ash">
                       <span className="tabular">{repliesShort(account.repliesPerDay)}</span>
                       <span className="tabular">sponsor {Math.round(account.sponsorDial * 100)}%</span>
-                      <span>{account.pillars.join(' · ')}</span>
                     </div>
                   </div>
                 </div>

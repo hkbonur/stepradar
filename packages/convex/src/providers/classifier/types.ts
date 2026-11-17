@@ -1,13 +1,12 @@
 import type { ClassifierExample, HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
 
-/** One account's heard posts, with what the classifier reads them against: the niche, the pillars and the sponsor. */
+/** One account's heard posts, with what the classifier reads them against: the niche and the sponsor. */
 export interface ClassifyBrief {
   platform: Platform
   /** Where the account takes part: the platform's name, or a forum's (shared `placeLabel`). */
   placeName: string
   niche: string
   audience: string | undefined
-  pillars: string[]
   sponsorName: string
   sponsorPitch: string
   /** The products people compare the sponsor with, and what people call what it does (the sponsor's profile). */

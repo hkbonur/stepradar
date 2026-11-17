@@ -45,7 +45,6 @@ export async function insertAccount(
     bio: '',
     bible: '',
     affiliationLine: "I'm building Formstep, so take this with salt.",
-    pillars: ['n8n tutorials'],
     platform: fields.platform ?? 'x',
     ...(fields.forum === undefined ? {} : { forum: fields.forum }),
     sponsorDial: 0.4,

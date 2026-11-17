@@ -7,14 +7,8 @@ export function formatCount(value: number): string {
   return String(Math.round(value))
 }
 
-/**
- * The word a count takes, "post" for exactly one and "posts" for any other
- * number, zero included. English only, like the rest of the studio; the caller
- * prints the count itself, in its own tabular span.
- */
-export function plural(count: number, one: string, other: string): string {
-  return count === 1 ? one : other
-}
+// One rule for the word a count takes, for the studio and the backend alike.
+export { plural } from '@stepradar/shared'
 
 export function formatPercent(rate: number, digits = 1): string {
   return `${(rate * 100).toFixed(digits)}%`

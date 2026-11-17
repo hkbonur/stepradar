@@ -3,8 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { AccountBrief, WriterVoice } from '../providers/llm/types'
-import { openFirstItems } from './checklist'
-import { accountReader, openConnectItem } from './connections'
+import { openConnectItem } from './connections'
 import { assertRepliesPerDay } from './budget'
 
 type Reader = { db: QueryCtx['db'] }
@@ -25,7 +24,6 @@ export function accountBriefOf(account: Doc<'accounts'>): AccountBrief {
     audience: account.audience,
     tone: account.tone,
     bible: account.bible,
-    pillars: account.pillars,
   }
 }
 
@@ -71,7 +69,6 @@ export async function createAccount(ctx: MutationCtx, workspace: Doc<'workspaces
   if (!account) throw new Error('account vanished')
   const now = Date.now()
   if (needsConnection(account.platform)) await openConnectItem(ctx, account, now)
-  await openFirstItems(ctx, account, { reader: await accountReader(ctx, account), now })
   return account
 }
 
@@ -97,6 +94,7 @@ const ACCOUNT_ROWS = [
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('communities').withIndex('by_account_name', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('checklistItems').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('jobs').withIndex('by_account', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('droppedThreads').withIndex('by_account_dropped', (q) => q.eq('accountId', id)),
 ] as const
 
 /**

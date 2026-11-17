@@ -29,7 +29,7 @@ export const importHistory = internalAction({
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const activity = actionReader(ctx, account, connection, keys).activity
     if (!activity) throw refusal(cannotRead(placeOf(account), 'activity'))
-    const posts = await activity({ handle: account.handle, since: 0, niche: account.niche, pillars: account.pillars, now: Date.now() })
+    const posts = await activity({ handle: account.handle, since: 0, niche: account.niche, now: Date.now() })
     return ctx.runMutation(internal.internal.researcher.storeAccountPosts, {
       accountId,
       source: providersMode() === 'mock' ? 'mock' : 'api',

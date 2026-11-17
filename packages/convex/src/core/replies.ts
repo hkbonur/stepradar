@@ -34,6 +34,7 @@ import {
   CLASSIFIER_EXAMPLE_TEXT_MAX,
   SKIP_WHY_LABELS,
   type SkipWhy,
+  discourseItemOf,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -41,8 +42,9 @@ import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import { dayKey, instantAt } from './dates'
 import { replyBudget } from './budget'
-import { commentWaits, followAnswer } from './comments'
+import { commentOf, commentWaits, followAnswer } from './comments'
 import { workspaceOf } from './workspace'
+import { droppedIds, droppedView } from './dropped'
 
 /**
  * Replies (shared replies.ts): what the listener keeps, what becomes
@@ -194,11 +196,61 @@ export interface RisingThread {
   minutes: number
 }
 
+/** Whether the account has a reply to this very item. */
+async function hasReplyTo(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<boolean> {
+  const row = await ctx.db
+    .query('replies')
+    .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', externalId))
+    .first()
+  return row !== null
+}
+
+/**
+ * Whether the account has a reply to the thread an item is in: to the item
+ * itself, or on a forum to another post of its topic (shared `sameThread`)
+ * that still waits, went out, or that the operator turned down with why. A
+ * draft that went stale or that the writer or the judge passed on does not
+ * close the topic: a later post in it, one naming a competitor, is read anew.
+ */
+export async function threadHasReply(ctx: Reader, account: Doc<'accounts'>, externalId: string): Promise<boolean> {
+  if (await hasReplyTo(ctx, account._id, externalId)) return true
+  const item = account.platform === 'forum' ? discourseItemOf(externalId) : null
+  if (item === null) return false
+  // A topic's items are its id and its id followed by "/" and a number: "0" sorts right after "/".
+  const topic = String(item.topicId)
+  const inTopic = await ctx.db
+    .query('replies')
+    .withIndex('by_account_target', (q) => q.eq('accountId', account._id).gte('inReplyTo', topic).lt('inReplyTo', `${topic}0`))
+    .collect()
+  return inTopic.some(closesTopic)
+}
+
+/** A reply that answers for its whole topic: one still waiting or posted, or one the operator turned down and said why. */
+function closesTopic(reply: Doc<'replies'>): boolean {
+  return reply.status !== 'skipped' || reply.skipWhy !== undefined
+}
+
+/**
+ * The found threads among the ids the account read before, which no pass
+ * reads again: the ones it dropped and still remembers (core/dropped.ts), and
+ * the ones with a reply in their thread (`threadHasReply`). The listener and
+ * the web search ask the same.
+ */
+export async function readBefore(ctx: Reader, account: Doc<'accounts'>, externalIds: readonly string[], now: number): Promise<Set<string>> {
+  const dropped = await droppedIds(ctx, account._id, now)
+  const read = new Set<string>()
+  for (const externalId of externalIds)
+    if (dropped.has(externalId) || (await threadHasReply(ctx, account, externalId))) read.add(externalId)
+  return read
+}
+
 /**
  * The rules' verdict on each heard post (shared `heardVerdict`): whose it is,
- * how old, and whether it was answered already. The listener asks before the
- * classifier reads, so the classifier reads only what the rules keep, and the
- * store asks again as it stores.
+ * how old, and whether it was read before: a found thread by `readBefore`, a
+ * comment or a mention by its own answer, since another answer in its topic
+ * says nothing of it. The listener asks before the classifier reads, so the
+ * classifier reads only what the rules keep, and the store asks again as it
+ * stores.
  */
 export async function ruledHeard(
   ctx: Reader,
@@ -206,14 +258,10 @@ export async function ruledHeard(
   posts: HeardThread[],
   now: number
 ): Promise<{ post: HeardThread; verdict: HeardVerdict }[]> {
-  const answered = new Set<string>()
-  for (const post of posts) {
-    const row = await ctx.db
-      .query('replies')
-      .withIndex('by_account_target', (q) => q.eq('accountId', account._id).eq('inReplyTo', post.externalId))
-      .first()
-    if (row) answered.add(post.externalId)
-  }
+  const found = posts.filter((post) => foundByListener(post.origin)).map((post) => post.externalId)
+  const answered = await readBefore(ctx, account, found, now)
+  for (const post of posts)
+    if (!foundByListener(post.origin) && (await hasReplyTo(ctx, account._id, post.externalId))) answered.add(post.externalId)
   const context = { platform: account.platform, accountHandle: account.handle, answered, now }
   return posts.map((post) => ({ post, verdict: heardVerdict(post, context) }))
 }
@@ -269,13 +317,12 @@ async function storeJudged(
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
     // The comment count says whether the thread is rising (shared `risingRead`); the reply keeps the thread as it was said.
-    const { origin, externalId, pillar, comments: _comments, names, ...thread } = post
+    const { origin, externalId, comments: _comments, names, ...thread } = post
     const replyId = await ctx.db.insert('replies', {
       accountId: account._id,
       origin,
       inReplyTo: externalId,
       thread,
-      pillar: pillar ?? undefined,
       names,
       fit,
       status: 'heard',
@@ -505,6 +552,8 @@ export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: nu
     found: (await of('found')).sort((a, b) => b.fit.score - a.fit.score),
     posted: by(replyRowsOf(await postedReplies(ctx, account._id), now), wentOutAt).slice(0, HISTORY_ROWS),
     skipped: by(await of('skipped'), (reply) => reply.writtenAt ?? reply.heardAt).slice(0, HISTORY_ROWS),
+    // What the classifier read and kept no reply for, with why (core/dropped.ts): the operator can draft one anyway.
+    dropped: await droppedView(ctx, account._id),
   }
 }
 
@@ -537,9 +586,12 @@ export async function storePasted(
     await askForReply(ctx, existing._id)
     return existing._id
   }
+  // A comment under the account's own item, picked after it was let go: the answer is the comment's again, so Today lists
+  // it with its comment, and the comment waits until the answer goes out or is passed on.
+  const comment = await commentOf(ctx, account._id, pasted.link.externalId)
   const replyId = await ctx.db.insert('replies', {
     accountId: account._id,
-    origin: 'pasted',
+    origin: comment === null ? 'pasted' : 'comment',
     inReplyTo: pasted.link.externalId,
     thread: {
       url: pasted.link.url,
@@ -557,6 +609,7 @@ export async function storePasted(
     heardAt: now,
     mock: false,
   })
+  if (comment !== null) await followAnswer(ctx, account._id, comment.externalId, 'heard')
   await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
   return replyId
 }

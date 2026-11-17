@@ -257,15 +257,13 @@ export function discourseReader(forum: Forum): PlatformReader {
     name: 'discourse',
 
     /**
-     * Two searches, by what the query asks. For an account's own terms:
-     * every topic started since the query's time, newest first, with no
-     * term, since a product's forum is the niche already and its questions
-     * rarely say the words of a pillar ("my scenario won't trigger"); the
-     * classifier judges what is worth answering, and a found topic names no
-     * pillar. For the names of the sponsor's profile (`named`): each name as
-     * a phrase, in topics and in the answers under them, so a post that
-     * recommends a competitor is found where it is said; it is the post a
-     * reply answers, and it carries the name among its topics.
+     * Two searches, by what the query asks. With no term: every topic started
+     * since the query's time, newest first, since a product's forum is the
+     * niche already; the classifier judges what is worth answering. For the
+     * names of the sponsor's profile (`named`): each name as a phrase, in
+     * topics and in the answers under them, so a post that recommends a
+     * competitor is found where it is said; it is the post a reply answers,
+     * and it carries the name among its topics.
      */
     async search(query: SearchQuery): Promise<FoundThread[]> {
       // Discourse filters by the day only, so a post from earlier that day is left out here.
@@ -289,6 +287,8 @@ export function discourseReader(forum: Forum): PlatformReader {
           const community = await categoryName(topic.category_id)
           if (kept !== null && (community === null || !kept.has(community.toLowerCase()))) continue
           const externalId = discourseItemId(topic.id, post.post_number)
+          // A post the account read and dropped before is not read whole again.
+          if (query.known?.has(externalId) === true) continue
           postIds.set(externalId, post.id)
           found.push({
             externalId,
@@ -458,11 +458,11 @@ async function request(forum: Forum, path: string, accept: string, retried = fal
   if (response.status === 429) {
     const wait = Number(response.headers.get('Retry-After') ?? RATE_LIMIT_WAIT_MAX_S)
     if (retried || !(wait > 0 && wait <= RATE_LIMIT_WAIT_MAX_S))
-      throw new Error(`${forum.name} limits how fast a visitor reads it; the next read tries again.`)
+      throw refusal(`${forum.name} limits how fast a visitor reads it; the next read tries again.`)
     await new Promise((resolve) => setTimeout(resolve, wait * 1000))
     return request(forum, path, accept, true)
   }
-  if (!response.ok) throw new Error(`${forum.name} read failed: ${response.status} ${response.statusText}`)
+  if (!response.ok) throw refusal(`${forum.name} could not be read: ${response.status} ${response.statusText}.`)
   return response
 }
 

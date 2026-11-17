@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { needsConnection, type Platform } from './platforms'
+import type { Platform } from './platforms'
 
 /**
  * Taking over an X account (docs/plan.md, slice 5): the account's history,
@@ -16,7 +16,7 @@ export type AccountPostSource = (typeof ACCOUNT_POST_SOURCES)[number]
 export const ACCOUNT_POST_SOURCE_LABELS: Record<AccountPostSource, string> = {
   archive: 'Archive',
   paste: 'Pasted',
-  api: 'X API',
+  api: 'Read from its platform',
   mock: 'Mock',
 }
 
@@ -25,15 +25,6 @@ export const IMPORT_BATCH_MAX = 500
 
 /** The platform whose archive and paste the history import reads: X's tweets.js and X's own copy-paste. */
 export const ARCHIVE_PLATFORM = 'x' satisfies Platform
-
-/**
- * Whether an account's own posts can come in: from an archive or pasted on
- * X, else through its platform reader, which on a platform that needs a
- * connection reads them once connected.
- */
-export function historyCanComeIn(platform: Platform, readsActivity: boolean): boolean {
-  return platform === ARCHIVE_PLATFORM || readsActivity || needsConnection(platform)
-}
 
 export interface ImportedPost {
   /** The X id of the post (the root's, for a self-thread), or `paste-<hash>` for a pasted post. */

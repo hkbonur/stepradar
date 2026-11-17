@@ -8,7 +8,7 @@ import {
   type PlatformPlace,
 } from '@stepradar/shared'
 
-/** What a search looks for: the account's pillars, nothing older than `since`, the threads an answer can still reach. */
+/** What a search looks for: its terms, nothing older than `since`, the threads an answer can still reach. */
 export interface SearchQuery {
   terms: string[]
   since: number
@@ -17,6 +17,8 @@ export interface SearchQuery {
   communities: string[] | null
   /** The sponsor's name: people ask about it too, and a search hears them. */
   sponsorName: string
+  /** The account's niche, which only the mock readers read, to make up threads about it when asked no term. */
+  niche: string
   /**
    * The terms are names and phrases from the sponsor's profile, to find as
    * they are said: a competitor someone recommends, what people call what
@@ -25,6 +27,8 @@ export interface SearchQuery {
    * the answers under them.
    */
   named?: true
+  /** The ids of posts the account read and dropped before (core/dropped.ts): a reader that reads a found post whole skips them first. */
+  known?: ReadonlySet<string>
 }
 
 /** A thread a search found: what it said and where, how many answered it, and what it is about. */
@@ -36,7 +40,7 @@ export interface FoundThread extends ReplyThread {
   /** The platform's id of the post: a fullname (t3_…) on Reddit, an item id on Hacker News. */
   externalId: string
   comments: number
-  /** What it is about: the query's terms that found it, the first of them a pillar when the listener asked. */
+  /** What it is about: the query's terms that found it. */
   topics: string[]
 }
 
@@ -61,7 +65,6 @@ export interface ActivityQuery {
   /** Only what was posted since: the match reads the window it matches in, the history import everything (0). */
   since: number
   niche: string
-  pillars: string[]
   now: number
 }
 

@@ -28,7 +28,6 @@ export const match = internalAction({
       handle: account.handle,
       since: now - MATCH_WINDOW_MS,
       niche: account.niche,
-      pillars: account.pillars,
       now,
     })
     return ctx.runMutation(internal.internal.match.store, { accountId, items, mock: providersMode() === 'mock' })

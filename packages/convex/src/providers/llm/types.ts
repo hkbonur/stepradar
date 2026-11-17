@@ -24,7 +24,6 @@ export interface AccountBrief {
   audience?: string
   tone: string
   bible: string
-  pillars: string[]
 }
 
 /** The account's learned voice as the writer reads it; null until the analyst learns one, and the draft is written in English in the bible's tone. */
@@ -75,8 +74,6 @@ export interface ReplyBrief {
   platform: Platform
   origin: ReplyOrigin
   thread: ReplyThread
-  /** The pillar a search matched the thread on; null for a mention, a comment or a paste. */
-  pillar: string | null
   sponsorName: string
   /** What the sponsor does, in the operator's one sentence; the writer says it in its own words. */
   sponsorPitch: string
@@ -86,8 +83,8 @@ export interface ReplyBrief {
   mayNameSponsor: boolean
   /**
    * The name or phrase of the sponsor's profile the thread was found by, and
-   * whether it is a product people compare the sponsor with; null when a
-   * pillar found it, or it was said to the account.
+   * whether it is a product people compare the sponsor with; null when none
+   * found it (a forum's new topic), or it was said to the account.
    */
   names: { term: string; competitor: boolean } | null
   /** The thread's community, by its name on the platform, and its rules as the listener read them; null where it has none. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { identityProblems, parsePillars, proposalProblems, takenHandleProblem } from './onboarding'
+import { identityProblems, proposalProblems, takenHandleProblem } from './onboarding'
 
 const IDENTITY = {
   platform: 'x' as const,
@@ -11,17 +11,10 @@ const IDENTITY = {
 
 const PROPOSAL = {
   tone: 'warm and direct',
-  pillars: ['Client portals', 'Templates', 'Invoicing'],
   bio: 'One Notion setup a day.',
   bible: 'Nora shows before she tells.',
   affiliationLine: "I'm building Formstep, so take this with salt.",
 }
-
-describe('parsePillars', () => {
-  it('splits on commas and drops empty ones', () => {
-    expect(parsePillars(' a, b ,, c ')).toEqual(['a', 'b', 'c'])
-  })
-})
 
 describe('identityProblems', () => {
   it('has none for an account its platform would know', () => {
@@ -66,14 +59,7 @@ describe('proposalProblems', () => {
     expect(proposalProblems(PROPOSAL, 'Formstep')).toEqual([])
   })
 
-  it('names a pillar count out of bounds and a pillar named twice', () => {
-    expect(proposalProblems({ ...PROPOSAL, pillars: ['a', 'b'] }, 'Formstep')).toEqual(['Give 3 to 5 content pillars, comma separated.'])
-    expect(proposalProblems({ ...PROPOSAL, pillars: ['a', 'B', 'b'] }, 'Formstep')).toEqual(['Each content pillar is named once.'])
-  })
-
   it('asks for every empty field', () => {
-    expect(
-      proposalProblems({ tone: '', pillars: ['a', 'b', 'c'], bio: '', bible: '', affiliationLine: 'I build it.' }, 'Formstep')
-    ).toHaveLength(4)
+    expect(proposalProblems({ tone: '', bio: '', bible: '', affiliationLine: 'I build it.' }, 'Formstep')).toHaveLength(4)
   })
 })

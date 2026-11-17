@@ -10,8 +10,8 @@ import { PLATFORM_IN_WORDS, X_POST_LIMIT, platformLength, type Platform } from '
 
 /**
  * Where the thread a reply answers came from: a post that mentions the
- * account, a comment under one of its own posts, a thread in its pillars the
- * listener found by searching its platform, a thread the daily web search
+ * account, a comment under one of its own posts, a thread the listener
+ * found by searching its platform, a thread the daily web search
  * found (ADR 0008), or a thread the operator pasted where no reader searches.
  */
 export const REPLY_ORIGINS = ['mention', 'comment', 'search', 'web', 'pasted'] as const
@@ -26,7 +26,7 @@ export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
 }
 
 /** Whether the listener found the thread itself, on its platform or on the web: nobody spoke to the account, and only a customer's thread is kept (ADR 0007). */
-export function foundByListener(origin: ReplyOrigin): boolean {
+export function foundByListener(origin: ReplyOrigin): origin is FoundOrigin {
   return origin === 'search' || origin === 'web'
 }
 
@@ -165,6 +165,23 @@ export function searchFreshMs(platform: Platform): number {
   return platform === 'forum' ? FORUM_SEARCH_FRESH_MS : REPLY_FRESH_MS.search
 }
 
+/** Where a found thread came from: the listener's search on the platform, or the daily web search. */
+export type FoundOrigin = Extract<ReplyOrigin, 'search' | 'web'>
+
+/** How long the listener remembers a thread the web search found and the classifier dropped: it ranks for weeks. */
+export const DROPPED_WEB_KEEP_MS = 30 * 24 * HOUR_MS
+
+/**
+ * How long the listener remembers a found thread the classifier dropped
+ * (CONTEXT.md, "Dropped thread"), so it reads each one once: a thread its
+ * search found for as long as the search still looks back to it, and a day
+ * more, since a forum's search filters by the day; one the web search found
+ * for DROPPED_WEB_KEEP_MS.
+ */
+export function droppedKeepMs(origin: FoundOrigin, platform: Platform): number {
+  return origin === 'web' ? DROPPED_WEB_KEEP_MS : searchFreshMs(platform) + 24 * HOUR_MS
+}
+
 /** How long a thread from `origin` stays worth answering on `platform` (REPLY_FRESH_MS, `searchFreshMs`); null when it never goes cold. */
 export function replyFreshMs(origin: ReplyOrigin, platform: Platform): number | null {
   return origin === 'search' ? searchFreshMs(platform) : REPLY_FRESH_MS[origin]
@@ -267,8 +284,6 @@ export interface HeardThread extends ReplyThread {
   origin: ReplyOrigin
   /** The platform's id of the post or comment the reply answers. */
   externalId: string
-  /** The pillar a search matched it on; null for a mention, a comment or a paste. */
-  pillar: string | null
   /** The comments under it when heard, where the search says; null for a mention, a comment or a paste. */
   comments: number | null
   /** The name or phrase of the sponsor's profile a search found it by (a competitor someone names, what people call what the sponsor does); absent when none did. */

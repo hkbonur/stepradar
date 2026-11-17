@@ -9,10 +9,20 @@ import { quietHoursValidator } from '../lib/validators'
 /** How many notifications Today lists. */
 const RECENT = 20
 
-/** The newest notifications, as Today's in-app list shows them; in mock mode they are all there is. */
+/**
+ * The newest notifications, as Today's in-app list shows them; in mock mode
+ * they are all there is. A morning digest is left out: it counted what
+ * waited that morning, which Today itself says as it is now.
+ */
 export const recent = query({
   args: {},
-  handler: async (ctx): Promise<Doc<'notifications'>[]> => ctx.db.query('notifications').order('desc').take(RECENT),
+  handler: async (ctx): Promise<Doc<'notifications'>[]> => {
+    const newest = await ctx.db
+      .query('notifications')
+      .order('desc')
+      .take(RECENT * 2)
+    return newest.filter((notification) => notification.kind !== 'digest').slice(0, RECENT)
+  },
 })
 
 /**

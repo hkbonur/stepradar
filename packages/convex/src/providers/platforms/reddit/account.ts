@@ -153,7 +153,6 @@ export async function redditMentions(session: RedditSession, query: MentionsQuer
       author: { handle: data.author, name: data.author },
       reach: null,
       community: data.subreddit,
-      pillar: null,
       comments: null,
     }))
 }

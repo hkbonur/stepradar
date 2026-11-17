@@ -1,7 +1,7 @@
 /**
  * The product a workspace's accounts promote (CONTEXT.md, Sponsor): its name,
  * where it lives, what it does in one sentence, and its profile, what a
- * search asks for beyond the account's pillars. The studio's first-run setup and
+ * search asks for. The studio's first-run setup and
  * its settings check the fields with these words before they are sent, and
  * the backend refuses with the same ones.
  */
@@ -15,9 +15,8 @@ export const SPONSOR_PITCH_MIN = 20
 /**
  * The sponsor's profile (CONTEXT.md, Product profile): what people call the
  * thing the sponsor does and what they compare it with. A search asks for
- * both in a query of its own beside an account's pillars, so a thread that
- * says none of a pillar's words is still found. Either list may be empty: a
- * search then asks what it asked without a profile.
+ * both, with the sponsor's own name. Either list may be empty: a search then
+ * asks for the sponsor's name alone.
  */
 export interface SponsorProfile {
   /** Other products people compare the sponsor with, by name. */
@@ -172,8 +171,8 @@ export function fitSponsorProfile(profile: SponsorProfile, sponsorName: string):
 }
 
 /**
- * What a search asks for from the profile, beside an account's pillars: the
- * search terms, then the competitors by name, one said in both kept once.
+ * What a search asks for from the profile: the search terms, then the
+ * competitors by name, one said in both kept once.
  */
 export function profileSearchTerms(profile: SponsorProfile): string[] {
   return tidyList([...profile.searchTerms, ...profile.competitors])

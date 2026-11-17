@@ -1,14 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
-import {
-  AGENT_ROLE_LABELS,
-  JOB_KIND_LABELS,
-  type MemoryKind,
-  type Voice,
-  SELF_PROMOTION_LABELS,
-  communityLabel,
-  accountTitle,
-} from '@stepradar/shared'
+import { type MemoryKind, type Voice, SELF_PROMOTION_LABELS, communityLabel, accountTitle } from '@stepradar/shared'
 import { CaretRightIcon } from '@phosphor-icons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
@@ -20,7 +12,7 @@ import { AccountSettings, ProfileCard } from '@/components/account-profile'
 import { DeleteAccount } from '@/components/delete-account'
 import { FinderCard } from '@/components/finder-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
-import { JobDot } from '@/components/status'
+import { JobList, failedJobs } from '@/components/job-list'
 import { Alert, Button, Card, CardList, Collapsible, Skeleton } from '@/components/ui'
 import { languageName, plural, relativeTime } from '@/lib/format'
 
@@ -95,7 +87,7 @@ function Overview(props: { data: AccountData }) {
         <FinderCard accountId={account._id} />
       </div>
       <div className="min-w-0 space-y-6">
-        <AtAGlance account={account} replies={data.replies} />
+        <AtAGlance account={account} replies={data.replies} listening={data.listening} />
         <ProfileCard account={account} />
         <JobsCard jobs={data.jobs} />
       </div>
@@ -106,7 +98,7 @@ function Overview(props: { data: AccountData }) {
 /** The account's recent jobs, folded: a failure is the one thing in here worth opening for, so it shows on the closed summary. */
 function JobsCard(props: { jobs: AccountData['jobs'] }) {
   if (props.jobs.length === 0) return null
-  const failed = props.jobs.filter((job) => job.status === 'failed').length
+  const failed = failedJobs(props.jobs)
   return (
     <Card>
       <Collapsible
@@ -115,16 +107,7 @@ function JobsCard(props: { jobs: AccountData['jobs'] }) {
         defaultOpen={failed > 0}
         meta={failed > 0 && <span className="text-signal-red-deep">{failed} failed</span>}
       >
-        <ul className="space-y-1.5 font-mono text-[11px]">
-          {props.jobs.map((job) => (
-            <li key={job._id} className="flex items-center gap-2">
-              <JobDot status={job.status} />
-              <span className="text-graphite">{JOB_KIND_LABELS[job.kind]}</span>
-              <span className="text-ash">{AGENT_ROLE_LABELS[job.role]}</span>
-              <span className="ml-auto text-ash">{relativeTime(job.finishedAt ?? job.startedAt ?? job.createdAt)}</span>
-            </li>
-          ))}
-        </ul>
+        <JobList jobs={props.jobs} />
       </Collapsible>
     </Card>
   )
@@ -158,7 +141,7 @@ function CommunitiesCard(props: { account: Doc<'accounts'>; communities: Account
  * worth opening now: what waits in the replies, the rules and facts the
  * account keeps, and its voice.
  */
-function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['replies'] }) {
+function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['replies']; listening: AccountData['listening'] }) {
   const accountId = props.account._id
   return (
     <Card title="At a glance" flush>
@@ -166,19 +149,22 @@ function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['repl
         <PageRow to="/accounts/$accountId/replies" accountId={accountId} label="Replies">
           <RepliesLine replies={props.replies} />
         </PageRow>
+        <ListeningRow accountId={accountId} listening={props.listening} />
         <PageRow to="/accounts/$accountId/memory" accountId={accountId} label="Rules and facts">
           <MemoryLine accountId={accountId} />
         </PageRow>
         <PageRow to="/accounts/$accountId/voice" accountId={accountId} label="Voice">
-          {props.account.voice ? voiceSummary(props.account.voice) : <span className="text-alert-amber-deep">Not learned yet</span>}
+          {props.account.voice ? voiceSummary(props.account.voice) : 'Not learned: the writer keeps the account’s tone'}
         </PageRow>
       </ul>
     </Card>
   )
 }
 
+/** One of the account's pages in a row; `view` opens the replies page on one of its lists. */
 function PageRow(props: {
   to: '/accounts/$accountId/replies' | '/accounts/$accountId/memory' | '/accounts/$accountId/voice'
+  view?: 'dropped'
   accountId: Id<'accounts'>
   label: string
   children: React.ReactNode
@@ -188,14 +174,51 @@ function PageRow(props: {
       <Link
         to={props.to}
         params={{ accountId: props.accountId }}
+        search={props.view === undefined ? undefined : { view: props.view }}
         className="group card-x flex items-baseline gap-3 py-2.5 outline-none hover:bg-paper-tint focus-visible:bg-paper-tint"
       >
         <span className="w-28 shrink-0 font-medium">{props.label}</span>
-        <span className="min-w-0 flex-1 truncate text-right text-xs text-ash">{props.children}</span>
+        <span className="min-w-0 flex-1 text-right text-xs text-ash">{props.children}</span>
         <CaretRightIcon aria-hidden size={12} className="shrink-0 self-center text-smoke group-hover:text-ink" />
       </Link>
     </li>
   )
+}
+
+/**
+ * What the listener did last, in one row: what its last sweep read and kept,
+ * or why it did nothing or failed, and how many threads it dropped this week,
+ * which open on the replies page with why.
+ */
+function ListeningRow(props: { accountId: Id<'accounts'>; listening: AccountData['listening'] }) {
+  const { listen, droppedThisWeek } = props.listening
+  return (
+    <PageRow to="/accounts/$accountId/replies" view="dropped" accountId={props.accountId} label="Listening">
+      {listen === null && 'Not listened yet'}
+      {listen !== null && <SweepLine sweep={listen} />}
+      {droppedThisWeek > 0 && (
+        <span className="tabular">
+          {' · '}
+          {droppedThisWeek} dropped this week
+        </span>
+      )}
+    </PageRow>
+  )
+}
+
+/** The last sweep in words: when, and what it read and kept, or why it did nothing (amber) or failed (red). */
+function SweepLine(props: { sweep: NonNullable<AccountData['listening']['listen']> }) {
+  const { sweep } = props
+  const when = relativeTime(sweep.at)
+  if (sweep.status === 'failed') return <span className="text-signal-red-deep">Failed {when}</span>
+  if (sweep.outcome.kind === 'skipped')
+    return (
+      <span className="text-alert-amber-deep">
+        Did nothing {when}: {sweep.outcome.why}
+      </span>
+    )
+  if (sweep.outcome.kind === 'did') return <>{`${when}: ${sweep.outcome.line}`}</>
+  return <>Listened {when}</>
 }
 
 /** What waits for the operator, in amber like every other count that waits on them, and today's budget. */
@@ -227,7 +250,7 @@ function MemoryLine(props: { accountId: Id<'accounts'> }) {
   return <>{counts.length === 0 ? 'Nothing kept yet' : counts.join(', ')}</>
 }
 
-/** The voice row: how many posts the analyst read and the language it writes in. */
+/** The voice row: how many posts it was learned from and the language it writes in. */
 function voiceSummary(voice: Voice): string {
   const name = languageName(voice.language)
   // A tag the browser cannot name still says which language it is, so it shows as written.

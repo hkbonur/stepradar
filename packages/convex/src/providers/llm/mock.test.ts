@@ -14,7 +14,6 @@ const ACCOUNT = {
   niche: 'automation for small teams',
   tone: 'plain',
   bible: 'Ada says the point first.',
-  pillars: ['n8n tutorials'],
 }
 
 describe('the mock reply writer', () => {
@@ -37,7 +36,6 @@ describe('the mock reply writer', () => {
       platform: 'x',
       origin: 'search',
       thread: thread('Politics aside, the new AI bill could change n8n for small shops.', 'kai', 25_800),
-      pillar: 'n8n tutorials',
       sponsorName: SPONSOR,
       sponsorPitch: PITCH,
       affiliationLine: `I'm building ${SPONSOR}, so take this with salt.`,

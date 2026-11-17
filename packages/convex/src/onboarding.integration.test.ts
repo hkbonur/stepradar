@@ -3,7 +3,7 @@ import type { FunctionArgs } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
-import { insertAccount } from '../test/fixtures'
+import { HEARD_FIT, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const TIMEZONE = 'Europe/Oslo'
@@ -124,7 +124,6 @@ describe('onboarding', () => {
 
     const { proposal, accountId } = await proposeAndCreate(t, NORA)
     // The writer proposes how the account sounds; the operator named it.
-    expect(proposal.pillars).toHaveLength(3)
     expect(proposal.bible).toContain('Nora talks to freelance designers')
 
     await t.finishAllScheduledFunctions(() => {})
@@ -149,6 +148,27 @@ describe('onboarding', () => {
       for (let index = 0; index < 450; index += 1) {
         await ctx.db.insert('memories', { accountId, kind: 'fact', text: `Fact ${index}.`, status: 'active', createdAt: Date.now() })
       }
+      const thread = {
+        url: 'https://x.com/dana/status/1',
+        title: null,
+        text: 'hi',
+        postedAt: null,
+        author: null,
+        reach: null,
+        community: null,
+      }
+      await ctx.db.insert('droppedThreads', {
+        accountId,
+        externalId: '1',
+        origin: 'search',
+        thread,
+        fit: HEARD_FIT,
+        reason: 'no customer',
+        snippet: false,
+        droppedAt: Date.now(),
+        keepUntil: Date.now() + 86_400_000,
+        mock: true,
+      })
     })
     await t.mutation(api.private.accounts.remove, { accountId })
     await t.finishAllScheduledFunctions(() => {})
@@ -158,9 +178,10 @@ describe('onboarding', () => {
       memories: (await ctx.db.query('memories').collect()).filter((row) => row.accountId === accountId).length,
       checklist: (await ctx.db.query('checklistItems').collect()).filter((row) => row.accountId === accountId).length,
       jobs: (await ctx.db.query('jobs').collect()).filter((row) => row.accountId === accountId).length,
+      dropped: (await ctx.db.query('droppedThreads').collect()).filter((row) => row.accountId === accountId).length,
       other: await ctx.db.get(other._id),
     }))
-    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, checklist: 0, jobs: 0 })
+    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, checklist: 0, jobs: 0, dropped: 0 })
     expect(left.other).not.toBeNull()
     await expect(t.mutation(api.private.accounts.remove, { accountId })).rejects.toThrow('This account is already deleted.')
   })
@@ -220,61 +241,31 @@ describe('onboarding', () => {
     await expect(t.action(api.private.onboarding.propose, { ...NORA, forum })).rejects.toThrow('a x account has a forum')
   })
 
-  it('quotes a new bio in the open item that asks to put it on the profile', async () => {
+  it('saves a new bio without asking for it on the checklist, and refuses a budget past its range', async () => {
     const t = await withProduct()
     const { accountId } = await proposeAndCreate(t, NORA)
     const account = await t.run((ctx) => ctx.db.get(accountId))
     if (!account) throw new Error('the account was not made')
-    const { name, niche, audience, tone, bible, affiliationLine, pillars, sponsorDial, repliesPerDay, timezone } = account
-    const settings = { name, niche, audience, tone, bible, affiliationLine, pillars, sponsorDial, repliesPerDay, timezone }
+    const { name, niche, audience, tone, bible, affiliationLine, sponsorDial, repliesPerDay, timezone } = account
+    const settings = { name, niche, audience, tone, bible, affiliationLine, sponsorDial, repliesPerDay, timezone }
     await t.mutation(api.private.accounts.update, { accountId, ...settings, bio: 'Help for Notion builders with client portals.' })
-    const [item] = (await t.query(api.private.checklist.list, {})).filter((row) => row.title.startsWith('Put the bio'))
-    expect(item?.why).toContain('Its bio: "Help for Notion builders with client portals."')
+    expect((await t.run((ctx) => ctx.db.get(accountId)))?.bio).toBe('Help for Notion builders with client portals.')
     await expect(t.mutation(api.private.accounts.update, { accountId, ...settings, bio: account.bio, repliesPerDay: 21 })).rejects.toThrow(
       'Replies per day is 0 to 20.'
     )
   })
 
-  it("opens a new account's first checklist items: its bio for its profile, and its voice where its posts can come in, done once learned", async () => {
+  it("opens no checklist item for a new account's bio or voice: the bio is a hint on its profile, the voice is learned on its page", async () => {
     const t = await withProduct()
-    const { proposal, accountId } = await proposeAndCreate(t, NORA)
-    const openItems = async () =>
-      (await t.query(api.private.checklist.list, {}))
-        .filter((item) => item.accountId === accountId && item.status === 'open')
-        .map(({ title, why, action }) => ({ title, why, action }))
-    expect(await openItems()).toEqual([
-      {
-        title: 'Put the bio on the profile of @nora_notion',
-        why: `People who read a reply open the profile next. Its bio: "${proposal.bio}"`,
-        action: { kind: 'visit', url: 'https://x.com/settings/profile' },
-      },
-      {
-        title: 'Teach the writer the voice of @nora_notion',
-        why: "Until the analyst learns it from at least 10 of the account's own posts, the writer writes in English in the account's tone. Bring its posts in on the voice page, then learn the voice.",
-        action: { kind: 'learn_voice' },
-      },
-    ])
+    const { accountId } = await proposeAndCreate(t, NORA)
+    const openItems = async () => (await t.query(api.private.checklist.list, {})).filter((item) => item.status === 'open')
+    expect(await openItems()).toEqual([])
     await t.finishAllScheduledFunctions(() => {})
     await t.mutation(api.private.history.importHistory, { accountId })
     await t.finishAllScheduledFunctions(() => {})
-    await t.mutation(api.private.history.learnVoice, { accountId })
-    await t.finishAllScheduledFunctions(() => {})
-    expect((await openItems()).map((item) => item.title)).toEqual(['Put the bio on the profile of @nora_notion'])
-    // Clear history takes the voice with the posts, so the checklist asks for it again.
     await t.mutation(api.private.history.clearHistory, { accountId })
     await t.finishAllScheduledFunctions(() => {})
-    expect((await openItems()).map((item) => item.title)).toEqual([
-      'Teach the writer the voice of @nora_notion',
-      'Put the bio on the profile of @nora_notion',
-    ])
-
-    // A forum Stepradar cannot read: its posts never come in, and its profile page is not known.
-    const zapier = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
-    const onZapier = await proposeAndCreate(t, { ...NORA, platform: 'forum', forum: zapier, handle: 'Nora Notes' })
-    const zapierItems = (await t.query(api.private.checklist.list, {})).filter((item) => item.accountId === onZapier.accountId)
-    expect(zapierItems.map(({ title, action }) => ({ title, action }))).toEqual([
-      { title: 'Put the bio on the profile of @Nora Notes on Zapier Community', action: undefined },
-    ])
+    expect(await openItems()).toEqual([])
   })
 
   it('says which key is missing in real mode before the writer proposes, in words the studio shows', async () => {
@@ -285,16 +276,13 @@ describe('onboarding', () => {
     await expect(proposing).rejects.toThrow('The Anthropic API key is not set. Add it on the Providers page.')
   })
 
-  it('refuses a proposal without a niche or with too few pillars', async () => {
+  it('refuses a proposal without a niche, and an account past its limits', async () => {
     const t = await withProduct()
     await expect(t.action(api.private.onboarding.propose, { ...NORA, niche: ' ' })).rejects.toThrow(
       'Say what the account is about: its niche.'
     )
     const proposal = await t.action(api.private.onboarding.propose, NORA)
     const base = createArgs(NORA, proposal)
-    await expect(t.mutation(api.private.onboarding.create, { ...base, pillars: ['Formulas'] })).rejects.toThrow(
-      'Give 3 to 5 content pillars, comma separated.'
-    )
     await expect(t.mutation(api.private.onboarding.create, { ...base, sponsorDial: 2 })).rejects.toThrow(
       'The sponsor dial is between 0 and 1.'
     )

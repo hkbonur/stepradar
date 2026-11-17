@@ -7,7 +7,6 @@ import {
   queriesOfDay,
   webQueries,
   webSiteOf,
-  type ClassifierExample,
   type HeardFit,
   type HeardThread,
   type WebQuery,
@@ -19,11 +18,12 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx } from 
 import type { ProviderKeys } from '../core/keys'
 import { listens } from '../core/budget'
 import { askForKey } from '../core/checklist'
-import { storeFound, unheardIds, type FoundOutcome } from '../core/found'
+import { storeFound, type FoundOutcome } from '../core/found'
+import { readBefore } from '../core/replies'
 import { queueBuyerNotification } from '../core/notifications'
 import { providersMode } from '../lib/env'
 import { heardFitValidator, replyThreadValidator } from '../lib/validators'
-import { classifierProvider, classifyBriefOf } from '../providers/classifier'
+import { classifierProvider, classifyBriefOf, workspaceBriefOf } from '../providers/classifier'
 import type { WholeThread } from '../providers/platforms/types'
 import { webSearchProvider } from '../providers/websearch'
 import type { WebResult, WebSearchProvider } from '../providers/websearch/types'
@@ -120,7 +120,7 @@ export const search = internalAction({
         // Gone, or it takes no more answers.
         if (read === null) continue
         const names = namesOf(thread.query)
-        whole.push({ ...read, origin: 'web', pillar: null, ...(names === null ? {} : { names }) })
+        whole.push({ ...read, origin: 'web', ...(names === null ? {} : { names }) })
       }
       return { asked, found: found.size, whole: await judgeAndStore(ctx, { account, workspace, reader, keys }, whole) }
     }
@@ -150,22 +150,24 @@ export async function askWeb<Search extends { q: string; within: 'week' | 'any' 
   )
 }
 
-/** The classifier's read of threads from their title and snippet, with the account's judged threads as examples (core `classifierExamples`). */
+/**
+ * The classifier's read of threads from their title and snippet, against the
+ * account with its judged threads as examples (core `classifierExamples`), or
+ * against the sponsor alone before any account exists.
+ */
 export async function readSnippets(
   ctx: ActionCtx,
-  source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; keys: ProviderKeys },
+  source: { account: Doc<'accounts'> | null; workspace: Doc<'workspaces'>; keys: ProviderKeys },
   snippets: { title: string; snippet: string }[]
 ): Promise<HeardFit[]> {
   if (snippets.length === 0) return []
-  const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: source.account._id })
-  const reads = await classifierProvider(source.keys).classify(
-    classifyBriefOf(
-      source.account,
-      source.workspace,
-      snippets.map((thread) => ({ origin: 'web', text: `${thread.title}\n\n${thread.snippet}` })),
-      examples
-    )
-  )
+  const posts = snippets.map((thread) => ({ origin: 'web' as const, text: `${thread.title}\n\n${thread.snippet}` }))
+  const { account, workspace } = source
+  const brief =
+    account === null
+      ? workspaceBriefOf(workspace, posts)
+      : classifyBriefOf(account, workspace, posts, await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id }))
+  const reads = await classifierProvider(source.keys).classify(brief)
   return reads.map((read) => read.fit)
 }
 
@@ -205,7 +207,12 @@ async function keepSnippets(
 
 export const unheard = internalQuery({
   args: { accountId: v.id('accounts'), externalIds: v.array(v.string()) },
-  handler: async (ctx, args): Promise<string[]> => unheardIds(ctx, args.accountId, args.externalIds),
+  handler: async (ctx, args): Promise<string[]> => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) throw new Error(`account ${args.accountId} not found`)
+    const read = await readBefore(ctx, account, args.externalIds, Date.now())
+    return args.externalIds.filter((externalId) => !read.has(externalId))
+  },
 })
 
 export const storeFoundMutation = internalMutation({

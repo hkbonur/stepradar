@@ -59,7 +59,6 @@ export interface Voice extends VoiceStats {
 }
 
 export const VOICE_TRAITS_MAX = 8
-export const VOICE_EXAMPLES_MAX = 8
 /** The fewest originals a voice is learned from. */
 export const VOICE_SAMPLE_MIN = 10
 

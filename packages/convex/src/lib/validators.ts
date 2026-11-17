@@ -34,7 +34,7 @@ export const commentStatusValidator = literals(COMMENT_STATUSES)
 export const notificationKindValidator = literals(NOTIFICATION_KINDS)
 export const notificationStatusValidator = literals(NOTIFICATION_STATUSES)
 
-/** The sponsor's profile (shared `SponsorProfile`): what a search asks for beyond an account's pillars. */
+/** The sponsor's profile (shared `SponsorProfile`): what a search asks for. */
 export const sponsorProfileValidator = v.object({
   competitors: v.array(v.string()),
   searchTerms: v.array(v.string()),
@@ -64,6 +64,8 @@ export const accountPostSourceValidator = literals(ACCOUNT_POST_SOURCES)
 export const memoryKindValidator = literals(MEMORY_KINDS)
 export const memoryStatusValidator = literals(MEMORY_STATUSES)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
+/** Where a found thread came from (shared `FoundOrigin`). */
+export const foundOriginValidator = v.union(v.literal('search'), v.literal('web'))
 export const skipWhyValidator = literals(SKIP_WHYS)
 export const selfPromotionValidator = literals(SELF_PROMOTION)
 
@@ -113,9 +115,19 @@ export const heardThreadValidator = v.object({
   author: threadAuthorValidator,
   origin: replyOriginValidator,
   externalId: v.string(),
-  pillar: v.union(v.string(), v.null()),
   comments: v.union(v.number(), v.null()),
   names: v.optional(v.string()),
+})
+
+/** A found thread the classifier dropped, as a pass hands it to the store (core/dropped.ts `DroppedRead`). */
+export const droppedReadValidator = v.object({
+  externalId: v.string(),
+  origin: foundOriginValidator,
+  thread: replyThreadValidator,
+  names: v.optional(v.string()),
+  fit: heardFitValidator,
+  reason: v.string(),
+  snippet: v.boolean(),
 })
 
 /** A comment or a mention the comment poll heard (core/comments.ts `HeardComment`). */
@@ -125,7 +137,6 @@ export const heardCommentValidator = v.object({
   author: threadAuthorValidator,
   origin: v.union(v.literal('comment'), v.literal('mention')),
   externalId: v.string(),
-  pillar: v.union(v.string(), v.null()),
   comments: v.union(v.number(), v.null()),
 })
 

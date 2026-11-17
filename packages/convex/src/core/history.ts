@@ -1,7 +1,6 @@
 import {
   ACCOUNT_POST_SOURCES,
   POST_LENGTHS,
-  VOICE_EXAMPLES_MAX,
   VOICE_SAMPLE_MIN,
   countVoice,
   voicedPostOf,
@@ -18,7 +17,6 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { PostedLately } from '../providers/llm/types'
-import { openVoiceItem } from './checklist'
 import { postedReplies } from './replies'
 
 /**
@@ -64,7 +62,7 @@ export async function accountCountsOf(ctx: Reader, accountId: Id<'accounts'>): P
  * Stores the posts the account does not hold yet, by their X id (a pasted
  * post's id is a hash of its text), and adds them to the counts. A post
  * already there is skipped, never overwritten, so importing the same archive
- * twice adds nothing and keeps the operator's example marks. A post repeated
+ * twice adds nothing. A post repeated
  * within one batch is stored once.
  */
 export async function insertAccountPosts(
@@ -98,7 +96,6 @@ export async function insertAccountPosts(
       // A row has no language when X could not tell.
       ...(post.lang === null ? {} : { lang: post.lang }),
       source: args.source,
-      example: false,
       importedAt,
     })
     added.push(post)
@@ -144,7 +141,7 @@ export async function newestAccountPostsOf(ctx: Reader, accountId: Id<'accounts'
     .take(limit)
 }
 
-/** The account's own posts with the most likes plus reposts, newest first among equals: the order byEngagement sorts in. */
+/** The account's own posts with the most likes plus reposts, newest first among equals. */
 export async function topOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, limit: number): Promise<Doc<'accountPosts'>[]> {
   return ctx.db
     .query('accountPosts')
@@ -162,22 +159,9 @@ export async function newestOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, 
     .take(limit)
 }
 
-/** The posts marked as showing the voice best, most engaging first. setExamplePost keeps them to VOICE_EXAMPLES_MAX. */
-export async function examplePostsOf(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'accountPosts'>[]> {
-  const examples = await ctx.db
-    .query('accountPosts')
-    .withIndex('by_account_example', (q) => q.eq('accountId', accountId).eq('example', true))
-    .collect()
-  return examples.sort(byEngagement)
-}
-
 /** What the account's audience gave a post: likes plus reposts, the order "top posts" means. */
 export function engagementOf(post: Pick<ImportedPost, 'likes' | 'reposts'>): number {
   return post.likes + post.reposts
-}
-
-function byEngagement(a: Doc<'accountPosts'>, b: Doc<'accountPosts'>): number {
-  return b.engagement - a.engagement || b.postedAt - a.postedAt
 }
 
 export interface AccountTotals {
@@ -201,12 +185,6 @@ export function accountTotals(counts: Counts | null): AccountTotals {
 export async function accountHistoryOf(ctx: Reader, accountId: Id<'accounts'>): Promise<{ totals: AccountTotals; clearing: boolean }> {
   const counts = await accountCountsOf(ctx, accountId)
   return { totals: accountTotals(counts), clearing: counts !== null && counts.clearing }
-}
-
-/** The summary the account page shows: how many posts the account holds and how many are examples. */
-export async function historySummary(ctx: Reader, accountId: Id<'accounts'>): Promise<{ posts: number; examples: number }> {
-  const { totals } = await accountHistoryOf(ctx, accountId)
-  return { posts: totals.count, examples: (await examplePostsOf(ctx, accountId)).length }
 }
 
 /**
@@ -234,24 +212,6 @@ export function assertVoiceEdit(edit: VoiceEdit): VoiceEdit {
 }
 
 /**
- * Marks or unmarks a post as an example. Unmarking always works; marking
- * refuses once the account has VOICE_EXAMPLES_MAX, so the examples stay the
- * few that show the voice best.
- */
-export async function setExamplePost(ctx: MutationCtx, accountPostId: Id<'accountPosts'>, example: boolean): Promise<void> {
-  const post = await ctx.db.get(accountPostId)
-  if (!post) throw new Error(`account post ${accountPostId} not found`)
-  if (post.example === example) return
-  if (example) {
-    const examples = await examplePostsOf(ctx, post.accountId)
-    if (examples.length >= VOICE_EXAMPLES_MAX) {
-      throw refusal(`A voice keeps at most ${VOICE_EXAMPLES_MAX} example posts; unmark one first.`)
-    }
-  }
-  await ctx.db.patch(accountPostId, { example })
-}
-
-/**
  * One page of Clear history: deletes up to DELETE_PAGE_SIZE of the account's
  * imported posts and takes them off the counts. A full page may leave posts
  * behind, so the counts say the history is being deleted and the caller
@@ -273,8 +233,7 @@ export async function deleteHistoryPage(ctx: MutationCtx, accountId: Id<'account
   if (counts !== null) await ctx.db.delete(counts._id)
   const account = await ctx.db.get(accountId)
   if (!account) throw new Error(`account ${accountId} not found`)
-  // The voice learned from the posts goes with them, so the checklist asks for it again.
-  if (account.voice !== undefined) await openVoiceItem(ctx, account, Date.now())
+  // The voice learned from the posts goes with them.
   await ctx.db.patch(accountId, { voice: undefined })
   return { deleted: page.length, more: false }
 }

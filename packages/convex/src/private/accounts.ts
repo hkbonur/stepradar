@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { mutation, query } from '../_generated/server'
 import { assertRepliesPerDay } from '../core/budget'
-import { workingAccountIds } from '../core/jobs'
+import { jobRowOf, listeningOf, workingAccountIds } from '../core/jobs'
 import { replySummary } from '../core/replies'
 import { assertAffiliation, createAccount, deleteAccountPage } from '../core/accounts'
 import { accountReader, connectionOf, connectionViewOf } from '../core/connections'
@@ -12,7 +12,6 @@ import { refusal } from '../lib/errors'
 import { waitingCount, waitingOn } from '../core/waiting'
 import { capabilitiesOf } from '../providers/platforms'
 import { communitiesOf } from '../core/communities'
-import { rewordBioItem } from '../core/checklist'
 
 /** What an account's settings change: everything but its handle and its platform, which name it and stay as it was made. */
 const settingsFields = {
@@ -23,7 +22,6 @@ const settingsFields = {
   bio: v.string(),
   bible: v.string(),
   affiliationLine: v.string(),
-  pillars: v.array(v.string()),
   sponsorDial: v.number(),
   // The daily reply budget (core/budget.ts checks its range).
   repliesPerDay: v.number(),
@@ -73,7 +71,9 @@ export const get = query({
       account,
       // What waits on the operator (core `waitingOn`), as the side column's Waits on you lists it.
       waiting: await waitingOn(ctx, account),
-      jobs,
+      jobs: jobs.map(jobRowOf),
+      // The last sweep, what it did, and how many threads the classifier dropped this week (core/dropped.ts).
+      listening: await listeningOf(ctx, account._id, Date.now()),
       working,
       // Replies (core/replies.ts): the reply budget and what waits.
       replies: await replySummary(ctx, account, Date.now()),
@@ -105,8 +105,6 @@ export const update = mutation({
     if (!account) throw new Error('account not found')
     assertRepliesPerDay(fields.repliesPerDay)
     assertAffiliation(fields.affiliationLine, (await workspaceOf(ctx, account)).sponsorName)
-    // The bio item quotes the bio for the operator to copy, so it quotes the new one.
-    if (fields.bio !== account.bio) await rewordBioItem(ctx, account, fields.bio)
     await ctx.db.patch(accountId, fields)
   },
 })
