@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { type PlatformPlace, type SkipWhy } from '@stepradar/shared'
+import { communityLabel, type PlatformPlace, type SkipWhy } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import React from 'react'
@@ -35,9 +35,10 @@ export function FoundCard(props: {
     forgetText()
     forgetRules()
   }
-  const where = props.reply.thread.community ?? 'the web'
+  const community = props.reply.thread.community
+  const label = community === null ? 'Thread found on the web' : `Thread in ${communityLabel(props.place.platform, community)}`
   if (actions.leaving !== null) {
-    return <UndoRow ref={card} label={`Thread in ${where}`} message={actions.leaving} busy={actions.busy('skip')} onUndo={actions.undo} />
+    return <UndoRow ref={card} label={label} message={actions.leaving} busy={actions.busy('skip')} onUndo={actions.undo} />
   }
   const draft = () =>
     void actions.run(
@@ -53,10 +54,10 @@ export function FoundCard(props: {
     )
   const skipFor = (why: SkipWhy) => {
     setAskingWhy(false)
-    actions.later('skip', `Skipped the thread in ${where}.`, () => skip({ replyId: props.reply._id, why }).then(forget))
+    actions.later('skip', `Skipped: ${label}.`, () => skip({ replyId: props.reply._id, why }).then(forget))
   }
   return (
-    <article ref={card} tabIndex={-1} aria-label={`Thread in ${where}`} className={LIST_CARD}>
+    <article ref={card} tabIndex={-1} aria-label={label} className={LIST_CARD}>
       <div className="card-pad space-y-3">
         {(props.heading !== undefined || props.isNew) && (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
@@ -99,7 +100,7 @@ export function FoundCard(props: {
           </Button>
           <Button size="sm" variant="ghost" className="sm:ml-2" aria-expanded={askingWhy} onClick={() => setAskingWhy((asking) => !asking)}>
             Skip
-            <span className="sr-only"> the thread in {where}</span>
+            <span className="sr-only">: {label}</span>
           </Button>
         </div>
         {askingWhy && <SkipWhyPicker question="Why skip this thread?" onPick={skipFor} onCancel={() => setAskingWhy(false)} />}

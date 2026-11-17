@@ -168,6 +168,16 @@ export interface BuyerThread {
   why: string
 }
 
+/** The likeliest customer among the kept threads that ask (shared `buyerAsk`), as the push names it; null with none. */
+export function likeliestBuyer(
+  buyers: { replyId: Id<'replies'>; thread: { title: string | null; text: string; community: string | null }; score: number; why: string }[]
+): BuyerThread | null {
+  const [likeliest] = [...buyers].sort((a, b) => b.score - a.score)
+  if (likeliest === undefined) return null
+  const { replyId, thread, why } = likeliest
+  return { replyId, about: thread.title ?? thread.text, community: thread.community, why }
+}
+
 /** A rising thread as the push names it: where it was said, and how many answered in how long. */
 export interface RisingThread {
   replyId: Id<'replies'>
@@ -248,7 +258,7 @@ async function storeJudged(
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
   const rising: { replyId: Id<'replies'>; post: HeardThread; read: RisingRead }[] = []
-  const buyers: { replyId: Id<'replies'>; post: HeardThread; score: number; why: string }[] = []
+  const buyers: Parameters<typeof likeliestBuyer>[0] = []
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
@@ -271,13 +281,13 @@ async function storeJudged(
     const read = origin === 'search' ? risingRead(post, args.now) : null
     if (read !== null) rising.push({ replyId, post, read })
     const why = foundByListener(origin) ? buyerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors }) : null
-    if (why !== null) buyers.push({ replyId, post, score: fit.score, why })
+    if (why !== null) buyers.push({ replyId, thread: post, score: fit.score, why })
     kept += 1
   }
   // One push a sweep for the likeliest customer who asks, and one for the thread drawing answers fastest unless it is the
   // same thread: the rest wait on the replies page like any other.
-  const [likeliest] = buyers.sort((a, b) => b.score - a.score)
-  const [fastest] = rising.filter((thread) => thread.replyId !== likeliest?.replyId).sort((a, b) => b.read.perHour - a.read.perHour)
+  const buyer = likeliestBuyer(buyers)
+  const [fastest] = rising.filter((thread) => thread.replyId !== buyer?.replyId).sort((a, b) => b.read.perHour - a.read.perHour)
   for (const { post } of args.heard) {
     if (!answersComment(post)) continue
     const answer = await ctx.db
@@ -299,15 +309,7 @@ async function storeJudged(
             comments: fastest.read.comments,
             minutes: fastest.read.minutes,
           },
-    buyer:
-      likeliest === undefined
-        ? null
-        : {
-            replyId: likeliest.replyId,
-            about: likeliest.post.title ?? likeliest.post.text,
-            community: likeliest.post.community,
-            why: likeliest.why,
-          },
+    buyer,
   }
 }
 

@@ -1,17 +1,7 @@
-import {
-  PROVIDER_KEY_LABELS,
-  accountInWords,
-  asksAboutSponsor,
-  buyerAsk,
-  fitVerdict,
-  offersWork,
-  type HeardFit,
-  type ProviderKey,
-  type ReplyThread,
-} from '@stepradar/shared'
+import { asksAboutSponsor, buyerAsk, fitVerdict, offersWork, type HeardFit, type ReplyThread } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { REPLY_SEARCH_PER_SWEEP, skipStale, type BuyerThread } from './replies'
+import { REPLY_SEARCH_PER_SWEEP, likeliestBuyer, skipStale, type BuyerThread } from './replies'
 import { workspaceOf } from './workspace'
 
 /**
@@ -85,7 +75,7 @@ export async function storeFound(
     if (verdict.kind === 'drop') dropped.push(`${about}: ${verdict.reason}`)
     else keep.push(found)
   }
-  const buyers: { replyId: Id<'replies'>; found: FoundOnWeb; why: string }[] = []
+  const buyers: Parameters<typeof likeliestBuyer>[0] = []
   const kept = keep.sort((a, b) => b.fit.score - a.fit.score).slice(0, REPLY_SEARCH_PER_SWEEP)
   for (const found of kept) {
     const replyId = await ctx.db.insert('replies', {
@@ -102,52 +92,7 @@ export async function storeFound(
       mock: args.mock,
     })
     const why = buyerAsk(found.thread, found.fit, { name: sponsorName, competitors: sponsorProfile.competitors })
-    if (why !== null) buyers.push({ replyId, found, why })
+    if (why !== null) buyers.push({ replyId, thread: found.thread, score: found.fit.score, why })
   }
-  const [likeliest] = buyers.sort((a, b) => b.found.fit.score - a.found.fit.score)
-  return {
-    kept: kept.length,
-    stale,
-    dropped,
-    buyer:
-      likeliest === undefined
-        ? null
-        : {
-            replyId: likeliest.replyId,
-            about: likeliest.found.thread.title ?? likeliest.found.thread.text,
-            community: likeliest.found.thread.community,
-            why: likeliest.why,
-          },
-  }
-}
-
-/**
- * The checklist asks once for a key a pass could not run without, on the
- * account that met it; one open item for the key is enough for the
- * workspace, and setting the key ticks it off (`closeKeyItems`).
- */
-export async function askForKey(ctx: MutationCtx, account: Doc<'accounts'>, key: ProviderKey, why: string, now: number): Promise<void> {
-  const open = await ctx.db
-    .query('checklistItems')
-    .withIndex('by_status', (q) => q.eq('status', 'open'))
-    .collect()
-  if (open.some((item) => item.action?.kind === 'set_provider_key' && item.action.key === key)) return
-  await ctx.db.insert('checklistItems', {
-    accountId: account._id,
-    title: `Add the ${PROVIDER_KEY_LABELS[key]} for ${accountInWords(account)}`,
-    why,
-    status: 'open',
-    action: { kind: 'set_provider_key', key },
-    createdAt: now,
-  })
-}
-
-/** A key the operator set ticks off every open item that asked for it. */
-export async function closeKeyItems(ctx: MutationCtx, key: ProviderKey, now: number): Promise<void> {
-  const open = await ctx.db
-    .query('checklistItems')
-    .withIndex('by_status', (q) => q.eq('status', 'open'))
-    .collect()
-  for (const item of open)
-    if (item.action?.kind === 'set_provider_key' && item.action.key === key) await ctx.db.patch(item._id, { status: 'done', doneAt: now })
+  return { kept: kept.length, stale, dropped, buyer: likeliestBuyer(buyers) }
 }

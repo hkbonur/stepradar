@@ -16,7 +16,8 @@ import type { Doc } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
 import type { ProviderKeys } from '../core/keys'
 import { listens } from '../core/budget'
-import { askForKey, storeFound, unheardIds, type FoundOutcome } from '../core/found'
+import { askForKey } from '../core/checklist'
+import { storeFound, unheardIds, type FoundOutcome } from '../core/found'
 import { queueBuyerNotification } from '../core/notifications'
 import type { ClassifierExample } from '../core/replies'
 import { providersMode } from '../lib/env'
@@ -78,12 +79,12 @@ export const search = internalAction({
     // finder proposes them); threads as they rank now come from anywhere on the site.
     const met: string[] =
       place.platform === 'reddit' ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id }) : []
-    const within = (when: 'week' | 'any') =>
+    const siteFilter = (when: 'week' | 'any') =>
       when === 'week' && met.length > 0 ? `(${met.map((name) => `site:${site}/r/${name}`).join(' OR ')})` : `site:${site}`
     const found = new Map<string, WebFound>()
     for (const query of queries) {
       for (const when of ['week', 'any'] as const) {
-        for (const result of await web.search({ q: `${query.q} ${within(when)}`, within: when, limit: WEB_RESULTS_PER_QUERY })) {
+        for (const result of await web.search({ q: `${query.q} ${siteFilter(when)}`, within: when, limit: WEB_RESULTS_PER_QUERY })) {
           const link = parseThreadLink(place, result.url)
           if (link.kind !== 'link' || found.has(link.externalId)) continue
           found.set(link.externalId, {

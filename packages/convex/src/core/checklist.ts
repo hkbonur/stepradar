@@ -1,4 +1,12 @@
-import { accountInWords, VOICE_SAMPLE_MIN, historyCanComeIn, placeOf, profileEditLink } from '@stepradar/shared'
+import {
+  PROVIDER_KEY_LABELS,
+  accountInWords,
+  VOICE_SAMPLE_MIN,
+  historyCanComeIn,
+  placeOf,
+  profileEditLink,
+  type ProviderKey,
+} from '@stepradar/shared'
 import type { Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -85,4 +93,35 @@ export async function openVoiceItem(ctx: MutationCtx, account: Doc<'accounts'>, 
     action: { kind: 'learn_voice' },
     createdAt: now,
   })
+}
+
+/**
+ * The checklist asks once for a key a pass could not run without, on the
+ * account that met it; one open item for the key is enough for the
+ * workspace, and setting the key ticks it off (`closeKeyItems`).
+ */
+export async function askForKey(ctx: MutationCtx, account: Doc<'accounts'>, key: ProviderKey, why: string, now: number): Promise<void> {
+  const open = await ctx.db
+    .query('checklistItems')
+    .withIndex('by_status', (q) => q.eq('status', 'open'))
+    .collect()
+  if (open.some((item) => item.action?.kind === 'set_provider_key' && item.action.key === key)) return
+  await ctx.db.insert('checklistItems', {
+    accountId: account._id,
+    title: `Add the ${PROVIDER_KEY_LABELS[key]} for ${accountInWords(account)}`,
+    why,
+    status: 'open',
+    action: { kind: 'set_provider_key', key },
+    createdAt: now,
+  })
+}
+
+/** A key the operator set ticks off every open item that asked for it. */
+export async function closeKeyItems(ctx: MutationCtx, key: ProviderKey, now: number): Promise<void> {
+  const open = await ctx.db
+    .query('checklistItems')
+    .withIndex('by_status', (q) => q.eq('status', 'open'))
+    .collect()
+  for (const item of open)
+    if (item.action?.kind === 'set_provider_key' && item.action.key === key) await ctx.db.patch(item._id, { status: 'done', doneAt: now })
 }

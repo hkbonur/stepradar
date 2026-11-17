@@ -1,7 +1,7 @@
 import { providerKeyProblem } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { mutation } from '../_generated/server'
-import { closeKeyItems } from '../core/found'
+import { closeKeyItems } from '../core/checklist'
 import { refusal } from '../lib/errors'
 import { providerKeyValidator } from '../lib/validators'
 
