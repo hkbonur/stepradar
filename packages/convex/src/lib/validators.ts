@@ -22,6 +22,7 @@ import {
   POST_LENGTHS,
   HEARD_INTENTS,
   REPLY_ORIGINS,
+  SKIP_WHYS,
   SELF_PROMOTION,
   REPLY_STATUSES,
   SIGNAL_SOURCES,
@@ -85,6 +86,7 @@ export const memoryKindValidator = literals(MEMORY_KINDS)
 export const memoryStatusValidator = literals(MEMORY_STATUSES)
 export const operatorMemoryKindValidator = literals(OPERATOR_MEMORY_KINDS)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
+export const skipWhyValidator = literals(SKIP_WHYS)
 export const selfPromotionValidator = literals(SELF_PROMOTION)
 
 /** A link to a thread the operator pasted, as the paste action read it (shared `ThreadLink`). */

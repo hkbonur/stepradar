@@ -34,10 +34,12 @@ import {
   type WrittenReply,
   ruledHeard,
   storePasted,
+  classifierExamples,
+  type ClassifierExample,
 } from '../core/replies'
 import { accountBriefOf, voiceBriefOf } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
-import { queueRisingNotification } from '../core/notifications'
+import { queueBuyerNotification, queueRisingNotification } from '../core/notifications'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
 import { heardFitValidator, heardThreadValidator, stuckWithValidator, threadLinkValidator, writtenReplyValidator } from '../lib/validators'
@@ -153,12 +155,14 @@ export async function judgeAndStore(
   const { account, workspace, reader, keys } = source
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
+  const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
   const reads = await classifierProvider(keys).classify(
     // A thread's title is half of what it asks, so the classifier reads both.
     classifyBriefOf(
       account,
       workspace,
-      posts.map((post) => ({ origin: post.origin, text: post.title === null ? post.text : `${post.title}\n\n${post.text}` }))
+      posts.map((post) => ({ origin: post.origin, text: post.title === null ? post.text : `${post.title}\n\n${post.text}` })),
+      examples
     )
   )
   const judged = posts.map((post, index) => {
@@ -203,6 +207,12 @@ export const storeSwitchersMutation = internalMutation({
   handler: async (ctx, args): Promise<number> => storeSwitchers(ctx, args.accountId, args.found, { now: Date.now(), mock: args.mock }),
 })
 
+/** The account's found threads the operator judged, for the classifier to follow (core/replies.ts `classifierExamples`). */
+export const examplesOf = internalQuery({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args): Promise<ClassifierExample[]> => classifierExamples(ctx, args.accountId),
+})
+
 /** The heard posts the rules keep or pass on with a reason; what they drop unseen is left out. */
 export const ruledIn = internalQuery({
   args: { accountId: v.id('accounts'), posts: v.array(heardThreadValidator) },
@@ -228,6 +238,7 @@ export const storeHeardMutation = internalMutation({
     const outcome = await storeHeard(ctx, account, { heard: args.heard, now, mock: args.mock })
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
     if (outcome.rising !== null) await queueRisingNotification(ctx, account, outcome.rising, { now, mock: args.mock })
+    if (outcome.buyer !== null) await queueBuyerNotification(ctx, account, outcome.buyer, { now, mock: args.mock })
     return outcome
   },
 })

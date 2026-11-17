@@ -1,5 +1,5 @@
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
-import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, profileCompetitor } from '@stepradar/shared'
+import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, profileCompetitor, quotedIn } from '@stepradar/shared'
 import { z } from 'zod'
 import type { ProviderKeys } from '../../core/keys'
 import { anthropicClient } from '../llm/anthropic'
@@ -22,7 +22,7 @@ const fitsSchema = z.object({
       score: z.number(),
       confidence: z.number(),
       reason: z.string(),
-      stuckWith: z.object({ competitor: z.string(), problem: z.string() }).nullable(),
+      stuckWith: z.object({ competitor: z.string(), problem: z.string(), quote: z.string() }).nullable(),
     })
   ),
 })
@@ -44,14 +44,25 @@ function system(brief: ClassifyBrief): string {
     `- intent: what its author wants, one of ${HEARD_INTENTS.join(', ')}.`,
     '- replyWorthy: whether an answer from this account would help its author, not only agree or advertise.',
     `- score: from 0 to 1, how likely its author is to need ${brief.sponsorName}. 0.6 or more only when the post shows the need itself.`,
+    "A post that offers its author's services, hires, or answers a job ad is never relevant, whatever tools it names.",
     '- confidence: from 0 to 1, how sure you are of the above.',
     `- reason: a few words on why, naming the need you read (for example "wants an alternative to the tool it names, for one thing it lacks").`,
     brief.competitors.length > 0
-      ? `- stuckWith: when its author uses one of ${brief.competitors.join(', ')} and is stuck, unhappy or working around a limit of it, whatever the post asks for: that product's name exactly as written here, and what they are stuck on in a few words. Otherwise null.`
+      ? `- stuckWith: when its author uses one of ${brief.competitors.join(', ')} and is stuck, unhappy or working around a limit of it, whatever the post asks for: that product's name exactly as written here, what they are stuck on in a few words, and quote: the author's own words that show they are stuck, copied exactly from the post, at most 25 words. A product named in a list of tools, in a job ad or in an offer of services is not someone stuck with it: null. Otherwise null.`
       : '- stuckWith: null.',
+    ...examplesSaid(brief.examples),
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+/** The operator's own verdicts on the account's earlier found threads, which outweigh the rules above where they differ. */
+function examplesSaid(examples: ClassifyBrief['examples']): string[] {
+  if (examples.length === 0) return []
+  return [
+    'How the operator judged earlier found threads here. Where they differ from the rules above, follow the operator:',
+    ...examples.map((example) => `<example verdict="${example.customer ? 'a customer' : 'not a customer'}">\n${example.text}\n</example>`),
+  ]
 }
 
 async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<ClassifiedPost[]> {
@@ -70,7 +81,7 @@ async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: Cl
   if (response.stop_reason === 'refusal') throw new Error('The classifier declined these posts')
   if (!response.parsed_output) throw new Error('The classifier returned no parseable answer')
   const byId = new Map(response.parsed_output.posts.map((fit) => [fit.id, fit]))
-  return posts.map((_, index) => {
+  return posts.map((post, index) => {
     const fit = byId.get(String(index))
     if (!fit) throw new Error(`The classifier left out post ${index}`)
     if (!inUnit(fit.score) || !inUnit(fit.confidence)) throw new Error(`The classifier scored post ${index} outside 0 to 1`)
@@ -79,6 +90,8 @@ async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: Cl
     const competitor = profileCompetitor(stuckWith.competitor, brief.competitors)
     if (competitor === null)
       throw new Error(`The classifier named "${stuckWith.competitor}" on post ${index}, which the product profile does not`)
+    // Words the post does not hold are no evidence: the thread is read without a switcher rather than failing the pass.
+    if (!quotedIn(post.text, stuckWith.quote)) return { fit: read, stuckWith: null }
     return { fit: read, stuckWith: { competitor, problem: stuckWith.problem } }
   })
 }

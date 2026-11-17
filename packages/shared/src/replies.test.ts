@@ -140,6 +140,24 @@ describe('fitVerdict', () => {
   })
 })
 
+describe('a post that offers or seeks work', () => {
+  it('is dropped before the classifier, by its words or by where it was posted', () => {
+    const forHire = heard({ title: '[For Hire] Airtable + Make automation agency', text: 'Fixed-price builds.' })
+    const inJobs = heard({ community: 'Hire Help', text: 'Is this project still available? I work with Make and Tally.' })
+    const hiring = heard({ text: "We're hiring an automation engineer who knows Typeform." })
+    for (const post of [forHire, inJobs, hiring]) {
+      expect(heardVerdict(post, CONTEXT)).toEqual({ kind: 'drop', reason: 'offers or seeks work, not a tool' })
+    }
+  })
+
+  it('keeps a buyer who asks for help, and a pasted post whatever it says', () => {
+    expect(heardVerdict(heard({ text: 'Looking for a Typeform alternative that chases clients for documents' }), CONTEXT)).toEqual({
+      kind: 'keep',
+    })
+    expect(heardVerdict(heard({ origin: 'pasted', text: '[For Hire] forms expert' }), CONTEXT)).toEqual({ kind: 'keep' })
+  })
+})
+
 describe('reach and freshness beyond X', () => {
   it('drops no Reddit thread for its score, and answers a pasted thread however old it is', () => {
     expect(heardVerdict(heard({ reach: 3 }), { ...CONTEXT, platform: 'reddit' })).toEqual({ kind: 'keep' })
@@ -148,12 +166,24 @@ describe('reach and freshness beyond X', () => {
 })
 
 describe('a draft that waits', () => {
-  const written = { status: 'draft' as const, heardAt: NOW - 2 * HOUR, writtenAt: NOW - HOUR }
+  const written = {
+    status: 'draft' as const,
+    origin: 'search' as const,
+    thread: { postedAt: NOW - 3 * HOUR },
+    heardAt: NOW - 2 * HOUR,
+    writtenAt: NOW - HOUR,
+  }
 
   it('goes stale a day after it was written, or a week after the operator opened it', () => {
-    expect(staleAt(written)).toBe(NOW - HOUR + DRAFT_STALE_MS)
-    expect(staleAt({ heardAt: NOW })).toBe(NOW + DRAFT_STALE_MS)
-    expect(staleAt({ ...written, openedAt: NOW })).toBe(NOW + OPENED_DRAFT_STALE_MS)
+    expect(staleAt(written, 'reddit')).toBe(NOW - HOUR + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, writtenAt: undefined, heardAt: NOW }, 'reddit')).toBe(NOW + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, openedAt: NOW }, 'reddit')).toBe(NOW + OPENED_DRAFT_STALE_MS)
+  })
+
+  it('keeps a forum topic draft while the topic still takes answers, and a pasted one a day', () => {
+    expect(staleAt(written, 'forum')).toBe(NOW - 3 * HOUR + FORUM_SEARCH_FRESH_MS)
+    expect(staleAt({ ...written, thread: { postedAt: NOW - 70 * HOUR } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, origin: 'pasted', thread: { postedAt: null } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
   })
 
   it('asks for its link two days after the operator opened it, while it waits', () => {

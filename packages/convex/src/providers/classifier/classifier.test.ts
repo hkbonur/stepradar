@@ -18,6 +18,7 @@ const BRIEF: ClassifyBrief = {
     { origin: 'search', text: 'Best pizza in Oslo tonight' },
     { origin: 'mention', text: 'thanks!' },
   ],
+  examples: [],
 }
 
 describe("the mock classifier's read of a community's rules", () => {
@@ -114,7 +115,7 @@ describe('the Claude classifier', () => {
 
   it('reads who is stuck with a competitor, spelled as the profile spells it, and refuses one the profile does not name', async () => {
     const brief = { ...BRIEF, competitors: ['Jotform'] }
-    const stuck = { competitor: 'jotform', problem: 'its node rejects an Enterprise domain' }
+    const stuck = { competitor: 'jotform', problem: 'its node rejects an Enterprise domain', quote: 'webhook  retries twice' }
     stubAnthropic([
       { id: '0', ...READ, stuckWith: stuck },
       { id: '1', ...READ },
@@ -128,5 +129,35 @@ describe('the Claude classifier', () => {
       { id: '2', ...READ },
     ])
     await expect(anthropicClassifier(KEYS).classify(brief)).rejects.toThrow('The classifier named "Typeform" on post 0')
+  })
+
+  it("tells Haiku how the operator judged the account's earlier threads", async () => {
+    const fetch = stubAnthropic([
+      { id: '0', ...READ },
+      { id: '1', ...READ },
+      { id: '2', ...READ },
+    ])
+    await anthropicClassifier(KEYS).classify({
+      ...BRIEF,
+      examples: [
+        { text: 'Which form tool chases clients for missing files?', customer: true },
+        { text: 'How do I loop over items in n8n?', customer: false },
+      ],
+    })
+    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
+    const system = body.system[0].text
+    expect(system).toContain('<example verdict="a customer">\nWhich form tool chases clients for missing files?')
+    expect(system).toContain('<example verdict="not a customer">\nHow do I loop over items in n8n?')
+  })
+
+  it('keeps no switcher whose quote the post does not hold', async () => {
+    const brief = { ...BRIEF, competitors: ['Jotform'] }
+    stubAnthropic([
+      { id: '0', ...READ, stuckWith: { competitor: 'Jotform', problem: 'named in a stack', quote: 'Jotform keeps failing me' } },
+      { id: '1', ...READ },
+      { id: '2', ...READ },
+    ])
+    const [read] = await anthropicClassifier(KEYS).classify(brief)
+    expect(read?.stuckWith).toBeNull()
   })
 })

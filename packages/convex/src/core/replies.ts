@@ -26,6 +26,11 @@ import {
   foundPosted,
   saidPosted,
   wentOutAt,
+  CLASSIFIER_EXAMPLES_PER_VERDICT,
+  buyerAsk,
+  CLASSIFIER_EXAMPLE_TEXT_MAX,
+  SKIP_WHY_LABELS,
+  type SkipWhy,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -59,7 +64,7 @@ export async function postedReplies(ctx: Reader, accountId: Id<'accounts'>): Pro
   return [...(await repliesWithStatus(ctx, accountId, 'posted')), ...(await repliesWithStatus(ctx, accountId, 'measured'))]
 }
 
-const STALE_REASON = 'Went stale: nobody posted it within a day, and the conversation moved on.'
+const STALE_REASON = 'Went stale: nobody posted it while the thread still took answers.'
 
 /** A reply's moves, each an event of the shared table (REPLY_EVENTS) with the fields it carries. */
 type ReplyEvent =
@@ -68,7 +73,7 @@ type ReplyEvent =
   | { type: 'stale' }
   | { type: 'posted'; text: string; posted: Posted }
   | { type: 'matched'; item: ImportedPost; editShare: number | null }
-  | { type: 'skipped' }
+  | { type: 'skipped'; why: SkipWhy | undefined }
   | { type: 'asked' }
   | { type: 'measured' }
 
@@ -85,9 +90,12 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
     case 'matched':
       return { text: itemTextOf(event.item), posted: foundPosted(event.item, event.editShare) }
     case 'skipped':
-      return { skipReason: 'You passed on it.' }
+      return {
+        skipReason: event.why === undefined ? 'You passed on it.' : `You passed on it: ${SKIP_WHY_LABELS[event.why].toLowerCase()}.`,
+        skipWhy: event.why,
+      }
     case 'asked':
-      return { operatorAsked: true, skipReason: undefined, text: '', judgeNote: undefined }
+      return { operatorAsked: true, skipReason: undefined, skipWhy: undefined, text: '', judgeNote: undefined }
     case 'measured':
       return {}
   }
@@ -145,6 +153,18 @@ export interface HeardOutcome {
   stale: number
   /** The kept thread drawing answers fastest, when one is rising (shared `isRising`); the operator is told at once. */
   rising: RisingThread | null
+  /** The likeliest customer among the kept threads that ask for what the sponsor does (shared `buyerAsk`); the operator is told at once. */
+  buyer: BuyerThread | null
+}
+
+/** A found thread whose author asks for what the sponsor does, as the push names it. */
+export interface BuyerThread {
+  replyId: Id<'replies'>
+  /** Its title, or its first words where the platform posts no title. */
+  about: string
+  community: string | null
+  /** Why it is pushed (shared `buyerAsk`): "asks for a recommendation", "names Typeform". */
+  why: string
 }
 
 /** A rising thread as the push names it: where it was said, and how many answered in how long. */
@@ -223,14 +243,14 @@ async function storeJudged(
   account: Doc<'accounts'>,
   args: { heard: { post: HeardThread; fit: HeardFit }[]; now: number; mock: boolean }
 ): Promise<HeardOutcome> {
-  const stale = await skipStale(ctx, account._id, args.now)
+  const stale = await skipStale(ctx, account, args.now)
   const ruled = await ruledHeard(
     ctx,
     account,
     args.heard.map(({ post }) => post),
     args.now
   )
-  const { sponsorName } = await workspaceOf(ctx, account)
+  const { sponsorName, sponsorProfile } = await workspaceOf(ctx, account)
   // The rules first, then the classifier's read of what they keep.
   const judged = args.heard.map(({ post, fit }, index) => {
     const verdict = ruled[index]?.verdict
@@ -244,6 +264,7 @@ async function storeJudged(
   let kept = 0
   let skipped = 0
   const rising: { replyId: Id<'replies'>; post: HeardThread; read: RisingRead }[] = []
+  const buyers: { replyId: Id<'replies'>; post: HeardThread; score: number; why: string }[] = []
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (verdict.kind === 'keep' && post.origin === 'search' && !found.some((candidate) => candidate.post === post)) continue
@@ -266,11 +287,18 @@ async function storeJudged(
     })
     const read = verdict.kind === 'keep' && origin === 'search' ? risingRead(post, args.now) : null
     if (read !== null) rising.push({ replyId, post, read })
+    const why =
+      verdict.kind === 'keep' && origin === 'search'
+        ? buyerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors })
+        : null
+    if (why !== null) buyers.push({ replyId, post, score: fit.score, why })
     if (verdict.kind === 'keep') kept += 1
     else skipped += 1
   }
-  // One push a sweep, for the thread drawing answers fastest: the rest wait on the replies page like any other.
-  const [fastest] = rising.sort((a, b) => b.read.perHour - a.read.perHour)
+  // One push a sweep for the likeliest customer who asks, and one for the thread drawing answers fastest unless it is the
+  // same thread: the rest wait on the replies page like any other.
+  const [likeliest] = buyers.sort((a, b) => b.score - a.score)
+  const [fastest] = rising.filter((thread) => thread.replyId !== likeliest?.replyId).sort((a, b) => b.read.perHour - a.read.perHour)
   for (const { post } of args.heard) {
     if (!answersComment(post)) continue
     const answer = await ctx.db
@@ -293,6 +321,15 @@ async function storeJudged(
             comments: fastest.read.comments,
             minutes: fastest.read.minutes,
           },
+    buyer:
+      likeliest === undefined
+        ? null
+        : {
+            replyId: likeliest.replyId,
+            about: likeliest.post.title ?? likeliest.post.text,
+            community: likeliest.post.community,
+            why: likeliest.why,
+          },
   }
 }
 
@@ -300,11 +337,11 @@ async function storeJudged(
  * Drafts, and heard posts the budget left unwritten, past their time (shared
  * `staleAt`) are passed on: the conversation moved on.
  */
-async function skipStale(ctx: MutationCtx, accountId: Id<'accounts'>, now: number): Promise<number> {
+async function skipStale(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
   let stale = 0
   for (const status of ['draft', 'heard'] as const) {
-    for (const reply of await repliesWithStatus(ctx, accountId, status)) {
-      if (now <= staleAt(reply)) continue
+    for (const reply of await repliesWithStatus(ctx, account._id, status)) {
+      if (now <= staleAt(reply, account.platform)) continue
       await moveReply(ctx, reply, { type: 'stale' })
       stale += 1
     }
@@ -387,14 +424,42 @@ export async function dismissComment(ctx: MutationCtx, commentId: Id<'comments'>
     .query('replies')
     .withIndex('by_account_target', (q) => q.eq('accountId', comment.accountId).eq('inReplyTo', comment.externalId))
     .first()
-  if (answer?.status === 'draft') await moveReply(ctx, answer, { type: 'skipped' })
+  if (answer?.status === 'draft') await moveReply(ctx, answer, { type: 'skipped', why: undefined })
   if (answer?.status === 'heard') await moveReply(ctx, answer, { type: 'passed', reason: 'You let the comment go.', at: now })
   await ctx.db.patch(commentId, { status: 'dismissed' })
 }
 
 /** The operator passes on a draft. */
-export async function skipReply(ctx: MutationCtx, replyId: Id<'replies'>): Promise<void> {
-  await moveReply(ctx, await replyOf(ctx, replyId), { type: 'skipped' })
+export async function skipReply(ctx: MutationCtx, replyId: Id<'replies'>, why: SkipWhy | undefined): Promise<void> {
+  await moveReply(ctx, await replyOf(ctx, replyId), { type: 'skipped', why })
+}
+
+/** A thread the operator judged, as the classifier reads it next time: what was said, and whether its author was a customer. */
+export interface ClassifierExample {
+  text: string
+  customer: boolean
+}
+
+/**
+ * The account's found threads the operator judged, newest first, at most
+ * CLASSIFIER_EXAMPLES_PER_VERDICT of each: a reply they posted answered a
+ * customer, a draft they skipped as not a customer did not. A draft that went
+ * stale or was skipped for another reason says nothing about its author.
+ */
+export async function classifierExamples(ctx: Reader, accountId: Id<'accounts'>): Promise<ClassifierExample[]> {
+  const asText = (reply: Doc<'replies'>) =>
+    `${reply.thread.title === null ? '' : `${reply.thread.title}\n\n`}${reply.thread.text}`.slice(0, CLASSIFIER_EXAMPLE_TEXT_MAX)
+  const newest = (replies: Doc<'replies'>[]) =>
+    replies
+      .filter((reply) => reply.origin === 'search')
+      .sort((a, b) => b.heardAt - a.heardAt)
+      .slice(0, CLASSIFIER_EXAMPLES_PER_VERDICT)
+  const customers = newest(await postedReplies(ctx, accountId))
+  const others = newest((await repliesWithStatus(ctx, accountId, 'skipped')).filter((reply) => reply.skipWhy === 'not_a_customer'))
+  return [
+    ...customers.map((reply) => ({ text: asText(reply), customer: true })),
+    ...others.map((reply) => ({ text: asText(reply), customer: false })),
+  ]
 }
 
 /**

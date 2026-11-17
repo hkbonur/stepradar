@@ -51,6 +51,7 @@ import {
   strategyValidator,
   voiceCountsValidator,
   voiceValidator,
+  skipWhyValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -354,6 +355,8 @@ export default defineSchema({
     judgeNote: v.optional(v.string()),
     // Why it was passed on: the writer's reason, the rule it broke, the judge's read, the sponsor filter, a stale draft or the operator.
     skipReason: v.optional(v.string()),
+    // Why the operator passed on it, when they did and said (shared SKIP_WHYS); the classifier learns from it (ADR 0008).
+    skipWhy: v.optional(skipWhyValidator),
     // The operator asked for this reply (Write a reply on a skipped post), so it may name the sponsor.
     operatorAsked: v.boolean(),
     heardAt: v.number(),

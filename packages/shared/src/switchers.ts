@@ -25,6 +25,34 @@ export function profileCompetitor(named: string, competitors: readonly string[])
   return competitors.find((competitor) => competitor.trim().toLowerCase() === wanted) ?? null
 }
 
+/** A text compared by its words: lower case, straight quotes and one space between words. */
+function comparable(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u02bc]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Whether the classifier's quote is the author's own words: every part of
+ * it (an ellipsis may cut it) found in the post, in any case and spacing.
+ * A quote the post does not hold is no evidence that its author is stuck.
+ */
+export function quotedIn(text: string, quote: string): boolean {
+  const said = comparable(text)
+  const parts = quote
+    .split(/\.{3}|\u2026/)
+    .map((part) =>
+      comparable(part)
+        .replace(/^["']+|["'.,;:!?]+$/g, '')
+        .trim()
+    )
+    .filter((part) => part !== '')
+  return parts.length > 0 && parts.every((part) => said.includes(part))
+}
+
 /** The longest message the writer drafts to a switcher: a few sentences someone reads in their inbox. */
 export const SWITCHER_MESSAGE_LIMIT = 600
 

@@ -1,4 +1,5 @@
 import type { HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
+import type { ClassifierExample } from '../../core/replies'
 
 /** One account's heard posts, with what the classifier reads them against: the niche, the pillars and the sponsor. */
 export interface ClassifyBrief {
@@ -14,6 +15,8 @@ export interface ClassifyBrief {
   competitors: string[]
   searchTerms: string[]
   posts: { origin: ReplyOrigin; text: string }[]
+  /** Found threads of the account the operator judged (core/replies.ts `classifierExamples`): theirs is the verdict to follow. */
+  examples: ClassifierExample[]
 }
 
 /**

@@ -119,7 +119,7 @@ export async function nextStepsInput(ctx: Reader, accounts: readonly Doc<'accoun
       .collect()
     input.comments.push({ account, waiting: comments.length })
     const replyDrafts = await repliesWithStatus(ctx, account._id, 'draft')
-    for (const reply of replyDrafts) input.drafts.push({ account, reply, staleAt: staleAt(reply) })
+    for (const reply of replyDrafts) input.drafts.push({ account, reply, staleAt: staleAt(reply, account.platform) })
     const firstDraft = await firstDraftOf(ctx, account, replyDrafts.length)
     if (firstDraft !== null) input.firstDrafts.push({ account, draft: firstDraft })
     input.takingOff.push(...(await takingOff(ctx, account)))

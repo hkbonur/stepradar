@@ -21,7 +21,7 @@ import { lastWeekLine } from './growth'
 import { sumKnown } from './report'
 import { workspaceOf } from './workspace'
 import { nextSteps, nextStepsInput } from './steps'
-import { repliesWithStatus, type RisingThread } from './replies'
+import { repliesWithStatus, type BuyerThread, type RisingThread } from './replies'
 
 /**
  * Notifications (shared notifications.ts): what a batch of comments and the
@@ -133,6 +133,29 @@ export async function queueRisingNotification(
     tag: `rising-${rising.replyId}`,
   }
   await queueNotification(ctx, workspace, { kind: 'rising', accountId: account._id, commentIds: [], ...payload }, args)
+}
+
+/**
+ * A found thread whose author asks for what the sponsor does (shared
+ * `buyerAsk`): pushed at once to the account's replies page, where its reply
+ * is being written. Unlike a rising thread it is still worth answering after
+ * the quiet hours, so it waits for their end.
+ */
+export async function queueBuyerNotification(
+  ctx: MutationCtx,
+  account: Doc<'accounts'>,
+  buyer: BuyerThread,
+  args: { now: number; mock: boolean }
+): Promise<void> {
+  const workspace = await workspaceOf(ctx, account)
+  const where = buyer.community === null ? placeLabel(placeOf(account)) : communityLabel(account.platform, buyer.community)
+  const payload: NotificationPayload = {
+    title: `A possible customer in ${where}: "${notificationText(buyer.about, RISING_ABOUT_MAX)}"`,
+    body: `Their post ${buyer.why}. Your reply is being written on the replies page of ${accountInWords(account)}.`,
+    url: `/accounts/${account._id}/replies`,
+    tag: `buyer-${buyer.replyId}`,
+  }
+  await queueNotification(ctx, workspace, { kind: 'buyer', accountId: account._id, commentIds: [], ...payload }, args)
 }
 
 /** How long a push run may hold the notifications it claimed before another run takes them back. */

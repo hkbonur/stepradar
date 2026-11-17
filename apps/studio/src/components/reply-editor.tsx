@@ -12,6 +12,9 @@ import {
   platformLength,
   type DraftShape,
   communityLabel,
+  SKIP_WHYS,
+  SKIP_WHY_LABELS,
+  type SkipWhy,
 } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useMutation } from 'convex/react'
@@ -100,7 +103,9 @@ const COUNTER_NEAR = 0.8
  * platform's rule, its problems as the operator types, then a band of actions:
  * Open thread and Copy (each stamps when the draft was opened), the link to it
  * once posted, I posted it, which records the words as they stand (ADR 0004),
- * and Skip, which passes on it after a few seconds that Undo can take back.
+ * and Skip, which asks why (what the classifier learns from, ADR 0008) on a
+ * found or pasted thread and passes on it after a few seconds that Undo can
+ * take back.
  * The operator's edits are kept in the browser until the draft goes out or is
  * passed on. When the card leaves the list, focus moves to the card next to
  * it (`onDone`'s second argument asks the page's status line to take it when
@@ -123,6 +128,7 @@ export function ReplyEditor(props: {
   const card = React.useRef<HTMLElement>(null)
   const actions = useCardActions<'posted' | 'skip'>(card, props.onDone)
   const [copied, setCopied] = React.useState(false)
+  const [askingWhy, setAskingWhy] = React.useState(false)
   const id = React.useId()
   const labelId = `${id}-label`
   const counterId = `${id}-counter`
@@ -148,9 +154,13 @@ export function ReplyEditor(props: {
     forgetText()
     forgetUrl()
   }
-  // Passing on a comment's answer lets the comment go with it (shared COMMENT_STATUS_OF_ANSWER).
-  const skipped =
-    props.reply.origin === 'comment' || props.reply.origin === 'mention' ? `Let ${author}'s comment go.` : `Skipped ${author}'s post.`
+  // Passing on a comment's answer lets the comment go with it (shared COMMENT_STATUS_OF_ANSWER); it needs no reason.
+  const answersComment = props.reply.origin === 'comment' || props.reply.origin === 'mention'
+  const skipped = answersComment ? `Let ${author}'s comment go.` : `Skipped ${author}'s post.`
+  const skipFor = (why: SkipWhy | undefined) => {
+    setAskingWhy(false)
+    actions.later('skip', skipped, () => skip({ replyId: props.reply._id, why }).then(forget))
+  }
   if (actions.leaving !== null) {
     return <UndoRow ref={card} label={`Reply to ${author}`} message={actions.leaving} busy={actions.busy('skip')} onUndo={actions.undo} />
   }
@@ -246,17 +256,45 @@ export function ReplyEditor(props: {
             size="sm"
             variant="ghost"
             className="sm:ml-2"
-            onClick={() => actions.later('skip', skipped, () => skip({ replyId: props.reply._id }).then(forget))}
+            aria-expanded={answersComment ? undefined : askingWhy}
+            onClick={() => (answersComment ? skipFor(undefined) : setAskingWhy((asking) => !asking))}
           >
             Skip
             <span className="sr-only">
               {' '}
-              {author}'s {props.reply.origin === 'comment' || props.reply.origin === 'mention' ? 'comment' : 'post'}
+              {author}'s {answersComment ? 'comment' : 'post'}
             </span>
           </Button>
         </div>
+        {askingWhy && <SkipWhyPicker author={author} onPick={skipFor} onCancel={() => setAskingWhy(false)} />}
       </div>
     </article>
+  )
+}
+
+/**
+ * Why the operator passes on a found or pasted thread: one press each, the
+ * first focused, and Keep it to close the question. Not a customer teaches
+ * the classifier; the others only say why.
+ */
+function SkipWhyPicker(props: { author: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
+  const id = React.useId()
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-wrap items-center gap-2">
+      <span id={id} className="text-xs text-graphite">
+        Why skip {props.author}'s post?
+      </span>
+      {SKIP_WHYS.map((why, index) => (
+        // The first reason takes focus, so the keyboard answers where Skip was pressed.
+        // oxlint-disable-next-line jsx-a11y/no-autofocus
+        <Button key={why} size="sm" variant="outline" autoFocus={index === 0} onClick={() => props.onPick(why)}>
+          {SKIP_WHY_LABELS[why]}
+        </Button>
+      ))}
+      <Button size="sm" variant="ghost" onClick={props.onCancel}>
+        Keep it
+      </Button>
+    </div>
   )
 }
 

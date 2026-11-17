@@ -153,7 +153,7 @@ The researcher's sweep, every hour, of an account's communities for posts and co
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).
 
 **Switcher**:
-Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for. Kept apart from the replies, with the competitor and what they are stuck on, and listed on Today for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or lets them go (ADR 0007).
+Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes. A post that offers or seeks work never holds one. Kept apart from the replies, with the competitor and what they are stuck on, and listed on Today for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or lets them go (ADR 0007).
 _Avoid_: lead, prospect, opportunity, churn risk.
 
 **Heard post**:
@@ -223,7 +223,7 @@ Someone's answer under one of the operator's posted posts or replies, or a menti
 _Avoid_: reply (that is the operator's), message, response, feedback.
 
 **Notification**:
-A web push to the operator's devices: a comment (several within ten minutes go as one), the morning digest, or a rising thread the listener found. Each one is logged, and Today's in-app list shows the same, so nothing depends on a push arriving.
+A web push to the operator's devices: a comment (several within ten minutes go as one), the morning digest, a rising thread the listener found, or a **possible customer**: a found thread kept at 0.85 or more whose author asks for a recommendation or names the sponsor or one of its competitors, one a sweep, waiting out the quiet hours. Each one is logged, and Today's in-app list shows the same, so nothing depends on a push arriving.
 _Avoid_: alert, ping, toast (that is in-app UI).
 
 **Morning digest**:

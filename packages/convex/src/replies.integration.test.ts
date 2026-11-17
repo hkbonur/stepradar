@@ -261,6 +261,50 @@ describe('engagement on X', () => {
     expect(stale.map((reply) => reply._id).sort()).toEqual([...before.waiting, ...before.beingWritten].map((reply) => reply._id).sort())
   })
 
+  it('keeps a forum topic’s draft while the topic still takes answers', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const account = await insertAccount(ctx)
+      await ctx.db.patch(account._id, { platform: 'forum' })
+      await insertHeard(ctx, { ...account, platform: 'forum' }, 'topic-1')
+      return { ...account, platform: 'forum' as const }
+    })
+    const store = () => t.mutation(internal.internal.replies.storeHeardMutation, { accountId: account._id, mock: true, heard: [] })
+    vi.setSystemTime(Date.now() + DRAFT_STALE_MS + WINDOW_MS)
+    expect((await store()).stale).toBe(0)
+    vi.setSystemTime(Date.now() + 2 * DRAFT_STALE_MS)
+    expect((await store()).stale).toBe(1)
+  })
+
+  it('says why the operator skipped a draft, and shows the classifier their customers and the threads they turned down', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const account = await insertAccount(ctx)
+      await insertHeard(ctx, account, 'buyer', HEARD_FIT.score, 'Which tool chases clients for missing files?')
+      await insertHeard(ctx, account, 'how-to', HEARD_FIT.score, 'How do I loop over items in n8n?')
+      await insertHeard(ctx, account, 'late', HEARD_FIT.score, 'Anyone know a form tool for agencies?')
+      return account
+    })
+    const replies = await t.run((ctx) => ctx.db.query('replies').collect())
+    const byTarget = (target: string) => {
+      const reply = replies.find((row) => row.inReplyTo === target)
+      if (!reply) throw new Error(`no reply to ${target}`)
+      return reply
+    }
+    await t.run(async (ctx) => {
+      for (const reply of replies) await ctx.db.patch(reply._id, { status: 'draft', text: 'A draft.' })
+    })
+    await operatorPosts(t, { ...byTarget('buyer'), text: 'A draft.' })
+    await t.mutation(api.private.replies.skip, { replyId: byTarget('how-to')._id, why: 'not_a_customer' })
+    await t.mutation(api.private.replies.skip, { replyId: byTarget('late')._id, why: 'already_answered' })
+    const skipped = await t.run((ctx) => ctx.db.get(byTarget('how-to')._id))
+    expect(skipped).toMatchObject({ status: 'skipped', skipWhy: 'not_a_customer', skipReason: 'You passed on it: not a customer.' })
+    expect(await t.query(internal.internal.replies.examplesOf, { accountId: account._id })).toEqual([
+      { text: 'Which tool chases clients for missing files?', customer: true },
+      { text: 'How do I loop over items in n8n?', customer: false },
+    ])
+  })
+
   it('answers a post naming the sponsor unasked, and measures what posted replies brought back', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))

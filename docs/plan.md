@@ -575,10 +575,42 @@ The operator asked for a smoke test of the signals and their use on live data. E
 - [x] The day's reply budget goes to the waiting threads by rank (shared `draftRank`), not to the ones heard first.
 - [x] A draft that announces itself ("This post gives") or runs a paragraph past 600 characters is sent back once (shared `writingTells`).
 
+### Slices 41 to 44: signals and drafts, nothing else (ADR 0008, operator, 2026-11-17)
+
+The operator asked for a review of what Stepradar does, then for everything it recommended. On the live workspace, after ADR 0007, 19 sweeps of the n8n and Make forums read 135 threads and kept none, the one switcher found was a job post, the Reddit account never listened, and none of 23 replies was posted. A snapshot of the backend was taken first (`~/stepradar-backups/2026-11-17-before-slice-41.zip`).
+
+**Slice 41: what the review found broken.**
+
+- [x] A waiting draft goes stale when its thread does: the later of a day after it was written and the end of its thread's freshness (a forum topic's three days); a pasted thread's draft keeps a day after it was written or opened only.
+- [x] A switcher carries the words of the post that show they are stuck; a quote not in the post leaves the thread without a switcher.
+- [x] A post that offers work or hires (for hire, hiring, a job ad) is dropped before the classifier reads it.
+- [x] Skip says why (not a customer, wrong place, already answered, other), and the classifier reads the account's last threads the operator kept or turned down as examples.
+- [x] A found thread kept at 0.85 or more that asks for a recommendation, or names the sponsor or a competitor, is pushed at once.
+- [x] The drafts heard before ADR 0007 that the operator did not pick are let go, with that reason; so is the job post's switcher.
+
+**Slice 42: signals and drafts only.**
+
+- [ ] ADR 0008; CONTEXT.md, PRODUCT.md and CLAUDE.md say a signal is a found thread with a customer in it or a switcher.
+- [ ] Out: posts and everything that plans, writes, judges, launches or links them; reports, snapshots, the growth line, what works; the strategy review, the journal, goal notes and learnings; the researcher's signals and its brief and problem log; the agents' discussion; the chat and directives; the sponsor dial's ramp.
+- [ ] The account's rules and facts are one list the writer reads; active directives carried over.
+- [ ] A one-off migration clears the live rows and fields first.
+
+**Slice 43: a web search that finds buyers anywhere.**
+
+- [ ] A web search provider on the operator's key (mock and real), asked once a day per account within a cap of queries.
+- [ ] Queries from the product profile: each competitor with the words of someone choosing or leaving one, and the search terms.
+- [ ] Reddit threads found that way are signals that wait for a paste; forum and Hacker News threads are read whole through their readers.
+- [ ] A thread that ranks for a query is worth answering however old, while it takes answers.
+- [ ] A missing key stops only the web search, said once on the checklist.
+
+**Slice 44: where to listen.**
+
+- [ ] A community finder: the web search asks the profile's queries everywhere, the classifier reads what comes back, and the communities are ranked by the buyers found there, to add to an account.
+
 ### Later
 
-- [ ] Evergreen threads that rank on a search engine as a third reply target, found with a `site:` search for the profile's terms, which reaches a Discourse forum and a forum on other software: the profile's first use on a forum (proposed, slice 32).
-- [ ] Proposed from the same read of Bazzly, none chosen yet: a community finder at setup, the classifier's score and reason on a draft with a minimum per account, a daily cap per community, a removal check by a logged-out read, and a read-only MCP over Today.
+- [x] Evergreen threads that rank on a search engine, found with a `site:` search for the profile's terms (proposed, slice 32): slice 43.
+- [ ] Proposed from the same read of Bazzly: a community finder at setup (slice 44), the classifier's score and reason on a draft with a minimum per account, a daily cap per community, a removal check by a logged-out read, and a read-only MCP over Today.
 - [ ] The X real reader, once the tier is chosen (decision 3 stands, operator, 2026-10-23).
 - [ ] The Chrome extension (its own ADR); still not needed (operator, 2026-10-23).
 
@@ -639,6 +671,7 @@ Roughly a quarter of today's code is deleted. Most of the rest is renamed or gen
 - Slice 39: done (ADR 0007, point 6; the operator, 2026-11-16: someone stuck with a competitor is worth knowing about, to write to them about Formstep). The classifier reads on every found thread whether its author is stuck with one of the profile's competitors (`stuckWith`, refused when it names a product the profile does not), and the listener keeps each such thread once per account in a `switchers` table, whatever it made of the thread as a reply. Today has a fourth tab, Stuck with a competitor: the person, the competitor, what they are stuck on, their post, a link to their page (shared `profileLink`), Contacted and Let go. No message is drafted unasked (slice 40). An account's deletion takes its switchers with it. Read live after the push: the n8n Community sweep kept the Jotform Enterprise user slice 38 dropped ("Enterprise API domain rejected by the native JotForm node, forcing webhook and HTTP workarounds"), Today showed them with a link to community.n8n.io/u/semari, and the Make Community sweep found none.
 - Slice 40: done (the operator, 2026-11-16: draft the message only when I ask). A switcher's card on Today has Draft a message: the writer drafts, on the operator's key, a message that opens with what they wrote, names the sponsor with the affiliation line, says how it could help with what they are stuck on, carries no link and no word against the competitor, at most 600 characters (shared `messageShapeProblems`, core `messageDisclosureProblems`), once more with the problems named, and refuses with them after a second miss. The message is kept on the switcher; the operator changes it, copies it and sends it themselves. Draft again replaces it. Read live: asked for the Jotform Enterprise user on the n8n Community, the writer drafted 520 characters in about 40 seconds: a workaround for the node first, then the affiliation line, what Formstep does, and that it fits only if they move intake off Jotform, with HIPAA to check.
 - Today's design pass: done (the operator, 2026-11-16, after a design critique of Today scored it 24 of 40: the thread swamped the draft, what waits was not at the top, focus was invisible). A reply card clamps the thread to four lines with Show the whole thread, drops a title that only repeats the text, hides a reach of zero, and its textarea grows with the draft; the counter shows only where the limit can be met. Today's lead says what waits in one sentence, the checklist alert names the oldest item (core/today.ts), the next steps sit above the lists under 1280px and leave out the comments step, the rail folds the unread numbers into one line, and the journal card is called Journal. Skip and Let go wait six seconds for Undo; a card that leaves hands focus to its neighbour; edits are kept in the browser until they go out; a card says New since the last visit and when it was opened. Focus rings are ash (5:1), the placeholder ash (4.57:1), touch targets 40px with 16px field text, the tabs fade and scroll their current tab into view, and the shell has a skip link. DESIGN.md lost its experiments and its unused dark tokens.
+- Slice 41: done (ADR 0008, the operator's review of 2026-11-17). A waiting draft goes stale at the later of a day after it was written and its thread's freshness (shared `staleAt`), so a forum topic keeps its draft for its three days. A switcher needs a quote of its author's words that the post holds (shared `quotedIn`); a quote the post does not hold leaves the thread without one instead of failing the pass. A found post that offers or seeks work, by its words or its community's name (shared `offersWork`), is dropped before the classifier. Skip on a found or pasted thread asks why (shared `SKIP_WHYS`); the classifier reads the account's last four posted replies and last four skipped as not a customer as examples to follow (core `classifierExamples`). A kept found thread at 0.85 or more that names the sponsor or a competitor or asks for a recommendation is pushed at once as a possible customer, one a sweep, waiting out the quiet hours (shared `buyerAsk`). On the live workspace, a one-off mutation, run and removed, let go the 10 found threads heard before ADR 0007 that the operator had not picked, and the Tally switcher (a job post) was let go. Tests went to 190 (shared), 31 (studio) and 312 (convex). `$cleanup` and the maintainability review were left for the end of slice 44, over the four slices.
 
 #### Left for later
 

@@ -73,6 +73,27 @@ export function canApplyReply(status: ReplyStatus, event: ReplyEventType): boole
   return from.includes(status)
 }
 
+/**
+ * Why the operator passed on a draft. Not a customer and a reply the
+ * operator posted are the examples the classifier reads next time (ADR 0008);
+ * the others say the thread was a customer's, in the wrong place or too late.
+ */
+export const SKIP_WHYS = ['not_a_customer', 'wrong_place', 'already_answered', 'other'] as const
+export type SkipWhy = (typeof SKIP_WHYS)[number]
+
+export const SKIP_WHY_LABELS: Record<SkipWhy, string> = {
+  not_a_customer: 'Not a customer',
+  wrong_place: 'Wrong place',
+  already_answered: 'Already answered',
+  other: 'Another reason',
+}
+
+/** How many threads the operator judged the classifier reads as examples, of each verdict. */
+export const CLASSIFIER_EXAMPLES_PER_VERDICT = 4
+
+/** How much of a judged thread the classifier reads as an example, in characters. */
+export const CLASSIFIER_EXAMPLE_TEXT_MAX = 400
+
 /** How many reply drafts the writer prepares for an account a day. Zero turns listening off. */
 export const REPLIES_PER_DAY_MIN = 0
 export const REPLIES_PER_DAY_MAX = 20
@@ -181,12 +202,17 @@ type WaitingTimes = { heardAt: number; writtenAt?: number; openedAt?: number }
 
 /**
  * When a reply that waits goes stale: OPENED_DRAFT_STALE_MS after the
- * operator last opened it, else DRAFT_STALE_MS after it was written, or
- * heard when it was not written yet.
+ * operator last opened it, else DRAFT_STALE_MS after it was written (or
+ * heard when it was not written yet), or when its thread stops being worth
+ * answering on `platform` (`replyFreshMs`), whichever comes later: a forum
+ * topic found on its first day keeps its draft for its three days.
  */
-export function staleAt(reply: WaitingTimes): number {
+export function staleAt(reply: WaitingTimes & { origin: ReplyOrigin; thread: { postedAt: number | null } }, platform: Platform): number {
   if (reply.openedAt !== undefined) return reply.openedAt + OPENED_DRAFT_STALE_MS
-  return (reply.writtenAt ?? reply.heardAt) + DRAFT_STALE_MS
+  const waited = (reply.writtenAt ?? reply.heardAt) + DRAFT_STALE_MS
+  const fresh = replyFreshMs(reply.origin, platform)
+  if (fresh === null || reply.thread.postedAt === null) return waited
+  return Math.max(waited, reply.thread.postedAt + fresh)
 }
 
 /** Whether a waiting draft asks the operator for its link: they opened it more than MATCH_WINDOW_MS ago and it is still not found. */
@@ -316,8 +342,9 @@ export interface DiscussionPost {
 
 /**
  * The rules before the classifier reads a heard post: the account's own
- * posts, threads it answered or passed on, and threads past their freshness
- * on the platform (`replyFreshMs`) are dropped. Reach decides nothing: a
+ * posts, threads it answered or passed on, threads past their freshness
+ * on the platform (`replyFreshMs`), and found posts that offer or seek work
+ * (`offersWork`) are dropped. Reach decides nothing: a
  * buyer with forty followers is still a buyer, and a stranger's thread that
  * names the sponsor is the likeliest customer of all (ADR 0007).
  */
@@ -327,9 +354,50 @@ export function heardVerdict(
 ): HeardVerdict {
   if (sameHandle(post.author.handle, context.accountHandle)) return { kind: 'drop', reason: 'the account wrote it' }
   if (context.answered.has(post.externalId)) return { kind: 'drop', reason: 'already answered or passed on' }
+  if (post.origin === 'search' && offersWork(post)) return { kind: 'drop', reason: 'offers or seeks work, not a tool' }
   const fresh = replyFreshMs(post.origin, context.platform)
   if (fresh !== null && context.now - post.postedAt > fresh) return { kind: 'drop', reason: 'too old to answer' }
   return { kind: 'keep' }
+}
+
+/** What says a post offers its author's work or hires for it: a job, not a need for a tool (ADR 0008). */
+const OFFERS_WORK = [
+  /\[\s*(for hire|hiring|jobs?|freelance)\s*\]/i,
+  /\bfor hire\b/i,
+  /\b(we are|we're|i am|i'm) hiring\b/i,
+  /\b(available|open) for (new )?(work|projects|freelance|clients|hire)\b/i,
+  /\bhire me\b/i,
+]
+
+/** A community that holds job posts: a jobs board, a hiring or freelance category, a marketplace. */
+const WORK_PLACE = /\b(hire|hiring|jobs?|freelanc\w*|gigs?|marketplace)\b/i
+
+/** Whether a found post offers or seeks work rather than a tool: dropped before the classifier reads it. */
+export function offersWork(post: { title: string | null; text: string; community: string | null }): boolean {
+  if (post.community !== null && WORK_PLACE.test(post.community)) return true
+  const said = `${post.title ?? ''}\n${post.text}`
+  return OFFERS_WORK.some((pattern) => pattern.test(said))
+}
+
+/** A found thread kept at this score or more is pushed at once when its author asks for a tool (`buyerAsk`, ADR 0008). */
+export const BUYER_PUSH_MIN = 0.85
+
+/**
+ * Why a kept found thread is worth the operator's attention now: it names
+ * the sponsor or one of its competitors, or asks for a recommendation, at
+ * BUYER_PUSH_MIN or more; null when it does not.
+ */
+export function buyerAsk(
+  thread: { title: string | null; text: string },
+  fit: HeardFit,
+  sponsor: { name: string; competitors: readonly string[] }
+): string | null {
+  if (fit.score < BUYER_PUSH_MIN) return null
+  if (asksAboutSponsor(thread, sponsor.name)) return `asks about ${sponsor.name}`
+  const competitor = sponsor.competitors.find((name) => asksAboutSponsor(thread, name))
+  if (competitor !== undefined) return `names ${competitor}`
+  if (fit.intent === 'recommendation') return 'asks for a recommendation'
+  return null
 }
 
 /** Whether two handles are one account's: case and a leading @ aside. */

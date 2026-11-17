@@ -7,6 +7,7 @@ import { askForReply, markReplyPosted, openReply, repliesView, skipReply } from 
 import { enqueueJob } from '../jobs/queue'
 import { cannotRead } from '../providers/platforms'
 import { refusal } from '../lib/errors'
+import { skipWhyValidator } from '../lib/validators'
 import { accountRefOf } from '../core/accounts'
 import { accountReader } from '../core/connections'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
@@ -42,9 +43,10 @@ export const markPosted = mutation({
 
 /** The operator passes on a draft. */
 export const skip = mutation({
-  args: { replyId: v.id('replies') },
+  // Why, on a found or pasted thread; an answer to a comment is let go with no reason.
+  args: { replyId: v.id('replies'), why: v.optional(skipWhyValidator) },
   handler: async (ctx, args): Promise<void> => {
-    await skipReply(ctx, args.replyId)
+    await skipReply(ctx, args.replyId, args.why)
   },
 })
 
@@ -134,7 +136,8 @@ async function hearPicked(
   }
   const text = args.text.trim()
   if (text === '') throw refusal('Paste the text you want to answer.')
-  const [read] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }]))
+  // A pasted thread is the operator's own pick, read for the niche only: the examples sort found threads.
+  const [read] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }], []))
   if (read === undefined) throw new Error('the classifier read no pasted thread')
   return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit: read.fit })
 }

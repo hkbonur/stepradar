@@ -133,7 +133,8 @@ async function pollSources(ctx: ActionCtx, account: Doc<'accounts'>, workspace: 
             classifyBriefOf(
               account,
               workspace,
-              fresh.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` }))
+              fresh.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` })),
+              []
             )
           )
         ).map((read) => read.fit)
@@ -177,7 +178,8 @@ export const rejudgeSignals = internalAction({
         classifyBriefOf(
           account,
           workspace,
-          signals.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` }))
+          signals.map((signal) => ({ origin: 'search' as const, text: `${signal.title}\n\n${signal.summary}` })),
+          []
         )
       )
     ).map((read) => read.fit)

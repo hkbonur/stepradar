@@ -66,6 +66,44 @@ describe('reach', () => {
     expect(await t.run((ctx) => ctx.db.query('notifications').collect())).toEqual([])
   })
 
+  it('pushes the likeliest customer who asks for a tool or names a competitor, once, and waits out the quiet hours', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const account = await insertAccount(ctx)
+      const hour = new Date().getUTCHours()
+      await ctx.db.patch(account.workspaceId, {
+        sponsorProfile: { competitors: ['Typeform'], searchTerms: [] },
+        quietHours: { start: hour, end: (hour + 2) % 24, timezone: 'UTC' },
+      })
+      return account
+    })
+    const buyer = (externalId: string, text: string, score: number, intent: 'question' | 'recommendation') => ({
+      ...found(externalId, 300, 0),
+      post: { ...found(externalId, 300, 0).post, text },
+      fit: { ...HEARD_FIT, score, intent },
+    })
+    const outcome = await t.mutation(internal.internal.replies.storeHeardMutation, {
+      accountId: account._id,
+      mock: true,
+      heard: [
+        buyer('6', 'Which form tool do you recommend for client intake?', 0.86, 'recommendation'),
+        buyer('7', 'Typeform keeps dropping our file uploads, what else works?', 0.92, 'question'),
+        buyer('8', 'How do I loop over items in n8n?', 0.9, 'question'),
+      ],
+    })
+    expect(outcome.buyer).toMatchObject({ about: 'Typeform keeps dropping our file uploads, what else works?', why: 'names Typeform' })
+    const notifications = await t.run((ctx) => ctx.db.query('notifications').collect())
+    expect(notifications).toMatchObject([
+      {
+        kind: 'buyer',
+        status: 'queued',
+        title: 'A possible customer in X: "Typeform keeps dropping our file uploads, what else works?"',
+        body: 'Their post names Typeform. Your reply is being written on the replies page of @ada_automates.',
+      },
+    ])
+    expect(notifications[0]?.dueAt).toBeGreaterThan(Date.now())
+  })
+
   it("gives an account one bio link, which counts the profile's visits for the account, names no post, and follows the sponsor's website", async () => {
     const t = setup()
     const x = await t.run((ctx) => insertAccount(ctx))

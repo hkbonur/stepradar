@@ -16,7 +16,12 @@ export function classifierProvider(keys: ProviderKeys): ClassifierProvider {
 }
 
 /** What the classifier reads the account's posts against: its platform, niche, audience, pillars and its workspace's sponsor. */
-export function classifyBriefOf(account: Doc<'accounts'>, workspace: Doc<'workspaces'>, posts: ClassifyBrief['posts']): ClassifyBrief {
+export function classifyBriefOf(
+  account: Doc<'accounts'>,
+  workspace: Doc<'workspaces'>,
+  posts: ClassifyBrief['posts'],
+  examples: ClassifyBrief['examples']
+): ClassifyBrief {
   return {
     platform: account.platform,
     placeName: placeLabel(placeOf(account)),
@@ -28,5 +33,6 @@ export function classifyBriefOf(account: Doc<'accounts'>, workspace: Doc<'worksp
     competitors: workspace.sponsorProfile.competitors,
     searchTerms: workspace.sponsorProfile.searchTerms,
     posts,
+    examples,
   }
 }
