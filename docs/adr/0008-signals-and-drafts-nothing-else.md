@@ -22,6 +22,6 @@ Most of the code still served posts, reach and strategy (ADR 0007, consequences)
 
 - Stepradar's day is: the listener keeps a few threads with a customer in them, the writer drafts and the judge reads a reply to each, the switchers wait to be written to, the operator posts by hand, and a comment under a posted reply comes back with a drafted answer.
 - X and LinkedIn are pasted, as before; nothing plans for them.
-- The tables of posts, links and clicks, snapshots, signals, the journal, suggestion rounds, messages and directives go, and so do the fields that pointed at them. A one-off migration carried the operator's words into the account's list first; a snapshot of the backend was taken before it (docs/plan.md, slice 42).
+- The tables of posts, links and clicks, snapshots, signals, the journal, suggestion rounds, messages and directives go, and so do the fields that pointed at them. A one-off migration carried the operator's words into the account's list first (docs/plan.md, slice 42).
 - A web search costs the operator a search key and a daily cap of queries. A missing key stops only the web search, said once on the checklist.
 - A Reddit thread found on the web is read from its title and the search engine's snippet, so the classifier reads less there than on a forum, and a reply waits for the paste.
