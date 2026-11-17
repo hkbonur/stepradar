@@ -32,7 +32,6 @@ export const COMMENT_STATUS_OF_ANSWER: Record<ReplyStatus, CommentStatus> = {
   heard: 'new',
   draft: 'new',
   posted: 'answered',
-  measured: 'answered',
   skipped: 'dismissed',
 }
 

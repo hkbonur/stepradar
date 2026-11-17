@@ -1,7 +1,5 @@
 import {
   accountInWords,
-  ACCOUNT_REACH_LABELS,
-  grouped,
   communityLabel,
   handleOf,
   notificationText,
@@ -16,9 +14,7 @@ import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { PushOutcome } from '../providers/notifier/types'
-import { addDays, dayKey, hourAt, instantAt, weekStart } from './dates'
-import { lastWeekLine } from './growth'
-import { sumKnown } from './report'
+import { addDays, dayKey, hourAt, instantAt } from './dates'
 import { workspaceOf } from './workspace'
 import { nextSteps, nextStepsInput } from './steps'
 import { repliesWithStatus, type BuyerThread, type RisingThread } from './replies'
@@ -234,80 +230,40 @@ export const DIGEST_HOUR = 7
 
 /**
  * What waits on the operator this morning across `accounts`: replies to
- * post, posts due today and new comments, then the first next step (core
- * `nextSteps`); null when nothing does.
+ * post, people stuck with a competitor to write to, and new comments, then
+ * the first next step (core `nextSteps`) the counts do not already say; null
+ * when nothing waits.
  */
 export async function morningDigestOf(ctx: Reader, accounts: Doc<'accounts'>[], now: number): Promise<NotificationPayload | null> {
   let replies = 0
-  let posts = 0
   let comments = 0
   for (const account of accounts) {
     replies += (await repliesWithStatus(ctx, account._id, 'draft')).length
-    const today = dayKey(now, account.timezone)
-    const due = await ctx.db
-      .query('posts')
-      .withIndex('by_account_day', (q) => q.eq('accountId', account._id).eq('plannedFor', today))
-      .collect()
-    posts += due.filter((post) => post.status === 'draft').length
     const waiting = await ctx.db
       .query('comments')
       .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'new'))
       .collect()
     comments += waiting.length
   }
+  const ids = new Set(accounts.map((account) => account._id))
+  const switchers = (
+    await ctx.db
+      .query('switchers')
+      .withIndex('by_status', (q) => q.eq('status', 'new'))
+      .collect()
+  ).filter((switcher) => ids.has(switcher.accountId)).length
   const parts = [
     ...(replies > 0 ? [`${counted(replies, 'reply', 'replies')} to post`] : []),
-    ...(posts > 0 ? [`${counted(posts, 'post', 'posts')} due today`] : []),
+    ...(switchers > 0 ? [`${counted(switchers, 'person', 'people')} stuck with a competitor to write to`] : []),
     ...(comments > 0 ? [`${counted(comments, 'new comment', 'new comments')}`] : []),
   ]
   // The comments are counted above already; the next step after them says what else comes first.
-  const [step] = nextSteps(await nextStepsInput(ctx, accounts, now), now).filter((candidate) => candidate.kind !== 'comments')
+  const [step] = nextSteps(await nextStepsInput(ctx, accounts), now).filter((candidate) => candidate.kind !== 'comments')
   const [first] = accounts
   if (!first) throw new Error('a digest needs an account')
-  // On Monday the digest also says what the week brought, against the week before (core/growth.ts).
-  const today = dayKey(now, first.timezone)
-  const week = weekStart(today) === today ? await weekLine(ctx, accounts, now) : null
-  if (parts.length === 0 && step === undefined && week === null) return null
-  const body = [
-    ...(parts.length === 0 ? [] : [`${parts.join(', ')}.`]),
-    ...(week === null ? [] : [week]),
-    ...(step === undefined ? [] : [step.text]),
-  ].join(' ')
+  if (parts.length === 0 && step === undefined) return null
+  const body = [...(parts.length === 0 ? [] : [`${parts.join(', ')}.`]), ...(step === undefined ? [] : [step.text])].join(' ')
   return { title: 'This morning', body, url: '/', tag: `digest-${dayKey(now, first.timezone)}-${first.timezone}` }
-}
-
-/**
- * Last week's clicks and reach gained over `accounts`, Monday to Sunday where
- * they are, each with how it moved against the week before. Reach is added
- * up only where it is counted alike (shared `ACCOUNT_REACH_LABELS`: karma,
- * followers, likes), each said apart; a number no account counts is left
- * out. Null when nothing is said, or neither week brought any, which is
- * nothing to say.
- */
-async function weekLine(ctx: Reader, accounts: Doc<'accounts'>[], now: number): Promise<string | null> {
-  const lines = await Promise.all(
-    accounts.map(async (account) => ({ unit: ACCOUNT_REACH_LABELS[account.platform], line: await lastWeekLine(ctx, account, now) }))
-  )
-  const moved = (count: number, was: number | null) =>
-    was === null || count === was ? '' : ` (${count > was ? '+' : '−'}${grouped(Math.abs(count - was))})`
-  const sums: { said: (count: number) => string; now: number | null; was: number | null }[] = [
-    {
-      said: (count) => `${grouped(count)} ${count === 1 ? 'click' : 'clicks'}`,
-      now: sumKnown(lines.map(({ line }) => line.clicks)),
-      was: sumKnown(lines.map(({ line }) => line.before.clicks)),
-    },
-    ...[...new Set(lines.map(({ unit }) => unit))].map((unit) => {
-      const ofUnit = lines.filter((entry) => entry.unit === unit)
-      return {
-        said: (count: number) => `${count < 0 ? '−' : '+'}${grouped(Math.abs(count))} ${unit.toLowerCase()}`,
-        now: sumKnown(ofUnit.map(({ line }) => line.gained)),
-        was: sumKnown(ofUnit.map(({ line }) => line.before.gained)),
-      }
-    }),
-  ]
-  const said = sums.flatMap((sum) => (sum.now === null ? [] : [{ ...sum, now: sum.now }]))
-  if (said.every((sum) => sum.now === 0 && (sum.was ?? 0) === 0)) return null
-  return `Last week: ${said.map((sum) => `${sum.said(sum.now)}${moved(sum.now, sum.was)}`).join(', ')}.`
 }
 
 /**

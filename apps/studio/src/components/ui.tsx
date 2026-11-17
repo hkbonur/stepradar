@@ -1,9 +1,7 @@
 import { CaretRightIcon, CheckCircleIcon, InfoIcon, WarningCircleIcon, WarningIcon, type Icon } from '@phosphor-icons/react'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import React from 'react'
-import type { StatusTint } from '@stepradar/shared'
 import { cn } from '@/lib/cn'
-import { TINT_CLASS } from './status'
 
 /** The small vocabulary every screen shares (DESIGN.md, Components). */
 
@@ -128,14 +126,24 @@ export function Mono(props: { children: React.ReactNode; className?: string }) {
   return <span className={cn('font-mono text-[0.8125rem] tabular', props.className)}>{props.children}</span>
 }
 
-export function Pill(props: { tint: StatusTint; children: React.ReactNode; className?: string; struck?: boolean }) {
+/** The DESIGN.md status tint scale, as the semantic token a pill is tinted with. */
+type StatusTint = 'fog' | 'alert-amber' | 'field-green' | 'signal-red'
+
+/** Literal class names, so Tailwind sees every tint utility (a template string would hide them). */
+const TINT_CLASS: Record<StatusTint, string> = {
+  fog: 'tint-fog',
+  'alert-amber': 'tint-alert-amber',
+  'field-green': 'tint-field-green',
+  'signal-red': 'tint-signal-red',
+}
+
+export function Pill(props: { tint: StatusTint; children: React.ReactNode; className?: string }) {
   return (
     <span
       className={cn(
         'inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap',
         TINT_CLASS[props.tint],
         'bg-[color-mix(in_oklch,var(--tint)_18%,transparent)] text-[var(--tint-deep)]',
-        { 'line-through': props.struck },
         props.className
       )}
     >
@@ -153,7 +161,7 @@ const SIZES_TO_CONTENT = typeof CSS !== 'undefined' && CSS.supports('field-sizin
  * Input / Textarea), so a long draft is read whole instead of through a
  * three-line slot. A browser without `field-sizing` gets the same from the
  * text's scroll height. Takes a `ref` like the element (React 19 passes it as
- * a prop), so the post editor can move focus between parts.
+ * a prop).
  */
 export function Textarea(props: React.ComponentProps<'textarea'>) {
   const { className, ref, ...rest } = props
@@ -267,30 +275,10 @@ export function Field(props: { label: string; hint?: string; children: React.Rea
   )
 }
 
-/** A short line that names mock data as mock, on every screen that shows numbers. */
-export function MockNote(props: { when: boolean; children?: React.ReactNode }) {
+/** A short line that names mock data as mock, on every screen that shows generated data. */
+export function MockNote(props: { when: boolean; children: React.ReactNode }) {
   if (!props.when) return null
-  return <p className="text-xs text-ash">{props.children ?? 'Mock providers: these numbers are generated, not measured.'}</p>
-}
-
-/**
- * What the report can vouch for and what it cannot (docs/plan.md, v0.2),
- * wherever reach and clicks are counted. One line stays in view, the caveat
- * included, so the numbers above it are never read as more exact than they
- * are; the rest opens on request, so the paragraph does not push the funnel
- * down the page.
- */
-export function AttributionNote() {
-  return (
-    <details className="max-w-[65ch] text-xs text-ash">
-      <summary className="cursor-pointer hover:text-graphite">Platform counts and exact clicks.</summary>
-      <p className="mt-1">
-        Reach and comments are each platform's own counts. Clicks are exact where a tracked link counts them, on X and LinkedIn; a Reddit or
-        Hacker News post links to the sponsor directly, so its clicks are not counted. Every link carries UTM parameters, so the product's
-        own analytics can say who signed up.
-      </p>
-    </details>
-  )
+  return <p className="text-xs text-ash">{props.children}</p>
 }
 
 export function Skeleton(props: { className?: string }) {

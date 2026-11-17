@@ -42,22 +42,6 @@ export function textSimilarity(a: string, b: string): number {
 }
 
 /**
- * How much of `source` a text repeats, from 0 to 1: the share of the
- * source's word shingles found in it. Unlike `textSimilarity`, a long text
- * that quotes a short source whole repeats all of it.
- */
-export function repeatedShare(source: string, text: string): number {
-  const sourceWords = wordsOf(source)
-  const size = Math.min(SHINGLE_WORDS, sourceWords.length)
-  if (size === 0) return 0
-  const quoted = shinglesOf(sourceWords, size)
-  const said = shinglesOf(wordsOf(text), size)
-  let repeated = 0
-  for (const shingle of quoted) if (said.has(shingle)) repeated += 1
-  return repeated / quoted.size
-}
-
-/**
  * How much of a draft the operator changed before posting it, from 0 (posted
  * as written) to 1. Only where the draft is ready to post (X and LinkedIn):
  * on Reddit and Hacker News the operator is meant to rewrite it, so the

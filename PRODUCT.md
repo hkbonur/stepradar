@@ -12,17 +12,17 @@ The studio is a web app, installable from the browser (web manifest and a servic
 
 ## Users
 
-One operator per install: a founder or marketer with a product to grow, short on time, checking in several times a day from a laptop or a phone. They connect their own accounts, read a short list of threads worth answering with a draft for each, post the ones they like in their own words, and get a push notification when someone answers them. They never want to scroll four feeds to find the one thread that matters.
+One operator per install: a founder or marketer with a product to grow, short on time, checking in several times a day from a laptop or a phone. They connect their own accounts, read a short list of threads where someone may need their product, with a judged draft for each, post the ones they like in their own words, write to the people stuck with a competitor, and get a push notification when a likely customer asks or someone answers them. They never want to scroll four feeds to find the one thread that matters.
 
 ## Product Purpose
 
-Stepradar is the operator's engagement desk on Reddit, Hacker News, X, LinkedIn and product forums such as the n8n Community. It finds the conversations where the operator's future customers talk about the problem the operator's product solves, drafts replies and posts in the operator's own voice, and waits. The operator posts by hand from their own accounts. Stepradar then finds what went out, measures it, tells the operator the moment someone answers, and says what to do next.
+Stepradar finds the people who may become customers of the operator's product, and drafts what to say to them: signals and drafts, nothing else (ADR 0008). On Reddit, Hacker News and product forums such as the n8n Community it finds the threads where someone has the problem the product solves, and the people stuck with one of its competitors; it drafts a reply in the operator's own voice that a judge has read, and waits. The operator posts by hand from their own accounts. Stepradar then finds what went out, drafts an answer to each comment under it, and tells the operator what waits.
 
-The business goal: attention, followers and users for the operator's product by being genuinely useful where its customers already talk, without ads and without fake accounts. Anyone can run it for their own product today; accounts, billing and several workspaces come later.
+The business goal: users for the operator's product by being genuinely useful where its customers already ask, without ads and without fake accounts. Anyone can run it for their own product today; accounts, billing and several workspaces come later.
 
 ## Positioning
 
-Stepradar never posts. It hands the operator a few judged replies a day, each with what it adds, and the disclosure rule lives in the code.
+Stepradar never posts. It hands the operator a few judged replies a day to people who may need the product, each with what it adds, and the disclosure rule lives in the code.
 
 ## Operating Context
 
@@ -34,43 +34,43 @@ Stepradar never posts. It hands the operator a few judged replies a day, each wi
 ## Capabilities and Constraints
 
 - The unit is an account: one of the operator's own accounts on one platform. The sponsor (the operator's product) is stored on the workspace, never written into copy or prompts.
-- Replies come first and each is judged before the operator reads it; a weak one is passed on with the reason. Posts are made only when the operator asks. Suggestions come from an agents' discussion the operator asks for, and nothing is created until the operator accepts one (ADR 0006).
-- No experiments: nothing is tested in turn (ADR 0006).
+- Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat.
+- Each reply is judged before the operator reads it; a weak one is passed on with the reason. A posted reply is final: what counts after it went out is whether someone answered it.
 - Reddit and Hacker News have read APIs. X runs by hand until its reader comes; LinkedIn runs by hand. No browser extension in v1 (ADR 0004).
 - Undecided: user accounts, billing and several workspaces per install.
 
 ## Brand Commitments
 
-Calm, plain, honest. The app reports what the operator posted and what it earned, in numbers the operator can read in ten seconds. It never hypes a result and never hides a failure: a failed job or a removed comment is shown in red with the reason.
+Calm, plain, honest. The app says what waits on the operator and what went out, in words the operator can read in ten seconds. It never hypes a result and never hides a failure: a failed job is shown in red with the reason.
 
-Copy uses the glossary in CONTEXT.md: account, draft, post, reply, match, comment, signal, community, suggestion, checklist item, tracked link, report. The demo seed's sponsor is Formstep.
+Copy uses the glossary in CONTEXT.md: account, signal, draft, reply, switcher, match, comment, community, rule, fact, checklist item. The demo seed's sponsor is Formstep.
 
 ## Evidence on Hand
 
-None to show yet. There are no testimonials, customers, results or benchmarks. The demo seed (Formstep, its accounts and a planned week) is the only data a screen or a page may show. Never fabricate any.
+None to show yet. There are no testimonials, customers, results or benchmarks. The demo seed (Formstep, its accounts, their drafted replies and a switcher) is the only data a screen or a page may show. Never fabricate any.
 
 ## Product Principles
 
-1. **The operator posts, Stepradar never does.** Every word that reaches a platform goes out by the operator's hand from their own account. Stepradar listens, drafts, matches, measures and notifies.
-2. **Today is the home.** One page answers what needs the operator now: comments waiting, drafts ready, posts due, next steps.
+1. **The operator posts, Stepradar never does.** Every word that reaches a platform goes out by the operator's hand from their own account. Stepradar listens, drafts, matches and notifies.
+2. **Today is the home.** One page answers what needs the operator now: comments waiting, drafts ready, switchers to write to, next steps.
 3. **Affiliation is said out loud.** A draft that names the product says the operator builds it. A draft never speaks as a customer, and a community whose rules forbid self-promotion never hears the product's name.
 4. **Where customers ask, nowhere else.** A found thread is kept only when someone there may need the product: asking for a tool, weighing one, stuck with a competitor (ADR 0007). Reach decides nothing. Most drafts still help without naming the product; the sponsor dial caps the ones that name it unasked.
-5. **A reply worth posting, or none.** The writer reads the whole thread and what was already answered; a judge reads every reply before the operator does, and a weak one is passed on with the reason. Posts are made only when the operator asks, and suggestions come from a discussion the operator asks the agents for (ADR 0006).
-6. **Nothing silent.** Missing keys, expired connections and platforms without an API surface as checklist items or manual steps, never as mock data pretending to be real.
+5. **A reply worth posting, or none.** The writer reads the whole thread and what was already answered; a judge reads every reply before the operator does, and a weak one is passed on with the reason.
+6. **Signals and drafts, nothing else.** What does not find a buyer or write a better reply is not built: no posts, no reach, no strategy, no chat (ADR 0008).
+7. **Nothing silent.** Missing keys, expired connections and platforms without an API surface as checklist items or manual steps, never as mock data pretending to be real.
 
 ## Anti-references
 
-- Social media management dashboards with twelve widgets and a funnel chart in every color: the report is one funnel and one line chart.
+- Social media management dashboards with twelve widgets and a funnel chart in every color: Stepradar keeps no numbers of reach at all.
 - Growth hacks that hide who is speaking: sock puppets, fake reviews, karma farms, planted questions. Stepradar drafts for one real person who says who they are.
-- Reply bots that spray the same pitch into every thread: the listener keeps a few threads a day per account, and the writer reads the thread, the community's rules and the operator's directives.
+- Reply bots that spray the same pitch into every thread: the listener keeps a few threads a day per account, and the writer reads the thread, the community's rules and the operator's rules and facts.
 
 ## Surfaces
 
 - **Setup** (first run): what Stepradar does, the product (name, website, one-sentence pitch), then the operator's accounts.
-- **Today** (home): comments waiting with their drafted answers, reply drafts, people stuck with a competitor (switchers) to write to by hand, posts due, next steps, and the week ahead.
-- **Account**: chat with directives, communities with their rules, voice, strategy, memory, report.
-- **Drafts and posted items**: open the thread, copy, mark as posted, skip; what went out with its numbers and comments.
-- **Report**: per account and across accounts, the reach line and the funnel.
-- **Signals**: what the researcher found, by source; a reply or a post from any of them, and on request the agents' discussion with its suggestions.
+- **Today** (home): comments waiting with their drafted answers, reply drafts, people stuck with a competitor (switchers) to write to by hand, and next steps.
+- **Account**: its settings and reply budget, communities with their rules, connection, voice, and its rules and facts.
+- **Replies and posted items**: open the thread, copy, mark as posted, skip with why, paste a thread; what went out with the comments under it.
+- **Agents**: what each agent is doing, what waits in its queue and what it did last.
 - **Checklist**: everything waiting on the operator: connections, keys, manual steps.
 - **Providers**: which platform readers run in mock or real mode, what each can do, and the devices that get notifications.

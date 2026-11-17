@@ -5,7 +5,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { instantAt } from './core/dates'
 import { postedLately } from './core/history'
 import { mockXHistory } from './providers/platforms/mock/history'
-import { HEARD_FIT, TIMEZONE, insertAccount, insertPost } from '../test/fixtures'
+import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 // The mock reader lists the mock history as the account's own posts; each test says which posts the operator made.
@@ -94,7 +94,7 @@ describe('the match', () => {
     const story = own({ externalId: '40', parentId: null, parts: ['Show HN: my weekend project'], community: 'Show HN' })
     postedByOperator([comment, story])
 
-    expect(await match(t, account)).toEqual({ replies: 1, posts: 0, stored: 2, answered: 0 })
+    expect(await match(t, account)).toEqual({ replies: 1, stored: 2, answered: 0 })
     // The operator rewrote it in their own words, as Hacker News asks: the reply keeps what went out, and no edit share.
     const found = await t.run((ctx) => ctx.db.get(replyId))
     expect(found).toMatchObject({
@@ -116,7 +116,7 @@ describe('the match', () => {
     ])
 
     // Run again: what was found stays found, and nothing is stored twice.
-    expect(await match(t, account)).toEqual({ replies: 0, posts: 0, stored: 0, answered: 0 })
+    expect(await match(t, account)).toEqual({ replies: 0, stored: 0, answered: 0 })
   })
 
   it('says how much of a ready draft the operator changed on X', async () => {
@@ -131,7 +131,7 @@ describe('the match', () => {
     expect(reply?.posted?.editShare).toBeLessThan(0.5)
 
     // The writer reads what went out and how much the operator changed, to write closer to it next time.
-    const posted = await t.run((ctx) => postedLately(ctx, account._id, 'reply'))
+    const posted = await t.run((ctx) => postedLately(ctx, account._id))
     expect(posted).toEqual({ texts: [DRAFT.replace('three', 'five')], editShare: reply?.posted?.editShare })
   })
 
@@ -156,48 +156,7 @@ describe('the match', () => {
     expect(page?.waiting).toMatchObject([{ _id: opened, asksForLink: true }])
   })
 
-  it('finds a post by the link the operator gave, and pairs no draft post with a post of their own', async () => {
-    const t = setup()
-    const account = await hackerNews(t)
-    const posted = await t.run((ctx) => insertPost(ctx, account, { status: 'draft', plannedFor: '2026-10-14' }))
-    const waiting = await t.run((ctx) => insertPost(ctx, account, { status: 'draft', plannedFor: '2026-10-14' }))
-    await t.run(async (ctx) => {
-      for (const id of [posted._id, waiting._id]) await ctx.db.patch(id, { parts: ['- Retries that never run twice'] })
-    })
-    // The draft is talking points; the operator posts their own words from them.
-    const parts = ['We keep an idempotency key per event, so a retried webhook never runs twice.']
-    await t.mutation(api.private.posts.markPosted, {
-      postId: posted._id,
-      title: 'Retries',
-      parts,
-      url: 'https://news.ycombinator.com/item?id=43',
-    })
-    postedByOperator([own({ externalId: '43', parentId: null, parts }), own({ externalId: '44', parentId: null, parts })])
-    expect(await match(t, account)).toMatchObject({ posts: 1 })
-    expect(await t.run((ctx) => ctx.db.get(posted._id))).toMatchObject({
-      status: 'posted',
-      posted: { kind: 'found', externalId: '43', at: NOW - HOUR },
-    })
-    expect((await t.run((ctx) => ctx.db.get(waiting._id)))?.status).toBe('draft')
-  })
-
-  it('finds a post the operator made on X from a draft, and keeps the words they posted', async () => {
-    const t = setup()
-    const account = await hackerNews(t, 'x')
-    const draft = await t.run(async (ctx) => {
-      const post = await insertPost(ctx, account, { status: 'draft', plannedFor: '2026-10-14' })
-      await ctx.db.patch(post._id, { parts: [DRAFT], hook: DRAFT, writtenAt: NOW - 20 * HOUR })
-      return post
-    })
-    const words = [DRAFT.replace('three', 'five')]
-    postedByOperator([own({ externalId: '1860', parentId: null, parts: words, url: null, community: null })])
-    expect(await match(t, account)).toMatchObject({ posts: 1 })
-    const found = await t.run((ctx) => ctx.db.get(draft._id))
-    expect(found).toMatchObject({ status: 'posted', posted: { kind: 'found', externalId: '1860' }, parts: words, hook: words[0] })
-    expect(found?.posted?.editShare).toBeGreaterThan(0)
-  })
-
-  it('looks only on accounts whose reader lists their posts and that have a reply or post draft waiting or something posted lately', async () => {
+  it('looks only on accounts whose reader lists their posts and that have a reply draft waiting or something posted lately', async () => {
     const t = setup()
     const withDraft = await hackerNews(t)
     await insertDraft(t, withDraft)
@@ -205,8 +164,6 @@ describe('the match', () => {
     await insertDraft(t, withPosted, { status: 'posted', posted: { kind: 'said', at: NOW - HOUR } })
     const longAgo = await hackerNews(t)
     await insertDraft(t, longAgo, { status: 'posted', posted: { kind: 'said', at: NOW - MATCH_WINDOW_MS - HOUR } })
-    const withPostDraft = await hackerNews(t)
-    await t.run((ctx) => insertPost(ctx, withPostDraft, { status: 'draft', plannedFor: '2026-10-14' }))
     await hackerNews(t)
     const linkedIn = await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'nora-builds' }))
     await insertDraft(t, linkedIn)
@@ -215,7 +172,6 @@ describe('the match', () => {
     expect(jobs.map((job) => [job.kind, job.accountId])).toEqual([
       ['match', withDraft._id],
       ['match', withPosted._id],
-      ['match', withPostDraft._id],
     ])
   })
 })

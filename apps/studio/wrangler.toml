@@ -1,17 +1,10 @@
 name = "stepradar"
-main = "./worker/index.ts"
 compatibility_date = "2026-02-28"
-compatibility_flags = ["nodejs_compat"]
 
-[vars]
-# The Convex deployment the worker calls for /go and /p. Override per environment.
-CONVEX_URL = "http://127.0.0.1:3220"
-
+# The studio is a static SPA: Cloudflare serves the build and falls back to index.html for its routes.
 [assets]
 directory = "./dist"
-binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/go/*", "/p/*"]
 
 [observability]
 enabled = true

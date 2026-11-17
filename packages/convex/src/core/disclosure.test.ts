@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { disclosureProblems, mayNameSponsor, messageDisclosureProblems, postDisclosureProblems, type DisclosureContext } from './disclosure'
+import { disclosureProblems, mayNameSponsor, messageDisclosureProblems, type DisclosureContext } from './disclosure'
 
 const LINE = "I'm building Formstep, so take this with salt."
 
@@ -62,11 +62,11 @@ describe('the ground rules on a reply draft', () => {
     expect(disclosureProblems('- a\n- b\n- c\n- d', hn)).toEqual(['At most 3 talking points; this draft has 4.'])
   })
 
-  it('refuses to check a reply or a post that names the sponsor for an account without an affiliation line', () => {
+  it('refuses to check a reply or a message that names the sponsor for an account without an affiliation line', () => {
     expect(() => disclosureProblems('Formstep does that.', { ...CONTEXT, affiliationLine: ' ' })).toThrow(
       'the account has no affiliation line'
     )
-    expect(() => postDisclosureProblems('Formstep does that.', { sponsorName: 'Formstep', affiliationLine: '', sponsored: true })).toThrow(
+    expect(() => messageDisclosureProblems('Formstep does that.', { sponsorName: 'Formstep', affiliationLine: '' })).toThrow(
       'the account has no affiliation line'
     )
   })

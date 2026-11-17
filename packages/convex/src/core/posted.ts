@@ -1,166 +1,76 @@
-import { countsClicks, itemTextOf, postedItemOf, type ItemRead, type Platform, type Posted } from '@stepradar/shared'
+import { itemTextOf, postedItemOf } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 
 /**
- * What went out: the account's posts and replies posted since a time, as the
- * match looks at them, the analyst measures them and the report and the
- * Posted page list them, with the clicks each post brought the sponsor.
+ * What went out: the account's replies posted since a time, as the match
+ * looks at them and the Posted page lists them, with what the operator
+ * posted without a draft.
  */
 
 type Reader = { db: QueryCtx['db'] }
 
-/** The account's posts and replies posted since a time. */
-export interface PostedRows {
-  posts: Doc<'posts'>[]
-  replies: Doc<'replies'>[]
-}
-
-export async function postedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<PostedRows> {
-  const posts = await ctx.db
-    .query('posts')
-    .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', since))
-    .collect()
-  const replies = await ctx.db
+/** The account's replies posted since a time. */
+export async function postedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<Doc<'replies'>[]> {
+  return ctx.db
     .query('replies')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', since))
     .collect()
-  return { posts, replies }
 }
 
-/** Whether any of the account's drafts went out yet, a post or a reply: what it posted without a draft is not counted. */
-export async function wentOutYet(ctx: Reader, accountId: Id<'accounts'>): Promise<boolean> {
-  const post = await ctx.db
-    .query('posts')
-    .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', 0))
-    .first()
-  if (post !== null) return true
-  const reply = await ctx.db
-    .query('replies')
-    .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', 0))
-    .first()
-  return reply !== null
-}
-
-/** The clicks on every tracked link of one post up to `until`: what it brought within its measurement window. */
-export async function postClicksUntil(ctx: Reader, postId: Id<'posts'>, until: number): Promise<number> {
-  let clicks = 0
-  for (const link of await ctx.db
-    .query('links')
-    .withIndex('by_post', (q) => q.eq('postId', postId))
-    .collect()) {
-    const reads = await ctx.db
-      .query('linkClicks')
-      .withIndex('by_link', (q) => q.eq('linkId', link._id))
-      .collect()
-    clicks += reads.filter((click) => click.at <= until).length
-  }
-  return clicks
-}
-
-/** The clicks on every tracked link of one post. */
-export async function postClicks(ctx: Reader, postId: Id<'posts'>): Promise<number> {
-  const links = await ctx.db
-    .query('links')
-    .withIndex('by_post', (q) => q.eq('postId', postId))
-    .collect()
-  return links.reduce((sum, link) => sum + link.clicks, 0)
-}
-
-/** A post's clicks as the report shows them: null on a platform whose posts link to the sponsor directly (shared `countsClicks`). */
-export async function shownClicks(ctx: Reader, platform: Platform, postId: Id<'posts'>): Promise<number | null> {
-  return countsClicks(platform) ? postClicks(ctx, postId) : null
-}
-
-/** What an item that went out says, where and when, and what it brought back: the analyst's last read, or none yet. */
+/** What an item that went out says, where and when. */
 interface PostedBase {
   postedAt: number
   url: string | null
   community: string | null
-  numbers: ItemRead | null
-  editShare: number | null
   /** The id the platform knows it by; the comments under it name it. Null for one marked posted without a link and not found yet. */
   externalId: string | null
 }
 
-/**
- * Something that went out, as the report and the Posted page list it: a post,
- * which brings clicks too, a reply, or, on the Posted page,
- * an item the operator posted without a draft, which the analyst does not
- * measure.
- */
+/** Something that went out, as the Posted page lists it: a reply, or an item the operator posted without a draft. */
 export type PostedItem =
-  | (PostedBase & {
-      kind: 'post'
-      _id: Id<'posts'>
-      title: string
-      status: Doc<'posts'>['status']
-      sponsorSegment: Doc<'posts'>['sponsorSegment']
-      /** Null where the post links to the sponsor directly (shared `countsClicks`). */
-      clicks: number | null
-    })
   | (PostedBase & {
       kind: 'reply'
       _id: Id<'replies'>
       text: string
       /** What it answers: the thread's title, or its text where it has none. */
       answers: string
-      status: Doc<'replies'>['status']
     })
   | (PostedBase & { kind: 'item'; _id: Id<'accountPosts'>; text: string })
 
-/**
- * The posts and replies read for a window, newest first, with their numbers
- * and, for a post, its clicks.
- */
-export async function postedItems(ctx: Reader, account: Doc<'accounts'>, rows: PostedRows): Promise<PostedItem[]> {
-  const items: PostedItem[] = []
-  for (const post of rows.posts) {
-    if (post.posted === undefined) continue
-    items.push({
-      ...baseOf(post, post.posted, post.community ?? null),
-      kind: 'post',
-      _id: post._id,
-      title: post.title,
-      status: post.status,
-      sponsorSegment: post.sponsorSegment,
-      clicks: await shownClicks(ctx, account.platform, post._id),
-    })
-  }
-  for (const reply of rows.replies) {
-    if (reply.posted === undefined) continue
-    items.push({
-      ...baseOf(reply, reply.posted, reply.thread.community),
-      kind: 'reply',
-      _id: reply._id,
-      text: reply.text,
-      answers: reply.thread.title ?? reply.thread.text,
-      status: reply.status,
-    })
-  }
+/** The replies that went out, newest first. */
+export function postedItems(replies: Doc<'replies'>[]): PostedItem[] {
+  const items = replies.flatMap((reply): PostedItem[] => {
+    if (reply.posted === undefined) return []
+    const item = postedItemOf(reply.posted)
+    return [
+      {
+        kind: 'reply',
+        _id: reply._id,
+        text: reply.text,
+        answers: reply.thread.title ?? reply.thread.text,
+        postedAt: reply.posted.at,
+        url: item?.url ?? null,
+        community: reply.thread.community,
+        externalId: item?.externalId ?? null,
+      },
+    ]
+  })
   return items.sort((a, b) => b.postedAt - a.postedAt)
 }
 
-function baseOf(row: Doc<'posts'> | Doc<'replies'>, posted: Posted, community: string | null): PostedBase {
-  const item = postedItemOf(posted)
-  return {
-    postedAt: posted.at,
-    url: item?.url ?? null,
-    community,
-    numbers: row.numbers ?? null,
-    editShare: posted.editShare ?? null,
-    externalId: item?.externalId ?? null,
-  }
-}
-
 /**
- * The account's own items posted since `since` that no post or reply points
- * at: what the operator posted without a draft (CONTEXT.md, "Match"), as the
- * reader listed it. The analyst does not measure them, so they carry no
- * numbers.
+ * The account's own items posted since `since` that no reply points at: what
+ * the operator posted without a draft (CONTEXT.md, "Match"), as the reader
+ * listed it.
  */
-export async function itemsWithoutDraft(ctx: Reader, accountId: Id<'accounts'>, since: number, rows: PostedRows): Promise<PostedItem[]> {
-  const drafted = new Set([...rows.posts, ...rows.replies].flatMap((row) => postedItemOf(row.posted)?.externalId ?? []))
+export async function itemsWithoutDraft(
+  ctx: Reader,
+  accountId: Id<'accounts'>,
+  since: number,
+  replies: Doc<'replies'>[]
+): Promise<PostedItem[]> {
+  const drafted = new Set(replies.flatMap((reply) => postedItemOf(reply.posted)?.externalId ?? []))
   const items = await ctx.db
     .query('accountPosts')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('postedAt', since))
@@ -175,8 +85,6 @@ export async function itemsWithoutDraft(ctx: Reader, accountId: Id<'accounts'>, 
         postedAt: item.postedAt,
         url: item.url ?? null,
         community: item.community ?? null,
-        numbers: null,
-        editShare: null,
         externalId: item.externalId,
       },
     ]

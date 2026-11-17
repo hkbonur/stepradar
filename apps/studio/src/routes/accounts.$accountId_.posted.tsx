@@ -1,14 +1,13 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import { COMMENT_STATUS_LABELS, communityLabel, postedAnchor, placeLabel, type PlatformPlace } from '@stepradar/shared'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import React from 'react'
 import type { FunctionReturnType } from 'convex/server'
-import { ItemNumbers, notReadText } from '@/components/item-numbers'
 import { AccountFrame } from '@/components/account-frame'
 import { Card, Empty, Mono, Skeleton } from '@/components/ui'
-import { formatPercent, plural, relativeTime } from '@/lib/format'
+import { plural, relativeTime } from '@/lib/format'
 
 // `$accountId_`: outside the account page's route, like the replies page, since the account page renders no outlet.
 export const Route = createFileRoute('/accounts/$accountId_/posted')({ component: PostedPage })
@@ -18,10 +17,9 @@ type Row = PostedData['items'][number]
 
 /**
  * What the account posted this week (docs/plan.md, "Studio screens"), in the
- * account's frame: each post and reply that went out, newest first, as a card
- * with its numbers, how much of the draft the operator changed, and the
- * comments under it. A comment notification opens the page at the item the
- * comment is under.
+ * account's frame: each reply that went out and what the operator posted
+ * without a draft, newest first, as a card with the comments under it. A
+ * comment notification opens the page at the item the comment is under.
  */
 function PostedPage() {
   const params = Route.useParams()
@@ -41,7 +39,7 @@ function PostedPage() {
           <div className="min-w-0 space-y-3">
             {data.items.length === 0 && <Empty>Nothing went out in the last {data.days} days.</Empty>}
             {data.items.map((row) => (
-              <PostedCard key={row.item._id} row={row} place={data.account} readsCounts={data.readsCounts} />
+              <PostedCard key={row.item._id} row={row} place={data.account} />
             ))}
           </div>
           <aside aria-label="What went out" className="space-y-4">
@@ -53,13 +51,12 @@ function PostedPage() {
   )
 }
 
-/** The window at a glance: how many posts, replies and items without a draft went out, and the comments under them. */
+/** The window at a glance: how many replies and items without a draft went out, and the comments under them. */
 function WindowCard(props: { data: PostedData }) {
   const items = props.data.items
   const count = (kind: Row['item']['kind']) => items.filter((row) => row.item.kind === kind).length
   const comments = items.reduce((sum, row) => sum + row.comments.length, 0)
   const rows: [string, number][] = [
-    ['Posts', count('post')],
     ['Replies', count('reply')],
     ['Posted without a draft', count('item')],
     ['Comments under them', comments],
@@ -82,11 +79,11 @@ function WindowCard(props: { data: PostedData }) {
 }
 
 /**
- * One item that went out, as a card: what it is and where, what it says, its
- * numbers and edit share, then the comments under it, oldest first, on the
- * card's band, so every comment sits with what it answers.
+ * One item that went out, as a card: what it is and where, what it says,
+ * then the comments under it, oldest first, on the card's band, so every
+ * comment sits with what it answers.
  */
-function PostedCard(props: { row: Row; place: PlatformPlace; readsCounts: boolean }) {
+function PostedCard(props: { row: Row; place: PlatformPlace }) {
   const { item, comments } = props.row
   return (
     <article id={item.externalId === null ? undefined : postedAnchor(item.externalId)} className="surface scroll-mt-6">
@@ -103,11 +100,6 @@ function PostedCard(props: { row: Row; place: PlatformPlace; readsCounts: boolea
           )}
         </p>
         <PostedText item={item} />
-        <p className="mt-2 flex flex-wrap gap-x-3 text-[11px] text-ash">
-          {/* What the operator posted without a draft is not measured, so it says nothing of numbers. */}
-          {item.kind !== 'item' && <ItemNumbers numbers={item.numbers} missing={notReadText(props.place, props.readsCounts)} />}
-          {item.editShare !== null && <span>{formatPercent(item.editShare, 0)} of the draft changed</span>}
-        </p>
       </div>
       {comments.length > 0 && (
         <div className="card-band">
@@ -132,18 +124,11 @@ function PostedCard(props: { row: Row; place: PlatformPlace; readsCounts: boolea
 }
 
 /** What each kind of item that went out is called on the page. */
-const ITEM_KIND_LABELS: Record<Row['item']['kind'], string> = { post: 'Post', reply: 'Reply', item: 'Posted without a draft' }
+const ITEM_KIND_LABELS: Record<Row['item']['kind'], string> = { reply: 'Reply', item: 'Posted without a draft' }
 
-/** A post by its title, linked to its page; a reply by its words and what it answers; an item without a draft by its words. */
+/** A reply by its words and what it answers; an item without a draft by its words. */
 function PostedText(props: { item: Row['item'] }) {
   const item = props.item
-  if (item.kind === 'post') {
-    return (
-      <Link to="/posts/$postId" params={{ postId: item._id }} className="mt-2 block font-medium hover:underline">
-        {item.title}
-      </Link>
-    )
-  }
   if (item.kind === 'item') return <p className="mt-2 line-clamp-3 text-sm">{item.text}</p>
   return (
     <>

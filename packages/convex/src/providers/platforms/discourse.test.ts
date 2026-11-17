@@ -204,7 +204,7 @@ describe('the Discourse search', () => {
     expect(asked.filter((path) => path === '/posts/601.json')).toHaveLength(1)
   })
 
-  it('finds a solved and a closed topic for the researcher, who reads what people ask, and leaves out a topic deleted since', async () => {
+  it('leaves out a solved and a closed topic, which take no more answers, and a topic deleted since', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const first = (id: number, topicId: number) => ({
       id,
@@ -232,7 +232,7 @@ describe('the Discourse search', () => {
     const search = discourseReader(FORUM).search
     if (!search) throw new Error('the Discourse reader searches')
     const found = await search({ terms: [], since: NOW - 86_400_000, limit: 5, communities: null, sponsorName: 'Formstep' })
-    expect(found.map((thread) => thread.externalId).sort()).toEqual(['44', '45'])
+    expect(found).toEqual([])
   })
 })
 
@@ -347,28 +347,17 @@ describe('a user whose profile a visitor cannot open', () => {
     expect(asked.filter((path) => path.startsWith('/search.json')).map(decodeURIComponent)).toEqual([
       '/search.json?q=@onurhkb after:2026-10-16 order:latest',
     ])
-    // The likes they received are counted on every post the search lists, whenever it was posted.
-    expect(await reader.account?.('onurhkb')).toEqual({ platform: 'forum', likesReceived: 13 })
   })
 
-  it('refuses a user who does not exist, one the forum shows none of, and likes past what the search counts', async () => {
+  it('refuses a user who does not exist, and one the forum shows none of', async () => {
     stubForum({})
     const reader = discourseReader(FORUM)
-    await expect(reader.account?.('nobody')).rejects.toThrow('n8n Community has no user named nobody.')
     await expect(reader.activity?.({ handle: 'nobody', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
       'n8n Community has no user named nobody.'
     )
     stubForum({ '/u/ada.json': { user: { username: 'ada' } } })
     await expect(discourseReader(FORUM).activity?.({ handle: 'ada', since: 0, niche: '', pillars: [], now: NOW })).rejects.toThrow(
       "n8n Community shows a visitor none of ada's posts."
-    )
-    await expect(discourseReader(FORUM).account?.('ada')).rejects.toThrow("n8n Community shows a visitor none of ada's numbers.")
-    stubForum({
-      '/u/onurhkb.json': { user: { username: 'onurhkb', profile_hidden: true } },
-      '/search.json': { posts: Array.from({ length: 50 }, (_, index) => listed(700 + index, 41, 10 + index)), topics: TOPICS },
-    })
-    await expect(discourseReader(FORUM).account?.('onurhkb')).rejects.toThrow(
-      'onurhkb\'s profile on n8n Community is hidden from visitors, and they posted more than the 200 posts Stepradar counts likes on without it. Turn off "Hide my public profile" in the forum\'s preferences.'
     )
   })
 })
@@ -453,40 +442,8 @@ describe('the comments under the account’s items', () => {
       ['50/6', '50', 'kai'],
       ['41/7', '41/4', 'mira'],
     ])
-    expect(read[2]).toMatchObject({ text: 'Thanks, that worked!', url: 'https://community.n8n.io/t/41/7', likes: 3 })
+    expect(read[2]).toMatchObject({ text: 'Thanks, that worked!', url: 'https://community.n8n.io/t/41/7' })
     expect(asked).toContain('/t/50/posts.json?post_number=6&asc=true')
-  })
-})
-
-describe('the numbers of the account’s items', () => {
-  it('reads a topic by its first post and a reply by its number, a hidden one as removed, and leaves out one gone', async () => {
-    stubForum({
-      '/t/50.json': {
-        id: 50,
-        slug: 'retries-in-one-place',
-        posts_count: 6,
-        visible: true,
-        post_stream: { posts: [post(1, { reads: 120 })] },
-      },
-      '/posts/by_number/41/4.json': post(4, { reads: 33, reply_count: 2, actions_summary: [] }),
-      '/posts/by_number/41/6.json': post(6, { hidden: true }),
-    })
-    const counts = discourseReader(FORUM).counts
-    if (!counts) throw new Error('the Discourse reader reads numbers')
-    const asked = (externalId: string) => ({ externalId, kind: 'reply' as const, postedAt: NOW })
-    expect(await counts([asked('50'), asked('41/4'), asked('41/6'), asked('41/9')])).toEqual([
-      { externalId: '50', counts: { platform: 'forum', reads: 120, likes: 3, replies: 5 } },
-      { externalId: '41/4', counts: { platform: 'forum', reads: 33, likes: 0, replies: 2 } },
-      { externalId: '41/6', removed: true },
-    ])
-  })
-
-  it("reads the account's likes, and names a user the forum does not have", async () => {
-    stubForum({ '/u/ada/summary.json': { user_summary: { likes_received: 412, post_count: 90 } } })
-    const account = discourseReader(FORUM).account
-    if (!account) throw new Error('the Discourse reader reads the account')
-    expect(await account('ada')).toEqual({ platform: 'forum', likesReceived: 412 })
-    await expect(account('nobody')).rejects.toThrow('n8n Community has no user named nobody.')
   })
 })
 
@@ -518,20 +475,20 @@ describe('a forum that asks the reader to slow down', () => {
       vi.fn(async () => {
         calls += 1
         if (calls === 1) return new Response('slow down', { status: 429, headers: { 'Retry-After': '2' } })
-        return Response.json({ user_summary: { likes_received: 7 } })
+        return Response.json({ id: 41, slug: 'form-webhook-runs-twice', category_id: 7, post_stream: { posts: [] } })
       })
     )
-    const account = discourseReader(FORUM).account
-    if (!account) throw new Error('the Discourse reader reads the account')
-    const read = account('ada')
+    const discussion = discourseReader(FORUM).discussion
+    if (!discussion) throw new Error('the Discourse reader reads a discussion')
+    const read = discussion('41')
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(await read).toEqual({ platform: 'forum', likesReceived: 7 })
+    expect(await read).toEqual([])
 
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('slow down', { status: 429, headers: { 'Retry-After': '2' } }))
     )
-    const limited = account('ada')
+    const limited = discussion('41')
     const failed = expect(limited).rejects.toThrow('n8n Community limits how fast a visitor reads it; the next read tries again.')
     await vi.advanceTimersByTimeAsync(2_000)
     await failed

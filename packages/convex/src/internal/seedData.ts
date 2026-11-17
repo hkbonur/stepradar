@@ -1,9 +1,10 @@
-import type { ImportedPost, ItemCounts, ReplyOrigin, ReplyStatus, SponsorProfile, VoiceEdit } from '@stepradar/shared'
+import type { ImportedPost, ReplyOrigin, ReplyStatus, SponsorProfile, StuckWith, VoiceEdit } from '@stepradar/shared'
 
 /**
  * The demo's hand-written content (internal/seed.ts): the history of the X
- * account Ada took over, the voice the analyst learned from it, and her
- * replies by where they stand. Words only; the seed stores them.
+ * account Ada took over, the voice the analyst learned from it, her replies
+ * by where they stand, and someone on the forum stuck with a competitor.
+ * Words only; the seed stores them.
  */
 
 /** One post of the X account Ada took over, newest first. */
@@ -330,7 +331,7 @@ const SEEDED_REPLY_AUTHORS = {
   tom: { handle: 'tomtries', name: 'Tom Ek', followers: 410 },
 }
 
-/** One of Ada's seeded replies on X, by where it stands: a draft, one passed on with why, or one posted with what it brought back. */
+/** One of Ada's seeded replies on X, by where it stands: a draft with what the judge found it adds, one passed on with why, or one posted. */
 export type SeededReply = {
   key: string
   origin: ReplyOrigin
@@ -340,9 +341,9 @@ export type SeededReply = {
   hoursAgo: number
   text: string
 } & (
-  | { status: Extract<ReplyStatus, 'draft'> }
+  | { status: Extract<ReplyStatus, 'draft'>; judgeNote: string }
   | { status: Extract<ReplyStatus, 'skipped'>; skipReason: string }
-  | { status: Extract<ReplyStatus, 'posted'>; brought: Omit<Extract<ItemCounts, { platform: 'x' }>, 'platform'> }
+  | { status: Extract<ReplyStatus, 'posted'> }
 )
 
 /** Ada's replies on X, by where they stand. */
@@ -356,6 +357,7 @@ export const SEEDED_REPLIES: SeededReply[] = [
     hoursAgo: 1,
     status: 'draft',
     text: 'Agreed. Set an error workflow before the first real run, and make it post to the channel someone actually reads.',
+    judgeNote: 'It names the one setting the thread says tutorials skip.',
   },
   {
     key: '2',
@@ -366,6 +368,7 @@ export const SEEDED_REPLIES: SeededReply[] = [
     hoursAgo: 2,
     status: 'draft',
     text: 'Mondays break because the weekend queue lands at once. Cap the batch size and let the agent work through it in order.',
+    judgeNote: 'It explains why Mondays break and gives the fix.',
   },
   {
     key: '3',
@@ -376,6 +379,7 @@ export const SEEDED_REPLIES: SeededReply[] = [
     hoursAgo: 3,
     status: 'draft',
     text: 'The execution log, before anything else. Nine times out of ten the webhook fired and a later step failed quietly.',
+    judgeNote: 'It answers what to check first, with where to look.',
   },
   {
     key: '4',
@@ -386,7 +390,6 @@ export const SEEDED_REPLIES: SeededReply[] = [
     hoursAgo: 4,
     status: 'posted',
     text: 'The trigger retried too. Turn retries off on the trigger and keep them on the one step that calls out.',
-    brought: { impressions: 1_840, likes: 41, replies: 6, reposts: 5, profileVisits: 38, follows: 7 },
   },
   {
     key: '5',
@@ -397,7 +400,6 @@ export const SEEDED_REPLIES: SeededReply[] = [
     hoursAgo: 50,
     status: 'posted',
     text: 'Both. The agent decides, the workflow does the boring part reliably. Learn the workflow first.',
-    brought: { impressions: 4_120, likes: 96, replies: 14, reposts: 12, profileVisits: 81, follows: 12 },
   },
   {
     key: '6',
@@ -408,7 +410,6 @@ export const SEEDED_REPLIES: SeededReply[] = [
     hoursAgo: 98,
     status: 'posted',
     text: 'Wait until you rename one six months in and find out which other flow read it by name.',
-    brought: { impressions: 620, likes: 9, replies: 1, reposts: 1, profileVisits: 4, follows: 0 },
   },
   {
     key: '7',
@@ -417,9 +418,9 @@ export const SEEDED_REPLIES: SeededReply[] = [
     post: 'Has anyone tried Formstep for client intake? Looking for something my flow can send.',
     pillar: 'AI agent workflows',
     hoursAgo: 6,
-    status: 'skipped',
-    text: '',
-    skipReason: 'It names Formstep; the account answers about its sponsor only when you ask.',
+    status: 'draft',
+    text: "I'm building Formstep, so take this with salt. That is what it does: the flow sends one form to the client and waits for the answers before it goes on.",
+    judgeNote: 'It answers the question about Formstep and says who is answering.',
   },
   {
     key: '8',
@@ -433,3 +434,22 @@ export const SEEDED_REPLIES: SeededReply[] = [
     skipReason: 'My rule "Never reply to politics." covers this post.',
   },
 ]
+
+/** Someone on the n8n Community stuck with one of Formstep's competitors, as the classifier read their topic. */
+export const SEEDED_SWITCHER: {
+  externalId: string
+  url: string
+  title: string
+  text: string
+  author: { handle: string; name: string }
+  community: string
+  stuckWith: StuckWith
+} = {
+  externalId: '58213',
+  url: 'https://community.n8n.io/t/typeform-webhook-drops-hidden-fields/58213',
+  title: 'Typeform webhook drops hidden fields',
+  text: 'Our intake runs Typeform into n8n, and the webhook keeps dropping the hidden fields we pass in the link, so the flow cannot tell which client answered. Is there a way to get them through, or another form tool that keeps them?',
+  author: { handle: 'lena_ops', name: 'Lena Berg' },
+  community: 'Questions',
+  stuckWith: { competitor: 'Typeform', problem: 'its webhook drops the hidden fields that say which client answered' },
+}

@@ -18,9 +18,8 @@ import { llmProvider } from '../providers/llm'
 import { siteProvider } from '../providers/site'
 
 /**
- * The operator's workspace: the product the accounts promote and where
- * tracked links go. One workspace today; the studio's first-run setup
- * creates it.
+ * The operator's workspace: the product the accounts answer for. One
+ * workspace today; the studio's first-run setup creates it.
  */
 
 const productArgs = {
@@ -37,7 +36,7 @@ export const get = query({
   handler: async (ctx) => ctx.db.query('workspaces').first(),
 })
 
-/** The first-run setup: the product, and the studio's own origin for tracked links. */
+/** The first-run setup: the product, and the studio's own origin a platform's consent page sends the operator back to. */
 export const create = mutation({
   args: { ...sponsorArgs, appUrl: v.string() },
   handler: async (ctx, args) => {
@@ -94,7 +93,7 @@ function refuseFirst([problem]: SponsorProblem[]): void {
   if (problem !== undefined) throw refusal(problem.message)
 }
 
-/** Tracked links are built from it, so a bad one would break at click time; refuse it here instead. */
+/** A platform's consent page sends the operator back to it, so a bad one would break there; refuse it here instead. */
 function appUrlOf(raw: string): string {
   const value = raw.trim()
   if (!isWebUrl(value)) throw refusal('The app URL must be a full address, such as https://studio.example.com.')

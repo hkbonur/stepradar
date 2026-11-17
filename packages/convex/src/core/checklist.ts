@@ -38,14 +38,14 @@ export async function closeItemsWith(ctx: MutationCtx, accountId: Id<'accounts'>
 export async function openFirstItems(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
-  args: { reader: PlatformReader; bioLink: string; now: number }
+  args: { reader: PlatformReader; now: number }
 ): Promise<void> {
-  const { reader, bioLink, now } = args
+  const { reader, now } = args
   const profile = profileEditLink(placeOf(account), account.handle)
   await ctx.db.insert('checklistItems', {
     accountId: account._id,
     title: bioItemTitle(account),
-    why: `People who read a reply or a post open the profile next. Its bio: "${account.bio}" Its link, so the visits the profile brings count for the account: ${bioLink}`,
+    why: `People who read a reply open the profile next. Its bio: "${account.bio}"`,
     status: 'open',
     ...(profile === null ? {} : { action: { kind: 'visit' as const, url: profile } }),
     createdAt: now,
@@ -54,7 +54,7 @@ export async function openFirstItems(
 }
 
 function bioItemTitle(account: Doc<'accounts'>): string {
-  return `Put the bio and its link on the profile of ${accountInWords(account)}`
+  return `Put the bio on the profile of ${accountInWords(account)}`
 }
 
 /** A new bio: an open item that quotes the old one, to put it on the profile, quotes the new one. */
@@ -72,7 +72,7 @@ export async function rewordBioItem(ctx: MutationCtx, account: Doc<'accounts'>, 
 
 /**
  * The item that asks for the account's voice, which the writer writes every
- * draft in once it is learned: one at a time, opened for a new account and
+ * reply in once it is learned: one at a time, opened for a new account and
  * again when Clear history takes the voice; done once the voice is learned.
  */
 export async function openVoiceItem(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<void> {

@@ -61,10 +61,9 @@ const STORIES: Record<SearchedPlatform, Story[]> = {
 }
 
 /**
- * Fixed, plausible stories so demos and tests see the same signals. Their
- * post times sit a fixed number of hours before the poll, a day apart, so a
- * source's stories spread over the last three days. A re-find stamps the
- * post time again (storeSignals), so a mock story never goes cold.
+ * Fixed, plausible stories so demos and tests hear the same threads. Their
+ * post times sit a fixed number of hours before the search, a day apart, so
+ * a source's stories spread over the last three days.
  */
 export function mockSearch(source: SearchedPlatform): (query: SearchQuery) => Promise<FoundThread[]> {
   return async (query) => {

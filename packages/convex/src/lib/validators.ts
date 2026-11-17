@@ -1,33 +1,21 @@
-import { v, type Infer, type Validator } from 'convex/values'
+import { v, type Validator } from 'convex/values'
 import {
-  DISCUSSION_AGENTS,
-  SUGGESTION_KINDS,
   ACCOUNT_POST_SOURCES,
   AGENT_ROLES,
   CHECKLIST_STATUSES,
-  POST_STATUSES,
   HABITS,
   JOB_KIND_LIST,
   JOB_STATUSES,
-  JOURNAL_ACTORS,
-  JOURNAL_KINDS,
   MEMORY_KINDS,
   MEMORY_STATUSES,
-  OPERATOR_MEMORY_KINDS,
   PLATFORMS,
   PROVIDER_KEYS,
   FORUM_SOFTWARE,
-  POST_INTENTS,
-  POST_KINDS,
-  POST_LENGTHS,
   HEARD_INTENTS,
   REPLY_ORIGINS,
   SKIP_WHYS,
   SELF_PROMOTION,
   REPLY_STATUSES,
-  SIGNAL_SOURCES,
-  SIGNAL_STATUSES,
-  SPONSOR_SEGMENTS,
   COMMENT_STATUSES,
   NOTIFICATION_KINDS,
   NOTIFICATION_STATUSES,
@@ -42,7 +30,6 @@ function literals<const T extends readonly string[]>(values: T): Validator<T[num
   return v.union(first, ...rest) as Validator<T[number]>
 }
 
-export const postStatusValidator = literals(POST_STATUSES)
 export const commentStatusValidator = literals(COMMENT_STATUSES)
 export const notificationKindValidator = literals(NOTIFICATION_KINDS)
 export const notificationStatusValidator = literals(NOTIFICATION_STATUSES)
@@ -63,7 +50,6 @@ export const pushOutcomeValidator = v.union(
   v.object({ kind: v.literal('gone') }),
   v.object({ kind: v.literal('failed'), error: v.string() })
 )
-export const sponsorSegmentValidator = literals(SPONSOR_SEGMENTS)
 export const providerKeyValidator = literals(PROVIDER_KEYS)
 export const platformValidator = literals(PLATFORMS)
 
@@ -72,19 +58,11 @@ export const forumValidator = v.object({ origin: v.string(), name: v.string(), s
 export const agentRoleValidator = literals(AGENT_ROLES)
 export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
-export const signalSourceValidator = literals(SIGNAL_SOURCES)
-export const signalStatusValidator = literals(SIGNAL_STATUSES)
 export const checklistStatusValidator = literals(CHECKLIST_STATUSES)
-export const postKindValidator = literals(POST_KINDS)
-export const postIntentValidator = literals(POST_INTENTS)
-export const postLengthValidator = literals(POST_LENGTHS)
 export const habitValidator = literals(HABITS)
 export const accountPostSourceValidator = literals(ACCOUNT_POST_SOURCES)
-export const journalKindValidator = literals(JOURNAL_KINDS)
-export const actorValidator = literals(JOURNAL_ACTORS)
 export const memoryKindValidator = literals(MEMORY_KINDS)
 export const memoryStatusValidator = literals(MEMORY_STATUSES)
-export const operatorMemoryKindValidator = literals(OPERATOR_MEMORY_KINDS)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
 export const skipWhyValidator = literals(SKIP_WHYS)
 export const selfPromotionValidator = literals(SELF_PROMOTION)
@@ -128,53 +106,6 @@ const replyThreadFields = {
 
 export const replyThreadValidator = v.object(replyThreadFields)
 
-/** A thread a post is drawn from, as the researcher found it: kept on the post, since its signal may be dismissed and age out. */
-const basisThreadValidator = v.object({ signalId: v.id('signals'), title: v.string(), summary: v.string(), url: v.string() })
-
-/**
- * What a post is drawn from besides its pillar: the questions about one
- * pillar a round-up answers (shared what-worked.ts), or what the sponsor just
- * shipped, which every account announces on the day the operator picks
- * (core/launch.ts). No post is modeled on a thread any more; the kind stays
- * for the posts that were.
- */
-export const postBasisValidator = v.union(
-  v.object({ kind: v.literal('model'), thread: basisThreadValidator }),
-  v.object({ kind: v.literal('roundup'), pillar: v.string(), questions: v.array(basisThreadValidator) }),
-  v.object({ kind: v.literal('launch'), what: v.string() })
-)
-export type PostBasis = Infer<typeof postBasisValidator>
-
-/** Whose words a judge_post job reads: the writer's draft, which a weak first reading sends back, or the operator's edit, which nothing sends back. */
-export const judgedWordsValidator = v.union(v.literal('writer'), v.literal('operator'))
-export type JudgedWords = Infer<typeof judgedWordsValidator>
-
-const reasonValidator = v.union(v.string(), v.null())
-
-/** The judge's reason for each engagement, null where the post gives none (shared `EngagementReasons`). */
-export const engagementReasonsValidator = v.object({
-  read: reasonValidator,
-  comment: reasonValidator,
-  like: reasonValidator,
-  follow: reasonValidator,
-})
-
-/**
- * The judge's reading of a written post (shared judge.ts): the reason a
- * reader would read on, comment, like and follow, each null where the post
- * gives none, what would give the missing ones, and which judgment of the
- * post it is (the first may send a weak draft back to the writer).
- */
-export const judgmentValidator = v.object({
-  reasons: engagementReasonsValidator,
-  fix: v.string(),
-  round: v.number(),
-  judgedAt: v.number(),
-  mock: v.boolean(),
-})
-export type Judgment = Infer<typeof judgmentValidator>
-export type BasisThread = Infer<typeof basisThreadValidator>
-
 /** A thread the listener heard (shared `HeardThread`), as the listen action hands it to the mutation that keeps it. */
 export const heardThreadValidator = v.object({
   ...replyThreadFields,
@@ -204,23 +135,7 @@ export const writtenReplyValidator = v.union(
   v.object({ kind: v.literal('skip'), reason: v.string() })
 )
 
-/** What a platform shows of one posted item (shared `ItemCounts`). */
-export const itemCountsValidator = v.union(
-  v.object({ platform: v.literal('reddit'), score: v.number(), replies: v.union(v.number(), v.null()) }),
-  v.object({ platform: v.literal('hackernews'), score: v.union(v.number(), v.null()), replies: v.number() }),
-  v.object({
-    platform: v.literal('x'),
-    impressions: v.number(),
-    likes: v.number(),
-    replies: v.number(),
-    reposts: v.number(),
-    profileVisits: v.number(),
-    follows: v.number(),
-  }),
-  v.object({ platform: v.literal('forum'), reads: v.number(), likes: v.number(), replies: v.number() })
-)
-
-/** How a post or a reply went out (shared `Posted`): said with no link, linked, or found by the match. */
+/** How a reply went out (shared `Posted`): said with no link, linked, or found by the match. */
 export const postedValidator = v.union(
   v.object({ kind: v.literal('said'), at: v.number(), editShare: v.optional(v.number()) }),
   v.object({ kind: v.literal('linked'), at: v.number(), url: v.string(), externalId: v.string(), editShare: v.optional(v.number()) }),
@@ -233,49 +148,7 @@ export const postedValidator = v.union(
   })
 )
 
-/** A post's or a reply's numbers at the last read (shared `ItemRead`). */
-export const itemReadValidator = v.object({
-  counts: itemCountsValidator,
-  readAt: v.number(),
-  mock: v.boolean(),
-  before: v.optional(itemCountsValidator),
-})
-
-/** An account's karma or followers (shared `AccountReach`). */
-export const accountReachValidator = v.union(
-  v.object({ platform: v.literal('reddit'), linkKarma: v.number(), commentKarma: v.number() }),
-  v.object({ platform: v.literal('hackernews'), karma: v.number() }),
-  v.object({ platform: v.literal('x'), followers: v.number() }),
-  v.object({ platform: v.literal('forum'), likesReceived: v.number() })
-)
-
-/** The post or the reply a snapshot of numbers is of. */
-export const itemRefValidator = v.union(
-  v.object({ kind: v.literal('post'), postId: v.id('posts') }),
-  v.object({ kind: v.literal('reply'), replyId: v.id('replies') })
-)
-
-/** An account's post cadence and reply budget (shared `XCadence`). Ranges, and each kind and intent once, are checked by core/formats.ts. */
-export const xCadenceValidator = v.object({
-  postDays: v.number(),
-  postsPerDay: v.number(),
-  kinds: v.array(postKindValidator),
-  intents: v.array(postIntentValidator),
-  repliesPerDay: v.number(),
-})
-
-/**
- * The fields of an account's format on its platform (shared `PlatformFormat`),
- * spread into the account and its create and update args. Ranges are
- * checked by core/formats.ts.
- */
-export const formatFields = {
-  platform: platformValidator,
-  publishHour: v.number(),
-  cadence: xCadenceValidator,
-}
-
-/** The share of each post length (shared `LengthMix`). */
+/** The share of each length among the account's originals (shared `LengthMix`). */
 export const lengthMixValidator = v.object({ short: v.number(), medium: v.number(), long: v.number() })
 
 /**
@@ -318,21 +191,6 @@ export const importedPostValidator = v.object({
   lang: v.union(v.string(), v.null()),
 })
 
-/** A post's parts as written, what the operator posts on X; shared `postProblems` says whether X takes them. */
-export const postPartsValidator = v.array(v.string())
-
-/** A stored pillar weight. Read only through shared `pillarWeights`, which drops removed pillars and normalizes. */
-export const pillarWeightValidator = v.object({ pillar: v.string(), weight: v.number() })
-
-/** An account's strategy, kept by the weekly review (core/strategy.ts). */
-export const strategyValidator = v.object({
-  pillarWeights: v.array(pillarWeightValidator),
-  reviewedAt: v.optional(v.number()),
-})
-
-/** One number behind a journal entry; the unit is in the label, so the value is always a plain number. */
-export const journalNumberValidator = v.object({ label: v.string(), value: v.number() })
-
 /**
  * What a checklist item's button does: send the operator to the Providers
  * page for a key, link a page the operator reads and acts on by hand (the
@@ -363,22 +221,4 @@ export const connectionStatusValidator = v.union(
     connectedAt: v.number(),
   }),
   v.object({ kind: v.literal('revoked'), error: v.string(), at: v.number() })
-)
-
-/** What one agent said in a suggestion discussion (shared `DiscussionTurn`). */
-export const discussionTurnValidator = v.object({ agent: literals(DISCUSSION_AGENTS), text: v.string() })
-
-/** A suggestion as its round keeps it (core/suggestions.ts `StoredSuggestion`). */
-export const storedSuggestionValidator = v.object({
-  kind: literals(SUGGESTION_KINDS),
-  signalId: v.id('signals'),
-  title: v.string(),
-  why: v.string(),
-})
-
-/** Where a suggestion round stands: the agents are discussing, the suggestions are ready, or the discussion failed with why. */
-export const suggestionRoundStatusValidator = v.union(
-  v.object({ kind: v.literal('discussing') }),
-  v.object({ kind: v.literal('ready') }),
-  v.object({ kind: v.literal('failed'), error: v.string() })
 )

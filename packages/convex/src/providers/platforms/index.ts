@@ -73,7 +73,6 @@ export {
   ConnectionRevoked,
   cannotRead,
   type CommentsQuery,
-  type FoundSignal,
   type FoundThread,
   type HeardMention,
   type PlatformComment,

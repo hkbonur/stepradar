@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
-import { dayKey, weekStart } from './core/dates'
-import { noMetCommunity } from './core/planner'
 import { cannotRead } from './providers/platforms'
 import { mockXHistory } from './providers/platforms/mock/history'
-import { HEARD_FIT, N8N_FORUM, TIMEZONE, insertAccount } from '../test/fixtures'
+import { HEARD_FIT, N8N_FORUM, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 // The mock reader lists the mock history as the account's own posts; the match test says which the operator made.
@@ -74,18 +72,6 @@ describe('a forum account', () => {
     expect(await t.run((ctx) => ctx.db.query('communities').collect())).toMatchObject([{ name: 'Questions', selfPromotion: 'forbidden' }])
   })
 
-  it("searches the workspace's forums for any account's niche, and names the forum in each signal", async () => {
-    const t = setup()
-    const x = await t.run((ctx) => insertAccount(ctx))
-    await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
-    await t.action(internal.internal.researcher.pollSignals, { accountId: x._id })
-    const fromForum = (await t.run((ctx) => ctx.db.query('signals').collect())).filter(
-      (signal) => signal.accountId === x._id && signal.source === 'forum'
-    )
-    expect(fromForum.length).toBeGreaterThan(0)
-    expect(fromForum.every((signal) => signal.summary.startsWith('n8n Community, '))).toBe(true)
-  })
-
   it("finds the operator's reply to a topic posted under a later post of it, and reads the comments under it", async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
@@ -139,65 +125,5 @@ describe('a forum account', () => {
     expect(comments.every((comment) => comment.inReplyTo === '41/7' && comment.url.startsWith('https://community.n8n.io/'))).toBe(true)
     // A forum's post names no category, so a comment is said where the reply it answers was: its answer keeps that category's rules.
     expect(comments.every((comment) => comment.community === 'Questions')).toBe(true)
-  })
-
-  it('plans no post until the listener has met a category, says why, and plans once the operator asks after it has', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
-    const week = weekStart(dayKey(Date.now(), TIMEZONE))
-    expect(await t.mutation(internal.internal.writer.planWeek, { accountId: account._id, weekStart: week })).toEqual({
-      skipped: noMetCommunity('forum'),
-    })
-    await expect(t.mutation(api.private.accounts.planWeek, { accountId: account._id })).rejects.toThrow(noMetCommunity('forum'))
-    // Today's Plan this week plans every other account and counts this one as waiting.
-    const x = await t.run((ctx) => insertAccount(ctx))
-    expect(await t.mutation(api.private.accounts.planActiveWeek, { weekStart: week })).toEqual({ queued: 1, waiting: 1 })
-    expect(
-      (await t.run((ctx) => ctx.db.query('jobs').collect())).filter((job) => job.kind === 'plan_week').map((job) => job.accountId)
-    ).toEqual([x._id])
-    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: noMetCommunity('forum') })
-
-    // The sweep meets the categories; no post is planned for it on its own (ADR 0006).
-    await t.mutation(api.private.replies.listenNow, { accountId: account._id })
-    await t.finishAllScheduledFunctions(() => {})
-    const postsOf = async () => (await t.run((ctx) => ctx.db.query('posts').collect())).filter((post) => post.accountId === account._id)
-    expect(await postsOf()).toEqual([])
-    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: null })
-    // Asked now, the plan places its posts among the categories met.
-    await t.mutation(api.private.accounts.planWeek, { accountId: account._id })
-    await t.finishAllScheduledFunctions(() => {})
-    const met = new Set((await t.run((ctx) => ctx.db.query('communities').collect())).map((community) => community.name))
-    const posts = await postsOf()
-    expect(posts.length).toBeGreaterThan(0)
-    expect(posts.every((post) => post.community !== undefined && met.has(post.community))).toBe(true)
-  })
-
-  it('can plan again once the operator looks at the only category, which had removed a reply', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
-    const itemId = await t.run(async (ctx) => {
-      const communityId = await ctx.db.insert('communities', {
-        accountId: account._id,
-        name: 'Questions',
-        rulesText: 'Be kind.',
-        selfPromotion: 'forbidden',
-        reason: 'No advertising.',
-        weight: 1,
-        removedAt: Date.now(),
-        rulesReadAt: Date.now(),
-      })
-      return ctx.db.insert('checklistItems', {
-        accountId: account._id,
-        communityId,
-        title: 'Look at why Questions removed your reply',
-        why: 'Questions gets no more posts or replies until you tick this off.',
-        status: 'open',
-        createdAt: Date.now(),
-      })
-    })
-    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: noMetCommunity('forum') })
-    await t.mutation(api.private.checklist.complete, { itemId })
-    expect(await t.query(api.private.accounts.get, { accountId: account._id })).toMatchObject({ planWaits: null })
-    expect((await t.run((ctx) => ctx.db.query('jobs').collect())).filter((job) => job.kind === 'plan_week')).toEqual([])
   })
 })

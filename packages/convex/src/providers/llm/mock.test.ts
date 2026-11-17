@@ -1,18 +1,7 @@
-import {
-  sponsorProblems,
-  PLATFORM_LABELS,
-  POST_INTENTS,
-  POST_LENGTHS,
-  WRITING_DEFAULTS,
-  postLengthOf,
-  postProblems,
-  replyProblems,
-  type PostLength,
-} from '@stepradar/shared'
+import { sponsorProblems, replyProblems } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import { mockLlm } from './mock'
-import type { PostBrief, ReplyBrief } from './types'
-import { postDisclosureProblems } from '../../core/disclosure'
+import type { ReplyBrief } from './types'
 
 const SPONSOR = 'Formstep'
 const PITCH = 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.'
@@ -27,111 +16,6 @@ const ACCOUNT = {
   bible: 'Ada says the point first.',
   pillars: ['n8n tutorials'],
 }
-
-const TRACKED = 'http://localhost:3300/go/abc1234'
-const DIRECT = 'https://formstep.io/?utm_source=ada&utm_medium=reddit&utm_campaign=webhooks-ab12'
-
-/** How often a draft carries its link. */
-const linksIn = (text: string, link: string) => text.split(link).length - 1
-
-function postBrief(overrides: Partial<PostBrief> & { length: PostLength }): PostBrief {
-  return {
-    account: ACCOUNT,
-    kind: overrides.length === 'long' ? 'thread' : 'text',
-    concept: 'React to: n8n webhooks that retry',
-    pillar: 'n8n tutorials',
-    sponsor: null,
-    sponsorName: SPONSOR,
-    sponsorPitch: PITCH,
-    memory: { goal: 'Paying Formstep customers', standing: null, rules: [], facts: [], learnings: [] },
-    directives: [],
-    signals: [{ title: 'n8n webhooks that retry', summary: 'People ask how.', url: 'https://news.ycombinator.com/item?id=1' }],
-    basis: null,
-    research: { brief: null, problems: [] },
-    community: null,
-    affiliationLine: `I'm building ${SPONSOR}, so take this with salt.`,
-    intent: 'teach',
-    hook: WRITING_DEFAULTS.hook,
-    callToAction: WRITING_DEFAULTS.callToAction,
-    voice: null,
-    examples: [],
-    posted: { texts: [], editShare: null },
-    problems: [],
-    judged: null,
-    ...overrides,
-  }
-}
-
-describe('the mock post writer', () => {
-  it('writes a post in the shape and limits of each platform, under its title', async () => {
-    const places = [
-      { platform: 'linkedin' as const, community: null },
-      { platform: 'reddit' as const, community: { name: 'n8n', rules: 'Be kind.' } },
-      { platform: 'hackernews' as const, community: { name: 'Show HN', rules: null } },
-      { platform: 'hackernews' as const, community: { name: 'Ask HN', rules: null } },
-      { platform: 'hackernews' as const, community: { name: 'Hacker News', rules: null } },
-    ]
-    for (const place of places) {
-      for (const sponsorSegment of ['none', 'mention'] as const) {
-        const link = place.platform === 'linkedin' ? TRACKED : DIRECT
-        const brief = postBrief({
-          length: 'medium',
-          kind: 'text',
-          account: { ...ACCOUNT, platform: place.platform, placeName: PLATFORM_LABELS[place.platform] },
-          community: place.community,
-          sponsor: sponsorSegment === 'none' ? null : { link },
-        })
-        const draft = await mockLlm.writePost(brief)
-        const where = `${place.platform}/${place.community?.name ?? '-'}/${sponsorSegment}`
-        // Hacker News takes the link as the submission's URL, never in the talking points.
-        const carried = sponsorSegment === 'none' || place.platform === 'hackernews' ? 0 : 1
-        expect(linksIn(draft.parts.join('\n'), link), where).toBe(carried)
-        expect(postProblems({ platform: place.platform, kind: 'text', community: place.community?.name ?? null }, draft), where).toEqual([])
-        expect(
-          postDisclosureProblems([draft.title, ...draft.parts].join('\n'), {
-            sponsorName: SPONSOR,
-            affiliationLine: brief.affiliationLine,
-            sponsored: sponsorSegment !== 'none',
-          }),
-          where
-        ).toEqual([])
-      }
-    }
-  })
-
-  it("writes every intent at every length within X's rules, at the length it was asked for", async () => {
-    for (const intent of POST_INTENTS) {
-      for (const length of POST_LENGTHS) {
-        for (const sponsorSegment of ['none', 'mention'] as const) {
-          const brief = postBrief({ intent, length, sponsor: sponsorSegment === 'none' ? null : { link: TRACKED } })
-          const draft = await mockLlm.writePost(brief)
-          // A one-liner never carries the sponsor (the planner gives it none), so it has no link to carry.
-          if (sponsorSegment === 'mention' && length !== 'short') expect(linksIn(draft.parts.join('\n'), TRACKED)).toBe(1)
-          expect(
-            postProblems({ platform: 'x', kind: brief.kind, community: null }, draft),
-            `${intent}/${length}/${sponsorSegment}`
-          ).toEqual([])
-          expect(
-            postDisclosureProblems(draft.parts.join('\n'), {
-              sponsorName: SPONSOR,
-              affiliationLine: brief.affiliationLine,
-              sponsored: sponsorSegment !== 'none',
-            })
-          ).toEqual([])
-          expect(postLengthOf(draft.parts), `${intent}/${length}/${sponsorSegment}`).toBe(length)
-        }
-      }
-    }
-  })
-
-  it('writes the same post with or without a morning brief and a problem log', async () => {
-    const plain = await mockLlm.writePost(postBrief({ length: 'medium' }))
-    const researched = await mockLlm.writePost(
-      postBrief({ length: 'medium', research: { brief: 'Webhooks moved.', problems: ['Why does my retry loop?'] } })
-    )
-    expect(researched).toEqual(plain)
-  })
-})
 
 describe('the mock reply writer', () => {
   /** A thread on X by `handle`, whose followers are its reach. */
@@ -161,8 +45,7 @@ describe('the mock reply writer', () => {
       names: null,
       community: null,
       operatorAsked: false,
-      memory: { goal: 'Paying Formstep customers', standing: null, rules: ['Never reply to politics.'], facts: [], learnings: [] },
-      directives: [],
+      memory: { rules: ['Never reply to politics.'], facts: [] },
       voice: null,
       posted: { texts: [], editShare: null },
       discussion: null,

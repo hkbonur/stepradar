@@ -1,13 +1,41 @@
 import type { ImportedPost } from './history'
-import { POST_LENGTHS, postLengthOf, type LengthMix, type PostLength } from './post-mix'
+import { xLength } from './platforms'
 
 /**
  * An X account's voice (docs/plan.md, slice 5): how the account it took over
  * writes. Everything countable is computed here from the imported posts; the
  * analyst's model writes only the language, the summary and the traits, and
- * the operator edits those three in place. Every X post is written in this
- * voice, with the account's example posts in front of the writer.
+ * the operator edits those three in place. Every reply the writer drafts for
+ * the account is written in this voice.
  */
+
+/** How long one of the account's own posts runs: a one-liner, a full post, or a thread. */
+export const POST_LENGTHS = ['short', 'medium', 'long'] as const
+export type PostLength = (typeof POST_LENGTHS)[number]
+
+export const POST_LENGTH_LABELS: Record<PostLength, string> = {
+  short: 'One-liner',
+  medium: 'Post',
+  long: 'Thread',
+}
+
+/** The longest one-liner, counted the way X counts (xLength). */
+export const SHORT_POST_MAX = 100
+
+/** The share of each length among the account's originals, as numbers that sum to 1. */
+export type LengthMix = Record<PostLength, number>
+
+/**
+ * How long an imported post is: more than one part is a thread, one part of
+ * at most SHORT_POST_MAX is a one-liner, anything else is a full post. A post
+ * always has a part, so an empty list is a bug.
+ */
+export function postLengthOf(parts: string[]): PostLength {
+  const [first, ...rest] = parts
+  if (first === undefined) throw new Error('a post has at least one part')
+  if (rest.length > 0) return 'long'
+  return xLength(first) <= SHORT_POST_MAX ? 'short' : 'medium'
+}
 
 /** How often a habit (emoji, hashtags) shows up in the account's own posts. */
 export const HABITS = ['never', 'rare', 'often'] as const
@@ -31,7 +59,6 @@ export interface Voice extends VoiceStats {
 }
 
 export const VOICE_TRAITS_MAX = 8
-export const VOICE_EXAMPLES_MIN = 3
 export const VOICE_EXAMPLES_MAX = 8
 /** The fewest originals a voice is learned from. */
 export const VOICE_SAMPLE_MIN = 10

@@ -1,15 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import type { Id } from '@stepradar/convex/_generated/dataModel'
-import {
-  BroadcastIcon,
-  ChartLineIcon,
-  ListChecksIcon,
-  PlugsIcon,
-  PlusIcon,
-  RobotIcon,
-  SunIcon,
-  UsersThreeIcon,
-} from '@phosphor-icons/react'
+import { ListChecksIcon, PlugsIcon, PlusIcon, RobotIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useQuery } from 'convex/react'
@@ -19,22 +9,20 @@ import { AccountMark, accountState } from '@/components/account-mark'
 import { Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
 
-// `exact`: an account's own page, its voice, its strategy and its report light up the account's row instead, so the section
-// stays dark there and the sidebar never shows two selections at once.
+// `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
+// the sidebar never shows two selections at once.
 const NAV = [
   { to: '/', label: 'Today', icon: SunIcon, exact: true },
   { to: '/accounts', label: 'Accounts', icon: UsersThreeIcon, exact: true },
   { to: '/agents', label: 'Agents', icon: RobotIcon, exact: false },
-  { to: '/signals', label: 'Signals', icon: BroadcastIcon, exact: false },
   { to: '/checklist', label: 'Checklist', icon: ListChecksIcon, exact: false },
-  { to: '/reports', label: 'Reports', icon: ChartLineIcon, exact: true },
   { to: '/providers', label: 'Providers', icon: PlugsIcon, exact: false },
 ] as const
 
 type AccountRow = FunctionReturnType<typeof api.private.accounts.list>[number]
 
-/** The one mark a roster row may carry: what waits on the operator first, then a failure, else nothing. */
-type WaitingMark = { kind: 'waiting'; count: number } | { kind: 'failed' } | { kind: 'none' }
+/** The one mark a roster row may carry: what waits on the operator, else nothing. */
+type WaitingMark = { kind: 'waiting'; count: number } | { kind: 'none' }
 
 /** Below this width the sidebar is a rail that opens over the page, so the page keeps its width on a phone. */
 const NARROW_QUERY = '(max-width: 767px)'
@@ -101,7 +89,7 @@ function Sidebar(props: {
       </nav>
       <AccountRoster collapsed={props.collapsed} />
       <div className="shrink-0 px-4 py-4 text-xs text-ash">
-        {/* Whether the numbers and drafts are real or generated; the rail keeps the mode alone. */}
+        {/* Whether the drafts are real or generated; the rail keeps the mode alone. */}
         {providers && (
           <p className={cn('flex items-center gap-2', { 'justify-center': props.collapsed })}>
             {!props.collapsed && 'Providers'}
@@ -211,7 +199,7 @@ function AccountLink(props: { account: AccountRow; selected: boolean; collapsed:
       params={{ accountId: props.account._id }}
       title={summary}
       aria-label={summary}
-      // Its voice, its strategy, its report and its posts select the row too; the router marks the account page itself as "page".
+      // Its replies, its voice, its rules and facts and what it posted select the row too; the router marks the account page itself as "page".
       aria-current={props.selected ? 'true' : undefined}
       className={cn('flex items-center rounded-lg hover:bg-paper-warm', {
         'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
@@ -246,29 +234,18 @@ function AccountLink(props: { account: AccountRow; selected: boolean; collapsed:
 }
 
 function RowMark(props: { mark: WaitingMark }) {
-  if (props.mark.kind === 'waiting') {
-    return (
-      <span aria-hidden className="tabular shrink-0 rounded-full bg-alert-amber/20 px-1.5 font-mono text-[11px] text-graphite">
-        {props.mark.count}
-      </span>
-    )
-  }
-  if (props.mark.kind === 'failed') return <span aria-hidden className="mx-1 size-1.5 shrink-0 rounded-full bg-signal-red" />
-  return null
+  if (props.mark.kind === 'none') return null
+  return (
+    <span aria-hidden className="tabular shrink-0 rounded-full bg-alert-amber/20 px-1.5 font-mono text-[11px] text-graphite">
+      {props.mark.count}
+    </span>
+  )
 }
 
 /** The rail's version of the mark: a dot on the account mark's top-right corner, ringed so it reads against the mark. */
 function CornerDot(props: { mark: WaitingMark }) {
   if (props.mark.kind === 'none') return null
-  return (
-    <span
-      aria-hidden
-      className={cn('absolute -top-px -right-px size-2 rounded-full ring-2 ring-paper', {
-        'bg-alert-amber': props.mark.kind === 'waiting',
-        'bg-signal-red': props.mark.kind === 'failed',
-      })}
-    />
-  )
+  return <span aria-hidden className="absolute -top-px -right-px size-2 rounded-full bg-alert-amber ring-2 ring-paper" />
 }
 
 function RosterSkeleton(props: { collapsed: boolean }) {
@@ -288,15 +265,12 @@ function RosterSkeleton(props: { collapsed: boolean }) {
 }
 
 /**
- * What waits on the operator, each thing once: open checklist items, and the
- * drafts to post (core `waitingOn`). Failed has its own mark, the red
- * dot.
+ * What waits on the operator, each thing once: open checklist items, the
+ * drafts to post, and comments with no draft coming (core `waitingOn`).
  */
 function waitingMark(account: AccountRow): WaitingMark {
   const waiting = account.counts.waitingTotal
-  if (waiting > 0) return { kind: 'waiting', count: waiting }
-  if (account.counts.failed > 0) return { kind: 'failed' }
-  return { kind: 'none' }
+  return waiting > 0 ? { kind: 'waiting', count: waiting } : { kind: 'none' }
 }
 
 /**
@@ -309,35 +283,24 @@ function rowSummary(account: AccountRow, mark: WaitingMark): string {
   const parts = [`${account.name}, ${handleOf(account)} on ${placeLabel(placeOf(account))}`]
   if (account.paused) parts.push('paused')
   if (mark.kind === 'waiting') parts.push(`${mark.count} waiting on you`)
-  if (mark.kind === 'failed') parts.push('failed post')
   if (mark.kind === 'none' && accountState(account) === 'working') parts.push('working')
   return parts.join(', ')
 }
 
-/**
- * The account the current page belongs to: its own page, its voice, its
- * strategy, its memory, its replies, its report, or one of its posts. A post's route names only the post, so its account
- * comes from the post itself.
- */
+/** The account the current page belongs to: its own page, its voice, its rules and facts, its replies, or what it posted. */
 function useSelectedAccountId(): string | null {
   const matchRoute = useMatchRoute()
   const accountPage = matchRoute({ to: '/accounts/$accountId' })
-  // Their own matches: route matching is exact by default, so the account page's match never covers /voice or /strategy.
+  // Their own matches: route matching is exact by default, so the account page's match never covers /voice or /replies.
   const voicePage = matchRoute({ to: '/accounts/$accountId/voice' })
-  const strategyPage = matchRoute({ to: '/accounts/$accountId/strategy' })
   const memoryPage = matchRoute({ to: '/accounts/$accountId/memory' })
   const repliesPage = matchRoute({ to: '/accounts/$accountId/replies' })
-  const reportPage = matchRoute({ to: '/reports/$accountId' })
-  const postPage = matchRoute({ to: '/posts/$postId' })
-  const post = useQuery(api.private.posts.get, postPage ? { postId: postPage.postId as Id<'posts'> } : 'skip')
+  const postedPage = matchRoute({ to: '/accounts/$accountId/posted' })
   if (accountPage) return accountPage.accountId
   if (voicePage) return voicePage.accountId
-  if (strategyPage) return strategyPage.accountId
   if (memoryPage) return memoryPage.accountId
   if (repliesPage) return repliesPage.accountId
-  if (reportPage) return reportPage.accountId
-  // Undefined while the post loads, null when it does not exist: no row is selected in either case.
-  if (post) return post.post.accountId
+  if (postedPage) return postedPage.accountId
   return null
 }
 

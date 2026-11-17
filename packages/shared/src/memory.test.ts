@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MEMORY_TEXT_MAX, isRetirable, memorySentence, memoryTextProblem, sameMemoryText, workspaceGoal } from './memory'
+import { MEMORY_TEXT_MAX, memorySentence, memoryTextProblem, sameMemoryText } from './memory'
 
 describe('memoryTextProblem', () => {
   it('refuses an empty entry and one over the limit, and takes anything else', () => {
@@ -23,22 +23,5 @@ describe('sameMemoryText', () => {
   it('ignores case, spacing and the closing period', () => {
     expect(sameMemoryText('Always show the URL bar.', 'always  show the url bar')).toBe(true)
     expect(sameMemoryText('Always show the URL bar.', 'Never show the URL bar.')).toBe(false)
-  })
-})
-
-describe('isRetirable', () => {
-  it('lets the operator retire facts, rules and problems, never what the analyst or the researcher keeps', () => {
-    expect(isRetirable('fact')).toBe(true)
-    expect(isRetirable('rule')).toBe(true)
-    expect(isRetirable('problem')).toBe(true)
-    expect(isRetirable('learning')).toBe(false)
-    expect(isRetirable('brief')).toBe(false)
-    expect(isRetirable('goal_note')).toBe(false)
-  })
-})
-
-describe('workspaceGoal', () => {
-  it('is people who find the sponsor', () => {
-    expect(workspaceGoal('Formstep')).toBe('People who find Formstep')
   })
 })

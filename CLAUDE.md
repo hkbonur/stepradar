@@ -4,10 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Stepradar is the operator's engagement desk on Reddit, Hacker News, X, LinkedIn and product forums (the n8n Community), so the people there discover the operator's product (the sponsor). A first-run setup names the product and connects the operator's own accounts; its agents listen for threads worth answering and draft replies a judge has read; posts are planned and written only when the operator asks, and on request the agents discuss what to answer or post next (ADR 0006). They match what the operator posted by hand, measure it, notify about comments, and recommend what to do next. Stepradar never posts (ADR 0004). The code got there from the video personas slice by slice (`docs/plan.md`); X's reader comes later.
+Stepradar finds the people who may become customers of the operator's product (the sponsor) on Reddit, Hacker News, X, LinkedIn and product forums (the n8n Community), and drafts what to say to them: signals and drafts, nothing else (ADR 0008). A first-run setup names the product and connects the operator's own accounts; its agents listen for threads with a customer in them and draft replies a judge has read, keep the people stuck with a competitor (switchers) for the operator to write to, match what the operator posted by hand, draft answers to the comments under it, and notify about what waits. Stepradar never posts (ADR 0004). The code got there from the video personas slice by slice (`docs/plan.md`); X's reader comes later.
 
 - `PRODUCT.md` — positioning. `DESIGN.md` — visual language.
-- `CONTEXT.md` — domain glossary. Use its canonical terms (account, draft, post, reply, match, comment, signal, community, suggestion, checklist item, tracked link, job, provider, platform reader) in code, copy, and commits, and avoid the words it lists under _Avoid_. The sponsor is the operator's own product, stored on the workspace (`sponsorName`, `sponsorUrl`, `sponsorPitch`); never hard-code one in copy or prompts. The demo seed's sponsor is **Formstep** (never "Formbase", never "form-based").
+- `CONTEXT.md` — domain glossary. Use its canonical terms (account, signal, draft, reply, switcher, match, comment, community, rule, fact, checklist item, job, provider, platform reader) in code, copy, and commits, and avoid the words it lists under _Avoid_. The sponsor is the operator's own product, stored on the workspace (`sponsorName`, `sponsorUrl`, `sponsorPitch`); never hard-code one in copy or prompts. The demo seed's sponsor is **Formstep** (never "Formbase", never "form-based").
 - `docs/plan.md` — the build plan and the idea backlog. `docs/adr/` — decisions and why.
 
 ## Commands
@@ -18,7 +18,7 @@ pnpm 11 + Turborepo, Node 24.21.0 (`.nvmrc`).
 pnpm backend:up           # docker Convex on :3220/:3221, admin key, push functions (packages/convex/.env.local)
 pnpm backend:push         # push packages/convex again after a change (convex dev --once)
 pnpm backend:down         # stop the container (data volume stays)
-pnpm seed                 # demo workspace (Formstep), accounts, a planned week; only on an empty backend
+pnpm seed                 # demo workspace (Formstep), accounts, drafted replies, a switcher; only on an empty backend
 pnpm dev                  # studio app on :3300 + convex dev watcher
 pnpm build
 pnpm test                 # Vitest, every package
@@ -27,7 +27,7 @@ pnpm quality:fix
 pnpm knip
 
 # One package, one test
-pnpm --filter @stepradar/convex exec vitest run src/core/pipeline.test.ts -t "test name"
+pnpm --filter @stepradar/convex exec vitest run src/core/match.test.ts -t "test name"
 pnpm --filter @stepradar/convex codegen   # regenerate src/_generated after an API change
 ```
 
@@ -38,11 +38,11 @@ pnpm --filter @stepradar/convex codegen   # regenerate src/_generated after an A
 
 ### Local backend notes
 
-- **Schema change with old rows.** From `packages/convex`, run `npx convex run internal/seed:reset` while the old code is still pushed, then `pnpm backend:push` from the root, then `npx convex run internal/seed:run`. The root has no `seed:reset`. `pnpm seed:fresh` wipes the demo data too. Account and post ids change on every reset.
+- **Schema change with old rows.** From `packages/convex`, run `npx convex run internal/seed:reset` while the old code is still pushed, then `pnpm backend:push` from the root, then `npx convex run internal/seed:run`. The root has no `seed:reset`. `pnpm seed:fresh` wipes the demo data too. Account and reply ids change on every reset.
 - **The backend bundles `packages/shared`.** After editing shared, run `pnpm backend:push` again. After a schema change, restart the studio: a running Vite can serve a stale shared module.
 - **The local backend holds the operator's own workspace** (Formstep's real accounts, drafts and keys), not only demo data. Never run `seed:reset`, `seed:fresh` or `pnpm seed` on it unless asked; change a schema with optional fields or a one-off migration (`docs/plan.md`, slices 30, 32, 36). `pnpm dev` pushes every save that typechecks.
 - **Docker down.** `open -a OrbStack`, wait for `docker info`, then `pnpm backend:up`.
-- **Crons by hand.** `npx convex run internal/schedule:writeDuePosts` writes tomorrow's posts (and runs the last check); `npx convex run internal/schedule:morningSweep` writes each account's brief and problem log. Read tables with `npx convex data <table> --order desc --limit N --format jsonl`.
+- **Crons by hand.** `npx convex run internal/schedule:listen` queues every active account's sweep; `npx convex run internal/notifications:morningDigest` queues the digests due this hour. Read tables with `npx convex data <table> --order desc --limit N --format jsonl`.
 - **Refusals.** An error the operator should read is thrown with `refusal()` from `packages/convex/src/lib/errors.ts`, and the studio shows it through `errorMessage` in `apps/studio/src/lib/errors.ts`. A plain `Error` reaches the screen as raw "[CONVEX M(...)] Server Error" text.
 - **Where the build stands.** `docs/plan.md` "Progress" lists the slices done and what each left for later. Update it with every slice. The slices are built in the main session, without Workflow runs, with `$cleanup` and the maintainability review after each, at the operator's request.
 
@@ -52,9 +52,9 @@ One branch, `main`. Commit there. No release flow yet: deploying is `pnpm --filt
 
 ## Architecture
 
-- `apps/studio` — the operator app. Vite React SPA (TanStack Router, Tailwind v4, React Compiler) served by a Cloudflare Worker in `worker/`. The worker also serves `/go/:slug` (tracked-link click + redirect).
-- `packages/convex` — backend, layered like Formstep: `core/` domain rules (pipeline, replies, planner, suggestions, attribution), `private/` operator queries and mutations, `internal/` agent actions and job dispatch, `public/` functions the worker calls, `providers/` adapters with mock and real implementations, `crons.ts`.
-- `packages/shared` — types and pure helpers used by the app, the worker and the backend (post status machine, UTM builder, provider contracts).
+- `apps/studio` — the operator app. Vite React SPA (TanStack Router, Tailwind v4, React Compiler), served as static assets by Cloudflare (`wrangler.toml`).
+- `packages/convex` — backend, layered like Formstep: `core/` domain rules (replies, switchers, comments, match, notifications, memory), `private/` operator queries and mutations, `internal/` agent actions and job dispatch, `providers/` adapters with mock and real implementations, `crons.ts`.
+- `packages/shared` — types and pure helpers used by the app and the backend (reply status machine, platform links, provider contracts).
 
 `core/` holds the domain rules; handlers call into it. Statuses are discriminated unions. Tests run on Vitest; `packages/convex` uses `convex-test`.
 

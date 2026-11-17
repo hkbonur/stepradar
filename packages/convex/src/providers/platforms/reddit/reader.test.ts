@@ -164,104 +164,10 @@ describe('the connected Reddit reader', () => {
         text: 'Which queue?',
         url: 'https://www.reddit.com/r/n8n/comments/abc/how_do_you_retry_a_webhook/def/?context=3',
         community: 'n8n',
-        likes: 0,
         at: NOW - 600_000,
       },
     ])
     expect(refreshes.count).toBe(1)
-  })
-
-  it("reads its items' scores and comments by fullname, and the account's karma", async () => {
-    stubReddit({
-      '/api/info?id=t3_abc,t1_def,t1_gone,t3_mod,t1_mod,t3_own&raw_json=1': {
-        data: {
-          children: [
-            {
-              kind: 't3',
-              data: {
-                name: 't3_abc',
-                title: 'How do you retry a webhook?',
-                selftext: '',
-                score: 42,
-                num_comments: 7,
-                created_utc: NOW / 1000,
-                subreddit: 'n8n',
-                permalink: '/r/n8n/comments/abc/x/',
-              },
-            },
-            {
-              kind: 't1',
-              data: {
-                name: 't1_def',
-                body: 'Cap the retries.',
-                score: 5,
-                created_utc: NOW / 1000,
-                parent_id: 't3_xyz',
-                subreddit: 'n8n',
-                permalink: '/r/n8n/comments/xyz/x/def/',
-              },
-            },
-            {
-              kind: 't3',
-              data: {
-                name: 't3_mod',
-                title: 'Try my tool',
-                selftext: '',
-                score: 1,
-                num_comments: 0,
-                created_utc: NOW / 1000,
-                subreddit: 'n8n',
-                permalink: '/r/n8n/comments/mod/x/',
-                removed_by_category: 'moderator',
-              },
-            },
-            {
-              kind: 't1',
-              data: {
-                name: 't1_mod',
-                body: '[removed]',
-                score: 1,
-                created_utc: NOW / 1000,
-                parent_id: 't3_xyz',
-                subreddit: 'n8n',
-                permalink: '/r/n8n/comments/xyz/x/mod/',
-              },
-            },
-            {
-              kind: 't3',
-              data: {
-                name: 't3_own',
-                title: 'Deleted it myself',
-                selftext: '',
-                score: 1,
-                num_comments: 0,
-                created_utc: NOW / 1000,
-                subreddit: 'n8n',
-                permalink: '/r/n8n/comments/own/x/',
-                removed_by_category: 'deleted',
-              },
-            },
-          ],
-        },
-      },
-      '/user/Nora_Builds/about?raw_json=1': { data: { link_karma: 120, comment_karma: 480 } },
-    })
-    const { counts, account } = redditReader({ refreshToken: 'grant' }, KEYS)
-    if (!counts || !account) throw new Error('a connected Reddit reader reads numbers')
-    const asked = ['t3_abc', 't1_def', 't1_gone', 't3_mod', 't1_mod', 't3_own'].map((externalId) => ({
-      externalId,
-      kind: externalId.startsWith('t3_') ? ('post' as const) : ('reply' as const),
-      postedAt: NOW,
-    }))
-    // Reddit counts no comments under a comment, and leaves out an item it no longer shows.
-    expect(await counts(asked)).toEqual([
-      { externalId: 't3_abc', counts: { platform: 'reddit', score: 42, replies: 7 } },
-      { externalId: 't1_def', counts: { platform: 'reddit', score: 5, replies: null } },
-      // Removed by the subreddit's moderators; one its author deleted is just gone.
-      { externalId: 't3_mod', removed: true },
-      { externalId: 't1_mod', removed: true },
-    ])
-    expect(await account('Nora_Builds')).toEqual({ platform: 'reddit', linkKarma: 120, commentKarma: 480 })
   })
 
   it('says the grant was revoked when Reddit no longer accepts it', async () => {

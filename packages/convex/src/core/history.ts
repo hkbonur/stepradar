@@ -19,7 +19,6 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { PostedLately } from '../providers/llm/types'
 import { openVoiceItem } from './checklist'
-import { postTextOf } from './posts'
 import { postedReplies } from './replies'
 
 /**
@@ -163,7 +162,7 @@ export async function newestOriginalsOf(ctx: Reader, accountId: Id<'accounts'>, 
     .take(limit)
 }
 
-/** The posts the writer imitates, most engaging first. setExamplePost keeps them to VOICE_EXAMPLES_MAX. */
+/** The posts marked as showing the voice best, most engaging first. setExamplePost keeps them to VOICE_EXAMPLES_MAX. */
 export async function examplePostsOf(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'accountPosts'>[]> {
   const examples = await ctx.db
     .query('accountPosts')
@@ -236,8 +235,8 @@ export function assertVoiceEdit(edit: VoiceEdit): VoiceEdit {
 
 /**
  * Marks or unmarks a post as an example. Unmarking always works; marking
- * refuses once the account has VOICE_EXAMPLES_MAX, so the writer's prompt
- * stays short.
+ * refuses once the account has VOICE_EXAMPLES_MAX, so the examples stay the
+ * few that show the voice best.
  */
 export async function setExamplePost(ctx: MutationCtx, accountPostId: Id<'accountPosts'>, example: boolean): Promise<void> {
   const post = await ctx.db.get(accountPostId)
@@ -284,30 +283,15 @@ export async function deleteHistoryPage(ctx: MutationCtx, accountId: Id<'account
 const POSTED_LATELY = 5
 
 /**
- * The account's last POSTED_LATELY posted replies or posts, newest first, in
- * the words that went out (the operator's, or the platform's once the match
- * found them), and their average edit share where one was kept.
+ * The account's last POSTED_LATELY posted replies, newest first, in the words
+ * that went out (the operator's, or the platform's once the match found
+ * them), and their average edit share where one was kept.
  */
-export async function postedLately(ctx: Reader, accountId: Id<'accounts'>, kind: 'reply' | 'post'): Promise<PostedLately> {
-  const rows =
-    kind === 'reply'
-      ? (await postedReplies(ctx, accountId)).map((reply) => ({
-          text: reply.text,
-          at: wentOutAt(reply),
-          editShare: reply.posted?.editShare,
-        }))
-      : (
-          await ctx.db
-            .query('posts')
-            .withIndex('by_account', (q) => q.eq('accountId', accountId))
-            .collect()
-        )
-          .filter((post) => post.status === 'posted' || post.status === 'measured')
-          .map((post) => ({ text: postTextOf(post), at: wentOutAt(post), editShare: post.posted?.editShare }))
-  const latest = rows.sort((a, b) => b.at - a.at).slice(0, POSTED_LATELY)
-  const shares = latest.flatMap(({ editShare }) => (editShare === undefined ? [] : [editShare]))
+export async function postedLately(ctx: Reader, accountId: Id<'accounts'>): Promise<PostedLately> {
+  const latest = (await postedReplies(ctx, accountId)).sort((a, b) => wentOutAt(b) - wentOutAt(a)).slice(0, POSTED_LATELY)
+  const shares = latest.flatMap((reply) => (reply.posted?.editShare === undefined ? [] : [reply.posted.editShare]))
   return {
-    texts: latest.map((row) => row.text),
+    texts: latest.map((reply) => reply.text),
     editShare: shares.length === 0 ? null : shares.reduce((sum, share) => sum + share, 0) / shares.length,
   }
 }

@@ -11,7 +11,7 @@ import {
   replyProblems,
   wentOutAt,
   searchFreshMs,
-  postsToMetCommunity,
+  listensInMetCommunities,
   placeOf,
   placeLabel,
   type DiscussionPost,
@@ -21,7 +21,7 @@ import {
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
-import { listens, replyBudget } from '../core/formats'
+import { listens, replyBudget } from '../core/budget'
 import { writerMemory, type WriterMemory } from '../core/memory'
 import {
   REPLY_WRITES_PER_RUN,
@@ -58,9 +58,8 @@ import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
 
 /**
- * Replies: the listener's sweep (the researcher), the writer's
- * replies, and the analyst's read of what posted replies brought back. The
- * rules are in core/replies.ts.
+ * Replies: the listener's sweep (the researcher), and the writer's replies,
+ * each read by the judge. The rules are in core/replies.ts.
  */
 
 /** How many threads one query of a sweep keeps over all its terms, the ones that move most first. */
@@ -120,11 +119,11 @@ export const listen = internalAction({
     const reader = actionReader(ctx, account, connection, keys)
     const search = reader.search
     if (!search) throw refusal(cannotRead(placeOf(account), 'search'))
-    const own = postsToMetCommunity(account.platform)
+    const own = listensInMetCommunities(account.platform)
       ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId })
       : []
     // A found thread is fresh for less long than a mention, so the search looks only that far back: older ones would crowd out what can be answered.
-    const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName, open: true as const }
+    const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName }
     // The pillars, then the sponsor's own name and what its profile adds: a thread that asks about the sponsor, names a
     // competitor or says a search term, found by no pillar (ADR 0007). Only the profile's names are said to the writer.
     const profile = profileSearchTerms(workspace.sponsorProfile)
@@ -253,7 +252,6 @@ interface WritingContext {
   week: { posted: number; named: number }
   /** The account's communities by name, with their rules as last read. */
   communities: Doc<'communities'>[]
-  directives: string[]
   memory: WriterMemory
   posted: PostedLately
   /**
@@ -274,10 +272,6 @@ export const writingContext = internalQuery({
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
     const workspace = await workspaceOf(ctx, account)
-    const directives = await ctx.db
-      .query('directives')
-      .withIndex('by_account_active', (q) => q.eq('accountId', account._id).eq('active', true))
-      .collect()
     const left = repliesLeft(replyBudget(account), await repliesDraftedToday(ctx, account, Date.now()))
     const waiting = (
       await ctx.db
@@ -317,9 +311,8 @@ export const writingContext = internalQuery({
         named: posted.filter(namedUnasked).length + naming.length,
       },
       communities: await communitiesOf(ctx, account._id),
-      directives: directives.map((directive) => directive.text),
-      memory: await writerMemory(ctx, account._id, workspace.sponsorName),
-      posted: await postedLately(ctx, account._id, 'reply'),
+      memory: await writerMemory(ctx, account._id),
+      posted: await postedLately(ctx, account._id),
       heard,
     }
   },
@@ -422,7 +415,6 @@ function briefFor(
     community: community === null ? null : { name: community.name, rules: community.rulesText },
     operatorAsked: reply.operatorAsked,
     memory: context.memory,
-    directives: context.directives,
     voice: voiceBriefOf(account),
     posted: context.posted,
     discussion,
@@ -469,12 +461,6 @@ async function judged(
 export const storeWrittenMutation = internalMutation({
   args: { replyId: v.id('replies'), written: writtenReplyValidator },
   handler: async (ctx, args) => storeWritten(ctx, args.replyId, args.written, Date.now()),
-})
-
-/** A signal by its id, for the reply the operator asks for on it (private/replies.ts `answerSignal`); null once it aged out. */
-export const signalOf = internalQuery({
-  args: { signalId: v.id('signals') },
-  handler: async (ctx, args): Promise<Doc<'signals'> | null> => ctx.db.get(args.signalId),
 })
 
 export const storePastedMutation = internalMutation({

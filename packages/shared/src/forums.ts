@@ -43,7 +43,7 @@ export function forumAddress(typed: string): ForumAddress {
   return { kind: 'origin', origin: url.origin }
 }
 
-/** A forum's host, as a referring domain and a link's utm_medium name it: community.n8n.io. */
+/** A forum's host, which names a forum the setup has no title for: community.n8n.io. */
 export function forumHost(forum: Pick<Forum, 'origin'>): string {
   return new URL(forum.origin).host
 }

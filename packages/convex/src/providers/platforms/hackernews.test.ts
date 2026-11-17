@@ -40,29 +40,6 @@ describe('the Hacker News reader', () => {
     vi.unstubAllGlobals()
   })
 
-  it("reads a story's points and comments, a comment's answers, and the account's karma, leaving out what was removed", async () => {
-    stubFirebase({
-      'user/nora_demo': { id: 'nora_demo', karma: 310 },
-      'item/41': STORY,
-      'item/42': { ...COMMENT, kids: [46, 47] },
-      'item/40': { id: 40, type: 'comment', time: NOW / 1000 - 9000, deleted: true },
-      'item/39': { id: 39, type: 'story', time: NOW / 1000 - 9900, title: 'Show HN: Mine', dead: true },
-    })
-    const { counts, account } = hackerNewsReader
-    if (!counts || !account) throw new Error('the Hacker News reader reads numbers')
-    const asked = (['41', '42', '40', '39'] as const).map(
-      (externalId) => ({ externalId, kind: externalId === '42' ? 'reply' : 'post', postedAt: NOW }) as const
-    )
-    expect(await counts(asked)).toEqual([
-      { externalId: '41', counts: { platform: 'hackernews', score: 57, replies: 12 } },
-      // Hacker News shows no comment's score.
-      { externalId: '42', counts: { platform: 'hackernews', score: null, replies: 2 } },
-      // Killed by moderators or flags: removed. One its author deleted is just gone.
-      { externalId: '39', removed: true },
-    ])
-    expect(await account('nora_demo')).toEqual({ platform: 'hackernews', karma: 310 })
-  })
-
   it("reads the account's newest stories and comments as its history, leaving out what was removed", async () => {
     stubFirebase({
       'user/nora_demo': { id: 'nora_demo', karma: 310, submitted: [41, 42, 40, 39] },
@@ -138,7 +115,6 @@ describe('the Hacker News reader', () => {
         text: 'Which queue is that?',
         url: 'https://news.ycombinator.com/item?id=43',
         community: 'Hacker News',
-        likes: 0,
         at: NOW - 600_000,
       },
     ])

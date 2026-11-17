@@ -208,9 +208,9 @@ export function ReplyEditor(props: {
       </div>
       {/* The actions, on their own band: open and copy at the left, then say it went out. */}
       <div className="card-band space-y-2">
-        {/* Opened two days ago and not found (shared asksForLink): the link is how it gets measured. */}
+        {/* Opened two days ago and not found (shared asksForLink): the link is how the comments under it are read. */}
         {props.reply.asksForLink && (
-          <p className="text-xs text-ash">Posted it already? Paste its link and say so, so it can be measured.</p>
+          <p className="text-xs text-ash">Posted it already? Paste its link and say so, so the comments under it come back.</p>
         )}
         <div className="flex flex-wrap items-start gap-2">
           <ExternalLinkButton href={props.reply.thread.url} size="sm" variant="ghost" onClick={stampOpened}>

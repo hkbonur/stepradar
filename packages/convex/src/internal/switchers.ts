@@ -38,10 +38,6 @@ export const messageBrief = internalQuery({
     const account = await ctx.db.get(switcher.accountId)
     if (account === null) throw new Error(`switcher ${switcher._id} has no account`)
     const workspace = await workspaceOf(ctx, account)
-    const directives = await ctx.db
-      .query('directives')
-      .withIndex('by_account_active', (q) => q.eq('accountId', account._id).eq('active', true))
-      .collect()
     return {
       account: accountBriefOf(account),
       platform: account.platform,
@@ -50,8 +46,7 @@ export const messageBrief = internalQuery({
       sponsorName: workspace.sponsorName,
       sponsorPitch: workspace.sponsorPitch,
       affiliationLine: account.affiliationLine,
-      memory: await writerMemory(ctx, account._id, workspace.sponsorName),
-      directives: directives.map((directive) => directive.text),
+      memory: await writerMemory(ctx, account._id),
       voice: voiceBriefOf(account),
       problems: [],
     }

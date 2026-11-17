@@ -1,115 +1,19 @@
 import { v } from 'convex/values'
-import { voiceStatsOf, type ItemCounts } from '@stepradar/shared'
+import { voiceStatsOf } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
-import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
+import { internalAction, internalMutation, internalQuery } from '../_generated/server'
 import { accountCountsOf, examplePostsOf, newestOriginalsOf, topOriginalsOf, voiceSampleOf } from '../core/history'
-import {
-  closeMeasured as closeMeasuredRule,
-  itemsToMeasure,
-  storeNumbers as storeNumbersRule,
-  type ItemRef,
-  type ToMeasure,
-} from '../core/measure'
-import { reviewStrategy as reviewStrategyRule, type ReviewOutcome } from '../core/strategy'
 import { accountBriefOf } from '../core/accounts'
 import { closeItemsWith } from '../core/checklist'
-import { providersMode } from '../lib/env'
-import type { PlatformReader } from '../providers/platforms'
 import { llmProvider, type AccountPostSample } from '../providers/llm'
-import { accountReachValidator, itemCountsValidator, itemRefValidator, voiceValidator } from '../lib/validators'
-import { actionReader } from './connections'
+import { voiceValidator } from '../lib/validators'
 
 /**
- * The analyst (CONTEXT.md, "Agent"): reads the numbers, closes measured posts, reviews the strategy and learns
- * the voice. A thrown error fails the job in dispatch.ts.
+ * The analyst (CONTEXT.md, "Agent"): learns the account's voice from its
+ * imported posts. The match is its too (internal/match.ts). A thrown error
+ * fails the job in dispatch.ts.
  */
-
-/**
- * The analyst's read of an account's numbers: each post and reply in its
- * measurement window (core/measure.ts) and the account's karma or followers
- * through its reader, then closes the items past their window. A reader
- * that cannot read numbers leaves them to the operator, and the pull closes
- * all the same.
- */
-export const pullMetrics = internalAction({
-  args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<{ counted: number; removed: number; measured: { posts: number; replies: number } }> => {
-    const accountId = args.accountId
-    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const reader = actionReader(ctx, account, connection, keys)
-    const mock = providersMode() === 'mock'
-    const { numbers, removed } = await readNumbers(ctx, account, reader)
-    const reach = reader.account ? await reader.account(account.handle) : null
-    await ctx.runMutation(internal.internal.analyst.storeNumbers, { accountId, numbers, removed, reach, mock })
-    const measured = await ctx.runMutation(internal.internal.analyst.closeMeasured, { accountId })
-    return { counted: numbers.length, removed: removed.length, measured }
-  },
-})
-
-/**
- * The numbers of the account's items in their window, each paired with its
- * post or reply, and the ones their community removed; an item its platform
- * no longer shows has neither.
- */
-async function readNumbers(
-  ctx: ActionCtx,
-  account: Doc<'accounts'>,
-  reader: PlatformReader
-): Promise<{ numbers: { item: ItemRef; counts: ItemCounts }[]; removed: ItemRef[] }> {
-  const read = { numbers: [] as { item: ItemRef; counts: ItemCounts }[], removed: [] as ItemRef[] }
-  if (!reader.counts) return read
-  const items = await ctx.runQuery(internal.internal.analyst.toMeasure, { accountId: account._id })
-  if (items.length === 0) return read
-  for (const counted of await reader.counts(items.map(({ item, externalId, postedAt }) => ({ externalId, kind: item.kind, postedAt })))) {
-    const asked = items.filter((item) => item.externalId === counted.externalId)
-    if (asked.length === 0) throw new Error(`the ${account.platform} reader counted ${counted.externalId}, which it was not asked for`)
-    for (const { item } of asked) {
-      if ('removed' in counted) read.removed.push(item)
-      else read.numbers.push({ item, counts: counted.counts })
-    }
-  }
-  return read
-}
-
-export const toMeasure = internalQuery({
-  args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<ToMeasure[]> => itemsToMeasure(ctx, args.accountId, Date.now()),
-})
-
-export const storeNumbers = internalMutation({
-  args: {
-    accountId: v.id('accounts'),
-    numbers: v.array(v.object({ item: itemRefValidator, counts: itemCountsValidator })),
-    removed: v.array(itemRefValidator),
-    reach: v.union(accountReachValidator, v.null()),
-    mock: v.boolean(),
-  },
-  handler: async (ctx, args) => storeNumbersRule(ctx, args.accountId, args, Date.now()),
-})
-
-/** Posts and replies past their measurement window become measured (core/measure.ts). */
-export const closeMeasured = internalMutation({
-  args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<{ posts: number; replies: number }> => closeMeasuredRule(ctx, args.accountId, Date.now()),
-})
-
-/**
- * The weekly strategy review (docs/plan.md, v0.2 item 8). Every rule it
- * applies is deterministic code in core `reviewStrategy` (pillar weights,
- * community weights), so the review calls no model and runs in one mutation:
- * its changes, journal entries and chat message land together or not at all.
- * The outcome is the job's result.
- */
-export const reviewStrategy = internalMutation({
-  args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<ReviewOutcome> => {
-    const account = await ctx.db.get(args.accountId)
-    if (!account) throw new Error(`account ${args.accountId} not found`)
-    return reviewStrategyRule(ctx, account, Date.now())
-  },
-})
 
 /** How many of the account's most engaging originals the analyst marks as examples when it learns the voice. */
 const LEARNED_EXAMPLES = 5

@@ -83,7 +83,7 @@ export function ProductFields(props: {
           autoComplete="organization"
         />
       </Field>
-      <Field label="Website" hint="Where tracked links send readers.">
+      <Field label="Website" hint="The writer reads it to propose your product's profile.">
         <Input
           name="sponsorUrl"
           value={props.value.sponsorUrl}

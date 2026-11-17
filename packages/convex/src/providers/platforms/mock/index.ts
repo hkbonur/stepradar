@@ -1,6 +1,6 @@
 import type { PlatformPlace } from '@stepradar/shared'
 import { mockXHistory } from './history'
-import { mockAccount, mockComments, mockCounts } from './items'
+import { mockComments } from './items'
 import { mockMentions, mockXSearch } from './listen'
 import { mockSearch } from './search'
 import type { ActivityQuery, HeardMention, MentionsQuery, PlatformReader, ReaderConnection } from '../types'
@@ -46,14 +46,13 @@ const activity = async (query: ActivityQuery) => mockXHistory(query).filter((pos
 /**
  * Each platform's mock reader, deterministic from its inputs. A mock reads
  * what its platform's real reader reads: Hacker News searches and reads the
- * account's posts, their comments, their numbers and its karma; Reddit
- * searches, and reads the account, its mentions and its karma among them,
- * once it is connected (in mock mode Connect needs no keys); X searches,
- * hears its mentions, reads its history, its numbers and its followers as
- * its API reader will once its tier is chosen; a Discourse forum searches,
- * and reads the account, its comments, its numbers and its likes; LinkedIn,
- * which has no read API, and a forum on other software read nothing, so
- * their steps are manual in mock mode too.
+ * account's posts and their comments; Reddit searches, and reads the account
+ * and its mentions once it is connected (in mock mode Connect needs no
+ * keys); X searches, hears its mentions and reads its history as its API
+ * reader will once its tier is chosen; a Discourse forum searches, and reads
+ * the account and its comments; LinkedIn, which has no read API, and a forum
+ * on other software read nothing, so their steps are manual in mock mode
+ * too.
  */
 export function mockReader(place: PlatformPlace, connection: ReaderConnection | null): PlatformReader {
   switch (place.platform) {
@@ -67,8 +66,6 @@ export function mockReader(place: PlatformPlace, connection: ReaderConnection | 
             mentions: mockRedditMentions,
             activity,
             comments: mockComments(place),
-            counts: mockCounts(place.platform),
-            account: mockAccount(place.platform),
             rules: mockRedditRules,
           }
     case 'hackernews':
@@ -78,8 +75,6 @@ export function mockReader(place: PlatformPlace, connection: ReaderConnection | 
         search: mockSearch('hackernews'),
         activity,
         comments: mockComments(place),
-        counts: mockCounts(place.platform),
-        account: mockAccount(place.platform),
         rules: async () => HN_GUIDELINES,
       }
     case 'x':
@@ -90,8 +85,6 @@ export function mockReader(place: PlatformPlace, connection: ReaderConnection | 
         mentions: mockMentions,
         activity,
         comments: mockComments(place),
-        counts: mockCounts(place.platform),
-        account: mockAccount(place.platform),
       }
     case 'linkedin':
       return { platform: place.platform, name: 'mock' }
@@ -103,8 +96,6 @@ export function mockReader(place: PlatformPlace, connection: ReaderConnection | 
         search: mockSearch('forum'),
         activity,
         comments: mockComments(place),
-        counts: mockCounts(place.platform),
-        account: mockAccount(place.platform),
         rules: mockForumRules,
         // A mock topic is in the forum's first category.
         community: async () => 'Questions',

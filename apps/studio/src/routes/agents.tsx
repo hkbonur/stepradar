@@ -144,9 +144,8 @@ function JobGroup(props: { title: string; count?: number; children: React.ReactN
 }
 
 /**
- * What a job is and whom it serves: the kind, the account, the post it
- * works on, and the brief a chat task came with. `strong` draws a running job
- * at full weight; queued and finished ones stay a step quieter.
+ * What a job is and whom it serves: the kind and the account. `strong` draws
+ * a running job at full weight; queued and finished ones stay a step quieter.
  */
 function JobSummary(props: { job: JobRow; roster: Roster; strong?: boolean; children?: React.ReactNode }) {
   const job = props.job
@@ -169,16 +168,6 @@ function JobSummary(props: { job: JobRow; roster: Roster; strong?: boolean; chil
             </span>
           )}
         </p>
-        {job.post !== null && (
-          <Link
-            to="/posts/$postId"
-            params={{ postId: job.post._id }}
-            className="line-clamp-1 text-xs text-graphite hover:text-ink hover:underline"
-          >
-            {job.post.title}
-          </Link>
-        )}
-        {job.brief !== null && <p className="line-clamp-2 text-xs text-ash">“{job.brief}”</p>}
         {props.children}
       </div>
     </div>

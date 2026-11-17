@@ -8,12 +8,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint:check": "oxlint ./src ./worker",
-    "lint:fix": "oxlint --fix ./src ./worker",
+    "lint:check": "oxlint ./src",
+    "lint:fix": "oxlint --fix ./src",
     "gen:routes": "node --experimental-strip-types scripts/gen-route-tree.ts",
-    "tsc:check": "pnpm gen:routes && tsc --noEmit && tsc --noEmit -p ./worker/tsconfig.json",
-    "format:fix": "oxfmt --config ../../.oxfmtrc.json --write ./src ./worker",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check ./src ./worker",
+    "tsc:check": "pnpm gen:routes && tsc --noEmit",
+    "format:fix": "oxfmt --config ../../.oxfmtrc.json --write ./src",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check ./src",
     "predeploy": "pnpm build",
     "deploy": "wrangler deploy"
   },
@@ -32,7 +32,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20260917.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/router-generator": "1.167.38",
     "@tanstack/router-plugin": "^1.168.40",

@@ -1,10 +1,8 @@
-import { POST_PHASES, draftRank } from '@stepradar/shared'
+import { draftRank } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
-import { calendarPostOf, type CalendarPost } from './calendar'
-import { dayKey } from './dates'
-import { listens } from './formats'
+import { listens } from './budget'
 import { NEXT_STEPS_SHOWN, nextSteps, nextStepsInput } from './steps'
 import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
 import { waitingSwitchers } from './switchers'
@@ -14,8 +12,8 @@ import { waitingSwitchers } from './switchers'
  * does next, in order. The comments that wait for an answer, the ones
  * closest to going cold first, each with its answer; the other reply drafts
  * that deserve the next minute most (shared `draftRank`); the people
- * stuck with a competitor (core/switchers.ts); the posts due today; the failures and the checklist. The next steps join with the
- * strategy (slice 10).
+ * stuck with a competitor (core/switchers.ts); the next steps; and the
+ * checklist.
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -44,7 +42,6 @@ export async function todayView(ctx: Reader, now: number) {
   const accounts = await ctx.db.query('accounts').collect()
   const waiting: { comment: Doc<'comments'>; account: Doc<'accounts'>; answer: Doc<'replies'> | null }[] = []
   const drafts: Doc<'replies'>[] = []
-  const due: CalendarPost[] = []
   for (const account of accounts) {
     const comments = await ctx.db
       .query('comments')
@@ -58,12 +55,6 @@ export async function todayView(ctx: Reader, now: number) {
       waiting.push({ comment, account, answer })
     }
     drafts.push(...(await repliesWithStatus(ctx, account._id, 'draft')))
-    const today = await ctx.db
-      .query('posts')
-      .withIndex('by_account_day', (q) => q.eq('accountId', account._id).eq('plannedFor', dayKey(now, account.timezone)))
-      .collect()
-    // Due today and still the operator's to do: an idea, a draft, or a failed post.
-    for (const post of today) if (POST_PHASES[post.status] === 'open') due.push(await calendarPostOf(ctx, post, account))
   }
 
   // Every draft shows once: an answer with its comment, the rest in the list.
@@ -89,31 +80,20 @@ export async function todayView(ctx: Reader, now: number) {
     })
     .sort((a, b) => b.rank - a.rank)
 
-  const failed: CalendarPost[] = []
-  for (const post of await ctx.db
-    .query('posts')
-    .withIndex('by_status', (q) => q.eq('status', 'failed'))
-    .collect()) {
-    const account = byId.get(post.accountId)
-    if (account && !due.some((row) => row._id === post._id)) failed.push(await calendarPostOf(ctx, post, account))
-  }
   const checklist = await ctx.db
     .query('checklistItems')
     .withIndex('by_status', (q) => q.eq('status', 'open'))
     .collect()
 
-  due.sort((a, b) => a.scheduledAt - b.scheduledAt)
   return {
     comments: { shown: comments.slice(0, COMMENTS_SHOWN), total: comments.length },
     drafts: { shown: ranked.slice(0, DRAFTS_SHOWN), total: ranked.length },
     // The people stuck with a competitor, for the operator to write to (ADR 0007).
     switchers: await waitingSwitchers(ctx),
-    due,
     // What to do next, by the rules (core/steps.ts), a link away: the comments step is left out, since Today lists them itself.
-    nextSteps: nextSteps(await nextStepsInput(ctx, accounts, now), now)
+    nextSteps: nextSteps(await nextStepsInput(ctx, accounts), now)
       .filter((step) => step.kind !== 'comments')
       .slice(0, NEXT_STEPS_SHOWN),
-    failed,
     // The count, and the oldest item's title, so the alert says what kind of step waits.
     checklist: { total: checklist.length, oldest: oldestTitle(checklist) },
   }

@@ -1,5 +1,4 @@
 import { v } from 'convex/values'
-import { placeOf, type Forum } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import { internalMutation, internalQuery } from '../_generated/server'
 import { internal } from '../_generated/api'
@@ -14,23 +13,6 @@ import type { ReaderConnection } from '../providers/platforms'
  * history the scheduler runs. A read or write only one module needs lives in
  * that module. Domain rules stay in core/.
  */
-
-/** The workspace's forums, each once: what every niche search reads, and where a forum's visitors come from. */
-export const forums = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<Forum[]> => {
-    const accounts = await ctx.db
-      .query('accounts')
-      .withIndex('by_platform', (q) => q.eq('platform', 'forum'))
-      .collect()
-    const byOrigin = new Map<string, Forum>()
-    for (const account of accounts) {
-      const place = placeOf(account)
-      if (place.platform === 'forum') byOrigin.set(place.forum.origin, place.forum)
-    }
-    return [...byOrigin.values()]
-  },
-})
 
 export const getAccount = internalQuery({
   args: { accountId: v.id('accounts') },

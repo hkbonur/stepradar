@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, formatCount, formatDateTime, formatElapsed, formatHour, formatNumber, languageName, plural, weekStart } from './format'
+import { formatCount, formatDateTime, formatElapsed, formatHour, languageName, plural } from './format'
 
 describe('format', () => {
-  it('shortens counts the way a report reads them', () => {
+  it('shortens counts to a few characters', () => {
     expect(formatCount(950)).toBe('950')
     expect(formatCount(1_240)).toBe('1.2k')
     expect(formatCount(12_400)).toBe('12k')
@@ -13,17 +13,9 @@ describe('format', () => {
     expect(plural(0, 'post', 'posts')).toBe('posts')
     expect(plural(2, 'reply', 'replies')).toBe('replies')
   })
-  it('shows evidence numbers with at most three decimals', () => {
-    expect(formatNumber(0.02134).replace(/\D/g, '')).toBe('0021')
-    expect(formatNumber(4200).replace(/\D/g, '')).toBe('4200')
-  })
-  it('writes a publish hour with two digits and no minutes', () => {
+  it('writes an hour with two digits and no minutes', () => {
     expect(formatHour(9)).toBe('09:00')
     expect(formatHour(16)).toBe('16:00')
-  })
-  it('finds Monday and walks days across a month end', () => {
-    expect(weekStart('2026-10-09')).toBe('2026-10-05')
-    expect(addDays('2026-10-30', 3)).toBe('2026-11-02')
   })
   it('reads a moment on the clock of the time zone it is given', () => {
     const at = Date.UTC(2026, 9, 14, 14, 0)

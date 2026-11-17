@@ -3,7 +3,7 @@ import { ErrorLine } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 
-/** A request that queues work for an agent (Plan this week, Poll signals): busy while it is out, then what it queued or why it was refused. */
+/** A request that changes an account or queues work for an agent (Pause, Resume): busy while it is out, then what it did or why it was refused. */
 export type QueuedAction<Key extends string> =
   | { status: 'idle' }
   | { status: 'busy'; key: Key }

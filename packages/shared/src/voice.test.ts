@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { countVoice, voiceEditProblems, voiceSampleSize, voiceStats, voiceStatsOf, VOICE_TRAITS_MAX } from './voice'
+import {
+  countVoice,
+  postLengthOf,
+  SHORT_POST_MAX,
+  voiceEditProblems,
+  voiceSampleSize,
+  voiceStats,
+  voiceStatsOf,
+  VOICE_TRAITS_MAX,
+} from './voice'
 
 const short = (text: string) => ({ parts: [text], isReply: false })
 const medium = (text: string) => ({ parts: [`${text} ${'and more words to fill the post. '.repeat(4)}`], isReply: false })
@@ -89,5 +98,22 @@ describe('voiceEditProblems', () => {
     expect(voiceEditProblems({ ...edit, traits: Array.from({ length: VOICE_TRAITS_MAX + 1 }, () => 'Trait') })).toEqual([
       { field: 'traits', message: 'A voice has 1 to 8 traits.' },
     ])
+  })
+})
+
+describe('postLengthOf', () => {
+  const link = 'https://formstep.io/a/very/long/path/that/x/weighs/as/twenty/three'
+  it('calls one part of at most 100 a one-liner, as X counts it', () => {
+    expect(postLengthOf(['a'.repeat(SHORT_POST_MAX)])).toBe('short')
+    expect(postLengthOf(['a'.repeat(SHORT_POST_MAX + 1)])).toBe('medium')
+    // A link weighs 23, however long it is.
+    expect(postLengthOf([`${'a'.repeat(76)} ${link}`])).toBe('short')
+    expect(postLengthOf([`${'a'.repeat(77)} ${link}`])).toBe('medium')
+  })
+  it('calls more than one part a thread, however short the parts', () => {
+    expect(postLengthOf(['One.', 'Two.'])).toBe('long')
+  })
+  it('throws on a post without parts', () => {
+    expect(() => postLengthOf([])).toThrow('at least one part')
   })
 })

@@ -2,7 +2,6 @@ import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
 import { accountRefOf } from '../core/accounts'
 import { ticksOffByHand } from '@stepradar/shared'
-import { lookedAt } from '../core/communities'
 import { refusal } from '../lib/errors'
 
 export const list = query({
@@ -34,9 +33,6 @@ export const complete = mutation({
     if (!item) throw new Error('checklist item not found')
     if (item.status === 'done') return
     if (!ticksOffByHand(item)) throw refusal('Connect the account to tick this off; it closes once the account is connected.')
-    const now = Date.now()
-    await ctx.db.patch(item._id, { status: 'done', doneAt: now })
-    // A removal's item: the operator looked, so the community is taken back.
-    if (item.communityId !== undefined) await lookedAt(ctx, item.communityId)
+    await ctx.db.patch(item._id, { status: 'done', doneAt: Date.now() })
   },
 })

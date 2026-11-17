@@ -109,7 +109,7 @@ export const updateVoice = mutation({
   },
 })
 
-/** Mark or unmark an imported post as an example the writer imitates. */
+/** Mark or unmark an imported post as an example of the account's voice. */
 export const setExample = mutation({
   args: { accountPostId: v.id('accountPosts'), example: v.boolean() },
   handler: async (ctx, args) => setExamplePost(ctx, args.accountPostId, args.example),

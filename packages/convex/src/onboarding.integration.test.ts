@@ -1,10 +1,8 @@
-import { DEFAULT_FORMATS, emptySponsorProfile, type AccountIdentity, type AccountProposal } from '@stepradar/shared'
+import { REPLIES_PER_DAY_DEFAULT, emptySponsorProfile, type AccountIdentity, type AccountProposal } from '@stepradar/shared'
 import type { FunctionArgs } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
-import { addDays, dayKey, weekStart } from './core/dates'
-import { noReadableCommunity } from './core/planner'
 import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -31,7 +29,7 @@ const PRODUCT = {
 }
 
 function createArgs(identity: AccountIdentity, proposal: AccountProposal): CreateArgs {
-  return { ...identity, ...proposal, ...DEFAULT_FORMATS[identity.platform], sponsorDial: 0.3, timezone: TIMEZONE }
+  return { ...identity, ...proposal, repliesPerDay: REPLIES_PER_DAY_DEFAULT, sponsorDial: 0.3, timezone: TIMEZONE }
 }
 
 /** A backend past the first-run setup: the product is named, no account yet. */
@@ -120,7 +118,7 @@ afterEach(() => {
 })
 
 describe('onboarding', () => {
-  it('builds an account once the product is set up, and plans no post until the operator asks', async () => {
+  it('builds an account once the product is set up, with the reply budget it was given', async () => {
     const t = await withProduct()
     expect(await roster(t)).toEqual([])
 
@@ -135,53 +133,34 @@ describe('onboarding', () => {
       name: 'Nora',
       handle: 'nora_notion',
       audience: 'freelance designers',
-      sponsorRampPosts: 10,
-      ...DEFAULT_FORMATS.x,
+      repliesPerDay: REPLIES_PER_DAY_DEFAULT,
     })
-    // No post is planned on its own (ADR 0006): the week is planned when the operator asks, from today on.
-    expect(page?.posts).toEqual([])
-    await t.mutation(api.private.accounts.planWeek, { accountId })
-    await t.finishAllScheduledFunctions(() => {})
-    const today = dayKey(Date.now(), TIMEZONE)
-    const posts = (await t.query(api.private.accounts.get, { accountId }))?.posts ?? []
-    expect(posts.length).toBeGreaterThan(0)
-    expect(posts.every((post) => post.plannedFor >= today && post.plannedFor <= addDays(weekStart(today), 6))).toBe(true)
+    // Nothing is queued for a new account until a cron or the operator asks.
+    expect(page?.jobs).toEqual([])
   })
 
   it('deletes an account with everything kept of it, page by page, and leaves the others', async () => {
     const t = await withProduct()
     const { accountId } = await proposeAndCreate(t, NORA)
     const other = await t.run((ctx) => insertAccount(ctx, { handle: 'kept' }))
-    await t.mutation(api.private.accounts.planWeek, { accountId })
+    await t.mutation(api.private.replies.listenNow, { accountId })
     await t.finishAllScheduledFunctions(() => {})
     await t.run(async (ctx) => {
       for (let index = 0; index < 450; index += 1) {
-        await ctx.db.insert('signals', {
-          accountId,
-          source: 'search',
-          externalId: `term ${index}`,
-          title: `term ${index}`,
-          url: 'https://example.com',
-          summary: '',
-          score: 1,
-          topics: [],
-          status: 'new',
-          foundAt: Date.now(),
-          mock: true,
-        })
+        await ctx.db.insert('memories', { accountId, kind: 'fact', text: `Fact ${index}.`, status: 'active', createdAt: Date.now() })
       }
     })
     await t.mutation(api.private.accounts.remove, { accountId })
     await t.finishAllScheduledFunctions(() => {})
     const left = await t.run(async (ctx) => ({
       account: await ctx.db.get(accountId),
-      posts: (await ctx.db.query('posts').collect()).filter((row) => row.accountId === accountId).length,
-      signals: (await ctx.db.query('signals').collect()).filter((row) => row.accountId === accountId).length,
+      replies: (await ctx.db.query('replies').collect()).filter((row) => row.accountId === accountId).length,
+      memories: (await ctx.db.query('memories').collect()).filter((row) => row.accountId === accountId).length,
       checklist: (await ctx.db.query('checklistItems').collect()).filter((row) => row.accountId === accountId).length,
       jobs: (await ctx.db.query('jobs').collect()).filter((row) => row.accountId === accountId).length,
       other: await ctx.db.get(other._id),
     }))
-    expect(left).toMatchObject({ account: null, posts: 0, signals: 0, checklist: 0, jobs: 0 })
+    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, checklist: 0, jobs: 0 })
     expect(left.other).not.toBeNull()
     await expect(t.mutation(api.private.accounts.remove, { accountId })).rejects.toThrow('This account is already deleted.')
   })
@@ -205,7 +184,7 @@ describe('onboarding', () => {
     // The same handle on Hacker News is another account, and Hacker News reads a username as it is spelled, so it keeps its case.
     const accountId = await t.mutation(api.private.onboarding.create, createArgs(hackerNews, proposal))
     const page = await t.query(api.private.accounts.get, { accountId })
-    expect(page?.account).toMatchObject({ handle: 'Nora_Notion', ...DEFAULT_FORMATS.hackernews })
+    expect(page?.account).toMatchObject({ handle: 'Nora_Notion', platform: 'hackernews' })
     expect((await roster(t)).map((account) => [account.platform, account.handle])).toEqual([
       ['x', 'nora_notion'],
       ['hackernews', 'Nora_Notion'],
@@ -246,25 +225,14 @@ describe('onboarding', () => {
     const { accountId } = await proposeAndCreate(t, NORA)
     const account = await t.run((ctx) => ctx.db.get(accountId))
     if (!account) throw new Error('the account was not made')
-    const { name, niche, audience, tone, bible, affiliationLine, pillars, publishHour, cadence, sponsorDial, sponsorRampPosts, timezone } =
-      account
-    const settings = {
-      name,
-      niche,
-      audience,
-      tone,
-      bible,
-      affiliationLine,
-      pillars,
-      publishHour,
-      cadence,
-      sponsorDial,
-      sponsorRampPosts,
-      timezone,
-    }
+    const { name, niche, audience, tone, bible, affiliationLine, pillars, sponsorDial, repliesPerDay, timezone } = account
+    const settings = { name, niche, audience, tone, bible, affiliationLine, pillars, sponsorDial, repliesPerDay, timezone }
     await t.mutation(api.private.accounts.update, { accountId, ...settings, bio: 'Help for Notion builders with client portals.' })
     const [item] = (await t.query(api.private.checklist.list, {})).filter((row) => row.title.startsWith('Put the bio'))
-    expect(item?.why).toContain('Its bio: "Help for Notion builders with client portals." Its link')
+    expect(item?.why).toContain('Its bio: "Help for Notion builders with client portals."')
+    await expect(t.mutation(api.private.accounts.update, { accountId, ...settings, bio: account.bio, repliesPerDay: 21 })).rejects.toThrow(
+      'Replies per day is 0 to 20.'
+    )
   })
 
   it("opens a new account's first checklist items: its bio for its profile, and its voice where its posts can come in, done once learned", async () => {
@@ -276,12 +244,8 @@ describe('onboarding', () => {
         .map(({ title, why, action }) => ({ title, why, action }))
     expect(await openItems()).toEqual([
       {
-        title: 'Put the bio and its link on the profile of @nora_notion',
-        why: expect.stringMatching(
-          new RegExp(
-            `^People who read a reply or a post open the profile next\\. Its bio: "${proposal.bio}" Its link, so the visits the profile brings count for the account: http://localhost:3300/go/[a-z0-9]+$`
-          )
-        ),
+        title: 'Put the bio on the profile of @nora_notion',
+        why: `People who read a reply open the profile next. Its bio: "${proposal.bio}"`,
         action: { kind: 'visit', url: 'https://x.com/settings/profile' },
       },
       {
@@ -295,13 +259,13 @@ describe('onboarding', () => {
     await t.finishAllScheduledFunctions(() => {})
     await t.mutation(api.private.history.learnVoice, { accountId })
     await t.finishAllScheduledFunctions(() => {})
-    expect((await openItems()).map((item) => item.title)).toEqual(['Put the bio and its link on the profile of @nora_notion'])
+    expect((await openItems()).map((item) => item.title)).toEqual(['Put the bio on the profile of @nora_notion'])
     // Clear history takes the voice with the posts, so the checklist asks for it again.
     await t.mutation(api.private.history.clearHistory, { accountId })
     await t.finishAllScheduledFunctions(() => {})
     expect((await openItems()).map((item) => item.title)).toEqual([
       'Teach the writer the voice of @nora_notion',
-      'Put the bio and its link on the profile of @nora_notion',
+      'Put the bio on the profile of @nora_notion',
     ])
 
     // A forum Stepradar cannot read: its posts never come in, and its profile page is not known.
@@ -309,13 +273,8 @@ describe('onboarding', () => {
     const onZapier = await proposeAndCreate(t, { ...NORA, platform: 'forum', forum: zapier, handle: 'Nora Notes' })
     const zapierItems = (await t.query(api.private.checklist.list, {})).filter((item) => item.accountId === onZapier.accountId)
     expect(zapierItems.map(({ title, action }) => ({ title, action }))).toEqual([
-      { title: 'Put the bio and its link on the profile of @Nora Notes on Zapier Community', action: undefined },
+      { title: 'Put the bio on the profile of @Nora Notes on Zapier Community', action: undefined },
     ])
-    // Nor are its categories read, so it plans no post, ever, and says so.
-    expect(await t.query(api.private.accounts.get, { accountId: onZapier.accountId })).toMatchObject({
-      posts: [],
-      planWaits: noReadableCommunity('Zapier Community'),
-    })
   })
 
   it('says which key is missing in real mode before the writer proposes, in words the studio shows', async () => {

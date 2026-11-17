@@ -5,7 +5,7 @@ import type { Doc } from './_generated/dataModel'
 import { instantAt } from './core/dates'
 import { queueNotification } from './core/notifications'
 import { mockComments } from './providers/platforms/mock/items'
-import { TIMEZONE, insertAccount, insertPost, insertPostedReply } from '../test/fixtures'
+import { HEARD_FIT, TIMEZONE, insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 vi.mock('./providers/platforms/mock/items', async (importOriginal) => {
@@ -49,7 +49,7 @@ afterEach(() => {
 
 async function withComments(t: Test, ages: number[]): Promise<Doc<'accounts'>> {
   const account = await t.run((ctx) => insertAccount(ctx))
-  const replyId = await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: NOW - HOUR, impressions: 0, follows: 0 }))
+  const replyId = await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: NOW - HOUR }))
   const posted = (await t.run((ctx) => ctx.db.get(replyId)))?.posted
   if (posted?.kind !== 'linked') throw new Error('the posted reply has no id')
   const parentId = posted.externalId
@@ -96,15 +96,63 @@ describe('notifications', () => {
   it("sends the morning digest at 07:00 where the accounts are, once, and holds it in the operator's quiet hours", async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
-    // The morning digest has something to say: a post due today.
-    await t.run((ctx) => insertPost(ctx, account, { status: 'draft', plannedFor: '2026-10-14' }))
+    // The morning digest has something to say: a draft to post, someone stuck with a competitor, a comment.
+    await t.run(async (ctx) => {
+      await ctx.db.insert('replies', {
+        accountId: account._id,
+        origin: 'search',
+        inReplyTo: 'f-1',
+        thread: {
+          url: 'https://x.com/dana/status/f-1',
+          title: null,
+          text: 'How do you keep a webhook from running twice?',
+          postedAt: NOW - HOUR,
+          author: { handle: 'dana', name: 'Dana' },
+          reach: 4_000,
+          community: null,
+        },
+        fit: HEARD_FIT,
+        status: 'draft',
+        text: 'Cap the retries at three.',
+        operatorAsked: false,
+        heardAt: NOW - HOUR,
+        writtenAt: NOW - HOUR,
+        mock: true,
+      })
+      await ctx.db.insert('switchers', {
+        accountId: account._id,
+        externalId: 's-1',
+        url: 'https://x.com/lena/status/s-1',
+        title: null,
+        text: 'Typeform keeps dropping our hidden fields.',
+        author: { handle: 'lena', name: 'Lena' },
+        community: null,
+        stuckWith: { competitor: 'Typeform', problem: 'it drops hidden fields' },
+        postedAt: NOW - HOUR,
+        foundAt: NOW - HOUR,
+        status: 'new',
+        mock: true,
+      })
+      await ctx.db.insert('comments', {
+        accountId: account._id,
+        externalId: 'c-1',
+        inReplyTo: '1840',
+        author: { handle: 'dana_ops', name: 'Dana' },
+        text: 'Which queue?',
+        url: 'https://x.com/dana_ops/status/c-1',
+        postedAt: NOW - HOUR,
+        status: 'new',
+        heardAt: NOW - HOUR,
+        mock: true,
+      })
+    })
     await expect(
       t.mutation(api.private.notifications.setQuietHours, { quietHours: { start: 25, end: 7, timezone: TIMEZONE } })
     ).rejects.toThrow('Quiet hours start and end on a whole hour, 0 to 23.')
     await t.mutation(api.private.notifications.setQuietHours, { quietHours: { start: 6, end: 9, timezone: TIMEZONE } })
     // At noon in the account's timezone it is nobody's morning.
     expect(await t.mutation(internal.internal.notifications.morningDigest, {})).toEqual({ queued: 0 })
-    vi.setSystemTime(instantAt('2026-10-14', 7, TIMEZONE))
+    vi.setSystemTime(instantAt('2026-10-15', 7, TIMEZONE))
     expect(await t.mutation(internal.internal.notifications.morningDigest, {})).toEqual({ queued: 1 })
     expect(await t.mutation(internal.internal.notifications.morningDigest, {})).toEqual({ queued: 0 })
     await t.run(async (ctx) => {
@@ -112,41 +160,17 @@ describe('notifications', () => {
       expect(held).toMatchObject({
         kind: 'digest',
         status: 'queued',
-        // No draft of the account's has gone out yet, so the digest's first step is its first post.
-        body: "1 post due today. No draft of @ada_automates's has gone out yet: post one on X yourself, then mark it posted.",
-        dueAt: instantAt('2026-10-14', 9, TIMEZONE),
+        // The draft goes stale within six hours, so the first step after the counts says so.
+        body: '1 reply to post, 1 person stuck with a competitor to write to, 1 new comment. A draft for @ada_automates goes stale in 4 hours: post it or let it go.',
+        dueAt: instantAt('2026-10-15', 9, TIMEZONE),
       })
     })
   })
 
-  it('says on Monday what the week brought against the week before', async () => {
+  it('says nothing on a morning when nothing waits', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
-    const monday = instantAt('2026-10-19', 7, TIMEZONE)
-    const DAY = 86_400_000
-    await t.run(async (ctx) => {
-      const followers = (at: number, count: number) =>
-        ctx.db.insert('accountSnapshots', { accountId: account._id, takenAt: at, reach: { platform: 'x', followers: count }, mock: true })
-      await followers(monday - 13 * DAY, 200)
-      await followers(monday - 8 * DAY, 203)
-      await followers(monday - 6 * DAY, 203)
-      await followers(monday - DAY, 211)
-      const linkId = await ctx.db.insert('links', {
-        kind: 'bio',
-        slug: 'bio1234',
-        accountId: account._id,
-        clicks: 3,
-        createdAt: monday - 20 * DAY,
-      })
-      for (const at of [monday - 2 * DAY, monday - 3 * DAY, monday - 9 * DAY])
-        await ctx.db.insert('linkClicks', { linkId, accountId: account._id, at })
-    })
-    vi.setSystemTime(monday)
-    expect(await t.mutation(internal.internal.notifications.morningDigest, {})).toEqual({ queued: 1 })
-    const [digest] = await t.run((ctx) => ctx.db.query('notifications').collect())
-    expect(digest?.body).toContain('Last week: 2 clicks (+1), +8 followers (+5).')
-    // A Monday with nothing waiting and no week to tell of says nothing.
-    vi.setSystemTime(instantAt('2026-11-02', 7, TIMEZONE))
+    await t.run((ctx) => insertAccount(ctx))
+    vi.setSystemTime(instantAt('2026-10-15', 7, TIMEZONE))
     expect(await t.mutation(internal.internal.notifications.morningDigest, {})).toEqual({ queued: 0 })
   })
 

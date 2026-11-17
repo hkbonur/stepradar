@@ -3,34 +3,25 @@ import { Link, Navigate, createFileRoute, useRouter } from '@tanstack/react-rout
 import { useQuery } from 'convex/react'
 import React from 'react'
 import { z } from 'zod'
-import { ArrowRightIcon, ArrowSquareOutIcon } from '@phosphor-icons/react'
+import { ArrowRightIcon } from '@phosphor-icons/react'
 import { AccountLabel } from '@/components/account-mark'
 import { CommentRow } from '@/components/comment-row'
-import { HomeOverview } from '@/components/home-overview'
 import { NotificationList } from '@/components/notification-list'
-import { PostCard } from '@/components/post-card'
 import { ReplyEditor } from '@/components/reply-editor'
 import { SwitcherCard } from '@/components/switcher-card'
 import { Alert, Card, Empty, LinkButton, PageHeader, Skeleton, TabNav } from '@/components/ui'
-import { WeekStrip } from '@/components/week-strip'
 import { cn } from '@/lib/cn'
-import { formatDay, plural, todayKey, weekStart } from '@/lib/format'
+import { formatDay, plural, todayKey } from '@/lib/format'
 import { useLastVisit } from '@/lib/use-last-visit'
 import { waitingLine, type Waiting } from '@/lib/waiting'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
-/** Today's lists, each a tab: the comments waiting, the reply drafts, the people stuck with a competitor, the posts due today. */
-const TABS = ['comments', 'replies', 'switchers', 'due'] as const
+/** Today's lists, each a tab: the comments waiting, the reply drafts, the people stuck with a competitor. */
+const TABS = ['comments', 'replies', 'switchers'] as const
 type TodayTab = (typeof TABS)[number]
 
-const searchSchema = z.object({
-  week: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-  tab: z.enum(TABS).optional(),
-})
+const searchSchema = z.object({ tab: z.enum(TABS).optional() })
 
 export const Route = createFileRoute('/')({ component: TodayPage, validateSearch: searchSchema })
 
@@ -47,21 +38,19 @@ function firstTab(today: TodayView): TodayTab {
   if (today.comments.total > 0) return 'comments'
   if (today.drafts.total > 0) return 'replies'
   if (today.switchers.total > 0) return 'switchers'
-  return 'due'
+  return 'comments'
 }
 
 /**
  * Today (docs/plan.md, "Studio screens"): what the operator does next, from
- * the top. The lead says in one sentence what waits; failures and the
- * checklist as alerts; then the next steps, and the comments that wait for an
- * answer, the reply drafts that deserve the next minute most, the people
- * stuck with a competitor and the posts due today, one tab each, every item
- * its own card; beside them, from 1280px, the next steps above how the
- * accounts are doing; under them the week.
+ * the top. The lead says in one sentence what waits; the checklist as an
+ * alert; then the next steps, and the comments that wait for an answer, the
+ * reply drafts that deserve the next minute most and the people stuck with
+ * a competitor, one tab each, every item its own card; beside them, from
+ * 1280px, the next steps above what was pushed lately.
  */
 function TodayPage() {
   const search = Route.useSearch()
-  const navigate = Route.useNavigate()
   const accounts = useQuery(api.private.accounts.list, {})
   const now = useNow(TODAY_CLOCK_MS)
   // The last answer stays while the next hour's loads, so nothing the operator is editing unmounts.
@@ -69,7 +58,6 @@ function TodayPage() {
   const lastVisit = useLastVisit()
   const [status, setStatus] = React.useState<string | null>(null)
   const statusRef = React.useRef<HTMLParagraphElement>(null)
-  const week = search.week ?? weekStart(todayKey())
   // A card that left takes focus to its neighbour itself; the status line takes it only when no card is left.
   const onDone = (message: string, focusStatus: boolean) => {
     setStatus(message)
@@ -100,19 +88,10 @@ function TodayPage() {
             <Inbox today={today} lastVisit={lastVisit} tab={search.tab ?? firstTab(today)} onDone={onDone} />
           )}
         </div>
-        {/* These read their own queries, so they show without waiting for Today's. */}
-        <aside aria-label="How the accounts are doing" className="space-y-4 xl:col-start-2 xl:row-start-2">
-          <HomeOverview />
+        {/* It reads its own query, so it shows without waiting for Today's. */}
+        <aside aria-label="Pushed lately" className="space-y-4 xl:col-start-2 xl:row-start-2">
           <NotificationList />
         </aside>
-      </div>
-      <div className="mt-6">
-        <WeekStrip
-          week={week}
-          onWeek={(next) =>
-            navigate({ search: (prev) => ({ ...prev, week: next === weekStart(todayKey()) ? undefined : next }), resetScroll: false })
-          }
-        />
       </div>
     </>
   )
@@ -120,7 +99,7 @@ function TodayPage() {
 
 /** How many of each list wait, as the lead's sentence counts them. */
 function waitingOf(today: TodayView): Waiting {
-  return { comments: today.comments.total, drafts: today.drafts.total, switchers: today.switchers.total, due: today.due.length }
+  return { comments: today.comments.total, drafts: today.drafts.total, switchers: today.switchers.total }
 }
 
 /** The lists' place while Today's first answer loads: the tab row and two cards, so nothing jumps when they arrive. */
@@ -134,47 +113,31 @@ function InboxSkeleton() {
   )
 }
 
-/** What went wrong and what only the operator can do, above everything else: failed posts in red, the checklist in amber. */
+/** What only the operator can do, above everything else: the checklist, in amber. */
 function Alerts(props: { today: TodayView }) {
-  const { failed, checklist } = props.today
-  if (failed.length === 0 && checklist.total === 0) return null
+  const { checklist } = props.today
+  if (checklist.total === 0) return null
   return (
-    <div className="mb-6 space-y-3">
-      {failed.length > 0 && (
-        <Alert tone="danger" title={`${failed.length} ${plural(failed.length, 'post failed', 'posts failed')}`}>
-          <ul className="mt-1 space-y-1">
-            {failed.map((post) => (
-              <li key={post._id} className="min-w-0">
-                <Link to="/posts/$postId" params={{ postId: post._id }} className="font-medium underline decoration-fog underline-offset-2">
-                  {post.title}
-                </Link>
-                {post.error && <span className="ml-2 font-mono text-xs text-signal-red-deep">{post.error}</span>}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      )}
-      {checklist.total > 0 && (
-        <Alert
-          tone="warning"
-          title={`${checklist.total} ${plural(checklist.total, 'checklist item waits', 'checklist items wait')} on you`}
-          action={
-            <LinkButton to="/checklist" size="sm">
-              Open the checklist
-            </LinkButton>
-          }
-        >
-          {checklist.oldest === null
-            ? 'Steps only you can take: connections, keys, links to paste.'
-            : `The oldest: ${checklist.oldest}${checklist.total > 1 ? `, and ${checklist.total - 1} more.` : ''}`}
-        </Alert>
-      )}
+    <div className="mb-6">
+      <Alert
+        tone="warning"
+        title={`${checklist.total} ${plural(checklist.total, 'checklist item waits', 'checklist items wait')} on you`}
+        action={
+          <LinkButton to="/checklist" size="sm">
+            Open the checklist
+          </LinkButton>
+        }
+      >
+        {checklist.oldest === null
+          ? 'Steps only you can take: connections, keys, a bio to paste.'
+          : `The oldest: ${checklist.oldest}${checklist.total > 1 ? `, and ${checklist.total - 1} more.` : ''}`}
+      </Alert>
     </div>
   )
 }
 
 /**
- * The four lists that wait on the operator, one tab each; every panel stays
+ * The three lists that wait on the operator, one tab each; every panel stays
  * mounted, so a half-edited draft survives a tab switch, and a switch keeps
  * the scroll where it is. What arrived since the operator last left Today is
  * marked new.
@@ -185,7 +148,7 @@ function Inbox(props: {
   tab: TodayTab
   onDone: (message: string, focusStatus: boolean) => void
 }) {
-  const { comments, drafts, switchers, due } = props.today
+  const { comments, drafts, switchers } = props.today
   const tabLink = (tab: TodayTab) => ({
     to: '/' as const,
     search: (prev: z.infer<typeof searchSchema>) => ({ ...prev, tab }),
@@ -206,7 +169,6 @@ function Inbox(props: {
             current: props.tab === 'switchers',
             link: tabLink('switchers'),
           },
-          { key: 'due', label: 'Due today', count: due.length, current: props.tab === 'due', link: tabLink('due') },
         ]}
       />
       <div hidden={props.tab !== 'comments'} className="space-y-3">
@@ -257,14 +219,6 @@ function Inbox(props: {
           </p>
         )}
       </div>
-      <div hidden={props.tab !== 'due'}>
-        {due.length === 0 && <Empty>No post is due today.</Empty>}
-        <div className="grid gap-3 empty:hidden sm:grid-cols-2">
-          {due.map((post) => (
-            <PostCard key={post._id} post={post} />
-          ))}
-        </div>
-      </div>
     </>
   )
 }
@@ -292,13 +246,11 @@ function NextSteps(props: { steps: TodayView['nextSteps'] }) {
 
 type NextStep = TodayView['nextSteps'][number]
 
-/** A next step, linked to where it is done: a page of the studio, opened in place, or the thread on its platform, in a new tab. */
+/** A next step, linked to the page of the studio where it is done, opened in place. */
 function NextStepLink(props: { step: NextStep }) {
   const { step } = props
   const router = useRouter()
-  const inStudio = step.url.startsWith('/')
   const open = (event: React.MouseEvent) => {
-    if (!inStudio) return
     event.preventDefault()
     void router.navigate({ href: step.url })
   }
@@ -306,15 +258,10 @@ function NextStepLink(props: { step: NextStep }) {
     <a
       href={step.url}
       onClick={open}
-      {...(inStudio ? {} : { target: '_blank', rel: 'noreferrer' })}
       className="flex items-start gap-3 card-x py-3 text-sm outline-none hover:bg-paper-tint focus-visible:bg-paper-tint focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset"
     >
       <span className="min-w-0 flex-1">{step.text}</span>
-      {inStudio ? (
-        <ArrowRightIcon aria-hidden size={14} className="mt-[3px] shrink-0 text-ash" />
-      ) : (
-        <ArrowSquareOutIcon aria-hidden size={14} className="mt-[3px] shrink-0 text-ash" />
-      )}
+      <ArrowRightIcon aria-hidden size={14} className="mt-[3px] shrink-0 text-ash" />
     </a>
   )
 }

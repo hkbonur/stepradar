@@ -78,9 +78,9 @@ export function parseThreadLink(place: PlatformPlace, url: string): ThreadLink {
 }
 
 /**
- * The link the operator gives for what they posted: none, one to their post
- * or reply on the account's platform with the id the analyst reads its
- * numbers by, or one the backend refuses and the studio flags as it is typed.
+ * The link the operator gives for what they posted: none, one to their reply
+ * on the account's platform with the id the comments under it are read by,
+ * or one the backend refuses and the studio flags as it is typed.
  */
 export type PostedLink = { kind: 'none' } | { kind: 'link'; url: string; externalId: string } | { kind: 'invalid'; problem: string }
 

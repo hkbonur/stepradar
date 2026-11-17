@@ -1,17 +1,9 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import {
-  discussionTurnValidator,
-  storedSuggestionValidator,
-  suggestionRoundStatusValidator,
   accountPostSourceValidator,
-  accountReachValidator,
-  itemRefValidator,
-  itemCountsValidator,
-  itemReadValidator,
   postedValidator,
   accountSourceCountsValidator,
-  actorValidator,
   agentRoleValidator,
   checklistActionValidator,
   heardFitValidator,
@@ -21,34 +13,20 @@ import {
   connectionStatusValidator,
   providerKeyValidator,
   checklistStatusValidator,
-  postBasisValidator,
-  judgmentValidator,
-  postPartsValidator,
-  postKindValidator,
-  postStatusValidator,
   commentStatusValidator,
   notificationKindValidator,
   notificationStatusValidator,
   quietHoursValidator,
-  judgedWordsValidator,
   jobKindValidator,
   jobStatusValidator,
-  journalKindValidator,
-  journalNumberValidator,
   memoryKindValidator,
   memoryStatusValidator,
-  formatFields,
   forumValidator,
-  postIntentValidator,
-  postLengthValidator,
+  platformValidator,
   replyOriginValidator,
   replyStatusValidator,
   replyThreadValidator,
-  signalSourceValidator,
-  signalStatusValidator,
   sponsorProfileValidator,
-  sponsorSegmentValidator,
-  strategyValidator,
   voiceCountsValidator,
   voiceValidator,
   skipWhyValidator,
@@ -65,7 +43,7 @@ export default defineSchema({
     sponsorPitch: v.string(),
     // What people call what the product does and what they compare it with (CONTEXT.md, "Product profile").
     sponsorProfile: sponsorProfileValidator,
-    // Public origin of the studio app, for tracked links.
+    // Public origin of the studio app: where a platform's consent page sends the operator back to (internal/connections.ts).
     appUrl: v.string(),
     // The operator's quiet hours, when nothing is pushed (shared notifications.ts); absent when they set none.
     quietHours: v.optional(quietHoursValidator),
@@ -85,88 +63,29 @@ export default defineSchema({
     bible: v.string(),
     // How the account says it builds the sponsor (CONTEXT.md, "Affiliation line"); a draft naming the sponsor says it as written.
     affiliationLine: v.string(),
+    // What the listener searches for, besides the words of the sponsor's profile.
     pillars: v.array(v.string()),
-    // The one platform the account takes part on, the local hour its posts start at, and its cadence (core/formats.ts).
-    ...formatFields,
+    // The one platform the account takes part on (CONTEXT.md, "Account").
+    platform: platformValidator,
     // The forum a forum account takes part on, present on a forum account only: read through shared `placeOf`.
     forum: v.optional(forumValidator),
-    // 0..1 share of posts that carry the sponsor (CONTEXT.md, "Sponsor dial").
+    // 0..1 share of the week's replies that may name the sponsor unasked (CONTEXT.md, "Sponsor dial").
     sponsorDial: v.number(),
-    // The planner keeps the first N posts unsponsored so the account earns followers first.
-    sponsorRampPosts: v.number(),
+    // The daily reply budget (CONTEXT.md, "Reply budget"), REPLIES_PER_DAY_MIN to REPLIES_PER_DAY_MAX; zero turns listening off.
+    repliesPerDay: v.number(),
     paused: v.boolean(),
     timezone: v.string(),
     // How the X account this account took over writes, learned from its imported posts (accountPosts) and
     // edited by the operator. Absent until the analyst learns it, and again once the history is cleared.
     voice: v.optional(voiceValidator),
-    // The pillar weights the weekly review keeps (core/strategy.ts). Absent until the first review; absent reads as
-    // equal pillar shares.
-    strategy: v.optional(strategyValidator),
     createdAt: v.number(),
   })
     .index('by_workspace', ['workspaceId'])
     .index('by_platform', ['platform']),
 
-  // One post on X, from its idea to its numbers (CONTEXT.md, "Post"). The writer writes it the day before it is due;
-  // the operator posts it by hand and says so with its link, which is where its URL and id come from (ADR 0004).
-  posts: defineTable({
-    accountId: v.id('accounts'),
-    slug: v.string(),
-    // A text post or a thread (shared POST_KINDS).
-    kind: postKindValidator,
-    status: postStatusValidator,
-    concept: v.string(),
-    title: v.string(),
-    // A post's first line (shared postHook), written only through it.
-    hook: v.string(),
-    // The post's parts, what the operator posts. Set once the post is written.
-    parts: v.optional(postPartsValidator),
-    // What the post sets out to do and how long it runs (shared post-mix.ts), set by the planner. A thread is always
-    // long, a text post never is (core/posts.ts).
-    intent: postIntentValidator,
-    length: postLengthValidator,
-    sponsorSegment: sponsorSegmentValidator,
-    // Calendar day (YYYY-MM-DD in the account's timezone) and the instant the post is due.
-    plannedFor: v.string(),
-    scheduledAt: v.number(),
-    signalIds: v.array(v.id('signals')),
-    // What the post is drawn from besides its pillar: the questions a round-up answers, what a launch announces
-    // (core/launch.ts), or on an older post the thread it was modeled on; absent otherwise.
-    basis: v.optional(postBasisValidator),
-    // The judge's latest reading of its words (internal/judge.ts); absent until the judge read it.
-    judgment: v.optional(judgmentValidator),
-    pillar: v.optional(v.string()),
-    // Where it is posted: a subreddit, or Hacker News's Ask, Show or front page; absent on X and LinkedIn.
-    community: v.optional(v.string()),
-    error: v.optional(v.string()),
-    // Why it was skipped: its day passed before it was written, or the operator passed on it.
-    skipReason: v.optional(v.string()),
-    // When the writer wrote it; the match pairs it only with an item posted after (core/match.ts).
-    writtenAt: v.optional(v.number()),
-    // How it went out, once it did (shared Posted): the operator said so, gave its link, or the match found it. One
-    // said with no link has no id, so the analyst has no numbers to read for it.
-    posted: v.optional(postedValidator),
-    // Its numbers at the analyst's last read in its measurement window; metricSnapshots keeps each read.
-    numbers: v.optional(itemReadValidator),
-    // When its community removed it, as its reader read it; the analyst reads it no more.
-    removedAt: v.optional(v.number()),
-    // The link to the sponsor a sponsored draft carries, as the writer was given it (core/links.ts).
-    sponsorLink: v.optional(v.string()),
-    // The status a failed post failed from: a retry returns it there (shared POST_EVENTS).
-    failedFrom: v.optional(postStatusValidator),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  })
-    .index('by_account', ['accountId'])
-    .index('by_account_day', ['accountId', 'plannedFor'])
-    .index('by_account_posted', ['accountId', 'posted.at'])
-    .index('by_account_status', ['accountId', 'status'])
-    .index('by_status', ['status'])
-    .index('by_day', ['plannedFor']),
-
   // The history of the X account an account took over (docs/plan.md, slice 5): imported from the X archive,
   // pasted by the operator, or read from the timeline. Read only: importing never posts, likes or follows.
-  // A self-thread is one row with its parts, root first. Example posts are the ones the writer imitates.
+  // A self-thread is one row with its parts, root first. Example posts are the ones the voice page shows as showing the voice best.
   accountPosts: defineTable({
     accountId: v.id('accounts'),
     // The X id of the post (a thread's root), or `paste-<hash>` for a pasted post; unique per account.
@@ -213,120 +132,13 @@ export default defineSchema({
     clearing: v.boolean(),
   }).index('by_account', ['accountId']),
 
-  // Each read of a posted item's numbers in its measurement window: how its reach grew, day by day, for the report's
-  // trend. The post or reply keeps the latest.
-  metricSnapshots: defineTable({
-    accountId: v.id('accounts'),
-    item: itemRefValidator,
-    takenAt: v.number(),
-    counts: itemCountsValidator,
-    mock: v.boolean(),
-  }).index('by_account_time', ['accountId', 'takenAt']),
-
-  // Each read of an account's karma or followers: the report's reach line.
-  accountSnapshots: defineTable({
-    accountId: v.id('accounts'),
-    takenAt: v.number(),
-    reach: accountReachValidator,
-    mock: v.boolean(),
-  }).index('by_account_time', ['accountId', 'takenAt']),
-
-  // A tracked link (core/links.ts): a sponsored post's, sending readers to the sponsor's website as it was when the post
-  // was written, or the account's bio link, which names no post and sends readers to the website as it is now.
-  links: defineTable(
-    v.union(
-      v.object({
-        kind: v.literal('post'),
-        slug: v.string(),
-        accountId: v.id('accounts'),
-        postId: v.id('posts'),
-        target: v.string(),
-        clicks: v.number(),
-        createdAt: v.number(),
-      }),
-      v.object({ kind: v.literal('bio'), slug: v.string(), accountId: v.id('accounts'), clicks: v.number(), createdAt: v.number() })
-    )
-  )
-    .index('by_slug', ['slug'])
-    .index('by_account_kind', ['accountId', 'kind'])
-    .index('by_post', ['postId']),
-
-  linkClicks: defineTable({
-    linkId: v.id('links'),
-    accountId: v.id('accounts'),
-    postId: v.optional(v.id('posts')),
-    at: v.number(),
-    referrer: v.optional(v.string()),
-    country: v.optional(v.string()),
-  })
-    .index('by_link', ['linkId'])
-    .index('by_account_time', ['accountId', 'at']),
-
-  signals: defineTable({
-    accountId: v.id('accounts'),
-    source: signalSourceValidator,
-    externalId: v.string(),
-    title: v.string(),
-    url: v.string(),
-    summary: v.string(),
-    score: v.number(),
-    topics: v.array(v.string()),
-    status: signalStatusValidator,
-    foundAt: v.number(),
-    // When the source says the item was posted. Freshness (shared `signalFreshness`) decays from it, and from
-    // foundAt when a source does not say.
-    publishedAt: v.optional(v.number()),
-    mock: v.boolean(),
-  })
-    .index('by_account_status', ['accountId', 'status'])
-    .index('by_account_external', ['accountId', 'source', 'externalId'])
-    .index('by_found', ['foundAt']),
-
-  // Every change to an account's strategy, by the review or the operator, with why and the numbers behind it
-  // (core/strategy.ts). Never edited; the strategy page reads it newest first.
-  journal: defineTable({
-    accountId: v.id('accounts'),
-    kind: journalKindValidator,
-    actor: actorValidator,
-    // What changed, one sentence.
-    text: v.string(),
-    // Why, with the numbers.
-    reason: v.string(),
-    evidence: v.object({
-      postIds: v.array(v.id('posts')),
-      // The signals a last check swapped between (core/research.ts); empty on every other entry.
-      signalIds: v.array(v.id('signals')),
-      numbers: v.array(journalNumberValidator),
-    }),
-    createdAt: v.number(),
-  }).index('by_account_time', ['accountId', 'createdAt']),
-
-  // What an account knows (shared memory.ts): learnings from the strategy review's changes, the morning's research
-  // brief, the problems it met, the operator's facts and rules, and the goal note each review leaves. A newer entry on the same subject supersedes the older one, and the operator can retire a
-  // fact, a rule or a problem; either way the row stays, so the memory page can show what changed.
+  // The account's rules and facts (shared memory.ts), the one list the writer reads, written by the operator on the
+  // account's page. The operator can retire one; the row stays, so the page can show what the account once kept to.
   memories: defineTable({
     accountId: v.id('accounts'),
     kind: memoryKindValidator,
     text: v.string(),
-    // Who wrote it: the analyst (learnings, goal notes), the researcher (briefs, problems) or the operator (facts,
-    // rules).
-    actor: actorValidator,
-    evidence: v.object({
-      postIds: v.array(v.id('posts')),
-      // The signals a brief names or a problem was logged from; empty on a learning.
-      signalIds: v.array(v.id('signals')),
-      // The operator's chat message a fact or a rule was told in; absent on one added on the memory page.
-      messageId: v.optional(v.id('messages')),
-    }),
-    // A learning's 0..1: the decision's confidence, or 1 for the operator's own verdict. Every other entry has none.
-    confidence: v.optional(v.number()),
-    // A brief's: the writer never reads it after this.
-    expiresAt: v.optional(v.number()),
-    // What a newer entry of the same kind replaces it by. A problem's dedup key: `question:<tokens>`. A review
-    // learning's subject: `pillars`.
-    key: v.optional(v.string()),
     status: memoryStatusValidator,
-    supersededBy: v.optional(v.id('memories')),
     // When the operator retired it.
     retiredAt: v.optional(v.number()),
     createdAt: v.number(),
@@ -367,10 +179,6 @@ export default defineSchema({
     posted: v.optional(postedValidator),
     // When the operator last copied the draft or opened its thread; the match orders its candidates by it (docs/plan.md, slice 5).
     openedAt: v.optional(v.number()),
-    // Its numbers at the analyst's last read in its measurement window; metricSnapshots keeps each read.
-    numbers: v.optional(itemReadValidator),
-    // When its community removed it, as its reader read it; the analyst reads it no more.
-    removedAt: v.optional(v.number()),
     mock: v.boolean(),
   })
     .index('by_account_status', ['accountId', 'status'])
@@ -441,26 +249,6 @@ export default defineSchema({
     lastOkAt: v.optional(v.number()),
   }).index('by_endpoint', ['endpoint']),
 
-  directives: defineTable({
-    accountId: v.id('accounts'),
-    text: v.string(),
-    active: v.boolean(),
-    createdAt: v.number(),
-    withdrawnAt: v.optional(v.number()),
-  }).index('by_account_active', ['accountId', 'active']),
-
-  messages: defineTable({
-    accountId: v.id('accounts'),
-    author: v.union(v.literal('operator'), v.literal('account')),
-    text: v.string(),
-    // The directive the operator's message became, and on the account's reply the one it confirms.
-    directiveId: v.optional(v.id('directives')),
-    // On an account's reply: the post a chat change touched or created, and the job a chat task queued.
-    postId: v.optional(v.id('posts')),
-    jobId: v.optional(v.id('jobs')),
-    createdAt: v.number(),
-  }).index('by_account', ['accountId']),
-
   // One row per account on a platform that reads it only once the operator lets it (shared `CONNECTED_PLATFORMS`).
   // Kept apart from accounts, so no query that lists accounts ever sends a token to the studio.
   connections: defineTable({
@@ -478,24 +266,6 @@ export default defineSchema({
     setAt: v.number(),
   }).index('by_name', ['name']),
 
-  // One ask for suggestions (shared suggestions.ts, ADR 0006): what each agent said in the discussion, and the
-  // suggestions drawn from it, each on a stored signal. Nothing is created until the operator takes one.
-  suggestionRounds: defineTable({
-    accountId: v.id('accounts'),
-    askedAt: v.number(),
-    status: suggestionRoundStatusValidator,
-    turns: v.array(discussionTurnValidator),
-    suggestions: v.array(
-      v.object({
-        ...storedSuggestionValidator.fields,
-        // When the operator took it: made its post or asked for its reply.
-        takenAt: v.optional(v.number()),
-      })
-    ),
-    mock: v.boolean(),
-  }).index('by_account', ['accountId', 'askedAt']),
-
-  // A subreddit or Hacker News where an account takes part: met by the listener, with its rules as last read.
   // Someone the listener found stuck with one of the sponsor's competitors, for the operator to write to by hand
   // (shared switchers.ts, ADR 0007); one row per account and thread.
   switchers: defineTable({
@@ -520,6 +290,8 @@ export default defineSchema({
     .index('by_account_external', ['accountId', 'externalId'])
     .index('by_status', ['status', 'foundAt']),
 
+  // A subreddit, Hacker News or a forum's category where an account takes part: met by the listener, with its rules
+  // as last read.
   communities: defineTable({
     accountId: v.id('accounts'),
     // As its platform names it: `n8n` for r/n8n, `Ask HN` on Hacker News (shared `communityLabel`).
@@ -528,19 +300,11 @@ export default defineSchema({
     // The classifier's read of the rules, and why.
     selfPromotion: selfPromotionValidator,
     reason: v.string(),
-    // How much the strategy weighs it; 1 when met (docs/plan.md, slice 10).
-    weight: v.number(),
-    // When its moderators removed one of the account's items (core/communities.ts `recordRemoval`): the plan and the listener
-    // leave it out until the operator ticks off the checklist item that asks them to look.
-    removedAt: v.optional(v.number()),
     rulesReadAt: v.number(),
   }).index('by_account_name', ['accountId', 'name']),
 
   checklistItems: defineTable({
     accountId: v.id('accounts'),
-    postId: v.optional(v.id('posts')),
-    // The community a removal asks the operator to look at; ticking the item off takes it back (core/communities.ts).
-    communityId: v.optional(v.id('communities')),
     title: v.string(),
     why: v.string(),
     status: checklistStatusValidator,
@@ -549,22 +313,13 @@ export default defineSchema({
     doneAt: v.optional(v.number()),
   })
     .index('by_status', ['status'])
-    .index('by_account_status', ['accountId', 'status'])
-    .index('by_post', ['postId']),
+    .index('by_account_status', ['accountId', 'status']),
 
   jobs: defineTable({
     kind: jobKindValidator,
     role: agentRoleValidator,
     status: jobStatusValidator,
     accountId: v.id('accounts'),
-    postId: v.optional(v.id('posts')),
-    // The operator's chat message that asked for this job: set on a chat task (shared CHAT_TASKS).
-    messageId: v.optional(v.id('messages')),
-    // What a job needs beyond its account and post: the week a plan_week plans, the topic a chat task was asked on, and
-    // whose words a judge_post reads.
-    weekStart: v.optional(v.string()),
-    topic: v.optional(v.string()),
-    wordsBy: v.optional(judgedWordsValidator),
     result: v.optional(v.any()),
     error: v.optional(v.string()),
     attempts: v.number(),
@@ -576,7 +331,6 @@ export default defineSchema({
     // Each agent's queue on the Agents page: one role's jobs in one status, oldest first.
     .index('by_role_status', ['role', 'status'])
     .index('by_account', ['accountId'])
-    // The account's newest job of one kind, such as its last strategy review, however many other jobs came since.
-    .index('by_account_kind', ['accountId', 'kind'])
-    .index('by_post', ['postId']),
+    // The account's newest job of one kind, such as its last voice learned, however many other jobs came since.
+    .index('by_account_kind', ['accountId', 'kind']),
 })

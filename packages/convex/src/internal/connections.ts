@@ -76,11 +76,8 @@ export function actionReader(
     mentions: guard(reader.mentions),
     activity: guard(reader.activity),
     comments: guard(reader.comments),
-    counts: guard(reader.counts),
-    account: guard(reader.account),
     rules: guard(reader.rules),
     discussion: guard(reader.discussion),
-    text: guard(reader.text),
     community: guard(reader.community),
   }
 }

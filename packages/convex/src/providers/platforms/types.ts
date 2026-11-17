@@ -1,33 +1,14 @@
 import {
-  type AccountReach,
   type DiscussionPost,
   type HeardThread,
   type ImportedPost,
-  type ItemCounts,
   type Platform,
   type ReplyThread,
-  type SignalSource,
   placeLabel,
   type PlatformPlace,
 } from '@stepradar/shared'
 
-/** One item a search found, as the researcher stores it: a signal. */
-export interface FoundSignal {
-  source: SignalSource
-  externalId: string
-  title: string
-  url: string
-  summary: string
-  score: number
-  topics: string[]
-  /**
-   * When the source says the item was posted, in ms. Freshness decays from
-   * it (shared `signalFreshness`); without it, from when it was found.
-   */
-  publishedAt?: number
-}
-
-/** What a search looks for: the account's pillars (and its niche, for the researcher), nothing older than `since`. */
+/** What a search looks for: the account's pillars, nothing older than `since`, the threads an answer can still reach. */
 export interface SearchQuery {
   terms: string[]
   since: number
@@ -36,15 +17,6 @@ export interface SearchQuery {
   communities: string[] | null
   /** The sponsor's name: people ask about it too, and a search hears them. */
   sponsorName: string
-  /**
-   * Only the threads an answer can still reach, for the listener: a reader
-   * that knows leaves out a thread closed to new posts and one whose asker
-   * accepted an answer (a Discourse forum), and every reader keeps the
-   * newest first (`rankFound`). The researcher asks for them all, the ones
-   * that move most first, since an answered question still says what
-   * people ask.
-   */
-  open?: true
   /**
    * The terms are names and phrases from the sponsor's profile, to find as
    * they are said: a competitor someone recommends, what people call what
@@ -107,24 +79,8 @@ export interface PlatformComment {
   url: string
   /** Where it was said: a subreddit, or Hacker News; null where the platform has none. */
   community: string | null
-  /** Its score where the platform shows one; 0 where it shows none (Hacker News, Reddit's inbox). */
-  likes: number
   at: number
 }
-
-/** One of the account's posted items whose numbers are read: its id on the platform, whether it is a post or a reply, and when it went out. */
-export interface CountsQuery {
-  externalId: string
-  kind: 'post' | 'reply'
-  postedAt: number
-}
-
-/**
- * An item as its reader read it: its numbers, or that its community's
- * moderators removed it. An item the platform no longer shows at all, or its
- * author deleted, is left out of a read: that is no removal.
- */
-export type CountedItem = { externalId: string; counts: ItemCounts } | { externalId: string; removed: true }
 
 /**
  * The provider for one platform, read only (CONTEXT.md, "Platform reader"):
@@ -135,7 +91,7 @@ export type CountedItem = { externalId: string; counts: ItemCounts } | { externa
 export interface PlatformReader {
   readonly platform: Platform
   readonly name: string
-  /** Threads about the terms: what the listener answers and the researcher learns from. */
+  /** Threads about the terms: what the listener answers. */
   readonly search?: (query: SearchQuery) => Promise<FoundThread[]>
   /** What is said to the account: posts that mention it and comments under its posts, newest first. */
   readonly mentions?: (query: MentionsQuery) => Promise<HeardMention[]>
@@ -146,18 +102,8 @@ export interface PlatformReader {
    * asked for (Hacker News), or every answer in the account's inbox (Reddit).
    */
   readonly comments?: (query: CommentsQuery) => Promise<PlatformComment[]>
-  /** What the account's posted items brought back so far; an item the platform no longer shows is left out. */
-  readonly counts?: (items: readonly CountsQuery[]) => Promise<CountedItem[]>
-  /** The account's reach: its karma or its followers. */
-  readonly account?: (handle: string) => Promise<AccountReach>
   /** A community's rules, as text the classifier reads. */
   readonly rules?: (community: string) => Promise<string>
-  /**
-   * The whole text of one thread or post, by its id, for a reply the
-   * operator asks for on a signal, which keeps only a thread's first lines.
-   * Null when the platform no longer shows it.
-   */
-  readonly text?: (externalId: string) => Promise<string | null>
   /**
    * The rest of the discussion an item is in, oldest first, by the item's
    * id: the answers a thread already has, or the thread a comment is part
@@ -179,8 +125,6 @@ export const READER_CAPABILITIES = [
   'mentions',
   'activity',
   'comments',
-  'counts',
-  'account',
   'rules',
   'community',
 ] as const satisfies readonly (keyof PlatformReader)[]
@@ -205,8 +149,6 @@ const CAPABILITY_WORDS: Record<ReaderCapability, string> = {
   mentions: 'what is said to the account',
   activity: "the account's own posts",
   comments: 'the comments under a post',
-  counts: "a posted item's numbers",
-  account: "the account's karma or followers",
   rules: "a community's rules",
   community: 'where a thread was said',
 }

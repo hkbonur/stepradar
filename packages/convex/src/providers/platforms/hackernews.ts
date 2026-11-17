@@ -1,16 +1,7 @@
-import { hackerNewsCommunityOfTitle, type AccountReach, type ImportedPost, type ItemCounts } from '@stepradar/shared'
+import { hackerNewsCommunityOfTitle, type ImportedPost } from '@stepradar/shared'
 import { z } from 'zod'
 import { refusal } from '../../lib/errors'
-import type {
-  ActivityQuery,
-  CommentsQuery,
-  CountedItem,
-  CountsQuery,
-  FoundThread,
-  PlatformComment,
-  PlatformReader,
-  SearchQuery,
-} from './types'
+import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
 import { rankFound } from './found'
 import { HN_GUIDELINES } from './guidelines'
 
@@ -28,7 +19,7 @@ const hitSchema = z.object({
 const responseSchema = z.object({ hits: z.array(hitSchema) })
 
 /** The Firebase API's user: a username that does not exist reads as null. */
-const userSchema = z.object({ id: z.string(), karma: z.number(), submitted: z.array(z.number()).optional() }).nullable()
+const userSchema = z.object({ id: z.string(), submitted: z.array(z.number()).optional() }).nullable()
 
 /** The Firebase API's item: a story or a comment the account wrote, or one under it. Removed ones keep their id and say so. */
 const itemSchema = z
@@ -63,11 +54,9 @@ const HN_ITEM_URL = 'https://news.ycombinator.com/item?id='
 const FETCH_BATCH = 20
 
 /**
- * Hacker News: search through the Algolia API, the account's own posts and
- * comments, the comments under them, their numbers and the account's karma
- * through the Firebase API. No key needed; an account is its username.
- * Comment scores are not public and stories show no views, so a story counts
- * its points and comments, and a comment only the answers under it.
+ * Hacker News: search through the Algolia API, and the account's own posts
+ * and comments and the comments under them through the Firebase API. No key
+ * needed; an account is its username.
  */
 export const hackerNewsReader: PlatformReader = {
   platform: 'hackernews',
@@ -115,25 +104,6 @@ export const hackerNewsReader: PlatformReader = {
   // Hacker News has one set of guidelines for all of it.
   rules: async () => HN_GUIDELINES,
 
-  async counts(query: readonly CountsQuery[]): Promise<CountedItem[]> {
-    const read: CountedItem[] = []
-    for (const item of await itemsRead(query.map((asked) => Number(asked.externalId)))) {
-      const externalId = String(item.id)
-      // Killed by the moderators or by flags; one its author deleted is gone, and no removal.
-      if (item.dead) read.push({ externalId, removed: true })
-      else if (item.deleted) continue
-      else {
-        const counts = countsOf(item)
-        if (counts !== null) read.push({ externalId, counts })
-      }
-    }
-    return read
-  },
-
-  async account(handle: string): Promise<AccountReach> {
-    return { platform: 'hackernews', karma: (await userOf(handle)).karma }
-  },
-
   async comments(query: CommentsQuery): Promise<PlatformComment[]> {
     const comments: PlatformComment[] = []
     for (const externalId of query.items) {
@@ -150,7 +120,6 @@ export const hackerNewsReader: PlatformReader = {
           text: hnText(kid.text),
           url: `${HN_ITEM_URL}${kid.id}`,
           community: 'Hacker News',
-          likes: 0,
           at: kid.time * 1000,
         })
       }
@@ -165,32 +134,20 @@ async function userOf(handle: string): Promise<NonNullable<z.infer<typeof userSc
   return user
 }
 
-/** A story's points and comments, or the answers under a comment, whose score is not public; a job or a poll is no item of the account's. */
-export function countsOf(item: Item): ItemCounts | null {
-  if (item.type === 'story') return { platform: 'hackernews', score: item.score ?? 0, replies: item.descendants ?? 0 }
-  if (item.type === 'comment') return { platform: 'hackernews', score: null, replies: item.kids?.length ?? 0 }
-  return null
-}
-
 async function firebase(path: string): Promise<unknown> {
   const response = await fetch(`${FIREBASE}/${path}.json`)
   if (!response.ok) throw new Error(`Hacker News read failed: ${response.status} ${response.statusText}`)
   return response.json()
 }
 
-/** The items by id, in the order given, a batch of requests at a time, removed ones too; missing ones are left out. */
-async function itemsRead(ids: number[]): Promise<Item[]> {
+/** The items by id, in the order given, a batch of requests at a time; removed and missing ones are left out. */
+async function itemsOf(ids: number[]): Promise<Item[]> {
   const items: Item[] = []
   for (let start = 0; start < ids.length; start += FETCH_BATCH) {
     const batch = await Promise.all(ids.slice(start, start + FETCH_BATCH).map(async (id) => itemSchema.parse(await firebase(`item/${id}`))))
-    for (const item of batch) if (item !== null) items.push(item)
+    for (const item of batch) if (item !== null && !item.deleted && !item.dead) items.push(item)
   }
   return items
-}
-
-/** The items by id, in the order given; removed and missing ones are left out. */
-async function itemsOf(ids: number[]): Promise<Item[]> {
-  return (await itemsRead(ids)).filter((item) => !item.deleted && !item.dead)
 }
 
 /**

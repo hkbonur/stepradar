@@ -15,10 +15,9 @@ import {
  * it can see: 1, a draft naming the sponsor says the affiliation line as
  * written; 3, never the sponsor in a community whose rules forbid
  * self-promotion; 4, the sponsor dial caps the share of the week's posted
- * replies that name it; 6, the draft has its platform's shape. Rules 2 (no
- * borrowed experience) and 5 (a pain-point post asks openly) are about what
- * a draft means, so the writer's prompt carries them; 5 is about posts
- * (slice 8).
+ * replies that name it; 6, the draft has its platform's shape. Rule 2 (no
+ * borrowed experience) is about what a draft means, so the writer's prompt
+ * carries it.
  */
 
 /** How far back the sponsor dial counts the posted replies. */
@@ -85,17 +84,6 @@ function shapeProblems(text: string, platform: Platform): string[] {
 }
 
 /**
- * The ground rules on a post draft: one planned to carry the sponsor says
- * the affiliation line as written when it names it (rule 1); one planned
- * without it, a question among them (rule 5), leaves the sponsor out.
- */
-export function postDisclosureProblems(text: string, post: { sponsorName: string; affiliationLine: string; sponsored: boolean }): string[] {
-  if (!namesSponsor(text, post.sponsorName)) return []
-  if (!post.sponsored) return [`Leave ${post.sponsorName} out of this post.`]
-  return affiliationProblems(text, 'post', post)
-}
-
-/**
  * A message to a switcher (core/switchers.ts) is about the sponsor, so it
  * names it, with the affiliation line as written (rule 1).
  */
@@ -109,11 +97,7 @@ export function messageDisclosureProblems(text: string, context: { sponsorName: 
  * written. Saving an account checks its line (core `assertAffiliation`); an
  * empty one would let every draft through, so it is a bug.
  */
-function affiliationProblems(
-  text: string,
-  what: 'reply' | 'post' | 'message',
-  context: { sponsorName: string; affiliationLine: string }
-): string[] {
+function affiliationProblems(text: string, what: 'reply' | 'message', context: { sponsorName: string; affiliationLine: string }): string[] {
   const line = context.affiliationLine.trim()
   if (line === '') throw new Error('the account has no affiliation line')
   return text.includes(line) ? [] : [`A ${what} that names ${context.sponsorName} says "${line}" as written.`]

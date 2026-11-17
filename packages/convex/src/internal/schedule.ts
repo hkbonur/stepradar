@@ -1,7 +1,5 @@
-import { SIGNAL_TTL_MS, signalAgesOut } from '@stepradar/shared'
 import { internalMutation } from '../_generated/server'
-import { queueDuePosts } from '../core/posts'
-import { listens } from '../core/formats'
+import { listens } from '../core/budget'
 import { enqueueJob } from '../jobs/queue'
 import { accountReader } from '../core/connections'
 import { awaitsMatch } from '../core/match'
@@ -9,15 +7,6 @@ import { commentTargets } from '../core/comments'
 import { activeAccounts } from '../core/accounts'
 
 /** One job per active account for each cron, so every run shows up in the jobs table. */
-
-export const pollSignals = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    for (const account of await activeAccounts(ctx)) {
-      await enqueueJob(ctx, { kind: 'poll_signals', accountId: account._id })
-    }
-  },
-})
 
 /**
  * The comment poll for every active account whose reader hears its mentions,
@@ -34,35 +23,6 @@ export const pollComments = internalMutation({
       if (!reader.mentions && !under) continue
       await enqueueJob(ctx, { kind: 'poll_comments', accountId: account._id })
     }
-  },
-})
-
-/** The researcher's morning: poll the sources, log repeated questions as problems, write the daily brief. */
-export const morningSweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    for (const account of await activeAccounts(ctx)) {
-      await enqueueJob(ctx, { kind: 'morning_sweep', accountId: account._id })
-    }
-  },
-})
-
-/**
- * Tomorrow's posts, after the sweep (core `queueDuePosts`): no args, so
- * `npx convex run internal/schedule:writeDuePosts` runs it by hand.
- */
-export const writeDuePosts = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<{ queued: number; skipped: number }> => {
-    const now = Date.now()
-    let queued = 0
-    let skipped = 0
-    for (const account of await activeAccounts(ctx)) {
-      const outcome = await queueDuePosts(ctx, account, now)
-      queued += outcome.queued
-      skipped += outcome.skipped
-    }
-    return { queued, skipped }
   },
 })
 
@@ -89,37 +49,5 @@ export const match = internalMutation({
       if (!(await awaitsMatch(ctx, account._id, now))) continue
       await enqueueJob(ctx, { kind: 'match', accountId: account._id })
     }
-  },
-})
-
-export const pullMetrics = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const accounts = await activeAccounts(ctx)
-    for (const account of accounts) {
-      await enqueueJob(ctx, { kind: 'pull_metrics', accountId: account._id })
-    }
-  },
-})
-
-/** The weekly strategy review. */
-export const reviewStrategies = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    for (const account of await activeAccounts(ctx)) {
-      await enqueueJob(ctx, { kind: 'review_strategy', accountId: account._id })
-    }
-  },
-})
-
-export const ageOutSignals = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const cutoff = Date.now() - SIGNAL_TTL_MS
-    const old = await ctx.db
-      .query('signals')
-      .withIndex('by_found', (q) => q.lt('foundAt', cutoff))
-      .collect()
-    for (const signal of old) if (signalAgesOut(signal)) await ctx.db.delete(signal._id)
   },
 })

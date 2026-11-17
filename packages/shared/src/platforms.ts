@@ -1,4 +1,4 @@
-import { forumHost, type Forum } from './forums'
+import type { Forum } from './forums'
 
 /** Where an account takes part (CONTEXT.md, "Platform"). */
 export const PLATFORMS = ['reddit', 'hackernews', 'x', 'linkedin', 'forum'] as const
@@ -54,13 +54,31 @@ export function placeLabel(place: PlatformPlace): string {
   return place.platform === 'forum' ? place.forum.name : PLATFORM_LABELS[place.platform]
 }
 
+/** The longest post X takes, counted the way X counts (`xLength`). */
+export const X_POST_LIMIT = 280
+
+/** X shortens every link to a t.co URL of this many characters, whatever the link's own length. */
+const X_URL_WEIGHT = 23
+const URL_PATTERN = /https?:\/\/\S+/g
+
 /**
- * What a sponsor link's utm_medium names the place by (ADR 0003): the
- * platform, or a forum's host, so one handle on two forums is two accounts
- * to the sponsor's own analytics too.
+ * A text's length the way X counts it: every link weighs 23, everything else
+ * one per code point. X also weighs some scripts (CJK, for one) double;
+ * accounts write English, so that rule is left out.
  */
-export function utmMediumOf(place: PlatformPlace): string {
-  return place.platform === 'forum' ? forumHost(place.forum) : place.platform
+export function xLength(text: string): number {
+  let length = 0
+  let from = 0
+  for (const match of text.matchAll(URL_PATTERN)) {
+    length += Array.from(text.slice(from, match.index)).length + X_URL_WEIGHT
+    from = match.index + match[0].length
+  }
+  return length + Array.from(text.slice(from)).length
+}
+
+/** A text's length as its platform counts it: X weighs links (xLength), the others count code points. */
+export function platformLength(text: string, platform: Platform): number {
+  return platform === 'x' ? xLength(text) : [...text].length
 }
 
 /**

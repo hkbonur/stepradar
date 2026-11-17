@@ -2,13 +2,14 @@ import { api } from '@stepradar/convex/_generated/api'
 import type { FunctionReturnType } from 'convex/server'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import {
-  DEFAULT_FORMATS,
   ONBOARDING_ACCOUNTS_MAX,
   PILLARS_MAX,
   PILLARS_MIN,
   PLATFORMS,
   PLATFORM_HANDLES,
-  SPONSOR_RAMP_POSTS,
+  REPLIES_PER_DAY_DEFAULT,
+  REPLIES_PER_DAY_MAX,
+  REPLIES_PER_DAY_MIN,
   parsePillars,
   namedAccountProblems,
   proposalProblems,
@@ -17,22 +18,17 @@ import {
   placeLabel,
   type AccountProposal,
   type Forum,
-  type PlatformFormat,
+  type Platform,
   type PlatformPlace,
-  postPlacingOf,
-  type PostPlacing,
   handleOf,
-  MET_COMMUNITY_NOUNS,
-  PLATFORM_IN_WORDS,
   PLATFORM_KIND_LABELS,
 } from '@stepradar/shared'
 import { Navigate, createFileRoute } from '@tanstack/react-router'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { z } from 'zod'
-import { FormatFields } from '@/components/format-fields'
 import { AccountMark, AccountName } from '@/components/account-mark'
-import { NICHE_HINT } from '@/components/account-profile'
+import { NICHE_HINT, repliesPerDayHint } from '@/components/account-profile'
 import { SetupSteps } from '@/components/setup-steps'
 import { Button, ErrorLine, Field, Input, LinkButton, PageHeader, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
@@ -51,14 +47,14 @@ export const Route = createFileRoute('/onboarding')({ component: OnboardingPage,
 type Step = { kind: 'count' } | { kind: 'account'; index: number; total: number } | { kind: 'done'; created: Id<'accounts'>[] }
 
 /** The parts of one account's step, in order. */
-type Part = 'who' | 'profile' | 'posting'
+type Part = 'who' | 'profile' | 'replies'
 
-const PARTS: Part[] = ['who', 'profile', 'posting']
+const PARTS: Part[] = ['who', 'profile', 'replies']
 
 const PART_LABELS: Record<Part, string> = {
   who: 'Which account',
   profile: 'How it sounds',
-  posting: 'How often it posts',
+  replies: 'How often it replies',
 }
 
 /** The accounts the workspace already has, as the setup's query names them. */
@@ -127,7 +123,7 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
       {props.steps && <div className="mb-8">{props.steps}</div>}
       <PageHeader
         title={props.firstRun ? 'Build your roster' : 'Add accounts'}
-        lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and voice. Its agents read what moves in the niche, draft posts and replies for you to post, and read what they bring ${props.sponsorName}.`}
+        lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and voice. Its agents find the threads where someone may need ${props.sponsorName}, and draft a reply for you to post to each.`}
       />
       <form
         className="card space-y-4"
@@ -165,7 +161,7 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
   )
 }
 
-/** An account as the operator builds it: the niche and audience, then the proposal they edit, then how often it posts. */
+/** An account as the operator builds it: the niche and audience, then the proposal they edit, then how often it replies. */
 interface Draft {
   niche: string
   audience: string
@@ -176,7 +172,8 @@ interface Draft {
   bio: string
   bible: string
   affiliationLine: string
-  format: PlatformFormat
+  platform: Platform
+  repliesPerDay: number
   sponsorDial: number
   /** On a forum, its address as the operator typed it, and the forum the setup found there when it last proposed. */
   forumAddress: string
@@ -207,13 +204,14 @@ function AccountStep(props: {
     bio: '',
     bible: '',
     affiliationLine: '',
-    format: DEFAULT_FORMATS.x,
+    platform: 'x',
+    repliesPerDay: REPLIES_PER_DAY_DEFAULT,
     sponsorDial: 0.3,
     forumAddress: '',
     forum: null,
   }))
   const patch = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }))
-  const platform = draft.format.platform
+  const platform = draft.platform
   // A forum account takes part on the forum the setup found when it last proposed; until then it has no place.
   const place: PlatformPlace | null = platform !== 'forum' ? { platform } : draft.forum === null ? null : { platform, forum: draft.forum }
   const identityAt = (at: PlatformPlace): AccountIdentity => ({
@@ -262,7 +260,7 @@ function AccountStep(props: {
       const accountId = await create({
         ...identityAt(place),
         ...proposal(),
-        ...draft.format,
+        repliesPerDay: draft.repliesPerDay,
         sponsorDial: draft.sponsorDial,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       })
@@ -318,7 +316,7 @@ function AccountStep(props: {
                     name="platform"
                     value={candidate}
                     checked={candidate === platform}
-                    onChange={() => patch({ format: DEFAULT_FORMATS[candidate] })}
+                    onChange={() => patch({ platform: candidate })}
                     className="sr-only"
                   />
                   <AccountMark platform={candidate} size={24} state="idle" />
@@ -333,10 +331,7 @@ function AccountStep(props: {
             </Field>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Handle"
-              hint={`${PLATFORM_HANDLES[platform].hint} Links in its drafts carry it as utm_source, so the reports know which account brought a visit.`}
-            >
+            <Field label="Handle" hint={PLATFORM_HANDLES[platform].hint}>
               <Input value={draft.handle} onChange={(event) => patch({ handle: event.target.value })} required />
             </Field>
             <Field label="Name" hint="How the account is named in Stepradar.">
@@ -371,20 +366,20 @@ function AccountStep(props: {
           className="card space-y-4"
           onSubmit={(event) => {
             event.preventDefault()
-            if (problems.length === 0) setPart('posting')
+            if (problems.length === 0) setPart('replies')
           }}
         >
           <StepHeading>How {draft.name.trim()} sounds</StepHeading>
           <p className="text-ash">
-            The writer's proposal for {draft.audience.trim()}. Change anything; every post and reply reads the tone, the pillars and the
-            bible.
+            The writer's proposal for {draft.audience.trim()}. Change anything; every reply reads the tone and the bible, and the listener
+            searches the pillars.
           </p>
           {place?.platform === 'forum' && <ForumRead forum={place.forum} />}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Tone">
               <Input value={draft.tone} onChange={(event) => patch({ tone: event.target.value })} />
             </Field>
-            <Field label="Content pillars" hint={`The ${PILLARS_MIN} to ${PILLARS_MAX} topics it posts about, comma separated.`}>
+            <Field label="Content pillars" hint={`The ${PILLARS_MIN} to ${PILLARS_MAX} topics it talks about, comma separated.`}>
               <Input value={draft.pillars} onChange={(event) => patch({ pillars: event.target.value })} />
             </Field>
             <Field label="Bio" hint="One sentence for its profile, which you put there yourself." className="sm:col-span-2">
@@ -417,7 +412,7 @@ function AccountStep(props: {
         </form>
       )}
 
-      {part === 'posting' && (
+      {part === 'replies' && (
         <form
           className="card space-y-4"
           onSubmit={(event) => {
@@ -425,16 +420,31 @@ function AccountStep(props: {
             void createAccount()
           }}
         >
-          <StepHeading>How often {draft.name.trim()} posts</StepHeading>
+          <StepHeading>How often {draft.name.trim()} replies</StepHeading>
           <p className="text-ash">
-            How often it posts and replies on {place === null ? PLATFORM_KIND_LABELS[platform] : placeLabel(place)}, and how often{' '}
-            {props.sponsorName} comes up. {firstPlanLine(place)} You post each draft yourself.
+            How many reply drafts the writer prepares a day on {place === null ? PLATFORM_KIND_LABELS[platform] : placeLabel(place)}, and
+            how often {props.sponsorName} comes up. The listener looks for threads where someone may need your product. You post each draft
+            yourself.
           </p>
-          <FormatFields value={draft.format} onChange={(format) => patch({ format })} />
           <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Replies a day" hint={repliesPerDayHint(draft.repliesPerDay)}>
+              <Input
+                type="number"
+                required
+                min={REPLIES_PER_DAY_MIN}
+                max={REPLIES_PER_DAY_MAX}
+                step={1}
+                defaultValue={draft.repliesPerDay}
+                onChange={(event) => {
+                  // Uncontrolled: a controlled number field snaps back the moment it is cleared to type a new value.
+                  const next = event.target.valueAsNumber
+                  if (!Number.isNaN(next)) patch({ repliesPerDay: next })
+                }}
+              />
+            </Field>
             <Field
               label="Sponsor dial"
-              hint={`At 0.3, about 3 in 10 posts name ${props.sponsorName}; the first ${SPONSOR_RAMP_POSTS} never do.`}
+              hint={`At 0.3, at most about 3 in 10 of the week's replies name ${props.sponsorName} where nobody asked about it.`}
             >
               <Input
                 type="number"
@@ -449,7 +459,7 @@ function AccountStep(props: {
           <StepError message={error} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" busy={busy}>
-              Create and plan the week
+              Create the account
             </Button>
             <Button variant="ghost" onClick={() => setPart('profile')}>
               Back
@@ -489,37 +499,6 @@ function StepError(props: { message: string | null }) {
   return <div aria-live="polite">{props.message && <ErrorLine>{props.message}</ErrorLine>}</div>
 }
 
-/**
- * What a plan of posts waits for where an account's posts do not go
- * anywhere from the start (shared `postPlacingOf`, core/planner `planWaits`);
- * null where it can be planned at once.
- */
-function planWaitLine(placing: PostPlacing): string | null {
-  switch (placing.kind) {
-    case 'anywhere':
-      return null
-    case 'met':
-      return `It starts with replies: the listener looks for threads where someone may need your product. On ${PLATFORM_IN_WORDS[placing.platform]}, you can ask for posts once it meets a ${MET_COMMUNITY_NOUNS[placing.platform].one}.`
-    case 'nowhere':
-      return `On ${placing.forumName}, Stepradar plans no post: it cannot read the forum's categories or their rules.`
-  }
-}
-
-/** What a new account starts with: replies, and posts only when the operator asks (ADR 0006), or what a plan of posts waits for. */
-function firstPlanLine(place: PlatformPlace | null): string {
-  const waits = place === null ? null : planWaitLine(postPlacingOf(place))
-  return (
-    waits ??
-    'It starts with replies: the listener looks for threads where someone may need your product. Posts are planned only when you ask.'
-  )
-}
-
-/** Each place's wait among the accounts the run built, once each, after Done's line. */
-function planWaitLines(built: Roster): string {
-  const lines = new Set(built.flatMap((account) => planWaitLine(postPlacingOf(account)) ?? []))
-  return [...lines].map((line) => ` ${line}`).join('')
-}
-
 function DoneStep(props: { created: Id<'accounts'>[]; roster: Roster }) {
   const built = props.roster.filter((account) => props.created.includes(account._id))
   // The one account this run built, when it built one.
@@ -530,8 +509,8 @@ function DoneStep(props: { created: Id<'accounts'>[]; roster: Roster }) {
       <div className="card space-y-4">
         <StepHeading>{only === undefined ? 'Your accounts are set up.' : `${only.name} is set up.`}</StepHeading>
         <p className="text-ash">
-          The writer plans the rest of this week and next week, and writes each post the day before it is due. Each draft waits for you on
-          Today: post it yourself, then mark it posted.{planWaitLines(built)}
+          The listener looks for threads every hour, and the writer drafts a reply to each one worth answering. Each draft waits for you on
+          Today: post it yourself, then mark it posted.
         </p>
         <p className="text-ash">Today also lists the steps only you can take, such as putting each bio on its profile.</p>
         <ul className="divide-y divide-mist rounded-lg border border-mist">

@@ -102,8 +102,7 @@ describe('connecting a Reddit account', () => {
     const accountId = await t.mutation(api.private.onboarding.create, {
       ...identity,
       ...proposal,
-      publishHour: 15,
-      cadence: { postDays: 7, postsPerDay: 1, kinds: ['text'], intents: ['ask'], repliesPerDay: 3 },
+      repliesPerDay: 3,
       sponsorDial: 0.3,
       timezone: 'Europe/Oslo',
     })

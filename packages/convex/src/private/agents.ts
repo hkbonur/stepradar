@@ -1,10 +1,10 @@
-import { AGENT_ROLES, isChatTask, type AgentRole, type JobKind, type JobStatus } from '@stepradar/shared'
+import { AGENT_ROLES, type AgentRole, type JobKind, type JobStatus } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import { query, type QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from '../core/accounts'
 
 /**
- * The Agents page: three workspace workers, one per role, each serving every
+ * The Agents page: the workspace's workers, one per role, each serving every
  * account from its own queue. A row per role shows
  * what it is on now, what waits next, and what it finished last.
  */
@@ -17,9 +17,6 @@ export interface AgentJobRow {
   kind: JobKind
   status: JobStatus
   account: AccountRef
-  post: { _id: Id<'posts'>; title: string } | null
-  /** What the job was asked to do in words: a task's topic, else the chat message that asked for it. */
-  brief: string | null
   createdAt: number
   startedAt?: number
   finishedAt?: number
@@ -72,13 +69,12 @@ function finishedAtOf(job: Doc<'jobs'>): number {
 }
 
 /**
- * Builds rows, reading each account and post once however many jobs name
- * it. Accounts, posts and messages are never deleted outside a full reset,
- * so a job that names a missing one is a bug.
+ * Builds rows, reading each account once however many jobs name it. An
+ * account's jobs are deleted with it, so a job that names a missing one is a
+ * bug.
  */
 function jobRows(ctx: QueryCtx): (jobs: Doc<'jobs'>[]) => Promise<AgentJobRow[]> {
   const accounts = new Map<Id<'accounts'>, Doc<'accounts'>>()
-  const posts = new Map<Id<'posts'>, Doc<'posts'>>()
 
   async function accountOf(accountId: Id<'accounts'>): Promise<Doc<'accounts'>> {
     const cached = accounts.get(accountId)
@@ -89,35 +85,12 @@ function jobRows(ctx: QueryCtx): (jobs: Doc<'jobs'>[]) => Promise<AgentJobRow[]>
     return account
   }
 
-  async function postOf(postId: Id<'posts'>): Promise<Doc<'posts'>> {
-    const cached = posts.get(postId)
-    if (cached) return cached
-    const post = await ctx.db.get(postId)
-    if (!post) throw new Error(`post ${postId} not found`)
-    posts.set(postId, post)
-    return post
-  }
-
-  /** A chat task's topic, or the operator's message when it named none. Every other job has no brief. */
-  async function briefOf(job: Doc<'jobs'>): Promise<string | null> {
-    if (!isChatTask(job.kind)) return null
-    if (job.topic !== undefined) return job.topic
-    if (job.messageId === undefined) return null
-    const message = await ctx.db.get(job.messageId)
-    if (!message) throw new Error(`message ${job.messageId} of job ${job._id} not found`)
-    return message.text
-  }
-
   async function rowOf(job: Doc<'jobs'>): Promise<AgentJobRow> {
-    const account = await accountOf(job.accountId)
-    const post = job.postId === undefined ? null : await postOf(job.postId)
     return {
       _id: job._id,
       kind: job.kind,
       status: job.status,
-      account: accountRefOf(account),
-      post: post === null ? null : { _id: post._id, title: post.title },
-      brief: await briefOf(job),
+      account: accountRefOf(await accountOf(job.accountId)),
       createdAt: job.createdAt,
       startedAt: job.startedAt,
       finishedAt: job.finishedAt,

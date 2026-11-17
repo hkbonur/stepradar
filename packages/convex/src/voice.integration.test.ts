@@ -1,25 +1,17 @@
 import {
-  DEFAULT_LENGTH_MIX,
+  REPLIES_PER_DAY_DEFAULT,
   emptySponsorProfile,
-  POST_INTENTS,
-  pickLengths,
-  postLengthOf,
-  postProblems,
   voiceEditProblems,
   voiceStats,
   type ImportedPost,
-  type PlatformFormat,
-  type PostKind,
   type Voice,
 } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { DELETE_PAGE_SIZE, HISTORY_BEING_DELETED, historySummary } from './core/history'
-import { addDays, dayKey, weekStart } from './core/dates'
 import { enqueueJob } from './jobs/queue'
 import { MOCK_HISTORY_SIZE, cannotRead, mockXHistory } from './providers/platforms'
-import { writePostsDueBefore } from '../test/writes'
 import { setup } from '../test/setup'
 
 const TIMEZONE = 'Europe/Oslo'
@@ -27,18 +19,10 @@ const HANDLE = 'xena.posts'
 const NICHE = 'automation for small teams'
 const PILLARS = ['n8n tutorials', 'AI agent workflows']
 
-function xFormat(kinds: PostKind[]): PlatformFormat {
-  return {
-    platform: 'x',
-    publishHour: 9,
-    cadence: { postDays: 7, postsPerDay: 2, kinds, intents: [...POST_INTENTS], repliesPerDay: 5 },
-  }
-}
-
 type Test = ReturnType<typeof setup>
 
 /** A workspace and one account on X, inserted directly so the test owns every row it reads. */
-async function xAccount(t: Test, options: { kinds: PostKind[]; voice?: Voice }): Promise<Id<'accounts'>> {
+async function xAccount(t: Test): Promise<Id<'accounts'>> {
   return t.run(async (ctx) => {
     const workspaceId = await ctx.db.insert('workspaces', {
       name: 'Test',
@@ -58,12 +42,11 @@ async function xAccount(t: Test, options: { kinds: PostKind[]; voice?: Voice }):
       bible: 'Xena says the point first.',
       affiliationLine: "I'm building Formstep, so take this with salt.",
       pillars: PILLARS,
-      ...xFormat(options.kinds),
+      platform: 'x',
       sponsorDial: 0.5,
-      sponsorRampPosts: 0,
+      repliesPerDay: REPLIES_PER_DAY_DEFAULT,
       paused: false,
       timezone: TIMEZONE,
-      ...(options.voice ? { voice: options.voice } : {}),
       createdAt: Date.now(),
     })
   })
@@ -93,21 +76,6 @@ async function accountOf(t: Test, accountId: Id<'accounts'>): Promise<Doc<'accou
   return account
 }
 
-/** The account's posts in time order. */
-async function postsOf(t: Test, accountId: Id<'accounts'>): Promise<Doc<'posts'>[]> {
-  const posts = await t.run((ctx) =>
-    ctx.db
-      .query('posts')
-      .withIndex('by_account', (q) => q.eq('accountId', accountId))
-      .collect()
-  )
-  return posts.sort((a, b) => a.scheduledAt - b.scheduledAt)
-}
-
-function nextMonday(): string {
-  return addDays(weekStart(dayKey(Date.now(), TIMEZONE)), 7)
-}
-
 function engagement(post: Doc<'accountPosts'>): number {
   return post.likes + post.reposts
 }
@@ -120,7 +88,7 @@ afterEach(() => {
 describe('taking over an X account', () => {
   it('import_history in mock mode inserts 40 posts once; a second run adds none', async () => {
     const t = setup()
-    const accountId = await xAccount(t, { kinds: ['text', 'thread'] })
+    const accountId = await xAccount(t)
 
     const first = await runJob(t, 'import_history', accountId)
     expect(first.status).toBe('done')
@@ -148,7 +116,7 @@ describe('taking over an X account', () => {
 
   it('import_history in real mode fails the job by name, since no X reader reads its posts yet', async () => {
     const t = setup()
-    const accountId = await xAccount(t, { kinds: ['text', 'thread'] })
+    const accountId = await xAccount(t)
     vi.stubEnv('PROVIDERS_MODE', 'real')
     const job = await runJob(t, 'import_history', accountId)
     expect(job.status).toBe('failed')
@@ -158,7 +126,7 @@ describe('taking over an X account', () => {
 
   it('learn_voice in mock mode writes a voice whose length mix is the counted one and marks 5 examples', async () => {
     const t = setup()
-    const accountId = await xAccount(t, { kinds: ['text', 'thread'] })
+    const accountId = await xAccount(t)
 
     // Nothing imported: the analyst refuses in words the operator reads.
     const empty = await runJob(t, 'learn_voice', accountId)
@@ -196,21 +164,13 @@ describe('taking over an X account', () => {
     const strongestOther = Math.max(...after.filter((row) => !row.example && !row.isReply).map(engagement))
     expect(weakestExample).toBeGreaterThanOrEqual(strongestOther)
     expect(examples.some((row) => row._id === quiet._id)).toBe(false)
-
-    // A post the writer reads the examples with, most engaging first.
-    const [post] = await planAndList(t, accountId)
-    if (!post) throw new Error('no post was planned')
-    const context = await t.query(internal.internal.writer.getPostContext, { postId: post._id })
-    expect(context.examples.map((row) => row._id).sort()).toEqual(examples.map((row) => row._id).sort())
-    const order = context.examples.map(engagement)
-    expect(order).toEqual(context.examples.map(engagement).sort((a, b) => b - a))
   })
 
   it('deletes a history bigger than a page one page at a time, and imports and learning wait until it is gone', async () => {
     // Fake timers hold the scheduled pages back, so the test reads the history between them.
     vi.useFakeTimers()
     const t = setup()
-    const accountId = await xAccount(t, { kinds: ['text', 'thread'] })
+    const accountId = await xAccount(t)
     const now = Date.now()
     const bulk = (count: number, prefix: string): ImportedPost[] =>
       Array.from({ length: count }, (_, index) => ({
@@ -281,87 +241,4 @@ describe('taking over an X account', () => {
     expect((await accountOf(t, accountId)).voice).toBeUndefined()
     expect(await t.run((ctx) => historySummary(ctx, accountId))).toEqual({ posts: 0, examples: 0 })
   })
-
-  it('plans a week of X posts with rotating intents and lengths from pickLengths, threads only for long', async () => {
-    // A show with no sponsor in its slot is a share instead (core/planner.ts `placePost`).
-    const rotated = (post: { sponsorSegment: string }, index: number) => {
-      const intent = POST_INTENTS[index % POST_INTENTS.length]
-      return intent === 'show' && post.sponsorSegment === 'none' ? 'share' : intent
-    }
-    const t = setup()
-    const accountId = await xAccount(t, { kinds: ['text', 'thread'] })
-    const monday = nextMonday()
-    const result = await t.mutation(internal.internal.writer.planWeek, { accountId, weekStart: monday })
-    expect(result).toEqual({ planned: 7 * 2 })
-
-    const posts = await postsOf(t, accountId)
-    expect(posts.length).toBe(14)
-    // No voice learned yet: the default mix.
-    expect(posts.map((post) => post.length)).toEqual(pickLengths(DEFAULT_LENGTH_MIX, 14))
-    expect(posts.map((post) => post.intent)).toEqual(posts.map(rotated))
-    for (const post of posts) expect(post.kind === 'thread').toBe(post.length === 'long')
-    // One-liners and full posts are text posts.
-    expect(posts.filter((post) => post.kind !== 'thread').every((post) => post.kind === 'text')).toBe(true)
-
-    // The rotation carries on into the next week where this one stopped.
-    await t.mutation(internal.internal.writer.planWeek, { accountId, weekStart: addDays(monday, 7) })
-    const both = await postsOf(t, accountId)
-    expect(both.length).toBe(28)
-    expect(both.map((post) => post.intent)).toEqual(both.map(rotated))
-  })
-
-  it('follows the learned length mix, and a cadence without threads writes a long slot as a full post', async () => {
-    const t = setup()
-    const voice: Voice = {
-      language: 'en',
-      summary: 'Writes threads.',
-      traits: ['Mostly threads'],
-      lengthMix: { short: 0.25, medium: 0, long: 0.75 },
-      emoji: 'never',
-      hashtags: 'never',
-      sampleSize: 20,
-      learnedAt: Date.now(),
-    }
-    const accountId = await xAccount(t, { kinds: ['text'], voice })
-    await t.mutation(internal.internal.writer.planWeek, { accountId, weekStart: nextMonday() })
-    const posts = await postsOf(t, accountId)
-    const picked = pickLengths(voice.lengthMix, 14)
-    expect(posts.map((post) => post.length)).toEqual(picked.map((length) => (length === 'long' ? 'medium' : length)))
-    expect(posts.some((post) => post.kind === 'thread')).toBe(false)
-  })
-
-  it('writes every post to its planned length and intent, inside X limits, in the voice language', async () => {
-    const t = setup()
-    const accountId = await xAccount(t, { kinds: ['text', 'thread'] })
-    await runJob(t, 'import_history', accountId)
-    await runJob(t, 'learn_voice', accountId)
-    const learned = (await accountOf(t, accountId)).voice
-    if (!learned) throw new Error('learn_voice wrote no voice')
-    await t.run((ctx) => ctx.db.patch(accountId, { voice: { ...learned, language: 'nb' } }))
-
-    const posts = await planAndList(t, accountId)
-    expect(posts.map((post) => post.length)).toEqual(pickLengths(learned.lengthMix, 14))
-    await t.finishAllScheduledFunctions(() => {})
-    // Each day's posts are written the morning before it.
-    for (const day of new Set(posts.map((post) => post.plannedFor))) await writePostsDueBefore(t, accountId, day)
-
-    const written = await postsOf(t, accountId)
-    expect(written.length).toBe(14)
-    for (const post of written) {
-      expect(post.status).toBe('draft')
-      if (!post.parts) throw new Error(`post ${post._id} was not written`)
-      expect(postProblems({ platform: 'x', kind: post.kind, community: null }, { title: post.title, parts: post.parts })).toEqual([])
-      expect(postLengthOf(post.parts)).toBe(post.length)
-      // The Norwegian voice reached the writer.
-      expect(post.hook.startsWith('Kort fortalt:')).toBe(true)
-      if (post.intent === 'ask') expect(post.parts.join('\n')).toContain('?')
-    }
-    expect(new Set(written.map((post) => post.length))).toEqual(new Set(['short', 'medium', 'long']))
-  })
 })
-
-/** Plans next week for the account and returns its posts in time order. */
-async function planAndList(t: Test, accountId: Id<'accounts'>): Promise<Doc<'posts'>[]> {
-  await t.mutation(internal.internal.writer.planWeek, { accountId, weekStart: nextMonday() })
-  return postsOf(t, accountId)
-}

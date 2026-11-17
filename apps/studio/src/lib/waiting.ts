@@ -5,7 +5,6 @@ export interface Waiting {
   comments: number
   drafts: number
   switchers: number
-  due: number
 }
 
 /**
@@ -18,7 +17,6 @@ export function waitingLine(waiting: Waiting): string {
     { count: waiting.comments, one: 'comment', other: 'comments' },
     { count: waiting.drafts, one: 'reply draft', other: 'reply drafts' },
     { count: waiting.switchers, one: 'person stuck with a competitor', other: 'people stuck with a competitor' },
-    { count: waiting.due, one: 'post due', other: 'posts due' },
   ].filter((part) => part.count > 0)
   const [first] = parts
   if (first === undefined) return 'Nothing waits on you.'

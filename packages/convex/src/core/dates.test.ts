@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dayKey, hourAt, instantAt, weekStart } from './dates'
+import { addDays, dayKey, hourAt, instantAt } from './dates'
 
 describe('dates', () => {
-  it('finds the Monday of a week', () => {
-    expect(weekStart('2026-10-09')).toBe('2026-10-05')
-    expect(weekStart('2026-10-05')).toBe('2026-10-05')
-    expect(weekStart('2026-10-11')).toBe('2026-10-05')
-  })
   it('adds days across month ends', () => {
     expect(addDays('2026-10-30', 3)).toBe('2026-11-02')
   })

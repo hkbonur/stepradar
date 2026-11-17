@@ -1,7 +1,7 @@
 import type { ImportedPost } from './history'
 
 /**
- * How a post or a reply went out: the operator said they posted it, with no
+ * How a reply went out: the operator said they posted it, with no
  * link; gave its link; or the match found it among the account's own items
  * (CONTEXT.md, "Match"), at the platform's time, id and link. `at` is when it
  * went out. `editShare` is how much of the draft the operator changed, 0 to
@@ -40,7 +40,7 @@ export function postedItemOf(posted: Posted | undefined): PostedItem | null {
   return posted
 }
 
-/** When a post or a reply went out; one at posted or measured without `posted` is a bug. */
+/** When a reply went out; one at posted without `posted` is a bug. */
 export function wentOutAt(row: { _id: string; posted?: Posted }): number {
   if (row.posted === undefined) throw new Error(`${row._id} went out, but says nothing of when`)
   return row.posted.at

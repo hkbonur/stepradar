@@ -1,12 +1,10 @@
 import { v } from 'convex/values'
-import { accountTitle } from '@stepradar/shared'
 import type { Id } from '../_generated/dataModel'
 import { mutation, query } from '../_generated/server'
-import { memoryView, rememberFromOperator, retireMemory } from '../core/memory'
-import { refusal } from '../lib/errors'
-import { operatorMemoryKindValidator } from '../lib/validators'
+import { addMemory, memoryView, retireMemory } from '../core/memory'
+import { memoryKindValidator } from '../lib/validators'
 
-/** What the memory page reads: every entry of the account with what its evidence names. */
+/** What the account's page of rules and facts reads: every entry, newest first. */
 export const list = query({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args) => {
@@ -16,25 +14,17 @@ export const list = query({
   },
 })
 
-/** The operator adds a fact or a rule on the memory page; the chat adds one through core/chat.ts. */
+/** The operator adds a rule or a fact on the account's page. */
 export const add = mutation({
-  args: { accountId: v.id('accounts'), kind: operatorMemoryKindValidator, text: v.string() },
+  args: { accountId: v.id('accounts'), kind: memoryKindValidator, text: v.string() },
   handler: async (ctx, args): Promise<Id<'memories'>> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
-    const outcome = await rememberFromOperator(ctx, account, { kind: args.kind, text: args.text, now: Date.now() })
-    switch (outcome.status) {
-      case 'invalid':
-        throw refusal(outcome.problem)
-      case 'known':
-        throw refusal(`${accountTitle(account)} already remembers that: "${outcome.text}"`)
-      case 'stored':
-        return outcome.memoryId
-    }
+    return addMemory(ctx, account, { kind: args.kind, text: args.text, now: Date.now() })
   },
 })
 
-/** Forget a fact or a rule, or mark a problem resolved. The entry stays on the page, retired. */
+/** Forget a rule or a fact. The entry stays on the page, retired. */
 export const retire = mutation({
   args: { memoryId: v.id('memories') },
   handler: async (ctx, args): Promise<void> => {

@@ -1,27 +1,9 @@
-import {
-  discourseItemId,
-  discourseItemOf,
-  forumHost,
-  type AccountReach,
-  type DiscussionPost,
-  type Forum,
-  type ImportedPost,
-  type ItemCounts,
-} from '@stepradar/shared'
+import { discourseItemId, discourseItemOf, forumHost, type DiscussionPost, type Forum, type ImportedPost } from '@stepradar/shared'
 import { z } from 'zod'
 import { refusal } from '../../lib/errors'
 import { htmlText } from '../html'
 import { rankFound } from './found'
-import type {
-  ActivityQuery,
-  CommentsQuery,
-  CountedItem,
-  CountsQuery,
-  FoundThread,
-  PlatformComment,
-  PlatformReader,
-  SearchQuery,
-} from './types'
+import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
 
 /** What any Discourse forum says of itself to a visitor: its title, and whether it asks visitors to sign in. */
 const basicInfoSchema = z.object({ title: z.string(), login_required: z.boolean() })
@@ -116,28 +98,22 @@ const postSchema = z.object({
   name: z.string().nullish(),
   created_at: z.string(),
   cooked: z.string(),
-  reads: z.number(),
   reply_count: z.number(),
   reply_to_post_number: z.number().nullish(),
   // Only a forum with the solved plugin says this.
   accepted_answer: z.boolean().optional(),
-  actions_summary: z.array(z.object({ id: z.number(), count: z.number().optional() })).optional(),
   hidden: z.boolean().optional(),
-  user_deleted: z.boolean().optional(),
 })
 type Post = z.infer<typeof postSchema>
 
 const topicSchema = z.object({
   id: z.number(),
   slug: z.string(),
-  posts_count: z.number(),
   category_id: z.number().nullish(),
-  visible: z.boolean().optional(),
   post_stream: z.object({ posts: z.array(postSchema) }),
 })
 const postsPageSchema = z.object({ post_stream: z.object({ posts: z.array(postSchema) }) })
 const repliesSchema = z.array(postSchema)
-const summarySchema = z.object({ user_summary: z.object({ likes_received: z.number() }) })
 const profileSchema = z.object({ user: z.object({ profile_hidden: z.boolean().optional() }) })
 
 /** Discourse's user actions: a topic the user started, and a reply they posted. */
@@ -147,14 +123,8 @@ const REPLY = 5
 /** A post written by a person, not the forum's own note that a topic was closed or moved. */
 const REGULAR_POST = 1
 
-/** The action Discourse counts a like as, in a post's `actions_summary`. */
-const LIKE = 2
-
 /** How many of the account's newest topics and replies an import reads: a page of thirty at a time. */
 const ACTIVITY_ITEMS = 90
-
-/** How many of a hidden profile's posts the reader counts likes on, a search page at a time. */
-const LIKES_POSTS = 200
 
 /** How long the reader waits between two searches for a name. */
 const NAMED_SEARCH_GAP_MS = 3000
@@ -263,7 +233,6 @@ export function discourseReader(forum: Forum): PlatformReader {
         externalId: discourseItemId(topic.id, post.post_number),
         parts: [first ? `${topic.title}\n\n${text}`.trim() : text],
         postedAt: Date.parse(post.created_at),
-        // The analyst reads the counts per item, as for a profile anyone can open.
         likes: 0,
         reposts: 0,
         replies: 0,
@@ -309,7 +278,7 @@ export function discourseReader(forum: Forum): PlatformReader {
           // A sweep of the new topics reads first posts; a name is heard in any post.
           if (term === null && post.post_number !== 1) continue
           // Nothing is left to answer where the forum takes no more posts or the asker accepted an answer.
-          if (query.open && (topic.closed === true || topic.archived === true || topic.has_accepted_answer === true)) continue
+          if (topic.closed === true || topic.archived === true || topic.has_accepted_answer === true) continue
           const community = await categoryName(topic.category_id)
           if (kept !== null && (community === null || !kept.has(community.toLowerCase()))) continue
           const externalId = discourseItemId(topic.id, post.post_number)
@@ -367,7 +336,6 @@ export function discourseReader(forum: Forum): PlatformReader {
             externalId: discourseItemId(action.topic_id, action.post_number),
             parts: [topic ? `${action.title}\n\n${text}`.trim() : text],
             postedAt: Date.parse(action.created_at),
-            // A user's actions show no counts: the analyst reads them per item.
             likes: 0,
             reposts: 0,
             replies: 0,
@@ -405,7 +373,6 @@ export function discourseReader(forum: Forum): PlatformReader {
             url: `${forum.origin}/t/${item.topicId}/${post.post_number}`,
             // A post says only the category's id; the account's item it answers knows where it was said.
             community: null,
-            likes: likesOf(post),
             at,
           })
         }
@@ -413,54 +380,10 @@ export function discourseReader(forum: Forum): PlatformReader {
       return comments
     },
 
-    async counts(items: readonly CountsQuery[]): Promise<CountedItem[]> {
-      const counted = await inBatches(items, async (asked): Promise<CountedItem | null> => {
-        const item = discourseItemOf(asked.externalId)
-        if (item === null) return null
-        if (item.postNumber === 1) {
-          const page = await read(`/t/${item.topicId}.json`)
-          // A topic gone from the forum, or one its author deleted, is no removal.
-          if (page === null) return null
-          const topic = topicSchema.parse(page)
-          const first = topic.post_stream.posts.find((post) => post.post_number === 1)
-          if (first === undefined) return null
-          // Hidden by flags or the moderators, or unlisted by them.
-          if (first.hidden === true || topic.visible === false) return { externalId: asked.externalId, removed: true }
-          return { externalId: asked.externalId, counts: countsOf(first, topic.posts_count - 1) }
-        }
-        const post = await postBy(read, `/posts/by_number/${item.topicId}/${item.postNumber}.json`)
-        if (post === null || post.user_deleted === true) return null
-        if (post.hidden === true) return { externalId: asked.externalId, removed: true }
-        return { externalId: asked.externalId, counts: countsOf(post, post.reply_count) }
-      })
-      return counted.flatMap((item) => (item === null ? [] : [item]))
-    },
-
-    async account(handle: string): Promise<AccountReach> {
-      const summary = await read(`/u/${encodeURIComponent(handle)}/summary.json`)
-      if (summary !== null) return { platform: 'forum', likesReceived: summarySchema.parse(summary).user_summary.likes_received }
-      if (!(await profileHidden(handle))) throw refusal(`${forum.name} shows a visitor none of ${handle}'s numbers.`)
-      // A hidden profile shows no summary: the likes are counted on the posts the search lists.
-      const { posts, more } = await postsBy(handle, 0, LIKES_POSTS)
-      if (more) {
-        throw refusal(
-          `${handle}'s profile on ${forum.name} is hidden from visitors, and they posted more than the ${LIKES_POSTS} posts Stepradar counts likes on without it. Turn off "Hide my public profile" in the forum's preferences.`
-        )
-      }
-      return { platform: 'forum', likesReceived: posts.reduce((sum, { post }) => sum + post.like_count, 0) }
-    },
-
     async rules(community: string): Promise<string> {
       const category = [...(await categories()).values()].find((candidate) => candidate.name.toLowerCase() === community.toLowerCase())
       const own = category?.description_text?.trim()
       return own ? `${await guidelines()}\n\n${category?.name}: ${own}` : guidelines()
-    },
-
-    async text(externalId: string): Promise<string | null> {
-      const item = discourseItemOf(externalId)
-      if (item === null) return null
-      const post = await postBy(read, `/posts/by_number/${item.topicId}/${item.postNumber}.json`)
-      return post === null ? null : cutShort(htmlText(post.cooked), THREAD_TEXT_MAX)
     },
 
     /** The other posts of the item's topic, the forum's own notes and hidden posts aside: a topic's page shows its first twenty. */
@@ -556,15 +479,6 @@ async function repliesTo(read: (path: string) => Promise<unknown>, item: { topic
   if (post === null) return []
   const page = await read(`/posts/${post.id}/replies.json`)
   return page === null ? [] : repliesSchema.parse(page)
-}
-
-function likesOf(post: Post): number {
-  return post.actions_summary?.find((action) => action.id === LIKE)?.count ?? 0
-}
-
-/** A post's numbers: how many read it, its likes, and the posts that answer it. */
-function countsOf(post: Post, replies: number): ItemCounts {
-  return { platform: 'forum', reads: post.reads, likes: likesOf(post), replies }
 }
 
 /** A text of at most `max` characters, cut at a word and marked as cut. */

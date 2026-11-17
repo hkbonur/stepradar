@@ -46,21 +46,19 @@ function AccountsPage() {
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-ash">{account.niche}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ash">
-                      <span className="tabular">{postsShort(account.cadence)}</span>
+                      <span className="tabular">{repliesShort(account.repliesPerDay)}</span>
                       <span className="tabular">sponsor {Math.round(account.sponsorDial * 100)}%</span>
                       <span>{account.pillars.join(' · ')}</span>
                     </div>
                   </div>
                 </div>
                 <dl className="flex gap-5 text-xs">
-                  <Count label="Posted" value={account.counts.posted} />
-                  {/* Drafts to post (core `waitingOn`). */}
-                  <Count label="Waiting" value={account.counts.drafts} tone={account.counts.drafts > 0 ? 'amber' : undefined} />
-                  <Count label="Failed" value={account.counts.failed} tone={account.counts.failed > 0 ? 'red' : undefined} />
+                  {/* Reply drafts to post (core `waitingOn`). */}
+                  <Count label="Waiting" value={account.counts.replyDrafts} tone={account.counts.replyDrafts > 0 ? 'amber' : undefined} />
                   <Count label="Checklist" value={account.counts.checklist} tone={account.counts.checklist > 0 ? 'amber' : undefined} />
                 </dl>
-                <LinkButton to="/reports/$accountId" params={{ accountId: account._id }} variant="ghost" size="sm">
-                  Report
+                <LinkButton to="/accounts/$accountId/replies" params={{ accountId: account._id }} variant="ghost" size="sm">
+                  Replies
                 </LinkButton>
               </li>
             ))}
@@ -71,7 +69,7 @@ function AccountsPage() {
   )
 }
 
-function Count(props: { label: string; value: number; tone?: 'red' | 'amber' }) {
+function Count(props: { label: string; value: number; tone?: 'amber' }) {
   return (
     <div className="min-w-14">
       <dt className="text-ash">{props.label}</dt>
@@ -79,7 +77,6 @@ function Count(props: { label: string; value: number; tone?: 'red' | 'amber' }) 
         className={cn('tabular text-base font-medium', {
           // A zero is nothing to look at, so it recedes and the counts that matter stand out.
           'text-smoke': props.value === 0,
-          'text-signal-red-deep': props.tone === 'red',
           'text-alert-amber-deep': props.tone === 'amber',
         })}
       >
@@ -89,10 +86,8 @@ function Count(props: { label: string; value: number; tone?: 'red' | 'amber' }) 
   )
 }
 
-/** How often an account posts, as its row says it in a few words: "2 a day", "2 days a week", or none. */
-function postsShort(cadence: { postDays: number; postsPerDay: number }): string {
-  if (cadence.postDays === 0) return 'Replies only'
-  if (cadence.postDays === 7) return `${cadence.postsPerDay} a day`
-  const days = `${cadence.postDays} ${cadence.postDays === 1 ? 'day' : 'days'} a week`
-  return cadence.postsPerDay === 1 ? days : `${cadence.postsPerDay} a day, ${days}`
+/** How many replies an account drafts a day, as its row says it in a few words: "5 replies a day", or off. */
+function repliesShort(repliesPerDay: number): string {
+  if (repliesPerDay === 0) return 'Replies off'
+  return `${repliesPerDay} ${repliesPerDay === 1 ? 'reply' : 'replies'} a day`
 }

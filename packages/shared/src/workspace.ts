@@ -179,7 +179,7 @@ export function profileSearchTerms(profile: SponsorProfile): string[] {
   return tidyList([...profile.searchTerms, ...profile.competitors])
 }
 
-/** Whether the text is an http or https address, the only kind a tracked link may redirect to. */
+/** Whether the text is an http or https address: the product's website and the studio's own origin are. */
 export function isWebUrl(value: string): boolean {
   if (!URL.canParse(value)) return false
   const protocol = new URL(value).protocol

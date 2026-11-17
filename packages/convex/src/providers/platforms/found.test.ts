@@ -18,16 +18,15 @@ function found(externalId: string, reach: number, topics: string[]): FoundThread
 }
 
 describe('rankFound', () => {
-  it('keeps an item two terms found once, with both terms, the best first and no more than the limit', () => {
-    const all = [found('a', 10, ['n8n']), found('b', 30, ['n8n']), found('a', 10, ['webhooks']), found('c', 5, ['n8n'])]
-    expect(rankFound(all, { limit: 2 })).toEqual([found('b', 30, ['n8n']), found('a', 10, ['n8n', 'webhooks'])])
+  it('keeps an item two terms found once, with both terms, and no more than the limit', () => {
+    const all = [found('a', 10, ['n8n']), { ...found('b', 30, ['n8n']), postedAt: 1 }, found('a', 10, ['webhooks']), found('c', 5, ['n8n'])]
+    expect(rankFound(all, { limit: 2 })).toEqual([{ ...found('b', 30, ['n8n']), postedAt: 1 }, found('a', 10, ['n8n', 'webhooks'])])
   })
 
-  it('keeps the newest first for the listener, whatever they moved: a quiet asker is as likely a customer (ADR 0007)', () => {
+  it('keeps the newest first, whatever they moved: a quiet asker is as likely a customer (ADR 0007)', () => {
     const quiet = { ...found('new', 0, ['n8n']), postedAt: 2 }
     const busy = { ...found('busy', 90, ['n8n']), postedAt: 1 }
-    expect(rankFound([busy, quiet], { limit: 1, open: true })).toEqual([quiet])
-    expect(rankFound([busy, quiet], { limit: 1 })).toEqual([busy])
+    expect(rankFound([busy, quiet], { limit: 1 })).toEqual([quiet])
   })
 })
 

@@ -1,6 +1,5 @@
 import { v } from 'convex/values'
 import {
-  SPONSOR_RAMP_POSTS,
   forumAddress,
   identityProblems,
   namedAccountProblems,
@@ -18,7 +17,7 @@ import { action, internalQuery, mutation, query, type QueryCtx } from '../_gener
 import { createAccount, accountRefOf } from '../core/accounts'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { formatFields, forumValidator, platformValidator } from '../lib/validators'
+import { forumValidator, platformValidator } from '../lib/validators'
 import { llmProvider } from '../providers/llm'
 import { forumAt } from '../providers/platforms'
 
@@ -26,8 +25,7 @@ import { forumAt } from '../providers/platforms'
  * Onboarding: the flow that adds the operator's own accounts on the first run
  * and one at a time after it. The operator names the account; the writer
  * proposes how it sounds from its niche and audience; the operator edits it
- * in place, sets the cadence, the sponsor dial and the hour, and creating it
- * plans its first weeks.
+ * in place and sets its reply budget and sponsor dial.
  */
 
 /** The product a proposal names and the roster so far. The first-run setup made the workspace before any account. */
@@ -127,7 +125,7 @@ export const propose = action({
   },
 })
 
-/** Creates one account of the flow and plans its first weeks, in the workspace the first-run setup made. */
+/** Creates one account of the flow, in the workspace the first-run setup made. */
 export const create = mutation({
   args: {
     ...identityFields,
@@ -136,8 +134,8 @@ export const create = mutation({
     bio: v.string(),
     bible: v.string(),
     affiliationLine: v.string(),
-    ...formatFields,
     sponsorDial: v.number(),
+    repliesPerDay: v.number(),
     timezone: v.string(),
   },
   handler: async (ctx, args): Promise<Id<'accounts'>> => {
@@ -155,7 +153,6 @@ export const create = mutation({
       bio: args.bio.trim(),
       bible: args.bible.trim(),
       affiliationLine: args.affiliationLine.trim(),
-      sponsorRampPosts: SPONSOR_RAMP_POSTS,
     })
     return account._id
   },

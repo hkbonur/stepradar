@@ -1,8 +1,8 @@
-import { accountTitle, communityLabel, parseThreadLink, placeLabel, placeOf } from '@stepradar/shared'
+import { accountTitle, communityLabel, parseThreadLink, placeOf } from '@stepradar/shared'
 import { v } from 'convex/values'
-import type { Doc, Id } from '../_generated/dataModel'
+import type { Id } from '../_generated/dataModel'
 import { mutation, query, action, type ActionCtx } from '../_generated/server'
-import { listens } from '../core/formats'
+import { listens } from '../core/budget'
 import { askForReply, markReplyPosted, openReply, repliesView, skipReply } from '../core/replies'
 import { enqueueJob } from '../jobs/queue'
 import { cannotRead } from '../providers/platforms'
@@ -26,14 +26,12 @@ export const list = query({
       account: { ...accountRefOf(account), paused: account.paused },
       // Whether the listener searches the account's platform; where it cannot, pasting a thread is how a reply starts.
       searches: reader.search !== undefined,
-      // Whether the analyst reads a posted reply's numbers there; where it cannot, the page says so instead of waiting.
-      readsCounts: reader.counts !== undefined,
       ...(await repliesView(ctx, account, Date.now())),
     }
   },
 })
 
-/** The operator posted a draft by hand, in these words; the link, when given, is how the analyst finds its numbers. */
+/** The operator posted a draft by hand, in these words; the link, when given, names the item the comments under it are read from. */
 export const markPosted = mutation({
   args: { replyId: v.id('replies'), text: v.string(), url: v.optional(v.string()) },
   handler: async (ctx, args): Promise<void> => {
@@ -80,36 +78,11 @@ export const listenNow = mutation({
  */
 export const pasteThread = action({
   args: { accountId: v.id('accounts'), url: v.string(), text: v.string(), rules: v.optional(v.string()) },
-  handler: async (ctx, args): Promise<Id<'replies'>> => hearPicked(ctx, args),
+  handler: async (ctx, args): Promise<Id<'replies'>> => hearPasted(ctx, args),
 })
 
-/**
- * Answer the thread of a signal (the Signals page, and a suggestion to
- * reply): the reader reads the whole thread, which the signal keeps only the
- * first lines of, and it becomes a reply the operator asked for, like a
- * pasted thread. Where no reader reads it, the operator pastes it instead.
- */
-export const answerSignal = action({
-  args: { signalId: v.id('signals') },
-  handler: async (ctx, args): Promise<Id<'replies'>> => {
-    const signal: Doc<'signals'> | null = await ctx.runQuery(internal.internal.replies.signalOf, { signalId: args.signalId })
-    if (signal === null) throw refusal('This signal is gone: it aged out or its account was deleted.')
-    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: signal.accountId })
-    const place = placeOf(account)
-    const parsed = parseThreadLink(place, signal.url)
-    if (parsed.kind !== 'link') throw refusal(`${accountTitle(account)} cannot answer this one: it is no thread on ${placeLabel(place)}.`)
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const read = actionReader(ctx, account, connection, keys).text
-    if (!read) throw refusal(`Stepradar cannot read threads on ${placeLabel(place)}: open the thread and paste it on the replies page.`)
-    const text = await read(parsed.externalId)
-    if (text === null) throw refusal(`This thread is gone from ${placeLabel(place)}.`)
-    const title = signal.title.trim()
-    return hearPicked(ctx, { accountId: account._id, url: signal.url, text: title === '' ? text : `${title}\n\n${text}` })
-  },
-})
-
-/** A thread the operator picked, by its link and its text, heard as a reply they asked for (`pasteThread`, `answerSignal`). */
-async function hearPicked(
+/** A thread the operator pasted, by its link and its text, heard as a reply they asked for. */
+async function hearPasted(
   ctx: ActionCtx,
   args: { accountId: Id<'accounts'>; url: string; text: string; rules?: string }
 ): Promise<Id<'replies'>> {

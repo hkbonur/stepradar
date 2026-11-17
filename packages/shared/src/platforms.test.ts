@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PLATFORM_HANDLES, bareHandle, handleOf } from './platforms'
+import { PLATFORM_HANDLES, bareHandle, handleOf, xLength } from './platforms'
 
 describe('handleOf', () => {
   it('writes a handle the way its platform does', () => {
@@ -27,5 +27,16 @@ describe('bareHandle', () => {
     expect(bareHandle('u/Ada_Builds', 'reddit')).toBe('Ada_Builds')
     expect(bareHandle('@ada', 'reddit')).toBe('@ada')
     expect(bareHandle('pg', 'hackernews')).toBe('pg')
+  })
+})
+
+describe('xLength', () => {
+  it('counts plain text by code point', () => {
+    expect(xLength('Retry the node.')).toBe(15)
+    expect(xLength('café ✅')).toBe(6)
+  })
+  it('weighs every link 23, whatever its length', () => {
+    expect(xLength('https://x.co')).toBe(23)
+    expect(xLength('see http://localhost:3300/abc1234 and http://a.very.long.example.com/with/a/path?q=1 now')).toBe(4 + 23 + 5 + 23 + 4)
   })
 })

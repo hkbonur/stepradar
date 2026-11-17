@@ -12,9 +12,6 @@ import { namesSponsor, sameHandle } from './replies'
 /** How many accounts the first run adds at most; more are added one at a time. */
 export const ONBOARDING_ACCOUNTS_MAX = 5
 
-/** How many posts a new account writes unsponsored before its sponsor dial applies (CONTEXT.md, "Sponsor dial"). */
-export const SPONSOR_RAMP_POSTS = 10
-
 export const PILLARS_MIN = 3
 export const PILLARS_MAX = 5
 
@@ -24,7 +21,7 @@ export const PILLARS_MAX = 5
  * on a forum the forum the setup found at the address the operator gave.
  */
 export type AccountIdentity = PlatformPlace & {
-  /** The account's handle on its platform, as the platform spells it (shared `PLATFORM_HANDLES`); also its links' utm_source. */
+  /** The account's handle on its platform, as the platform spells it (shared `PLATFORM_HANDLES`). */
   handle: string
   name: string
   niche: string
@@ -60,9 +57,8 @@ export function parsePillars(text: string): string[] {
 
 /**
  * Why an account's handle is taken: another account has it in the same
- * place, in any case (an account's links name it by its handle and its place
- * together, shared `utmMediumOf`); null when none has. The same handle on two
- * platforms, or on two forums, is two accounts.
+ * place, in any case; null when none has. The same handle on two platforms,
+ * or on two forums, is two accounts.
  */
 export function takenHandleProblem(identity: PlacedHandle, accounts: readonly PlacedHandle[]): string | null {
   const taken = accounts.some((account) => samePlace(account, identity) && sameHandle(account.handle, identity.handle))

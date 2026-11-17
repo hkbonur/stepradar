@@ -26,7 +26,6 @@ import {
 } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
-import { ItemNumbers, notReadText } from '@/components/item-numbers'
 import { plural, relativeTime } from '@/lib/format'
 
 /** The page's lists, each a tab, named by the reply status's own label. */
@@ -35,7 +34,7 @@ type RepliesView = (typeof VIEWS)[number]
 
 const searchSchema = z.object({ view: z.enum(VIEWS).optional() })
 
-// `$accountId_`: the same /accounts/:id/replies address, outside the account page's route, like the memory and strategy
+// `$accountId_`: the same /accounts/:id/replies address, outside the account page's route, like the memory and voice
 // pages. The account page renders no outlet, so a route nested under it would show the account page and never this one.
 export const Route = createFileRoute('/accounts/$accountId_/replies')({ component: RepliesPage, validateSearch: searchSchema })
 
@@ -51,8 +50,8 @@ type Reply = RepliesData['waiting'][number]
 /**
  * An account's replies (DESIGN.md, Replies page), in the account's frame: the
  * drafts that wait for the operator to post by hand, what the writer has not
- * drafted yet, what the operator posted and what it brought back, and what
- * the account passed on and why, one tab each; beside them today's budget and
+ * drafted yet, what the operator posted, and what the account passed on and
+ * why, one tab each; beside them today's budget and
  * a thread to answer by hand.
  */
 function RepliesPage() {
@@ -138,7 +137,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
                 <CardList>
                   {data.posted.map((reply) => (
                     <li key={reply._id}>
-                      <PostedRow reply={reply} place={data.account} readsCounts={data.readsCounts} />
+                      <PostedRow reply={reply} place={data.account} />
                     </li>
                   ))}
                 </CardList>
@@ -160,8 +159,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
             )}
           </div>
           <MockNote when={all.some((reply) => reply.mock)}>
-            Mock listener: these threads are generated, not heard on {placeLabel(data.account)}, and a posted reply's numbers are generated,
-            not measured.
+            Mock listener: these threads are generated, not heard on {placeLabel(data.account)}.
           </MockNote>
         </div>
         <aside aria-label="Listening" className="space-y-4">
@@ -296,8 +294,8 @@ function BudgetCard(props: { data: RepliesData }) {
   )
 }
 
-/** A posted reply: what it said, when the operator posted it, and what it brought back once the analyst read it. */
-function PostedRow(props: { reply: Reply; place: PlatformPlace; readsCounts: boolean }) {
+/** A posted reply: what it said, and when the operator posted it. */
+function PostedRow(props: { reply: Reply; place: PlatformPlace }) {
   const reply = props.reply
   const url = postedItemOf(reply.posted)?.url
   const at = wentOutAt(reply)
@@ -314,7 +312,6 @@ function PostedRow(props: { reply: Reply; place: PlatformPlace; readsCounts: boo
           ) : (
             <span>Posted {relativeTime(at)}, no link</span>
           )}
-          <ItemNumbers numbers={reply.numbers} missing={notReadText(props.place, props.readsCounts)} />
         </p>
       </div>
     </div>

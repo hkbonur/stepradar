@@ -1,9 +1,7 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
 import {
-  DEFAULT_LENGTH_MIX,
   VOICE_EXAMPLES_MAX,
-  VOICE_EXAMPLES_MIN,
   VOICE_SAMPLE_MIN,
   VOICE_TRAITS_MAX,
   voiceEditProblems,
@@ -46,7 +44,7 @@ const HABIT_WORDS: Record<Habit, string> = { never: 'Never', rare: 'Rarely', oft
 
 /**
  * An account's voice: its imported history, the voice the analyst learned
- * from it, and the example posts the writer imitates (DESIGN.md, Voice page).
+ * from it, and the posts marked as showing it best (DESIGN.md, Voice page).
  */
 function VoicePage() {
   const params = Route.useParams()
@@ -240,7 +238,7 @@ function VoiceDetails(props: { accountId: Id<'accounts'>; voice: Voice }) {
           <dt className="text-xs text-ash">Hashtags</dt>
           <dd>{HABIT_WORDS[voice.hashtags]}</dd>
         </dl>
-        <p className="text-xs text-ash">Counted from the account's own posts. The planner draws each week's lengths from this mix.</p>
+        <p className="text-xs text-ash">Counted from the account's own posts.</p>
       </div>
     </div>
   )
@@ -249,11 +247,8 @@ function VoiceDetails(props: { accountId: Id<'accounts'>; voice: Voice }) {
 /** Without a voice the writer keeps its first behavior, and the page says what that is. */
 function NotLearned() {
   return (
-    <div className="mt-5 max-w-[40rem] space-y-3 border-t border-mist pt-5">
-      <p className="text-sm">
-        Not learned yet. Until it is, the writer posts in English in the account bible's tone, and the planner uses the default length mix.
-      </p>
-      <LengthMixBar mix={DEFAULT_LENGTH_MIX} />
+    <div className="mt-5 max-w-[40rem] border-t border-mist pt-5">
+      <p className="text-sm">Not learned yet. Until it is, the writer drafts replies in English in the account bible's tone.</p>
     </div>
   )
 }
@@ -349,8 +344,8 @@ function VoiceForm(props: { accountId: Id<'accounts'>; voice: Voice }) {
 }
 
 /**
- * The posts the writer imitates, then the account's best originals to pick
- * more from. topPosts returns every example first, then the top originals, so
+ * The posts marked as showing the voice best, then the account's best
+ * originals to pick more from. topPosts returns every example first, then the top originals, so
  * the split below is the whole of both.
  *
  * Both are one list, examples first and a "Top posts" separator between, with
@@ -376,8 +371,7 @@ function ExamplesSection(props: { posts: Doc<'accountPosts'>[] }) {
       count={examples.length}
       description={
         <>
-          The writer imitates these in style, never copies them. <span className="tabular">{examples.length}</span> of {VOICE_EXAMPLES_MAX}
-          {examples.length < VOICE_EXAMPLES_MIN && `; mark at least ${VOICE_EXAMPLES_MIN}`}
+          The posts that show this voice best. <span className="tabular">{examples.length}</span> of {VOICE_EXAMPLES_MAX}
           {full && '; untick one to mark another'}.
         </>
       }

@@ -205,8 +205,8 @@ function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.
       <div>
         <h1 className="text-metric">Welcome to Stepradar</h1>
         <p className="mt-2 max-w-[60ch] text-base text-graphite">
-          Stepradar is your engagement desk on {platformsInWords('conjunction')}. For each of your accounts it finds what people ask in its
-          niche, drafts posts and replies, and reads what they reach. You post by hand; Stepradar never posts.
+          Stepradar is your engagement desk on {platformsInWords('conjunction')}. For each of your accounts it finds the threads where
+          someone may need your product, and drafts a reply a judge has read. You post by hand; Stepradar never posts.
         </p>
       </div>
       <div>
@@ -238,7 +238,7 @@ function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.
         <p className="max-w-[60ch] text-xs text-ash">
           Nothing goes out unless you post it.
           {props.mode === 'mock' &&
-            ' Providers run in mock mode: posts, signals and numbers are made up until PROVIDERS_MODE=real is set on the Convex deployment.'}
+            ' Providers run in mock mode: threads and drafts are made up until PROVIDERS_MODE=real is set on the Convex deployment.'}
         </p>
       </div>
     </div>

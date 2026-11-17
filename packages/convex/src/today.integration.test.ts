@@ -3,7 +3,7 @@ import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { instantAt } from './core/dates'
-import { HEARD_FIT, TIMEZONE, insertAccount, insertPost } from '../test/fixtures'
+import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const HOUR = 3_600_000
@@ -47,7 +47,7 @@ async function insertDraft(
 }
 
 describe('Today', () => {
-  it('leads with the comments and their answers, ranks the other drafts, and lists the posts due today', async () => {
+  it('leads with the comments and their answers, and ranks the other drafts', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     const commentId = await t.run((ctx) =>
@@ -68,8 +68,6 @@ describe('Today', () => {
     const strong = await t.run((ctx) => insertDraft(ctx, account, { inReplyTo: 'f-1', origin: 'search', score: 0.9, hoursAgo: 1 }))
     const cold = await t.run((ctx) => insertDraft(ctx, account, { inReplyTo: 'f-2', origin: 'search', score: 0.9, hoursAgo: 11 }))
     const weak = await t.run((ctx) => insertDraft(ctx, account, { inReplyTo: 'f-3', origin: 'search', score: 0.3, hoursAgo: 1 }))
-    const due = await t.run((ctx) => insertPost(ctx, account, { status: 'draft', plannedFor: '2026-10-14' }))
-    await t.run((ctx) => insertPost(ctx, account, { status: 'draft', plannedFor: '2026-10-15' }))
 
     const today = await t.query(api.private.today.view, { now: Date.now() })
     expect(today.comments.shown.map((row) => [row.comment._id, row.answer.kind === 'draft' ? row.answer.reply._id : null])).toEqual([
@@ -78,7 +76,6 @@ describe('Today', () => {
     // A fresh thread with a strong fit first; one nearly cold, or with a weak fit, after it. The comment's answer leads the page, not this list.
     expect(today.drafts.shown.map((row) => row.reply._id)).toEqual([strong, weak, cold])
     expect(today.drafts.total).toBe(3)
-    expect(today.due.map((post) => post._id)).toEqual([due._id])
 
     // Let the comment go: its draft goes with it, off the replies page.
     await t.mutation(api.private.comments.dismiss, { commentId })

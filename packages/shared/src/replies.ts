@@ -1,12 +1,11 @@
-import { PLATFORM_IN_WORDS, type Platform } from './platforms'
-import { X_POST_LIMIT, platformLength } from './posts'
+import { PLATFORM_IN_WORDS, X_POST_LIMIT, platformLength, type Platform } from './platforms'
 
 /**
- * Replies: an account also grows by answering other people. The listener
- * finds threads worth answering on the account's platform, the writer drafts
- * a reply in the platform's shape or passes on the thread within the
- * account's daily reply budget, and the operator posts the reply by hand and
- * says so. Stepradar never posts, likes, votes or follows (ADR 0004).
+ * Replies: the listener finds threads with a customer in them on the
+ * account's platform, the writer drafts a reply in the platform's shape or
+ * passes on the thread within the account's daily reply budget, the judge
+ * reads it, and the operator posts the reply by hand and says so. Stepradar
+ * never posts, likes, votes or follows (ADR 0004).
  */
 
 /**
@@ -27,18 +26,17 @@ export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
 
 /**
  * Heard: found, not written yet. Draft: written, waiting for the operator to
- * post it. Posted: the operator posted it and said so. Measured: its
- * measurement window closed. Skipped: the writer, a rule, the sponsor
- * filter or the operator passed on it, or the draft went stale.
+ * post it. Posted: the operator posted it and said so, or the match found
+ * it; a posted reply is final. Skipped: the writer, a rule, the judge, the
+ * sponsor filter or the operator passed on it, or the draft went stale.
  */
-export const REPLY_STATUSES = ['heard', 'draft', 'posted', 'measured', 'skipped'] as const
+export const REPLY_STATUSES = ['heard', 'draft', 'posted', 'skipped'] as const
 export type ReplyStatus = (typeof REPLY_STATUSES)[number]
 
 export const REPLY_STATUS_LABELS: Record<ReplyStatus, string> = {
   heard: 'Being written',
   draft: 'Waiting for you',
   posted: 'Posted',
-  measured: 'Measured',
   skipped: 'Skipped',
 }
 
@@ -61,7 +59,6 @@ export const REPLY_EVENTS = {
   posted: { from: ['draft'], to: 'posted', refusal: (at) => `This reply is ${at}; only a reply waiting for you can be marked posted.` },
   skipped: { from: ['draft'], to: 'skipped', refusal: (at) => `This reply is ${at}; only one waiting for you can be skipped.` },
   asked: { from: ['skipped'], to: 'heard', refusal: () => 'Only a post the account passed on can be asked for again.' },
-  measured: { from: ['posted'], to: 'measured' },
   // The match found it among the account's own items: a draft goes out, a reply marked posted gets the platform's words.
   matched: { from: ['draft', 'posted'], to: 'posted' },
 } as const satisfies Record<string, ReplyEventRule>
@@ -266,12 +263,10 @@ export const REACH_LABELS: Record<Platform, string> = {
 }
 
 /**
- * What becomes of a heard post: kept for the writer, dropped unseen (too old,
- * already answered, the account's own, no customer in it), or kept as
- * skipped with the reason the operator reads (its community removed one of
- * the account's items).
+ * What becomes of a heard post: kept for the writer, or dropped unseen (too
+ * old, already answered, the account's own, no customer in it), with why.
  */
-export type HeardVerdict = { kind: 'keep' } | { kind: 'drop'; reason: string } | { kind: 'skip'; reason: string }
+export type HeardVerdict = { kind: 'keep' } | { kind: 'drop'; reason: string }
 
 /** What the author of a heard post wants, as the classifier reads it. */
 export const HEARD_INTENTS = ['question', 'recommendation', 'complaint', 'discussion', 'other'] as const
@@ -484,12 +479,9 @@ export function repliesLeft(budget: number, draftedToday: number): number {
 /**
  * A rule about whom or what the account answers ("never reply to politics",
  * "only reply to people building agents", "don't answer anyone selling
- * courses"). The chat stores one as a rule in memory with or without
- * "remember" (shared `parseChatIntent`), and the writer reads it before every
- * reply.
+ * courses"), as the operator writes it among the account's rules; the writer
+ * reads it before every reply.
  */
-export const REPLY_RULE = /^(?:never|don't|do not|dont|no|stop|only)\s+(?:reply|replies|replying|answer|answering)\b/i
-
 const REPLY_RULE_SUBJECT =
   /^(never|don't|do not|dont|no|stop|only)\s+(?:reply|replies|replying|answer|answering)(?:\s+(?:to|under))?\s+(?:posts?\s+(?:about|on|from)\s+|anything\s+(?:about|on)\s+|anyone\s+|people\s+|someone\s+)?(.+?)[.!]*$/i
 

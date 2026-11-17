@@ -1,6 +1,6 @@
-import type { AccountReach, ImportedPost } from '@stepradar/shared'
+import type { ImportedPost } from '@stepradar/shared'
 import { z } from 'zod'
-import type { ActivityQuery, CommentsQuery, CountedItem, CountsQuery, HeardMention, MentionsQuery, PlatformComment } from '../types'
+import type { ActivityQuery, CommentsQuery, HeardMention, MentionsQuery, PlatformComment } from '../types'
 import type { RedditSession } from './oauth'
 
 /** A post (t3) or a comment (t1) as Reddit lists them; `raw_json=1` keeps the text unescaped. A fullname is kind and id, t3_abc. */
@@ -15,8 +15,6 @@ const postSchema = z.object({
     created_utc: z.number(),
     subreddit: z.string(),
     permalink: z.string(),
-    // Who removed it: its subreddit's moderators, Reddit, or its author ("deleted"); null while it stands.
-    removed_by_category: z.string().nullable().optional(),
   }),
 })
 const commentSchema = z.object({
@@ -69,48 +67,6 @@ export async function redditActivity(session: RedditSession, query: ActivityQuer
   })
 }
 
-/** How many fullnames Reddit's info endpoint takes at once. */
-const INFO_BATCH = 100
-
-/**
- * The account's items' numbers by their fullnames, a hundred at a time: a
- * post's score and comment count, a comment's score; Reddit counts no
- * comments under a comment. Reddit fuzzes every score. A post its
- * subreddit's moderators or Reddit removed, or a comment whose text reads
- * "[removed]", is removed; one its author deleted, or Reddit no longer
- * shows, is left out. Not yet checked against a live removed post.
- */
-export async function redditCounts(session: RedditSession, items: readonly CountsQuery[]): Promise<CountedItem[]> {
-  const counted: CountedItem[] = []
-  for (let start = 0; start < items.length; start += INFO_BATCH) {
-    const ids = items.slice(start, start + INFO_BATCH).map((item) => item.externalId)
-    const listing = listingSchema.parse(await session.get(`/api/info?id=${ids.map(encodeURIComponent).join(',')}&raw_json=1`))
-    for (const thing of listing.data.children) {
-      if (thing.kind === 'more') continue
-      const externalId = thing.data.name
-      if (thing.kind === 't3') {
-        const removedBy = thing.data.removed_by_category ?? null
-        if (removedBy === 'deleted' || removedBy === 'author') continue
-        if (removedBy !== null) counted.push({ externalId, removed: true })
-        else counted.push({ externalId, counts: { platform: 'reddit', score: thing.data.score, replies: thing.data.num_comments } })
-        continue
-      }
-      if (thing.data.body === '[removed]') counted.push({ externalId, removed: true })
-      else if (thing.data.body !== '[deleted]')
-        counted.push({ externalId, counts: { platform: 'reddit', score: thing.data.score, replies: null } })
-    }
-  }
-  return counted
-}
-
-const aboutSchema = z.object({ data: z.object({ link_karma: z.number(), comment_karma: z.number() }) })
-
-/** The account's link and comment karma. */
-export async function redditAccount(session: RedditSession, handle: string): Promise<AccountReach> {
-  const about = aboutSchema.parse(await session.get(`/user/${encodeURIComponent(handle)}/about?raw_json=1`))
-  return { platform: 'reddit', linkKarma: about.data.link_karma, commentKarma: about.data.comment_karma }
-}
-
 /** A message in the account's inbox: a comment (t1) answering it or naming it, or a private message (t4), which it skips. */
 const answersSchema = z.object({
   data: z.object({
@@ -156,7 +112,6 @@ export async function redditComments(session: RedditSession, query: CommentsQuer
         text: data.body,
         url: `https://www.reddit.com${data.context}`,
         community: data.subreddit,
-        likes: 0,
         at: data.created_utc * 1000,
       },
     ]

@@ -1,5 +1,5 @@
 /**
- * How every post and reply is written so it reads like a person, not a
+ * How every reply and message is written so it reads like a person, not a
  * model. The rules are condensed from the humanizer skill (MIT, Siqi Chen),
  * which draws on Wikipedia's "Signs of AI writing"; the writer reads them
  * with every draft, and `writingTells` sends back a draft that still shows
@@ -18,12 +18,6 @@ export const WRITING_RULES: readonly string[] = [
   'No chatbot phrases: "Great question", "I hope this helps", "Happy to help", "Feel free to", no offer to say more.',
   'No bold, headings or bullet labels unless the platform and the thread use them.',
 ]
-
-/** How every post opens and ends, as the writer's brief says it. */
-export const WRITING_DEFAULTS = {
-  hook: 'Open with a plain statement of what the post gives.',
-  callToAction: 'End without asking the reader anything.',
-} as const
 
 /** A tell, and the problem the writer is sent back with when a draft shows it. */
 interface Tell {

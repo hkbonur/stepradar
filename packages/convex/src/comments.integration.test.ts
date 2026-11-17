@@ -42,7 +42,6 @@ function comment(externalId: string, parentId: string, at: number): PlatformComm
     text: 'Which queue do you use for the retries?',
     url: `https://x.com/dana_ops/status/${externalId}`,
     community: null,
-    likes: 3,
     at,
   }
 }
@@ -50,7 +49,7 @@ function comment(externalId: string, parentId: string, at: number): PlatformComm
 /** An X account with one reply posted an hour ago; returns the account and the posted reply's id on X. */
 async function withPostedReply(t: Test): Promise<{ account: Doc<'accounts'>; itemId: string }> {
   const account = await t.run((ctx) => insertAccount(ctx))
-  const replyId = await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: NOW - HOUR, impressions: 0, follows: 0 }))
+  const replyId = await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: NOW - HOUR }))
   const reply = await t.run((ctx) => ctx.db.get(replyId))
   if (reply?.posted?.kind !== 'linked') throw new Error('the posted reply has no id')
   return { account, itemId: reply.posted.externalId }
@@ -85,14 +84,6 @@ describe('the comment poll', () => {
       ['mention', 'draft'],
     ])
     expect(answers.find((reply) => reply.origin === 'comment')?.inReplyTo).toBe('c-fresh')
-    // Every comment is a signal the problem log and the comment digest read.
-    const signals = await t.run((ctx) => ctx.db.query('signals').collect())
-    expect(
-      signals
-        .filter((signal) => signal.source === 'comments')
-        .map((signal) => signal.externalId)
-        .sort()
-    ).toEqual(['c-fresh', 'c-old'])
 
     // A second poll stores and answers nothing twice.
     await poll(t, account)
@@ -140,7 +131,7 @@ describe('the comment poll', () => {
     const x = await t.run((ctx) => insertAccount(ctx))
     const quiet = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora' }))
     const posted = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora_two' }))
-    await t.run((ctx) => insertPostedReply(ctx, posted, { heardAt: NOW - HOUR, impressions: 0, follows: 0 }))
+    await t.run((ctx) => insertPostedReply(ctx, posted, { heardAt: NOW - HOUR }))
     await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'nora-builds' }))
     await t.mutation(internal.internal.schedule.pollComments, {})
     const jobs = await t.run((ctx) => ctx.db.query('jobs').collect())
@@ -183,7 +174,7 @@ describe('the comment poll', () => {
   it('stores and announces comments but drafts no answer while replies are off', async () => {
     const t = setup()
     const { account, itemId } = await withPostedReply(t)
-    await t.run((ctx) => ctx.db.patch(account._id, { cadence: { ...account.cadence, repliesPerDay: 0 } }))
+    await t.run((ctx) => ctx.db.patch(account._id, { repliesPerDay: 0 }))
     commentsWritten([comment('c-1', itemId, NOW - 10 * 60_000)])
     await poll(t, account)
     expect((await t.run((ctx) => ctx.db.query('comments').collect())).map((row) => row.status)).toContain('new')

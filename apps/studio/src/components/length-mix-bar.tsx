@@ -4,8 +4,8 @@ import { formatPercent } from '@/lib/format'
 
 /**
  * Literal classes, so Tailwind sees them. Lightest for a one-liner, darkest for
- * a thread: more words, more ink. Neutrals on purpose: the chart series are
- * spoken for by the report, and the bar is chrome, not identity.
+ * a thread: more words, more ink. Neutrals on purpose: the bar is chrome, not
+ * identity.
  */
 const TONE: Record<PostLength, string> = { short: 'bg-smoke', medium: 'bg-ash', long: 'bg-ink' }
 

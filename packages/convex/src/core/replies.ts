@@ -1,10 +1,8 @@
 import {
-  MEASUREMENT_WINDOW_MS,
   REPLY_EVENTS,
   REPLY_STATUS_LABELS,
   asksAboutSponsor,
   canApplyReply,
-  communityLabel,
   fitVerdict,
   heardVerdict,
   replyProblems,
@@ -26,6 +24,8 @@ import {
   foundPosted,
   saidPosted,
   wentOutAt,
+  parsePostedLink,
+  type PlatformPlace,
   CLASSIFIER_EXAMPLES_PER_VERDICT,
   buyerAsk,
   CLASSIFIER_EXAMPLE_TEXT_MAX,
@@ -37,10 +37,8 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import { dayKey, instantAt } from './dates'
-import { replyBudget } from './formats'
+import { replyBudget } from './budget'
 import { commentWaits, followAnswer } from './comments'
-import { communitiesOf, sameCommunity } from './communities'
-import { postedLinkOf } from './posts'
 import { workspaceOf } from './workspace'
 
 /**
@@ -59,9 +57,9 @@ export function repliesWithStatus(ctx: Reader, accountId: Id<'accounts'>, status
     .collect()
 }
 
-/** The account's replies the operator posted, measured or not. */
-export async function postedReplies(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'replies'>[]> {
-  return [...(await repliesWithStatus(ctx, accountId, 'posted')), ...(await repliesWithStatus(ctx, accountId, 'measured'))]
+/** The account's replies the operator posted. */
+export function postedReplies(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'replies'>[]> {
+  return repliesWithStatus(ctx, accountId, 'posted')
 }
 
 const STALE_REASON = 'Went stale: nobody posted it while the thread still took answers.'
@@ -75,7 +73,6 @@ type ReplyEvent =
   | { type: 'matched'; item: ImportedPost; editShare: number | null }
   | { type: 'skipped'; why: SkipWhy | undefined }
   | { type: 'asked' }
-  | { type: 'measured' }
 
 function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
   switch (event.type) {
@@ -96,8 +93,6 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
       }
     case 'asked':
       return { operatorAsked: true, skipReason: undefined, skipWhy: undefined, text: '', judgeNote: undefined }
-    case 'measured':
-      return {}
   }
 }
 
@@ -149,7 +144,6 @@ export async function budgetView(ctx: Reader, account: Doc<'accounts'>, now: num
 
 export interface HeardOutcome {
   kept: number
-  skipped: number
   stale: number
   /** The kept thread drawing answers fastest, when one is rising (shared `isRising`); the operator is told at once. */
   rising: RisingThread | null
@@ -179,9 +173,9 @@ export interface RisingThread {
 
 /**
  * The rules' verdict on each heard post (shared `heardVerdict`): whose it is,
- * how old, whether it was answered already, and whether its community
- * removed one of the account's items. The listener asks before the classifier reads, so the classifier
- * reads only what the rules keep, and the store asks again as it stores.
+ * how old, and whether it was answered already. The listener asks before the
+ * classifier reads, so the classifier reads only what the rules keep, and the
+ * store asks again as it stores.
  */
 export async function ruledHeard(
   ctx: Reader,
@@ -198,29 +192,13 @@ export async function ruledHeard(
     if (row) answered.add(post.externalId)
   }
   const context = { platform: account.platform, accountHandle: account.handle, answered, now }
-  const removed = (await communitiesOf(ctx, account._id)).filter((community) => community.removedAt !== undefined)
-  return posts.map((post) => {
-    const verdict = heardVerdict(post, context)
-    const name = post.community
-    // A community that removed one of the account's items gets no new replies until the operator looks (core/communities.ts `recordRemoval`).
-    if (verdict.kind !== 'keep' || post.origin !== 'search' || name === null) return { post, verdict }
-    if (!removed.some((community) => sameCommunity(community.name, name))) return { post, verdict }
-    const label = communityLabel(account.platform, name)
-    return {
-      post,
-      verdict: {
-        kind: 'skip' as const,
-        reason: `${label} removed one of your posts or replies; the account answers there again once you look.`,
-      },
-    }
-  })
+  return posts.map((post) => ({ post, verdict: heardVerdict(post, context) }))
 }
 
 /**
  * What the listener heard becomes rows: a post worth answering is heard and
- * waits for the writer, a post in a community that removed one of the
- * account's items is passed on with the reason, everything else is dropped unseen, by the rules (`ruledHeard`) or
- * by the classifier's read (shared `fitVerdict`). Every row keeps the read;
+ * waits for the writer, everything else is dropped unseen, by the rules
+ * (`ruledHeard`) or by the classifier's read (shared `fitVerdict`). Every row keeps the read;
  * Today ranks drafts by it (docs/plan.md, slice 7). Of the found
  * posts the likeliest customers are kept first (ADR 0007), at most
  * REPLY_SEARCH_PER_SWEEP a sweep; a mention or a reply under the account's
@@ -262,12 +240,11 @@ async function storeJudged(
     .sort((a, b) => b.fit.score - a.fit.score)
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
-  let skipped = 0
   const rising: { replyId: Id<'replies'>; post: HeardThread; read: RisingRead }[] = []
   const buyers: { replyId: Id<'replies'>; post: HeardThread; score: number; why: string }[] = []
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
-    if (verdict.kind === 'keep' && post.origin === 'search' && !found.some((candidate) => candidate.post === post)) continue
+    if (post.origin === 'search' && !found.some((candidate) => candidate.post === post)) continue
     // The comment count says whether the thread is rising (shared `risingRead`); the reply keeps the thread as it was said.
     const { origin, externalId, pillar, comments: _comments, names, ...thread } = post
     const replyId = await ctx.db.insert('replies', {
@@ -278,22 +255,17 @@ async function storeJudged(
       pillar: pillar ?? undefined,
       names,
       fit,
-      status: verdict.kind === 'keep' ? 'heard' : 'skipped',
+      status: 'heard',
       text: '',
-      skipReason: verdict.kind === 'skip' ? verdict.reason : undefined,
       operatorAsked: false,
       heardAt: args.now,
       mock: args.mock,
     })
-    const read = verdict.kind === 'keep' && origin === 'search' ? risingRead(post, args.now) : null
+    const read = origin === 'search' ? risingRead(post, args.now) : null
     if (read !== null) rising.push({ replyId, post, read })
-    const why =
-      verdict.kind === 'keep' && origin === 'search'
-        ? buyerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors })
-        : null
+    const why = origin === 'search' ? buyerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors }) : null
     if (why !== null) buyers.push({ replyId, post, score: fit.score, why })
-    if (verdict.kind === 'keep') kept += 1
-    else skipped += 1
+    kept += 1
   }
   // One push a sweep for the likeliest customer who asks, and one for the thread drawing answers fastest unless it is the
   // same thread: the rest wait on the replies page like any other.
@@ -309,7 +281,6 @@ async function storeJudged(
   }
   return {
     kept,
-    skipped,
     stale,
     rising:
       fastest === undefined
@@ -364,9 +335,21 @@ export async function storeWritten(ctx: MutationCtx, replyId: Id<'replies'>, wri
 }
 
 /**
+ * The link the operator gave for what they posted, read against the
+ * account's place: none, or the item's link and id. A link that names no
+ * item on the platform is refused.
+ */
+function postedLinkOf(place: PlatformPlace, url: string | undefined): { url: string; externalId: string } | null {
+  const link = parsePostedLink(place, url)
+  if (link.kind === 'invalid') throw refusal(link.problem)
+  if (link.kind === 'none') return null
+  return { url: link.url, externalId: link.externalId }
+}
+
+/**
  * The operator posted a draft by hand and says so, with the words they
  * posted (the draft, or their edit of it) and its link when they have it
- * (core/posts.ts `postedLinkOf`).
+ * (`postedLinkOf`).
  */
 export async function markReplyPosted(
   ctx: MutationCtx,
@@ -473,17 +456,6 @@ export async function askForReply(ctx: MutationCtx, replyId: Id<'replies'>): Pro
   await enqueueJob(ctx, { kind: 'write_replies', accountId: reply.accountId })
 }
 
-/** Posted replies past their measurement window become measured; one with no link closes the same way, with no numbers. */
-export async function closeMeasuredReplies(ctx: MutationCtx, accountId: Id<'accounts'>, now: number): Promise<number> {
-  let closed = 0
-  for (const reply of await repliesWithStatus(ctx, accountId, 'posted')) {
-    if (now - wentOutAt(reply) <= MEASUREMENT_WINDOW_MS) continue
-    await moveReply(ctx, reply, { type: 'measured' })
-    closed += 1
-  }
-  return closed
-}
-
 /** What the account page says of the replies: the budget, today's count, and what waits. */
 export async function replySummary(ctx: Reader, account: Doc<'accounts'>, now: number) {
   return {
@@ -496,11 +468,6 @@ export async function replySummary(ctx: Reader, account: Doc<'accounts'>, now: n
 /** How many rows of the posted and skipped lists the replies page shows, newest first. */
 const HISTORY_ROWS = 30
 
-/**
- * The replies page: what waits for the operator, what is being written, what
- * the operator posted with what it brought back, and what the
- * account passed on and why.
- */
 /** A reply as a page shows it: the row, and whether it asks for its link. */
 export type ReplyRow = Doc<'replies'> & { asksForLink: boolean }
 
@@ -509,6 +476,10 @@ export function replyRowsOf(rows: Doc<'replies'>[], now: number): ReplyRow[] {
   return rows.map((reply) => ({ ...reply, asksForLink: asksForLink(reply, now) }))
 }
 
+/**
+ * The replies page: what waits for the operator, what is being written, what
+ * the operator posted, and what the account passed on and why.
+ */
 export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: number) {
   const of = async (status: ReplyStatus) => replyRowsOf(await repliesWithStatus(ctx, account._id, status), now)
   // Sorted copies, largest first: the history by when it happened.

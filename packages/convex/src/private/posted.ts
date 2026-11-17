@@ -2,16 +2,14 @@ import { v } from 'convex/values'
 import { COMMENT_WINDOW_MS } from '@stepradar/shared'
 import { query } from '../_generated/server'
 import { accountRefOf } from '../core/accounts'
-import { accountReader } from '../core/connections'
 import { itemsWithoutDraft, postedItems, postedSince } from '../core/posted'
-import { capabilitiesOf } from '../providers/platforms'
 
 /**
  * The Posted page (docs/plan.md, "Studio screens"): what the account posted
- * within the comment window, newest first, each with its numbers, its edit
- * share and the comments under it, with where their answers stand. What the
- * operator posted without a draft is listed too, with no numbers. A comment
- * notification opens the page at the item the comment is under.
+ * within the comment window, newest first, each with the comments under it
+ * and where their answers stand. What the operator posted without a draft
+ * is listed too. A comment notification opens the page at the item the
+ * comment is under.
  */
 export const forAccount = query({
   args: { accountId: v.id('accounts') },
@@ -19,8 +17,8 @@ export const forAccount = query({
     const account = await ctx.db.get(args.accountId)
     if (!account) return null
     const since = Date.now() - COMMENT_WINDOW_MS
-    const rows = await postedSince(ctx, account._id, since)
-    const posted = [...(await postedItems(ctx, account, rows)), ...(await itemsWithoutDraft(ctx, account._id, since, rows))].sort(
+    const replies = await postedSince(ctx, account._id, since)
+    const posted = [...postedItems(replies), ...(await itemsWithoutDraft(ctx, account._id, since, replies))].sort(
       (a, b) => b.postedAt - a.postedAt
     )
     const items = []
@@ -35,12 +33,6 @@ export const forAccount = query({
               .collect()
       items.push({ item, comments: comments.sort((a, b) => a.postedAt - b.postedAt) })
     }
-    return {
-      account: accountRefOf(account),
-      days: COMMENT_WINDOW_MS / 86_400_000,
-      // Whether the account's reader reads numbers: it says why an item has none, never shows zeros.
-      readsCounts: capabilitiesOf(await accountReader(ctx, account)).includes('counts'),
-      items,
-    }
+    return { account: accountRefOf(account), days: COMMENT_WINDOW_MS / 86_400_000, items }
   },
 })

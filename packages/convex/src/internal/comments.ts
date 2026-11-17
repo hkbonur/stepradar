@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { COMMENT_WINDOW_MS, REPLY_FRESH_MS, placeLabel, placeOf, sameHandle } from '@stepradar/shared'
+import { COMMENT_WINDOW_MS, REPLY_FRESH_MS, placeOf, sameHandle } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import { internalAction, internalMutation, internalQuery } from '../_generated/server'
 import {
@@ -17,17 +17,16 @@ import { heardCommentValidator } from '../lib/validators'
 import { cannotRead, type PlatformComment } from '../providers/platforms'
 import { actionReader } from './connections'
 import { queueCommentNotification } from '../core/notifications'
-import { listens } from '../core/formats'
+import { listens } from '../core/budget'
 import { judgeAndStore, type HeardResult } from './replies'
 
 /**
  * The researcher's comment poll (docs/plan.md, slice 6): the comments under
  * the account's items posted within COMMENT_WINDOW_MS and the mentions of
- * the account. Each comment is stored once, and every one is a signal the
- * problem log and the comment digest read, as before. Then every waiting
- * comment with no answer yet goes down the listener's path to an answer
- * draft, while the account answers people (a reply budget above 0); with
- * replies off, the operator answers it in their own words. Reading only.
+ * the account. Each comment is stored once. Then every waiting comment with
+ * no answer yet goes down the listener's path to an answer draft, while the
+ * account answers people (a reply budget above 0); with replies off, the
+ * operator answers it in their own words. Reading only.
  */
 export const poll = internalAction({
   args: { accountId: v.id('accounts') },
@@ -53,22 +52,6 @@ export const poll = internalAction({
       ...mentions.map((thread) => ({ thread, inReplyTo: null })),
     ]
     await ctx.runMutation(internal.internal.comments.store, { accountId, heard, mock: providersMode() === 'mock' })
-    await ctx.runMutation(internal.internal.researcher.storeSignals, {
-      accountId,
-      mock: providersMode() === 'mock',
-      signals: comments.map((comment) => ({
-        source: 'comments' as const,
-        externalId: comment.externalId,
-        title: comment.text.slice(0, 120),
-        url: comment.url,
-        summary: `${comment.likes} likes, from ${comment.author.handle} on ${placeLabel(placeOf(account))}`,
-        score: comment.likes * 5 + 5,
-        topics: [account.platform],
-        // A comment under the account's own post is on its niche by where it was said.
-        status: 'new' as const,
-        publishedAt: comment.at,
-      })),
-    })
     if (!listens(account)) return { comments: heard.length, drafting: null }
     const unanswered: HeardComment[] = await ctx.runQuery(internal.internal.comments.unanswered, { accountId })
     const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, { account, workspace, reader, keys }, unanswered)

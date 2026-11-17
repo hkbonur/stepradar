@@ -7,11 +7,6 @@ export function formatCount(value: number): string {
   return String(Math.round(value))
 }
 
-/** A count, or a dash for one not read or not counted: a number missing is no zero. */
-export function formatKnown(value: number | null): string {
-  return value === null ? '–' : formatCount(value)
-}
-
 /**
  * The word a count takes, "post" for exactly one and "posts" for any other
  * number, zero included. English only, like the rest of the studio; the caller
@@ -19,14 +14,6 @@ export function formatKnown(value: number | null): string {
  */
 export function plural(count: number, one: string, other: string): string {
   return count === 1 ? one : other
-}
-
-/**
- * A number the backend wrote as evidence (a journal entry's numbers), as the
- * operator reads it: grouped, at most three decimals. Its label says the unit.
- */
-export function formatNumber(value: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(value)
 }
 
 export function formatPercent(rate: number, digits = 1): string {
@@ -37,7 +24,7 @@ export function formatTime(at: number): string {
   return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(at))
 }
 
-/** A publish hour (0 to 23) as it reads on a schedule: 16 is "16:00". */
+/** An hour (0 to 23) as it reads on a clock: 16 is "16:00". */
 export function formatHour(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`
 }
@@ -106,16 +93,4 @@ export function formatElapsed(ms: number): string {
 export function todayKey(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
-export function addDays(day: string, days: number): string {
-  const [y, m, d] = day.split('-').map(Number)
-  const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + days))
-  return date.toISOString().slice(0, 10)
-}
-
-export function weekStart(day: string): string {
-  const [y, m, d] = day.split('-').map(Number)
-  const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1))
-  return addDays(day, -((date.getUTCDay() + 6) % 7))
 }

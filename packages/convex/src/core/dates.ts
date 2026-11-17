@@ -1,5 +1,5 @@
 /**
- * Calendar days are strings (YYYY-MM-DD) in the account's timezone, so a plan
+ * Calendar days are strings (YYYY-MM-DD) in the account's timezone, so a day
  * reads the same wherever the operator opens it. Instants are epoch ms.
  */
 
@@ -17,18 +17,6 @@ export function addDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-/** Which day of its week `day` is, Monday 0 to Sunday 6. */
-export function weekdayOf(day: string): number {
-  const [y, m, d] = day.split('-').map(Number)
-  const date = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1))
-  return (date.getUTCDay() + 6) % 7
-}
-
-/** Monday of the week that contains `day`. */
-export function weekStart(day: string): string {
-  return addDays(day, -weekdayOf(day))
-}
-
 /**
  * The instant of `hour`:00 on `day` in `timezone`. Resolved by trying the UTC
  * guess and correcting by the offset Intl reports, which handles DST.
@@ -41,12 +29,7 @@ export function instantAt(day: string, hour: number, timezone: string): number {
   return guess - timezoneOffsetMs(first, timezone)
 }
 
-/** An hour of the day as the journal and the chat write it: "07:00". */
-export function hourText(hour: number): string {
-  return `${String(hour).padStart(2, '0')}:00`
-}
-
-/** The local hour (0 to 23) of an instant in `timezone`, so a moved post keeps its slot on the new day. */
+/** The local hour (0 to 23) of an instant in `timezone`: when the quiet hours and the morning digest read the clock. */
 export function hourAt(at: number, timezone: string): number {
   const hour = new Intl.DateTimeFormat('en-US', { timeZone: timezone, hourCycle: 'h23', hour: '2-digit' })
     .formatToParts(new Date(at))

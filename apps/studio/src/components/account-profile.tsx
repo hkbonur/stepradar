@@ -1,58 +1,45 @@
 import { api } from '@stepradar/convex/_generated/api'
-import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
-import {
-  PLATFORM_POST_KINDS,
-  POST_KIND_LABELS,
-  parsePillars,
-  placeLabel,
-  placeOf,
-  type PlatformFormat,
-  cadenceText,
-} from '@stepradar/shared'
+import type { Doc } from '@stepradar/convex/_generated/dataModel'
+import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN, parsePillars, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
-import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { FormatFields } from './format-fields'
-import { Button, Card, ErrorLine, Field, type FormState, Input, Mono, Textarea } from './ui'
+import { Button, Card, ErrorLine, Field, type FormState, Input, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { plural } from '@/lib/format'
 
 /** The niche field's hint, on the setup and on the profile: the classifier judges every thread against the niche, so it names readers' topics, not the sponsor. */
-export const NICHE_HINT = 'What the account posts about, in its readers\' words ("n8n workflows for agencies"), not the sponsor\'s name.'
+export const NICHE_HINT = 'What the account talks about, in its readers\' words ("n8n workflows for agencies"), not the sponsor\'s name.'
 
-type BioLinkData = NonNullable<NonNullable<FunctionReturnType<typeof api.private.accounts.get>>['bioLink']>
+/** The reply budget field's hint: zero turns the listener off for the account. */
+export function repliesPerDayHint(repliesPerDay: number): string {
+  return repliesPerDay === 0 ? 'Off: listens to nobody' : 'Drafts for you to post'
+}
 
 /**
- * The account as it was set up, as one card: who it talks to, how often it
- * posts and replies, the sponsor dial, its pillars, its bio and the bio link
- * the operator puts on its profile.
+ * The account as it was set up, as one card: who it talks to, how many
+ * replies it drafts a day, the sponsor dial, its pillars and its bio.
  */
-export function ProfileCard(props: { account: Doc<'accounts'>; bioLink: BioLinkData | null }) {
+export function ProfileCard(props: { account: Doc<'accounts'> }) {
   const account = props.account
   return (
     <Card title="Profile">
       <dl className="space-y-3 text-sm">
         {account.audience && <Row label="Audience">{account.audience}</Row>}
         <Row label={`On ${placeLabel(placeOf(account))}`}>
-          {account.cadence.postDays === 0 ? (
-            `${cadenceText(account)}.`
+          {account.repliesPerDay === 0 ? (
+            'Replies off.'
           ) : (
             <>
-              {cadenceText(account)} {account.timezone}:{' '}
-              {account.cadence.kinds.map((kind) => POST_KIND_LABELS[kind].toLowerCase()).join(', ')}.
+              <span className="tabular">{account.repliesPerDay}</span> {plural(account.repliesPerDay, 'reply', 'replies')} a day,{' '}
+              {account.timezone}.
             </>
-          )}{' '}
-          <span className="tabular">{account.cadence.repliesPerDay}</span> {plural(account.cadence.repliesPerDay, 'reply', 'replies')} a
-          day.
+          )}
         </Row>
         <Row label="Sponsor dial">
-          <span className="tabular">
-            {Math.round(account.sponsorDial * 100)}% after {account.sponsorRampPosts} posts
-          </span>
+          <span className="tabular">{Math.round(account.sponsorDial * 100)}%</span> of the week's replies may name your product unasked
         </Row>
         <Row label="Pillars">{account.pillars.join(', ')}</Row>
         <Row label="Bio">{account.bio}</Row>
-        <Row label="Bio link">{props.bioLink === null ? <MakeBioLink accountId={account._id} /> : <BioLink link={props.bioLink} />}</Row>
       </dl>
     </Card>
   )
@@ -68,68 +55,10 @@ function Row(props: { label: string; children: React.ReactNode }) {
   )
 }
 
-/** Make the bio link, for an account made before every account got one. */
-function MakeBioLink(props: { accountId: Id<'accounts'> }) {
-  const makeBioLink = useMutation(api.private.accounts.makeBioLink)
-  const [state, setState] = React.useState<FormState>({ status: 'idle' })
-  const make = async () => {
-    setState({ status: 'saving' })
-    try {
-      await makeBioLink({ accountId: props.accountId })
-      setState({ status: 'idle' })
-    } catch (caught) {
-      setState({ status: 'error', message: errorMessage(caught) })
-    }
-  }
-  return (
-    <span className="flex flex-wrap items-center gap-2">
-      <Button size="sm" busy={state.status === 'saving'} onClick={() => void make()}>
-        Make a bio link
-      </Button>
-      {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
-    </span>
-  )
-}
-
-/** The link the operator puts on the account's profile, with Copy and, where Stepradar counts them, its clicks. */
-function BioLink(props: { link: BioLinkData }) {
-  const [copy, setCopy] = React.useState<{ status: 'idle' | 'copied' } | { status: 'error'; message: string }>({ status: 'idle' })
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(props.link.url)
-      setCopy({ status: 'copied' })
-    } catch (caught) {
-      setCopy({ status: 'error', message: `Copy failed: ${errorMessage(caught)} Select the link and copy it.` })
-    }
-  }
-  return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Mono className="break-all">{props.link.url}</Mono>
-      <Button size="sm" variant="ghost" className="h-6 px-1.5" onClick={() => void copyLink()}>
-        {copy.status === 'copied' ? 'Copied' : 'Copy'}
-      </Button>
-      {props.link.kind === 'tracked' && (
-        <span className="text-ash">
-          <span className="tabular">{props.link.clicks}</span> {plural(props.link.clicks, 'click', 'clicks')}
-        </span>
-      )}
-      {copy.status === 'error' && <ErrorLine>{copy.message}</ErrorLine>}
-    </span>
-  )
-}
-
 export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () => void }) {
   const update = useMutation(api.private.accounts.update)
   const [state, setState] = React.useState<FormState>({ status: 'idle' })
-  const [format, setFormat] = React.useState<PlatformFormat>(() => {
-    // An older cadence may list a thread where only X takes one; the planner writes text posts there, so the form opens on those.
-    const taken = props.account.cadence.kinds.filter((kind) => PLATFORM_POST_KINDS[props.account.platform].includes(kind))
-    return {
-      platform: props.account.platform,
-      publishHour: props.account.publishHour,
-      cadence: { ...props.account.cadence, kinds: taken.length > 0 ? taken : ['text'] },
-    }
-  })
+  const [repliesPerDay, setRepliesPerDay] = React.useState(props.account.repliesPerDay)
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -147,10 +76,8 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
         bible: text('bible'),
         affiliationLine: text('affiliationLine'),
         pillars: parsePillars(text('pillars')),
-        publishHour: format.publishHour,
-        cadence: format.cadence,
         sponsorDial: Number(form.get('sponsorDial')),
-        sponsorRampPosts: Number(form.get('sponsorRampPosts')),
+        repliesPerDay: Number(form.get('repliesPerDay')),
         timezone: text('timezone'),
       })
       props.onDone()
@@ -160,7 +87,7 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
   }
   const p = props.account
   return (
-    <Card title="Settings" description="What the writer and the planner read for this account." className="mb-6">
+    <Card title="Settings" description="What the listener and the writer read for this account." className="mb-6">
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Name">
           <Input name="name" defaultValue={p.name} required />
@@ -190,16 +117,27 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
         >
           <Input name="affiliationLine" defaultValue={p.affiliationLine} required />
         </Field>
-        <Field label="Sponsor dial" hint="0 to 1">
+        <Field label="Replies a day" hint={repliesPerDayHint(repliesPerDay)}>
+          <Input
+            name="repliesPerDay"
+            type="number"
+            required
+            min={REPLIES_PER_DAY_MIN}
+            max={REPLIES_PER_DAY_MAX}
+            step={1}
+            defaultValue={p.repliesPerDay}
+            onChange={(event) => {
+              const next = event.target.valueAsNumber
+              if (!Number.isNaN(next)) setRepliesPerDay(next)
+            }}
+          />
+        </Field>
+        <Field label="Sponsor dial" hint="0 to 1: the share of the week's replies that may name your product unasked.">
           <Input name="sponsorDial" type="number" min={0} max={1} step={0.05} defaultValue={p.sponsorDial} />
         </Field>
-        <Field label="Unsponsored ramp" hint="Posts before the dial applies.">
-          <Input name="sponsorRampPosts" type="number" min={0} defaultValue={p.sponsorRampPosts} />
-        </Field>
-        <Field label="Timezone" hint="The post hour is local to it.">
+        <Field label="Timezone" hint="The day's reply budget starts at its midnight.">
           <Input name="timezone" defaultValue={p.timezone} required />
         </Field>
-        <FormatFields value={format} onChange={setFormat} className="sm:col-span-2 lg:col-span-3" />
         {state.status === 'error' && (
           <div className="sm:col-span-2 lg:col-span-3">
             <ErrorLine>{state.message}</ErrorLine>

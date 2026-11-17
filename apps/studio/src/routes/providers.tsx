@@ -151,7 +151,7 @@ const SAVED_FOR_MS = 2000
 /** The form is in exactly one of these; "Saved" shows for a moment, then the form is idle again. */
 type WorkspaceFormState = { status: 'idle' } | { status: 'saving' } | { status: 'saved' } | { status: 'error'; message: string }
 
-/** The product the accounts promote, and where the studio lives for links. */
+/** The product the accounts promote, and where the studio lives for a platform's consent page to send you back to. */
 function WorkspaceForm() {
   const workspace = useQuery(api.private.workspace.get, {})
   if (workspace === undefined) return <Skeleton className="h-40" />
@@ -193,7 +193,7 @@ function ProductForm(props: { saved: ProductDraft; appUrl: string }) {
     <form onSubmit={submit} className="space-y-4" noValidate>
       <ProductFields value={draft} onChange={patch} invalid={problems.map((problem) => problem.field)} />
       <ProfileFields value={draft} onChange={patch} invalid={problems.map((problem) => problem.field)} />
-      <Field label="Studio address" hint="Where tracked links live.">
+      <Field label="Studio address" hint="Where a platform sends you back after you connect an account.">
         <Input name="appUrl" type="url" value={appUrl} onChange={(event) => setAppUrl(event.target.value)} />
       </Field>
       <ul aria-live="polite" className="space-y-1 text-xs text-signal-red-deep">

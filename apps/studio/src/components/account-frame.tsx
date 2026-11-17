@@ -8,7 +8,7 @@ import { AccountMark, accountState } from './account-mark'
 import { Mono, Pill, Skeleton, TabNav, filled, type TabItem } from './ui'
 
 /** An account's pages, each a tab of its frame, in the order the operator works through them. */
-export type AccountTab = 'overview' | 'replies' | 'posted' | 'report' | 'strategy' | 'memory' | 'voice'
+export type AccountTab = 'overview' | 'replies' | 'posted' | 'memory' | 'voice'
 
 function tabsOf(accountId: Id<'accounts'>, current: AccountTab): TabItem[] {
   const params = { accountId }
@@ -17,9 +17,7 @@ function tabsOf(accountId: Id<'accounts'>, current: AccountTab): TabItem[] {
     tab('overview', 'Overview', { to: '/accounts/$accountId', params }),
     tab('replies', 'Replies', { to: '/accounts/$accountId/replies', params }),
     tab('posted', 'Posted', { to: '/accounts/$accountId/posted', params }),
-    tab('report', 'Report', { to: '/reports/$accountId', params }),
-    tab('strategy', 'Strategy', { to: '/accounts/$accountId/strategy', params }),
-    tab('memory', 'Memory', { to: '/accounts/$accountId/memory', params }),
+    tab('memory', 'Rules and facts', { to: '/accounts/$accountId/memory', params }),
     tab('voice', 'Voice', { to: '/accounts/$accountId/voice', params }),
   ]
 }
@@ -34,7 +32,7 @@ function tabsOf(accountId: Id<'accounts'>, current: AccountTab): TabItem[] {
 export function AccountFrame(props: {
   accountId: Id<'accounts'>
   tab: AccountTab
-  /** One line under the handle: the account's numbers, the report's window. */
+  /** One line under the handle, when the page has one to add. */
   lead?: React.ReactNode
   actions?: React.ReactNode
   children: React.ReactNode

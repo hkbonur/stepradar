@@ -38,7 +38,7 @@ async function view(t: Test, account: Doc<'accounts'>) {
 
 async function setBudget(t: Test, account: Doc<'accounts'>, repliesPerDay: number): Promise<void> {
   await t.run(async (ctx) => {
-    await ctx.db.patch(account._id, { cadence: { ...account.cadence, repliesPerDay } })
+    await ctx.db.patch(account._id, { repliesPerDay })
   })
 }
 
@@ -87,14 +87,13 @@ function sponsorWindow(): boolean {
   return Math.floor(Date.now() / WINDOW_MS) % 2 === 0
 }
 
-/** Engagement on X: listen, write within the budget, the operator posts by hand, the numbers. */
+/** Engagement on X: listen, write within the budget, the judge reads, the operator posts by hand. */
 describe('engagement on X', () => {
   it('keeps what is worth answering, answers a post naming the sponsor, passes on what a rule covers, and drafts the rest for the operator', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     await setBudget(t, account, 20)
-    await t.mutation(api.private.accounts.sendMessage, { accountId: account._id, text: 'never reply to politics' })
-    await t.finishAllScheduledFunctions(() => {})
+    await t.mutation(api.private.memory.add, { accountId: account._id, kind: 'rule', text: 'never reply to politics' })
 
     // Two sweeps three hours apart: one hears a post naming the sponsor, the other a post about politics.
     await listenNow(t, account)
@@ -305,7 +304,7 @@ describe('engagement on X', () => {
     ])
   })
 
-  it('answers a post naming the sponsor unasked, and measures what posted replies brought back', async () => {
+  it('answers a post naming the sponsor unasked, and keeps the reply the operator posted as final', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
     if (!sponsorWindow()) vi.setSystemTime(Date.now() + WINDOW_MS)
@@ -317,23 +316,8 @@ describe('engagement on X', () => {
     if (!asked) throw new Error('the sweep drafted no answer to the post naming the sponsor')
 
     await operatorPosts(t, asked)
-    await t.mutation(api.private.accounts.pullMetrics, { accountId: account._id })
-    await t.finishAllScheduledFunctions(() => {})
-    const [posted] = (await view(t, account)).posted
-    const counts = posted?.numbers?.counts
-    if (posted === undefined || counts?.platform !== 'x') throw new Error('the reply on X has no numbers from X')
-    expect(counts.impressions).toBeGreaterThan(0)
-
-    // The report counts its reach, and lists it among what went out.
-    const report = await t.query(api.private.report.forAccount, { accountId: account._id })
-    expect(report?.funnel).toMatchObject({ items: 1, counted: 1, reach: counts.impressions, reached: 1, mock: true })
-    expect(report?.posted).toMatchObject([{ kind: 'reply', _id: posted._id, numbers: posted.numbers }])
-
-    // Past its window it is measured, and the analyst stops reading it.
-    vi.setSystemTime(Date.now() + 8 * 24 * 3_600_000)
-    await t.mutation(api.private.accounts.pullMetrics, { accountId: account._id })
-    await t.finishAllScheduledFunctions(() => {})
-    expect((await view(t, account)).posted.map((reply) => reply.status)).toEqual(['measured'])
+    // A posted reply is final: it stays posted, and lists among what went out.
+    expect((await view(t, account)).posted).toMatchObject([{ _id: asked._id, status: 'posted' }])
   })
 
   it('writes the thread the operator pasted first, whatever is left of the day’s budget', async () => {
@@ -362,8 +346,7 @@ describe('engagement on X', () => {
       if (!workspace) throw new Error('no workspace')
       await ctx.db.patch(workspace._id, { sponsorProfile: { competitors: ['Tally'], searchTerms: ['client intake form'] } })
       // Four replies posted this week name nobody, so the fixture's 40% dial has room for one that does.
-      for (let posted = 0; posted < 4; posted += 1)
-        await insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000, impressions: 0, follows: 0 })
+      for (let posted = 0; posted < 4; posted += 1) await insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000 })
       await insertHeard(ctx, account, 'tally', HEARD_FIT.score, 'Just use Tally for the intake form.')
       await insertHeard(ctx, account, 'term', HEARD_FIT.score, 'Which client intake form do you send?')
       await insertHeard(ctx, account, 'pillar')
@@ -415,7 +398,7 @@ describe('engagement on X', () => {
     await setBudget(t, account, 20)
     // Four replies posted this week name nobody, at the fixture's 40% dial.
     for (let posted = 0; posted < 4; posted += 1) {
-      await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000, impressions: 0, follows: 0 }))
+      await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000 }))
     }
     const write = mockLlm.writeReply.bind(mockLlm)
     vi.spyOn(mockLlm, 'writeReply').mockImplementation(async (brief) =>
