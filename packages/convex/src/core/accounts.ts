@@ -1,9 +1,8 @@
-import { affiliationProblems, needsConnection, placeLabel, placeOf, takenHandleProblem } from '@stepradar/shared'
+import { affiliationProblems, placeLabel, placeOf, takenHandleProblem } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { AccountBrief, WriterVoice } from '../providers/llm/types'
-import { openConnectItem } from './connections'
 import { assertRepliesPerDay } from './budget'
 
 type Reader = { db: QueryCtx['db'] }
@@ -67,8 +66,6 @@ export async function createAccount(ctx: MutationCtx, workspace: Doc<'workspaces
   const accountId = await ctx.db.insert('accounts', { ...fields, workspaceId: workspace._id, paused: false, createdAt: Date.now() })
   const account = await ctx.db.get(accountId)
   if (!account) throw new Error('account vanished')
-  const now = Date.now()
-  if (needsConnection(account.platform)) await openConnectItem(ctx, account, now)
   return account
 }
 
@@ -89,7 +86,6 @@ const ACCOUNT_ROWS = [
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountItems').withIndex('by_account_posted', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountCounts').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('memories').withIndex('by_account_status', (q) => q.eq('accountId', id)),
-  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('connections').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('communities').withIndex('by_account_name', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('checklistItems').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('jobs').withIndex('by_account', (q) => q.eq('accountId', id)),

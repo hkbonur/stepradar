@@ -1,5 +1,4 @@
 import {
-  isWebUrl,
   sponsorProductProblems,
   sponsorProfileProblems,
   tidySponsorProfile,
@@ -10,7 +9,6 @@ import {
   STEPRADAR_PROTOCOL,
 } from '@stepradar/shared'
 import { v } from 'convex/values'
-import { internal } from '../_generated/api'
 import { action, mutation, query } from '../_generated/server'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
@@ -37,28 +35,21 @@ export const get = query({
   handler: async (ctx) => ctx.db.query('workspaces').first(),
 })
 
-/** The first-run setup: the product, and the studio's own origin a platform's consent page sends the operator back to. */
+/** The first-run setup: the product. */
 export const create = mutation({
-  args: { ...sponsorArgs, appUrl: v.string() },
+  args: sponsorArgs,
   handler: async (ctx, args) => {
     if (await ctx.db.query('workspaces').first()) throw refusal('Your product is already set up. Change it on the Providers page.')
     const fields = checked(args)
-    return ctx.db.insert('workspaces', {
-      name: fields.sponsorName,
-      ...fields,
-      appUrl: appUrlOf(args.appUrl),
-      // A new install answers on the operator's Claude session (ADR 0009, decision 2); the Providers page switches it.
-      languageModel: 'session',
-    })
+    return ctx.db.insert('workspaces', { name: fields.sponsorName, ...fields })
   },
 })
 
 export const update = mutation({
-  args: { ...sponsorArgs, appUrl: v.string() },
+  args: sponsorArgs,
   handler: async (ctx, args) => {
     const workspace = await requireWorkspace(ctx)
-    const fields = checked(args)
-    await ctx.db.patch(workspace._id, { ...fields, appUrl: appUrlOf(args.appUrl) })
+    await ctx.db.patch(workspace._id, checked(args))
   },
 })
 
@@ -72,9 +63,8 @@ export const proposeProfile = action({
   args: productArgs,
   handler: async (ctx, args): Promise<ProfileProposal> => {
     const product = checkedProduct(args)
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const site = await siteProvider().read(product.sponsorUrl)
-    const profile = await llmProvider(ctx, keys).proposeProfile({ ...product, page: site.read ? site.text : null })
+    const profile = await llmProvider(ctx).proposeProfile({ ...product, page: site.read ? site.text : null })
     return { profile, site: site.read ? { read: true } : site }
   },
 })
@@ -94,13 +84,6 @@ function checkedProduct(args: SponsorProduct): SponsorProduct {
 
 function refuseFirst([problem]: SponsorProblem[]): void {
   if (problem !== undefined) throw refusal(problem.message)
-}
-
-/** A platform's consent page sends the operator back to it, so a bad one would break there; refuse it here instead. */
-function appUrlOf(raw: string): string {
-  const value = raw.trim()
-  if (!isWebUrl(value)) throw refusal('The app URL must be a full address, such as https://studio.example.com.')
-  return value.replace(/\/+$/, '')
 }
 
 /** The protocol this backend speaks (shared `STEPRADAR_PROTOCOL`): the studio and the plugin refuse one that speaks another. */

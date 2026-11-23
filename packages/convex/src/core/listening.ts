@@ -2,9 +2,8 @@ import { accountTitle, placeOf, searchFreshMs } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
-import { cannotRead } from '../providers/platforms'
+import { cannotRead, platformReader } from '../providers/platforms'
 import { listens } from './budget'
-import { accountReader } from './connections'
 import { communitiesToRead } from './communities'
 import { droppedIds } from './dropped'
 import { answeredSince } from './replies'
@@ -58,7 +57,7 @@ export async function startSweep(
       why: `Add the subreddits ${accountTitle(account)} listens in first: Stepradar reads them through its extension.`,
     }
   }
-  if (!(await accountReader(ctx, account)).search) return { kind: 'cannot', why: cannotRead(placeOf(account), 'search') }
+  if (!platformReader(placeOf(account)).search) return { kind: 'cannot', why: cannotRead(placeOf(account), 'search') }
   await enqueueJob(ctx, { kind: 'listen', accountId: account._id })
   return { kind: 'started' }
 }

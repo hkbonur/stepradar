@@ -14,8 +14,7 @@ import {
 import { refusal } from '../lib/errors'
 import { providersMode } from '../lib/env'
 import { heardCommentValidator } from '../lib/validators'
-import { cannotRead, type PlatformComment } from '../providers/platforms'
-import { actionReader } from './connections'
+import { cannotRead, platformReader, type PlatformComment } from '../providers/platforms'
 import { listens } from '../core/budget'
 import { judgeAndStore, type HeardResult } from './replies'
 
@@ -31,9 +30,8 @@ export const poll = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<{ comments: number; drafting: HeardResult | null }> => {
     const accountId = args.accountId
-    const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const reader = actionReader(ctx, account, connection, keys)
+    const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const reader = platformReader(placeOf(account))
     // The schedule queues this only for a reader that reads comments or mentions, so one that cannot changed since.
     if (!reader.comments && !reader.mentions) throw refusal(cannotRead(placeOf(account), 'comments'))
     const now = Date.now()
@@ -53,7 +51,7 @@ export const poll = internalAction({
     await ctx.runMutation(internal.internal.comments.store, { accountId, heard, mock: providersMode() === 'mock' })
     if (!listens(account)) return { comments: heard.length, drafting: null }
     const unanswered: HeardComment[] = await ctx.runQuery(internal.internal.comments.unanswered, { accountId })
-    const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, { account, workspace, reader, keys }, unanswered)
+    const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, { account, workspace, reader }, unanswered)
     return { comments: heard.length, drafting }
   },
 })

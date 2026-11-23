@@ -1,4 +1,4 @@
-import { communityLabel } from '@stepradar/shared'
+import { communityLabel, placeOf } from '@stepradar/shared'
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { mutation, query, action } from '../_generated/server'
@@ -8,7 +8,7 @@ import { skipWhyValidator } from '../lib/validators'
 import { accountRefOf } from '../core/accounts'
 import { internal } from '../_generated/api'
 import { readCommunityRules } from '../internal/communities'
-import { actionReader } from '../internal/connections'
+import { platformReader } from '../providers/platforms'
 import { startSweep } from '../core/listening'
 
 /** The replies page: the account's replies by where they stand, and today's budget. */
@@ -71,10 +71,9 @@ export const draftDropped = action({
     const row = await ctx.runQuery(internal.internal.replies.droppedRow, { droppedId: args.droppedId })
     const community = row.thread.community
     if (community !== null) {
-      const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: row.accountId })
-      const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-      const reader = actionReader(ctx, account, connection, keys)
-      const [failed] = (await readCommunityRules(ctx, { account, reader, keys }, [community])).unread
+      const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: row.accountId })
+      const reader = platformReader(placeOf(account))
+      const [failed] = (await readCommunityRules(ctx, { account, reader }, [community])).unread
       if (failed) {
         const label = communityLabel(account.platform, failed.name)
         throw refusal(`Stepradar could not read the rules of ${label}: ${failed.error} Try again once they can be read.`)

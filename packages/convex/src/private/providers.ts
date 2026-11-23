@@ -1,8 +1,7 @@
-import { PLATFORMS, needsConnection, type Platform, type PlatformPlace } from '@stepradar/shared'
+import { PLATFORMS, type Platform, type PlatformPlace } from '@stepradar/shared'
 import { query } from '../_generated/server'
-import { keyStatuses } from '../core/keys'
 import { providersMode } from '../lib/env'
-import { capabilitiesOf, readerKeys, realReader } from '../providers/platforms'
+import { capabilitiesOf, realReader } from '../providers/platforms'
 import { jobRowOf } from '../core/jobs'
 
 /** A placeholder forum the Providers page builds the forum reader at, to say what it reads on Discourse; it is never read. */
@@ -14,41 +13,36 @@ function shownPlace(platform: Platform): PlatformPlace {
 }
 
 /**
- * The Providers page: what runs mock, what runs real, what each platform's
- * reader can do, and which keys are set: the operator's, stored in the
- * backend (core/keys.ts), each with its last characters only.
+ * The Providers page: what runs mock, what runs real, and what each
+ * platform's reader can do. Stepradar holds no keys (ADR 0010).
  */
 export const status = query({
   args: {},
   handler: async (ctx) => {
     const recentJobs = (await ctx.db.query('jobs').order('desc').take(30)).map(jobRowOf)
-    const providerKeys = await keyStatuses(ctx)
-    // Each key a provider needs, by name, whether set, for the adapters' table.
-    const set: Record<string, boolean> = Object.fromEntries(providerKeys.map((key) => [key.name, key.set]))
-    // Built only to say what each reader reads, never read with, so they need no keys.
-    const noKeys = {}
     return {
       mode: providersMode(),
-      providerKeys,
-      keys: set,
       providers: [
-        { name: 'llm', real: 'Anthropic Messages API', hasReal: true, needs: ['ANTHROPIC_API_KEY'] },
-        { name: 'classifier', real: 'Claude Haiku 5.5', hasReal: true, needs: ['ANTHROPIC_API_KEY'] },
+        { name: 'llm', real: 'Your Claude session', hasReal: true },
+        { name: 'classifier', real: 'Your Claude session', hasReal: true },
         ...PLATFORMS.map((platform) => {
-          const reader = realReader(shownPlace(platform), null, noKeys)
+          if (platform === 'reddit') {
+            return {
+              name: `reader: ${platform}`,
+              real: "Stepradar's extension, in your Chrome: a subreddit's new posts and its rules",
+              hasReal: true,
+            }
+          }
+          const reader = realReader(shownPlace(platform))
           const reads = capabilitiesOf(reader)
-          // A reader is only built here, never read with, so a placeholder grant shows what a connected one reads.
-          const connected = needsConnection(platform) ? realReader(shownPlace(platform), { refreshToken: 'placeholder' }, noKeys) : null
-          const once = connected === null ? '' : `; ${connected.name} once connected: ${capabilitiesOf(connected).join(', ')}`
           const elsewhere = platform === 'forum' ? '; a forum on other software is read by hand' : ''
           return {
             name: `reader: ${platform}`,
-            real: reads.length === 0 ? 'none: every step is manual' : `${reader.name}: ${reads.join(', ')}${once}${elsewhere}`,
+            real: reads.length === 0 ? 'none: every step is manual' : `${reader.name}: ${reads.join(', ')}${elsewhere}`,
             hasReal: reads.length > 0,
-            needs: [...readerKeys(platform)],
           }
         }),
-        { name: 'site', real: "The product's website, read once for a profile proposal", hasReal: true, needs: [] as string[] },
+        { name: 'site', real: "The product's website, read once for a profile proposal", hasReal: true },
       ],
       recentJobs,
     }

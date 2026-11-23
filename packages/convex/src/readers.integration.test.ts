@@ -7,12 +7,6 @@ import { mockClassifier } from './providers/classifier/mock'
 import { N8N_FORUM, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-// Real mode reads Claude for the classifier; these tests read the mock's rules instead.
-vi.mock('./providers/classifier/anthropic', async () => {
-  const { mockClassifier } = await import('./providers/classifier/mock')
-  return { anthropicClassifier: () => mockClassifier, CLASSIFIER_MODEL: 'mock' }
-})
-
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -40,27 +34,16 @@ describe('platform readers', () => {
     )
   })
 
-  it("reads on Reddit, Hacker News and Discourse forums in real mode, Reddit's account only once connected, and nothing on X or LinkedIn", () => {
-    expect(capabilitiesOf(realReader({ platform: 'hackernews' }, null, {}))).toEqual(['search', 'activity', 'comments', 'rules'])
-    expect(capabilitiesOf(realReader({ platform: 'reddit' }, null, {}))).toEqual(['search', 'rules'])
-    expect(capabilitiesOf(realReader({ platform: 'reddit' }, { refreshToken: 'grant' }, {}))).toEqual([
-      'search',
-      'mentions',
-      'activity',
-      'comments',
-      'rules',
-    ])
-    expect(capabilitiesOf(realReader({ platform: 'x' }, null, {}))).toEqual([])
-    expect(capabilitiesOf(realReader({ platform: 'linkedin' }, null, {}))).toEqual([])
+  it('reads on Hacker News and Discourse forums in real mode, Reddit only through the extension, and nothing on X or LinkedIn', () => {
+    expect(capabilitiesOf(realReader({ platform: 'hackernews' }))).toEqual(['search', 'activity', 'comments', 'rules'])
+    // The extension reads a subreddit's posts and its rules through requests (core/requests.ts); the backend reads none of Reddit.
+    expect(capabilitiesOf(realReader({ platform: 'reddit' }))).toEqual([])
+    expect(capabilitiesOf(realReader({ platform: 'x' }))).toEqual([])
+    expect(capabilitiesOf(realReader({ platform: 'linkedin' }))).toEqual([])
     // A Discourse forum is read as any visitor reads it, mentions aside; a forum on other software reads nothing.
-    expect(capabilitiesOf(realReader({ platform: 'forum', forum: N8N_FORUM }, null, {}))).toEqual([
-      'search',
-      'activity',
-      'comments',
-      'rules',
-    ])
+    expect(capabilitiesOf(realReader({ platform: 'forum', forum: N8N_FORUM }))).toEqual(['search', 'activity', 'comments', 'rules'])
     const zapier = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
-    expect(capabilitiesOf(realReader({ platform: 'forum', forum: zapier }, null, {}))).toEqual([])
+    expect(capabilitiesOf(realReader({ platform: 'forum', forum: zapier }))).toEqual([])
   })
 
   it('listens on Hacker News through its search, and keeps where each thread was said', async () => {

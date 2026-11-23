@@ -34,7 +34,6 @@ export async function insertAccount(
     sponsorUrl: 'https://formstep.io',
     sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',
     sponsorProfile: emptySponsorProfile(),
-    appUrl: 'http://localhost:3300',
   })
   const accountId = await ctx.db.insert('accounts', {
     workspaceId,

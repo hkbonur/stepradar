@@ -31,10 +31,9 @@ export const learnVoice = internalAction({
   handler: async (ctx, args): Promise<{ language: string; sampleSize: number }> => {
     const accountId = args.accountId
     const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const reading: VoiceReading = await ctx.runQuery(internal.internal.analyst.voiceReading, { accountId, read: VOICE_READ_POSTS })
     const stats = voiceStatsOf(voiceSampleOf(reading.counts))
-    const draft = await llmProvider(ctx, keys).learnVoice({
+    const draft = await llmProvider(ctx).learnVoice({
       account: accountBriefOf(account),
       stats,
       top: reading.top.map(sampleOf),

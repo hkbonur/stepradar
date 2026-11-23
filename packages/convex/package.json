@@ -24,7 +24,6 @@
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check ./src ./test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.80.0",
     "@stepradar/shared": "workspace:*",
     "convex": "^1.46.0",
     "zod": "^4.6.5"

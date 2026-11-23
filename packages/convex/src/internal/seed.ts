@@ -1,4 +1,3 @@
-import { v } from 'convex/values'
 import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
@@ -43,8 +42,8 @@ function seededFit(hoursAgo: number, reason: string): HeardFit {
 }
 
 export const run = internalMutation({
-  args: { appUrl: v.optional(v.string()) },
-  handler: async (ctx, args): Promise<{ workspaceId: Id<'workspaces'> }> => {
+  args: {},
+  handler: async (ctx): Promise<{ workspaceId: Id<'workspaces'> }> => {
     // The demo is a fictional run for Formstep, the product Stepradar was first built for. A workspace set up for another
     // product is the operator's own: the demo's accounts would land in it, so the seed leaves it alone.
     const workspaces = await ctx.db.query('workspaces').collect()
@@ -59,7 +58,6 @@ export const run = internalMutation({
       sponsorUrl: 'https://formstep.io',
       sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',
       sponsorProfile: SPONSOR_PROFILE,
-      appUrl: args.appUrl ?? 'http://localhost:3300',
     })
 
     const adaId = await ctx.db.insert('accounts', {
@@ -271,10 +269,8 @@ async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number):
 }
 
 /**
- * Every table in the schema and whether `reset` wipes it, so it cannot
- * forget one: adding a table to schema.ts without adding it here is a type
- * error. The operator's provider keys are no demo data, so a reset keeps
- * them.
+ * Every table in the schema, which `reset` wipes, so it cannot forget one:
+ * adding a table to schema.ts without adding it here is a type error.
  */
 const TABLES = {
   workspaces: true,
@@ -284,7 +280,6 @@ const TABLES = {
   replies: true,
   switchers: true,
   memories: true,
-  connections: true,
   communities: true,
   comments: true,
   checklistItems: true,
@@ -294,12 +289,11 @@ const TABLES = {
   extension: true,
   studio: true,
   modelRequests: true,
-  providerKeys: false,
-} satisfies Record<TableNames, boolean>
+} satisfies Record<TableNames, true>
 
 /**
  * Wipes the deployment so `run` seeds from nothing: every document in every
- * table but the provider keys, plus the pending scheduled functions (they would wake up to jobs
+ * table, plus the pending scheduled functions (they would wake up to jobs
  * that no longer exist). One transaction, which fits a seed-sized
  * deployment; a deployment with more than a few thousand rows needs this in
  * batches.
@@ -311,7 +305,7 @@ export const reset = internalMutation({
     for (const scheduled of await ctx.db.system.query('_scheduled_functions').collect()) {
       if (scheduled.state.kind === 'pending') await ctx.scheduler.cancel(scheduled._id)
     }
-    for (const table of (Object.keys(TABLES) as TableNames[]).filter((name) => TABLES[name])) {
+    for (const table of Object.keys(TABLES) as TableNames[]) {
       for (const row of await ctx.db.query(table).collect()) {
         await ctx.db.delete(row._id)
         deleted += 1

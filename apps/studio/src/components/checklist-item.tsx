@@ -1,20 +1,14 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
-import { ticksOffByHand } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import { cn } from '@/lib/cn'
-import { ConnectButton } from './connect-button'
 import { ExternalLinkButton, LinkButton } from './ui'
 
 type Item = Pick<Doc<'checklistItems'>, '_id' | 'accountId' | 'title' | 'action'>
 
-/**
- * Ticks the item off. A connect item closes only by connecting the account,
- * so it has no checkbox; an empty box of the same size keeps the rows aligned.
- */
+/** Ticks the item off. */
 export function ChecklistCheckbox(props: { item: Item; className: string }) {
   const complete = useMutation(api.private.checklist.complete)
-  if (!ticksOffByHand(props.item)) return <span aria-hidden className={cn('shrink-0', props.className)} />
   return (
     <input
       type="checkbox"
@@ -25,7 +19,7 @@ export function ChecklistCheckbox(props: { item: Item; className: string }) {
   )
 }
 
-/** The item's action: open a page the operator acts on by hand, connect the account, or learn its voice. */
+/** The item's action: open a page the operator acts on by hand, or learn the account's voice. */
 export function ChecklistAction(props: { item: Item }) {
   const action = props.item.action
   if (action === undefined) return null
@@ -36,8 +30,6 @@ export function ChecklistAction(props: { item: Item }) {
           Open
         </ExternalLinkButton>
       )
-    case 'connect_account':
-      return <ConnectButton accountId={props.item.accountId} />
     case 'learn_voice':
       return (
         <LinkButton to="/accounts/$accountId/voice" params={{ accountId: props.item.accountId }} size="sm">

@@ -1,6 +1,7 @@
 import { internalMutation } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
-import { accountReader } from '../core/connections'
+import { placeOf } from '@stepradar/shared'
+import { platformReader } from '../providers/platforms'
 import { awaitsMatch } from '../core/match'
 import { commentTargets } from '../core/comments'
 import { activeAccounts } from '../core/accounts'
@@ -18,7 +19,7 @@ export const pollComments = internalMutation({
   handler: async (ctx) => {
     const now = Date.now()
     for (const account of await activeAccounts(ctx)) {
-      const reader = await accountReader(ctx, account)
+      const reader = platformReader(placeOf(account))
       const under = reader.comments !== undefined && (await commentTargets(ctx, account._id, now)).length > 0
       if (!reader.mentions && !under) continue
       await enqueueJob(ctx, { kind: 'poll_comments', accountId: account._id })
@@ -43,7 +44,7 @@ export const match = internalMutation({
   handler: async (ctx) => {
     const now = Date.now()
     for (const account of await activeAccounts(ctx)) {
-      if (!(await accountReader(ctx, account)).activity) continue
+      if (!platformReader(placeOf(account)).activity) continue
       if (!(await awaitsMatch(ctx, account._id, now))) continue
       await enqueueJob(ctx, { kind: 'match', accountId: account._id })
     }

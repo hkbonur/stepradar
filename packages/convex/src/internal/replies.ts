@@ -1,4 +1,3 @@
-import type { ProviderKeys } from '../core/keys'
 import { v } from 'convex/values'
 import {
   answersFirst,
@@ -45,12 +44,11 @@ import { providersMode } from '../lib/env'
 import { droppedReadValidator, heardFitValidator, heardThreadValidator, stuckWithValidator, writtenReplyValidator } from '../lib/validators'
 import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
 import { storeSwitchers } from '../core/switchers'
-import { cannotRead, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
+import { cannotRead, platformReader, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
 import { llmProvider, type PostedLately, type ReplyBrief, type ReplyDraft } from '../providers/llm'
 import type { LlmProvider } from '../providers/llm/types'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
-import { actionReader } from './connections'
 import { refusal } from '../lib/errors'
 import { communitiesOf, mixSweep, sameCommunity, searchedCommunities } from '../core/communities'
 import { postedLately } from '../core/history'
@@ -106,10 +104,9 @@ export const listen = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
     const accountId = args.accountId
-    const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const reader = actionReader(ctx, account, connection, keys)
+    const reader = platformReader(placeOf(account))
     const search = reader.search
     if (!search) throw refusal(cannotRead(placeOf(account), 'search'))
     const own = listensInMetCommunities(account.platform)
@@ -127,7 +124,7 @@ export const listen = internalAction({
     const found = await searchTermGroups(named, (group) => sweepSearch(search, { ...query, ...group }, own))
     return judgeAndStore(
       ctx,
-      { account, workspace, reader, keys },
+      { account, workspace, reader },
       found.filter((thread) => !known.has(thread.externalId)).map((thread) => heardOf(thread, profile))
     )
   },
@@ -142,14 +139,14 @@ export const listen = internalAction({
  */
 export async function judgeAndStore(
   ctx: ActionCtx,
-  source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader; keys: ProviderKeys },
+  source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader },
   heard: HeardThread[]
 ): Promise<HeardResult> {
-  const { account, workspace, reader, keys } = source
+  const { account, workspace, reader } = source
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
   const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
-  const reads = await classifierProvider(ctx, keys).classify(
+  const reads = await classifierProvider(ctx).classify(
     // A thread's title is half of what it asks, so the classifier reads both.
     classifyBriefOf(
       account,
@@ -173,7 +170,7 @@ export async function judgeAndStore(
   const met = judged
     .filter(({ post, fit }) => fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)).kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
-  const { unread } = await readCommunityRules(ctx, { account, reader, keys }, met)
+  const { unread } = await readCommunityRules(ctx, { account, reader }, met)
   const kept = judged
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
     .map(({ post, fit }) => ({ post, fit }))
@@ -351,14 +348,12 @@ export const writeReplies = internalAction({
   handler: async (ctx, args): Promise<{ drafts: number; skipped: number }> => {
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const llm = llmProvider(ctx, keys)
-    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    const readDiscussion = actionReader(ctx, account, connection, keys).discussion
+    const llm = llmProvider(ctx)
+    const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const readDiscussion = platformReader(placeOf(account)).discussion
     const outcome = { drafts: 0, skipped: 0 }
     // On the session, one reply a run, so every ask fits in the action's ten minutes (core/model.ts `repliesPerWrite`).
-    const model = providersMode() === 'real' ? await ctx.runQuery(internal.internal.model.languageModel, {}) : 'anthropic'
-    const heard = context.heard.slice(0, repliesPerWrite(model, context.heard.length))
+    const heard = context.heard.slice(0, repliesPerWrite(providersMode(), context.heard.length))
     // The week grows with each draft this run writes, so a run of drafts cannot pass the dial together.
     let week = context.week
     for (const reply of heard) {

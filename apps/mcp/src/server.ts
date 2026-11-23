@@ -165,7 +165,7 @@ server.registerTool(
   'model_wait',
   {
     description:
-      "Wait for the next ask Stepradar's agents have of a language model, when the workspace chose your Claude session to answer them. Returns what it is for, the prompt and the JSON schema the answer must fit; answer it with model_answer.",
+      "Wait for the next ask Stepradar's agents have of a language model, which your Claude session answers. Returns what it is for, the prompt and the JSON schema the answer must fit; answer it with model_answer.",
   },
   () =>
     answer(async () => {

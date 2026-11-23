@@ -17,8 +17,7 @@ import {
 import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import { accountItemValidator } from '../lib/validators'
-import { cannotRead } from '../providers/platforms'
-import { accountReader } from '../core/connections'
+import { cannotRead, platformReader } from '../providers/platforms'
 
 /**
  * The voice page: the account's own items as its history, and the voice
@@ -51,7 +50,7 @@ export const importHistory = mutation({
   handler: async (ctx, args): Promise<Id<'jobs'>> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
-    if (!(await accountReader(ctx, account)).activity) throw refusal(cannotRead(placeOf(account), 'activity'))
+    if (!platformReader(placeOf(account)).activity) throw refusal(cannotRead(placeOf(account), 'activity'))
     return enqueueJob(ctx, { kind: 'import_history', accountId: args.accountId })
   },
 })

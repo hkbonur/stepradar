@@ -5,14 +5,13 @@ import { assertRepliesPerDay } from '../core/budget'
 import { jobRowOf, listeningOf, workingAccountIds } from '../core/jobs'
 import { replySummary } from '../core/replies'
 import { assertAffiliation, createAccount, deleteAccountPage } from '../core/accounts'
-import { accountReader, connectionOf, connectionViewOf } from '../core/connections'
 import { requireWorkspace, workspaceOf } from '../core/workspace'
 import { platformValidator } from '../lib/validators'
 import { refusal } from '../lib/errors'
 import { waitingCount, waitingOn } from '../core/waiting'
-import { capabilitiesOf } from '../providers/platforms'
+import { capabilitiesOf, platformReader } from '../providers/platforms'
 import { communitiesOf, sameCommunity } from '../core/communities'
-import { LISTENS_IN_MAX, subredditName } from '@stepradar/shared'
+import { LISTENS_IN_MAX, placeOf, subredditName } from '@stepradar/shared'
 
 /** What an account's settings change: everything but its handle and its platform, which name it and stay as it was made. */
 const settingsFields = {
@@ -78,7 +77,6 @@ export const get = query({
       working,
       // Replies (core/replies.ts): the reply budget and what waits.
       replies: await replySummary(ctx, account, Date.now()),
-      connection: connectionViewOf(account, await connectionOf(ctx, account._id)),
       // The communities the listener met, and what their rules say of self-promotion.
       communities: communities.map(({ name, selfPromotion, reason, rulesReadAt }) => ({
         name,
@@ -87,7 +85,7 @@ export const get = query({
         rulesReadAt,
       })),
       // What the account's reader reads, so the studio offers only the steps it can take.
-      reads: capabilitiesOf(await accountReader(ctx, account)),
+      reads: capabilitiesOf(platformReader(placeOf(account))),
     }
   },
 })

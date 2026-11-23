@@ -3,11 +3,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { ExtensionCard } from '@/components/extension-card'
-import { LanguageModelCard } from '@/components/language-model-card'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
 import { JobList, failedJobs } from '@/components/job-list'
-import { ProviderKeys } from '@/components/provider-keys'
-import { Alert, Button, Card, Collapsible, ErrorLine, Field, Input, Mono, PageHeader, Pill, Skeleton } from '@/components/ui'
+import { Alert, Button, Card, Collapsible, ErrorLine, Mono, PageHeader, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 
 export const Route = createFileRoute('/providers')({ component: ProvidersPage })
@@ -18,15 +16,15 @@ function ProvidersPage() {
   const failed = failedJobs(status.recentJobs)
   return (
     <>
-      <PageHeader title="Providers" lead="What reads each platform and drafts, your product and keys." />
+      <PageHeader title="Providers" lead="What reads each platform and drafts, and your product." />
       {status.mode === 'mock' ? (
         <Alert tone="info" title="Running in mock mode" className="mb-6">
           Signals, threads, drafts and numbers are generated, so the whole loop can be walked. Set <Mono>PROVIDERS_MODE=real</Mono> on the
-          Convex deployment to switch, once your keys are set below.
+          Convex deployment to switch.
         </Alert>
       ) : (
         <Alert tone="success" title="Running in real mode" className="mb-6">
-          Each adapter below reads its platform with its key; one without its key fails by name, never served from a mock.
+          Your Claude session drafts, and the extension reads Reddit; while either is away, the work waits for it, never served from a mock.
         </Alert>
       )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -35,12 +33,8 @@ function ProvidersPage() {
           count={status.providers.length}
           flush
           footer={
-            <Collapsible summary="Where keys live and sources">
+            <Collapsible summary="Sources">
               <p>
-                Your keys live in your Stepradar backend, set under Your keys. An adapter without its key fails loudly instead of
-                pretending.
-              </p>
-              <p className="mt-1.5">
                 The researcher searches every platform whose platform reader can. Comments come from each account's items through its
                 platform reader. What a platform reader cannot do is a step you take by hand.
               </p>
@@ -52,35 +46,21 @@ function ProvidersPage() {
               <thead className="bg-paper-tint text-xs text-ash">
                 <tr className="text-left">
                   <th className="py-2 pr-4 font-medium">Provider</th>
-                  <th className="py-2 pr-4 font-medium">Real adapter</th>
-                  <th className="py-2 font-medium">Needs</th>
+                  <th className="py-2 font-medium">Real adapter</th>
                 </tr>
               </thead>
               <tbody>
-                {status.providers.map((provider) => {
-                  const missing = provider.needs.filter((key) => !status.keys[key as keyof typeof status.keys])
-                  return (
-                    <tr key={provider.name} className="border-t border-mist">
-                      <td className="py-2.5 pr-4 whitespace-nowrap">
-                        <Mono>{provider.name}</Mono>
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        {provider.real}
-                        {!provider.hasReal && <span className="ml-1 text-xs whitespace-nowrap text-ash">mock only</span>}
-                      </td>
-                      <td className="py-2.5">
-                        <span className="flex flex-wrap gap-1">
-                          {provider.needs.map((key) => (
-                            <Pill key={key} tint={missing.includes(key) ? (status.mode === 'real' ? 'signal-red' : 'fog') : 'field-green'}>
-                              {key}
-                            </Pill>
-                          ))}
-                          {provider.needs.length === 0 && <span className="text-xs text-ash">no key</span>}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {status.providers.map((provider) => (
+                  <tr key={provider.name} className="border-t border-mist">
+                    <td className="py-2.5 pr-4 whitespace-nowrap">
+                      <Mono>{provider.name}</Mono>
+                    </td>
+                    <td className="py-2.5">
+                      {provider.real}
+                      {!provider.hasReal && <span className="ml-1 text-xs whitespace-nowrap text-ash">mock only</span>}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -90,12 +70,6 @@ function ProvidersPage() {
           <Card title="Your product" description="What every account promotes.">
             <WorkspaceForm />
           </Card>
-
-          <Card title="Your keys" description="Stored in your Stepradar backend and never shown again: only the last four characters.">
-            <ProviderKeys keys={status.providerKeys} />
-          </Card>
-
-          <LanguageModelCard />
 
           <ExtensionCard />
 
@@ -120,7 +94,7 @@ const SAVED_FOR_MS = 2000
 /** The form is in exactly one of these; "Saved" shows for a moment, then the form is idle again. */
 type WorkspaceFormState = { status: 'idle' } | { status: 'saving' } | { status: 'saved' } | { status: 'error'; message: string }
 
-/** The product the accounts promote, and where the studio lives for a platform's consent page to send you back to. */
+/** The product the accounts promote. */
 function WorkspaceForm() {
   const workspace = useQuery(api.private.workspace.get, {})
   if (workspace === undefined) return <Skeleton className="h-40" />
@@ -128,13 +102,12 @@ function WorkspaceForm() {
   if (workspace === null) return null
   const saved = productDraft(workspace)
   // Keyed on what is saved, so a save from another tab or the setup refills the form.
-  return <ProductForm key={Object.values(saved).join('\u0000')} saved={saved} appUrl={workspace.appUrl} />
+  return <ProductForm key={Object.values(saved).join('\u0000')} saved={saved} />
 }
 
-function ProductForm(props: { saved: ProductDraft; appUrl: string }) {
+function ProductForm(props: { saved: ProductDraft }) {
   const update = useMutation(api.private.workspace.update)
   const [draft, setDraft] = React.useState(props.saved)
-  const [appUrl, setAppUrl] = React.useState(props.appUrl)
   const [state, setState] = React.useState<WorkspaceFormState>({ status: 'idle' })
   const savedTimer = React.useRef<number | null>(null)
   const problems = productProblems(draft)
@@ -147,7 +120,7 @@ function ProductForm(props: { saved: ProductDraft; appUrl: string }) {
     if (state.status === 'saving' || problems.length > 0) return
     setState({ status: 'saving' })
     try {
-      await update({ ...productFields(draft), appUrl: appUrl.trim() })
+      await update(productFields(draft))
       setState({ status: 'saved' })
       if (savedTimer.current !== null) window.clearTimeout(savedTimer.current)
       savedTimer.current = window.setTimeout(
@@ -162,9 +135,6 @@ function ProductForm(props: { saved: ProductDraft; appUrl: string }) {
     <form onSubmit={submit} className="space-y-4" noValidate>
       <ProductFields value={draft} onChange={patch} invalid={problems.map((problem) => problem.field)} />
       <ProfileFields value={draft} onChange={patch} invalid={problems.map((problem) => problem.field)} />
-      <Field label="Studio address" hint="Where a platform sends you back after you connect an account.">
-        <Input name="appUrl" type="url" value={appUrl} onChange={(event) => setAppUrl(event.target.value)} />
-      </Field>
       <ul aria-live="polite" className="space-y-1 text-xs text-signal-red-deep">
         {problems.map((problem) => (
           <li key={problem.message}>{problem.message}</li>

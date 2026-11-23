@@ -1,15 +1,9 @@
 import { v } from 'convex/values'
 import type { Doc } from '../_generated/dataModel'
 import { internalMutation, internalQuery } from '../_generated/server'
-import { askSession, failModelRequest, languageModelOf } from '../core/model'
-import type { LanguageModel } from '@stepradar/shared'
+import { askSession, failModelRequest } from '../core/model'
 
 /** What the session model (providers/llm/session.ts) reads and writes while an action waits on the session. */
-
-export const languageModel = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<LanguageModel> => languageModelOf(ctx),
-})
 
 export const ask = internalMutation({
   args: { purpose: v.string(), system: v.string(), prompt: v.string(), schema: v.string() },

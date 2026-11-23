@@ -12,17 +12,17 @@ pnpm backend:up      # local Convex in docker, pushes the backend
 pnpm dev             # the studio on http://localhost:3300, and the Convex watcher
 ```
 
-The first visit opens the setup: name the product your accounts promote and say in one sentence what it does, paste your Anthropic key (or add it later), then add one to five of your own accounts.
+The first visit opens the setup: name the product your accounts promote and say in one sentence what it does, then add one to five of your own accounts.
 
 To look around with demo data instead, run `pnpm seed` on an empty backend: it builds a workspace for Formstep (the product Stepradar was first built for) with two accounts on X and one on the n8n Community, their drafted replies, a comment waiting with its answer and a switcher. `pnpm seed:fresh` wipes the backend first.
 
-Everything runs with mock providers by default: threads, comments and drafts are generated so the whole loop can be walked end to end. To switch, add your keys in the studio (the setup asks for the Anthropic key; the Providers page takes it and the Reddit app's keys any time), then set `PROVIDERS_MODE=real` on the deployment from `packages/convex`:
+Everything runs with mock providers by default: threads, comments and drafts are generated so the whole loop can be walked end to end. To switch, set `PROVIDERS_MODE=real` on the deployment from `packages/convex`:
 
 ```bash
 pnpm exec convex env set PROVIDERS_MODE real
 ```
 
-A missing key is refused by name, never served from a mock. Hacker News and Discourse forums need no key.
+In real mode your own Claude session drafts, through Stepradar's plugin (`/stepradar:listen`), and Stepradar's Chrome extension reads Reddit; while either is away, the work waits for it, never served from a mock. Stepradar holds no keys.
 
 ## Layout
 

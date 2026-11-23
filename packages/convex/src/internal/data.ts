@@ -5,8 +5,6 @@ import { internal } from '../_generated/api'
 import { deleteAccountPage as deleteAccountPageRule } from '../core/accounts'
 import { deleteHistoryPage as deleteHistoryPageRule } from '../core/history'
 import { workspaceOf } from '../core/workspace'
-import { readerConnectionFor } from '../core/connections'
-import type { ReaderConnection } from '../providers/platforms'
 
 /**
  * Internal reads that more than one agent module uses, and the pages of Clear
@@ -16,12 +14,11 @@ import type { ReaderConnection } from '../providers/platforms'
 
 export const getAccount = internalQuery({
   args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<{ account: Doc<'accounts'>; workspace: Doc<'workspaces'>; connection: ReaderConnection | null }> => {
+  handler: async (ctx, args): Promise<{ account: Doc<'accounts'>; workspace: Doc<'workspaces'> }> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
     const workspace = await workspaceOf(ctx, account)
-    // What the account's platform reader reads with; internal, so the grant never reaches the studio.
-    return { account, workspace, connection: await readerConnectionFor(ctx, account._id) }
+    return { account, workspace }
   },
 })
 

@@ -13,14 +13,14 @@ describe('todayText', () => {
     const today: WaitingToday = {
       ...EMPTY,
       drafts: { shown: [{ id: 'r1', line: 'Onur on Reddit in r/n8n: "Which form tool?"; draft "Try a form step."' }], total: 3 },
-      checklist: { total: 1, first: 'Connect @ada on Reddit' },
+      checklist: { total: 1, first: 'Read the rules of r/n8n' },
     }
     expect(todayText(today)).toBe(
       [
         'Drafts waiting for the operator: 3 (1 of 3 shown)',
         '- r1 · Onur on Reddit in r/n8n: "Which form tool?"; draft "Try a form step."',
         '',
-        'Checklist: 1 open, first: Connect @ada on Reddit',
+        'Checklist: 1 open, first: Read the rules of r/n8n',
       ].join('\n')
     )
   })

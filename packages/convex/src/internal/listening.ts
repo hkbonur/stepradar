@@ -63,13 +63,12 @@ export const hear = internalAction({
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const request = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
     // No pass asks for a thread read whole since the web search went (ADR 0010); a later slice reads the comments under
     // posted replies this way.
     if (request.answer.kind === 'read_thread') throw new Error(`request ${args.requestId} read a thread whole, which no pass hears`)
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
     const heard = request.answer.posts.filter((post) => !known.has(post.externalId)).map(heardFromReddit)
-    return judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, request), keys }, heard)
+    return judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, request) }, heard)
   },
 })

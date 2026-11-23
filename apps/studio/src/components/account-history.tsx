@@ -8,7 +8,6 @@ import {
   parseXArchive,
   type AccountItem,
   ARCHIVE_PLATFORM,
-  needsConnection,
   placeLabel,
   type PlatformPlace,
 } from '@stepradar/shared'
@@ -81,10 +80,7 @@ export function HistorySection(props: {
             <ImportFromReader accountId={props.accountId} place={props.place} job={props.importJob} mock={props.mock} />
           )}
           {!props.readsActivity && props.place.platform !== ARCHIVE_PLATFORM && (
-            <p className="text-xs text-ash">
-              Stepradar cannot read this account's items on {placeLabel(props.place)} yet.
-              {needsConnection(props.place.platform) && ' Connect the account above to import them.'}
-            </p>
+            <p className="text-xs text-ash">Stepradar cannot read this account's items on {placeLabel(props.place)} yet.</p>
           )}
         </div>
       </Collapsible>

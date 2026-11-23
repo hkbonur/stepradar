@@ -5,9 +5,8 @@ import { internalAction, internalMutation } from '../_generated/server'
 import { insertAccountItems } from '../core/history'
 import { refusal } from '../lib/errors'
 import { providersMode } from '../lib/env'
-import { cannotRead } from '../providers/platforms'
+import { cannotRead, platformReader } from '../providers/platforms'
 import { accountItemValidator } from '../lib/validators'
-import { actionReader } from './connections'
 
 /**
  * The researcher (CONTEXT.md, "Agent"): imports the account's own items. The
@@ -25,9 +24,8 @@ export const importHistory = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<{ added: number; skipped: number }> => {
     const accountId = args.accountId
-    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const activity = actionReader(ctx, account, connection, keys).activity
+    const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const activity = platformReader(placeOf(account)).activity
     if (!activity) throw refusal(cannotRead(placeOf(account), 'activity'))
     const posts = await activity({ handle: account.handle, since: 0, niche: account.niche, now: Date.now() })
     return ctx.runMutation(internal.internal.researcher.storeAccountItems, {

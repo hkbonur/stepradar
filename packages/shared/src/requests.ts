@@ -151,20 +151,6 @@ export interface ClaimResponse {
 }
 
 /**
- * What answers the agents' asks of a language model in real mode (ADR 0009,
- * decision 2): Claude on the operator's Anthropic key, or the operator's own
- * Claude session through Stepradar's plugin. Chosen on the Providers page;
- * neither falls back to the other.
- */
-export const LANGUAGE_MODELS = ['anthropic', 'session'] as const
-export type LanguageModel = (typeof LANGUAGE_MODELS)[number]
-
-export const LANGUAGE_MODEL_LABELS: Record<LanguageModel, string> = {
-  anthropic: 'Anthropic API key',
-  session: 'Your Claude session',
-}
-
-/**
  * A markdown text as the words Reddit shows once it renders it: no emphasis,
  * list or heading marks, a link as its text, every run of space one space.
  * A posted reply is told apart from its draft, and found among a thread's

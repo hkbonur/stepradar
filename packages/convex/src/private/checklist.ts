@@ -1,8 +1,7 @@
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
 import { accountRefOf } from '../core/accounts'
-import { byChecklistRank, ticksOffByHand } from '@stepradar/shared'
-import { refusal } from '../lib/errors'
+import { byChecklistRank } from '@stepradar/shared'
 
 export const list = query({
   args: {},
@@ -36,7 +35,6 @@ export const complete = mutation({
     const item = await ctx.db.get(args.itemId)
     if (!item) throw new Error('checklist item not found')
     if (item.status === 'done') return
-    if (!ticksOffByHand(item)) throw refusal('Connect the account to tick this off; it closes once the account is connected.')
     await ctx.db.patch(item._id, { status: 'done', doneAt: Date.now() })
   },
 })

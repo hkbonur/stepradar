@@ -1,17 +1,15 @@
-import type { LanguageModel } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
-import type { MutationCtx, QueryCtx } from '../_generated/server'
+import type { MutationCtx } from '../_generated/server'
+import type { ProvidersMode } from '../lib/env'
 import { refusal } from '../lib/errors'
 
 /**
- * The operator's Claude session as the language model (ADR 0009, decision
+ * The operator's Claude session as the language model (ADR 0010, decision
  * 2): an agent's ask is stored as a model request, the session claims it
  * through Stepradar's plugin and answers, and the action that asked waits on
  * the row (providers/llm/session.ts). A claim the session never answered is
  * taken back after CLAIM_MS.
  */
-
-type Reader = { db: QueryCtx['db'] }
 
 const CLAIM_MS = 5 * 60_000
 
@@ -19,17 +17,13 @@ const CLAIM_MS = 5 * 60_000
 export const MODEL_ASK_WAIT_MS = 8 * 60_000
 
 /**
- * How many replies one writer run drafts: all it was given on the key, one on
- * the session, since a reply takes up to four asks (a draft, its judge, and
- * once more with the problems named) and an action runs ten minutes at most.
+ * How many replies one writer run drafts: all it was given on the mock, one
+ * on the session, since a reply takes up to four asks (a draft, its judge,
+ * and once more with the problems named) and an action runs ten minutes at
+ * most.
  */
-export function repliesPerWrite(model: LanguageModel, heard: number): number {
-  return model === 'session' ? Math.min(1, heard) : heard
-}
-
-/** What answers the agents in real mode: absent is the Anthropic key, as before ADR 0009. */
-export async function languageModelOf(ctx: Reader): Promise<LanguageModel> {
-  return (await ctx.db.query('workspaces').first())?.languageModel ?? 'anthropic'
+export function repliesPerWrite(mode: ProvidersMode, heard: number): number {
+  return mode === 'real' ? Math.min(1, heard) : heard
 }
 
 export async function askSession(

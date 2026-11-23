@@ -9,7 +9,6 @@ import {
   MEMORY_KINDS,
   MEMORY_STATUSES,
   PLATFORMS,
-  PROVIDER_KEYS,
   FORUM_SOFTWARE,
   HEARD_INTENTS,
   REPLY_ORIGINS,
@@ -18,7 +17,6 @@ import {
   REPLY_STATUSES,
   COMMENT_STATUSES,
   SWITCHER_STATUSES,
-  LANGUAGE_MODELS,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -37,7 +35,6 @@ export const sponsorProfileValidator = v.object({
   searchTerms: v.array(v.string()),
 })
 
-export const providerKeyValidator = literals(PROVIDER_KEYS)
 export const platformValidator = literals(PLATFORMS)
 
 /** The forum a forum account takes part on (shared `Forum`). */
@@ -181,32 +178,12 @@ export const accountItemValidator = v.object({
 
 /**
  * What a checklist item's button does: link a page the operator reads and acts on by hand (the
- * studio opens it in a new tab), or connect the item's account.
+ * studio opens it in a new tab), or learn the account's voice.
  */
 export const checklistActionValidator = v.union(
   v.object({ kind: v.literal('visit'), url: v.string() }),
-  // Connect the item's account to its platform (shared `CONNECTED_PLATFORMS`).
-  v.object({ kind: v.literal('connect_account') }),
   // Bring the account's posts in and learn its voice, on its voice page (core/checklist.ts).
   v.object({ kind: v.literal('learn_voice') })
-)
-
-/**
- * Where an account's connection stands: waiting for the operator at the
- * platform's consent page (with the state the callback must bring back),
- * connected with the refresh token the reader reads with, or revoked with
- * the reason. Only internal functions read the token.
- */
-export const connectionStatusValidator = v.union(
-  v.object({ kind: v.literal('pending'), state: v.string(), startedAt: v.number() }),
-  v.object({
-    kind: v.literal('connected'),
-    refreshToken: v.string(),
-    scopes: v.array(v.string()),
-    username: v.string(),
-    connectedAt: v.number(),
-  }),
-  v.object({ kind: v.literal('revoked'), error: v.string(), at: v.number() })
 )
 
 /** What the extension is asked to do (shared `RequestAsk`), by kind. */
@@ -254,5 +231,3 @@ export const requestStatusValidator = v.union(
   v.object({ kind: v.literal('answered'), at: v.number(), answer: requestAnswerValidator }),
   v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
 )
-
-export const languageModelValidator = literals(LANGUAGE_MODELS)

@@ -1,11 +1,10 @@
 import { cn } from '@/lib/cn'
 
-/** The first run's steps (DESIGN.md, Setup): the product, the Anthropic key and the product's profile on /setup, then the accounts on /setup/accounts. */
-export type SetupStep = 'product' | 'key' | 'profile' | 'accounts'
+/** The first run's steps (DESIGN.md, Setup): the product and its profile on /setup, then the accounts on /setup/accounts. */
+export type SetupStep = 'product' | 'profile' | 'accounts'
 
 const STEPS: { step: SetupStep; label: string }[] = [
   { step: 'product', label: 'Your product' },
-  { step: 'key', label: 'Your Anthropic key' },
   { step: 'profile', label: 'What to search for' },
   { step: 'accounts', label: 'Your accounts' },
 ]

@@ -3,13 +3,10 @@ import { z } from 'zod'
 import type { Model } from '../llm/model'
 import type { ClassifiedPost, ClassifierProvider, ClassifyBrief } from './types'
 
-/** The fastest, cheapest model: the classifier reads every post the listener hears. */
-export const CLASSIFIER_MODEL = 'claude-haiku-5-5'
-
 /** How many posts one request reads. */
 const BATCH = 10
 
-// Structured outputs drop numeric bounds from the schema they send, so the 0 to 1 range is said in the prompt and checked after parsing.
+// The schema holds no numeric bounds, so the 0 to 1 range is said in the prompt and checked after parsing.
 const fitsSchema = z.object({
   posts: z.array(
     z.object({
@@ -65,16 +62,9 @@ function examplesSaid(examples: ClassifyBrief['examples']): string[] {
 async function classifyBatch(model: Model, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<ClassifiedPost[]> {
   const parsed = await model.parse({
     purpose: 'read found threads for customers',
-    maxTokens: 4000,
-    effort: 'low',
     schema: fitsSchema,
-    system: [{ type: 'text', text: system(brief), cache_control: { type: 'ephemeral' } }],
-    messages: [
-      {
-        role: 'user',
-        content: posts.map((post, index) => `<post id="${index}" origin="${post.origin}">\n${post.text}\n</post>`).join('\n\n'),
-      },
-    ],
+    system: system(brief),
+    prompt: posts.map((post, index) => `<post id="${index}" origin="${post.origin}">\n${post.text}\n</post>`).join('\n\n'),
   })
   const byId = new Map(parsed.posts.map((fit) => [fit.id, fit]))
   return posts.map((post, index) => {
@@ -98,26 +88,19 @@ function inUnit(value: number): boolean {
 
 const rulesReadSchema = z.object({ selfPromotion: z.enum(SELF_PROMOTION), reason: z.string() })
 
-/** Claude Haiku on the operator's key. */
-export function anthropicClassifier(model: Model): ClassifierProvider {
+/** The classifier, on the operator's Claude session (providers/llm/session.ts). */
+export function claudeClassifier(model: Model): ClassifierProvider {
   return {
-    name: 'anthropic',
+    name: 'claude',
     async communityRules(args) {
       const parsed = await model.parse({
         purpose: "read a community's rules",
-        maxTokens: 1000,
-        effort: 'low',
         schema: rulesReadSchema,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              `These are the rules of ${communityLabel(args.platform, args.community)} on ${args.placeName}.`,
-              `<rules>\n${args.rules}\n</rules>`,
-              'May someone who builds a product name it in a helpful answer there, saying they build it? selfPromotion is allowed when the rules permit it, forbidden when they forbid self-promotion or advertising, unknown when they say nothing about it. The reason is a few words.',
-            ].join('\n\n'),
-          },
-        ],
+        prompt: [
+          `These are the rules of ${communityLabel(args.platform, args.community)} on ${args.placeName}.`,
+          `<rules>\n${args.rules}\n</rules>`,
+          'May someone who builds a product name it in a helpful answer there, saying they build it? selfPromotion is allowed when the rules permit it, forbidden when they forbid self-promotion or advertising, unknown when they say nothing about it. The reason is a few words.',
+        ].join('\n\n'),
       })
       return parsed
     },

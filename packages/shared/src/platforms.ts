@@ -121,17 +121,6 @@ export const PLATFORM_HANDLES: Record<Platform, { pattern: RegExp; rule: string;
   },
 }
 
-/**
- * The platforms whose reader reads an account only once the operator lets it
- * (OAuth): Reddit. The others are read by their handle, or not at all.
- */
-export const CONNECTED_PLATFORMS = ['reddit'] as const satisfies readonly Platform[]
-export type ConnectedPlatform = (typeof CONNECTED_PLATFORMS)[number]
-
-export function needsConnection(platform: Platform): platform is ConnectedPlatform {
-  return CONNECTED_PLATFORMS.some((connected) => connected === platform)
-}
-
 /** The handle as typed or pasted: the prefix its platform writes it with (@ada, u/ada) dropped. */
 export function bareHandle(typed: string, platform: Platform): string {
   const handle = typed.trim()

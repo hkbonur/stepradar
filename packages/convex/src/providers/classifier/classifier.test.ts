@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLASSIFIER_MODEL, anthropicClassifier } from './anthropic'
-import { anthropicModel } from '../llm/model'
+import { describe, expect, it } from 'vitest'
+import type { z } from 'zod'
+import { claudeClassifier } from './claude'
+import type { Model, ModelAsk } from '../llm/model'
 import { mockClassifier } from './mock'
 import type { ClassifyBrief } from './types'
 
@@ -50,30 +51,17 @@ describe('the mock classifier', () => {
   })
 })
 
-/** The Messages API's answer: the structured output as the model's text. */
-function stubAnthropic(posts: unknown[]) {
-  const fetch = vi.fn(
-    async (_input: string | URL | Request, _init?: RequestInit) =>
-      new Response(
-        JSON.stringify({
-          id: 'msg_test',
-          type: 'message',
-          role: 'assistant',
-          model: 'claude-haiku-5-5',
-          content: [{ type: 'text', text: JSON.stringify({ posts }) }],
-          stop_reason: 'end_turn',
-          stop_sequence: null,
-          usage: { input_tokens: 10, output_tokens: 10 },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
-  )
-  vi.stubGlobal('fetch', fetch)
-  return fetch
+/** A model that answers every ask with these posts' reads, checked against the ask's schema as the session's answer is, and keeps the asks. */
+function answering(posts: unknown[]) {
+  const asks: ModelAsk<z.ZodType>[] = []
+  const model: Model = {
+    async parse(ask) {
+      asks.push(ask)
+      return ask.schema.parse({ posts })
+    },
+  }
+  return { model, asks }
 }
-
-/** The operator's Anthropic key, as the Providers page stores it (core/keys.ts). */
-const KEYS = { ANTHROPIC_API_KEY: 'test-key' }
 
 const READ = {
   relevant: true,
@@ -86,84 +74,71 @@ const READ = {
 }
 
 describe('the Claude classifier', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it("asks Haiku at low effort and returns a read per post, in the posts' order", async () => {
-    const fetch = stubAnthropic([
+  it("returns a read per post, in the posts' order", async () => {
+    const { model } = answering([
       { id: '2', ...READ, reason: 'thanks only', replyWorthy: false },
       { id: '0', ...READ },
       { id: '1', ...READ, relevant: false, replyWorthy: false, intent: 'other', score: 0, reason: 'food' },
     ])
-    const fits = await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(BRIEF)
+    const fits = await claudeClassifier(model).classify(BRIEF)
     expect(fits.map((read) => read.fit.reason)).toEqual(['about retries', 'food', 'thanks only'])
-    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
-    expect(body).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } })
   })
 
   it('refuses a read that leaves a post out or scores it outside 0 to 1', async () => {
-    stubAnthropic([{ id: '0', ...READ }])
-    await expect(anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(BRIEF)).rejects.toThrow(
-      'The classifier left out post 1'
-    )
-    stubAnthropic([
+    const leftOut = answering([{ id: '0', ...READ }])
+    await expect(claudeClassifier(leftOut.model).classify(BRIEF)).rejects.toThrow('The classifier left out post 1')
+    const outOfRange = answering([
       { id: '0', ...READ, score: 1.4 },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    await expect(anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(BRIEF)).rejects.toThrow(
-      'The classifier scored post 0 outside 0 to 1'
-    )
+    await expect(claudeClassifier(outOfRange.model).classify(BRIEF)).rejects.toThrow('The classifier scored post 0 outside 0 to 1')
   })
 
   it('reads who is stuck with a competitor, spelled as the profile spells it, and refuses one the profile does not name', async () => {
     const brief = { ...BRIEF, competitors: ['Jotform'] }
     const stuck = { competitor: 'jotform', problem: 'its node rejects an Enterprise domain', quote: 'webhook  retries twice' }
-    stubAnthropic([
+    const named = answering([
       { id: '0', ...READ, stuckWith: stuck },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    const [read] = await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(brief)
+    const [read] = await claudeClassifier(named.model).classify(brief)
     expect(read?.stuckWith).toEqual({ competitor: 'Jotform', problem: 'its node rejects an Enterprise domain' })
-    stubAnthropic([
+    const unnamed = answering([
       { id: '0', ...READ, stuckWith: { ...stuck, competitor: 'Typeform' } },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    await expect(anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(brief)).rejects.toThrow(
-      'The classifier named "Typeform" on post 0'
-    )
+    await expect(claudeClassifier(unnamed.model).classify(brief)).rejects.toThrow('The classifier named "Typeform" on post 0')
   })
 
-  it("tells Haiku how the operator judged the account's earlier threads", async () => {
-    const fetch = stubAnthropic([
+  it("tells the model how the operator judged the account's earlier threads", async () => {
+    const { model, asks } = answering([
       { id: '0', ...READ },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify({
+    await claudeClassifier(model).classify({
       ...BRIEF,
       examples: [
         { text: 'Which form tool chases clients for missing files?', customer: true },
         { text: 'How do I loop over items in n8n?', customer: false },
       ],
     })
-    const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
-    const system = body.system[0].text
+    const system = asks[0]?.system
     expect(system).toContain('<example verdict="a customer">\nWhich form tool chases clients for missing files?')
     expect(system).toContain('<example verdict="not a customer">\nHow do I loop over items in n8n?')
   })
 
   it('keeps no switcher whose quote the post does not hold', async () => {
     const brief = { ...BRIEF, competitors: ['Jotform'] }
-    stubAnthropic([
+    const unquoted = answering([
       { id: '0', ...READ, stuckWith: { competitor: 'Jotform', problem: 'named in a stack', quote: 'Jotform keeps failing me' } },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    const [read] = await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(brief)
+    const [read] = await claudeClassifier(unquoted.model).classify(brief)
     expect(read?.stuckWith).toBeNull()
   })
 })

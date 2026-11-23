@@ -101,10 +101,7 @@ export interface PlatformReader {
   readonly mentions?: (query: MentionsQuery) => Promise<HeardMention[]>
   /** The account's own items, newest first, a thread folded into its root as shared `parseXArchive` does: the history import. */
   readonly activity?: (query: ActivityQuery) => Promise<AccountItem[]>
-  /**
-   * The comments under the account's items since a time: under each item
-   * asked for (Hacker News), or every answer in the account's inbox (Reddit).
-   */
+  /** The comments under each of the account's items asked for, since a time. */
   readonly comments?: (query: CommentsQuery) => Promise<PlatformComment[]>
   /** A community's rules, as text the classifier reads. */
   readonly rules?: (community: string) => Promise<string>
@@ -127,18 +124,6 @@ export const READER_CAPABILITIES = [
 ] as const satisfies readonly (keyof PlatformReader)[]
 
 export type ReaderCapability = (typeof READER_CAPABILITIES)[number]
-
-/** What a reader reads an account with once the operator connected it (core/connections.ts): the grant to refresh. */
-export interface ReaderConnection {
-  refreshToken: string
-}
-
-/**
- * The platform no longer accepts the account's grant: the operator revoked
- * it, or it lapsed. The caller stores the connection as revoked, so the
- * checklist asks to connect again (internal/connections.ts `readingAs`).
- */
-export class ConnectionRevoked extends Error {}
 
 /** What each capability reads, as a refusal names it. */
 const CAPABILITY_WORDS: Record<ReaderCapability, string> = {

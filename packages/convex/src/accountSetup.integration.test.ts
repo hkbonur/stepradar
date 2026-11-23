@@ -1,7 +1,6 @@
 import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { REPLIES_PER_DAY_DEFAULT, emptySponsorProfile, type AccountIdentity, type AccountProposal } from '@stepradar/shared'
 import type { FunctionArgs } from 'convex/server'
-import { ConvexError } from 'convex/values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import { HEARD_FIT, insertAccount } from '../test/fixtures'
@@ -26,7 +25,6 @@ const PRODUCT = {
   sponsorUrl: 'https://app.ledgerly.example',
   sponsorPitch: 'Bookkeeping that categorises every receipt for you.',
   sponsorProfile: emptySponsorProfile(),
-  appUrl: 'http://localhost:3300/',
 }
 
 function createArgs(identity: AccountIdentity, proposal: AccountProposal): CreateArgs {
@@ -64,9 +62,6 @@ describe('first-run setup', () => {
       name: 'Ledgerly',
       sponsorName: 'Ledgerly',
       sponsorPitch: 'Bookkeeping that categorises every receipt for you.',
-      appUrl: 'http://localhost:3300',
-      // A new install answers on the operator's Claude session (ADR 0009).
-      languageModel: 'session',
     })
     expect(await t.query(api.private.workspace.protocol, {})).toBe(STEPRADAR_PROTOCOL)
     expect(await roster(t)).toEqual([])
@@ -276,15 +271,6 @@ describe('account setup', () => {
     await t.mutation(api.private.history.clearHistory, { accountId })
     await t.finishAllScheduledFunctions(() => {})
     expect(await openItems()).toEqual([])
-  })
-
-  it('says which key is missing in real mode before the writer proposes, in words the studio shows', async () => {
-    const t = await withProduct()
-    await t.mutation(api.private.model.choose, { model: 'anthropic' })
-    vi.stubEnv('PROVIDERS_MODE', 'real')
-    const proposing = t.action(api.private.accountSetup.propose, NORA)
-    await expect(proposing).rejects.toBeInstanceOf(ConvexError)
-    await expect(proposing).rejects.toThrow('The Anthropic API key is not set. Add it on the Providers page.')
   })
 
   it('refuses a proposal without a niche, and an account past its limits', async () => {

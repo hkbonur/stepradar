@@ -2,20 +2,10 @@ export const CHECKLIST_STATUSES = ['open', 'done'] as const
 export type ChecklistStatus = (typeof CHECKLIST_STATUSES)[number]
 
 /**
- * Whether the operator ticks the item off by hand. A connect item closes only
- * by connecting the account, so its checkbox never says it is done when it
- * is not.
+ * How much an item holds back, by what it asks: a page to visit by hand
+ * comes before learning a voice. Lower comes first, then the oldest.
  */
-export function ticksOffByHand(item: { action?: { kind: string } }): boolean {
-  return item.action?.kind !== 'connect_account'
-}
-
-/**
- * How much an item holds back, by what it asks: a connection stops one
- * account's reading, a page to visit by hand stops nothing. Lower comes
- * first, then the oldest.
- */
-const CHECKLIST_RANK = { connect_account: 0, visit: 1, learn_voice: 2 } as const
+const CHECKLIST_RANK = { visit: 0, learn_voice: 1 } as const
 
 /** An item done by hand on a platform, with no action, ranks with a page to visit. */
 const BY_HAND_RANK = CHECKLIST_RANK.visit

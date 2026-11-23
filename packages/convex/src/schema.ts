@@ -10,8 +10,6 @@ import {
   stuckWithValidator,
   switcherStatusValidator,
   selfPromotionValidator,
-  connectionStatusValidator,
-  providerKeyValidator,
   checklistStatusValidator,
   commentStatusValidator,
   jobKindValidator,
@@ -30,7 +28,6 @@ import {
   foundOriginValidator,
   requestAskValidator,
   requestStatusValidator,
-  languageModelValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -44,13 +41,9 @@ export default defineSchema({
     sponsorPitch: v.string(),
     // What people call what the product does and what they compare it with (CONTEXT.md, "Product profile").
     sponsorProfile: sponsorProfileValidator,
-    // Public origin of the studio app: where a platform's consent page sends the operator back to (internal/connections.ts).
-    appUrl: v.string(),
-    // What answers the agents in real mode (shared LANGUAGE_MODELS): absent is the Anthropic key, as before ADR 0009.
-    languageModel: v.optional(languageModelValidator),
   }),
 
-  // What the agents ask of a language model and the operator's Claude session answers (ADR 0009, decision 2): the
+  // What the agents ask of a language model and the operator's Claude session answers (ADR 0010, decision 2): the
   // prompt, the JSON schema the answer must fit, and where it stands. The action that asked waits on its row.
   modelRequests: defineTable({
     purpose: v.string(),
@@ -246,23 +239,6 @@ export default defineSchema({
     .index('by_account_posted', ['accountId', 'postedAt'])
     // The comments under one of the account's items: the Posted page's threads.
     .index('by_account_parent', ['accountId', 'inReplyTo']),
-
-  // One row per account on a platform that reads it only once the operator lets it (shared `CONNECTED_PLATFORMS`).
-  // Kept apart from accounts, so no query that lists accounts ever sends a token to the studio.
-  connections: defineTable({
-    accountId: v.id('accounts'),
-    status: connectionStatusValidator,
-    // Connected in mock mode: no token was exchanged, and the mock reader reads as if it were.
-    mock: v.boolean(),
-  }).index('by_account', ['accountId']),
-
-  // A key the operator brought for a real provider (shared provider-keys.ts, ADR 0005), one row per key. Only internal
-  // functions read the value; the studio sees whether it is set and its last characters.
-  providerKeys: defineTable({
-    name: providerKeyValidator,
-    value: v.string(),
-    setAt: v.number(),
-  }).index('by_name', ['name']),
 
   // Someone the listener found stuck with one of the sponsor's competitors, for the operator to write to by hand
   // (shared switchers.ts, ADR 0007); one row per account and thread.

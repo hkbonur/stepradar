@@ -7,7 +7,6 @@ import {
   type Habit,
   type Voice,
   type VoiceEdit,
-  handleOf,
   placeLabel,
   placeOf,
 } from '@stepradar/shared'
@@ -16,11 +15,10 @@ import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { HistorySection } from '@/components/account-history'
-import { ConnectButton } from '@/components/connect-button'
 import { LengthMixBar } from '@/components/length-mix-bar'
 import { JobState } from '@/components/status'
 import { AccountFrame } from '@/components/account-frame'
-import { Button, Card, ErrorLine, Field, type FormState, Input, Mono, Pill, Skeleton, Textarea } from '@/components/ui'
+import { Button, Card, ErrorLine, Field, type FormState, Input, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { languageName, plural, relativeTime } from '@/lib/format'
 
@@ -79,7 +77,6 @@ function VoiceSections(props: { data: AccountData }) {
         <VoiceSection account={account} originals={history.totals.originals} job={newestJob('learn_voice')} />
       </div>
       <div className="min-w-0 space-y-6">
-        <AccountSection account={account} connection={props.data.connection} />
         <HistorySection
           accountId={account._id}
           totals={history.totals}
@@ -92,55 +89,6 @@ function VoiceSections(props: { data: AccountData }) {
       </div>
     </div>
   )
-}
-
-/**
- * The account and its connection: on a platform that reads it only once the
- * operator lets it, whether it is connected and as whom, with Connect while
- * it is not; elsewhere, that it is read by its handle.
- */
-function AccountSection(props: { account: Doc<'accounts'>; connection: AccountData['connection'] }) {
-  return (
-    <Card title="Connection">
-      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 text-sm">
-        <dt className="text-xs text-ash">On {placeLabel(placeOf(props.account))}</dt>
-        <dd>
-          <Mono>{handleOf(props.account)}</Mono>
-        </dd>
-        <dt className="text-xs text-ash">Connection</dt>
-        <dd className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <ConnectionLine account={props.account} connection={props.connection} />
-        </dd>
-      </dl>
-    </Card>
-  )
-}
-
-/** Where the connection stands, in words; Connect while the reader cannot read the account yet. */
-function ConnectionLine(props: { account: Doc<'accounts'>; connection: AccountData['connection'] }) {
-  const connection = props.connection
-  switch (connection.kind) {
-    case 'needless':
-      return <span>None needed: Stepradar reads it by the handle.</span>
-    case 'connected':
-      return (
-        <span>
-          Connected as <Mono>{handleOf({ platform: props.account.platform, handle: connection.username })}</Mono>{' '}
-          {relativeTime(connection.connectedAt)}
-          {connection.mock && ' (mock)'}.
-        </span>
-      )
-    case 'missing':
-    case 'pending':
-    case 'revoked':
-      return (
-        <>
-          <Pill tint="alert-amber">Waiting on you</Pill>
-          {connection.kind === 'revoked' && <span>{connection.error}</span>}
-          <ConnectButton accountId={props.account._id} />
-        </>
-      )
-  }
 }
 
 /**

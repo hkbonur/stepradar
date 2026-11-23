@@ -113,8 +113,7 @@ export const propose = action({
     const identity = identityOf(args)
     const problems = namedAccountProblems(identity, context.roster)
     if (problems.length > 0) throw refusal(problems.join(' '))
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    return llmProvider(ctx, keys).proposeAccount({
+    return llmProvider(ctx).proposeAccount({
       platform: identity.platform,
       placeName: placeLabel(identity),
       name: args.name.trim(),

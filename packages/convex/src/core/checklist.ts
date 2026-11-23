@@ -5,7 +5,7 @@ import type { checklistActionValidator } from '../lib/validators'
 
 /**
  * Checklist items (CONTEXT.md, "Checklist item") that close once the step
- * they ask for is taken: a connection.
+ * they ask for is taken.
  * The bio and the voice are no items: a bio is a hint on the account's
  * profile, and the voice is learned on the voice page once the account has
  * posts enough.
@@ -16,7 +16,7 @@ type Reader = { db: QueryCtx['db'] }
 type ChecklistActionKind = Infer<typeof checklistActionValidator>['kind']
 
 /** The account's open items that ask for one action. */
-export async function openItemsWith(ctx: Reader, accountId: Id<'accounts'>, kind: ChecklistActionKind): Promise<Doc<'checklistItems'>[]> {
+async function openItemsWith(ctx: Reader, accountId: Id<'accounts'>, kind: ChecklistActionKind): Promise<Doc<'checklistItems'>[]> {
   const open = await ctx.db
     .query('checklistItems')
     .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'open'))

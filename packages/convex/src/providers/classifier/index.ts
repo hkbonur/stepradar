@@ -1,20 +1,15 @@
 import { placeLabel, placeOf } from '@stepradar/shared'
-import type { ProviderKeys } from '../../core/keys'
 import { providersMode } from '../../lib/env'
-import { CLASSIFIER_MODEL, anthropicClassifier } from './anthropic'
-import { chosenModel } from '../llm/session'
+import { claudeClassifier } from './claude'
+import { sessionModel } from '../llm/session'
 import type { ActionCtx } from '../../_generated/server'
 import { mockClassifier } from './mock'
 import type { ClassifierProvider, ClassifyBrief } from './types'
 import type { Doc } from '../../_generated/dataModel'
 
-/**
- * Claude Haiku in real mode. Typesafe's Jev is a candidate second adapter,
- * once it matches Haiku on the operator's labelled threads (docs/plan.md,
- * slice 3).
- */
-export function classifierProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>, keys: ProviderKeys): ClassifierProvider {
-  return providersMode() === 'real' ? anthropicClassifier(chosenModel(ctx, keys, CLASSIFIER_MODEL)) : mockClassifier
+/** Claude on the operator's Claude session in real mode (providers/llm/session.ts), else the mock. */
+export function classifierProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>): ClassifierProvider {
+  return providersMode() === 'real' ? claudeClassifier(sessionModel(ctx)) : mockClassifier
 }
 
 /** What the classifier reads the account's posts against: its platform, niche, audience and its workspace's sponsor. */
