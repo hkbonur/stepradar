@@ -675,6 +675,44 @@ The operator asked for Stepradar to run on their Claude subscription the way des
 
 - [x] One command runs the backend and the studio; migrations run on start; each piece says its protocol version and refuses a peer it does not speak to.
 
+### Slices 57 to 62: two platforms, the session, an inbox (ADR 0010, operator, 2026-11-23)
+
+The operator asked for Stepradar to be simplified: no Reddit API keys, a simpler studio, what will probably not be needed taken out, a setup that goes step by step, and the studio redesigned as an inbox. Read live that day: two forum accounts and a paused Reddit account, nothing on Hacker News, X or LinkedIn, no reply posted, no Reddit connection, no Serper key, one push device, no voice learned, no rule written.
+
+**Slice 57: the decision.**
+
+- [x] ADR 0010; `CONTEXT.md`, `PRODUCT.md` and `CLAUDE.md` say two platforms, the session, the inbox.
+
+**Slice 58: what goes on the backend.**
+
+- [ ] Hacker News, X and LinkedIn: their readers, draft shapes, link parsers, platform chips, the X archive import and their seed rows.
+- [ ] The web search: Serper, the daily pass, the community finder, the unread status and the snippet threads; `read_thread` stays for the comments.
+- [ ] Paste a thread: the action, the MCP tool, the pasted origin.
+- [ ] Reddit's OAuth app: its keys, `connections`, the callback route, Connect Reddit; Reddit mentions and history.
+- [ ] The Anthropic key mode and `providerKeys`: the session is the only model in real mode.
+- [ ] The voice and history: `accountItems` (where only the history reads it), `accountCounts`, the voice job, the voice fields.
+- [ ] Notifications: web push, devices, quiet hours, the digest, the rising-thread push, the notification list.
+- [ ] The account profile becomes handle, niche, tone, affiliation line and reply budget; the sponsor dial is fixed at a tenth; the reply budget counts from the computer's midnight. Rules and facts lose retired.
+- [ ] The checklist and the next steps become blockers.
+- [ ] A one-off migration clears the live rows and fields before the schema drops them.
+
+**Slice 59: Reddit comments through the extension.**
+
+- [ ] For a week after a Reddit reply is posted, the extension reads its thread every few hours, and an answer under the operator's comment is a comment with a drafted answer.
+
+**Slice 60: the inbox.**
+
+- [ ] Today becomes the inbox: one list, blockers first, then drafts, comments and switchers by when they go stale, with filters by kind and account; the open item beside it, the judge's sentence and the draft first, the thread folded; a status strip with the extension, the session and the last sweep.
+
+**Slice 61: one account page and settings.**
+
+- [ ] An account has one page: profile, where it listens, rules and facts, posted in the last 14 days, read and not kept, pause and delete. Every save says it saved.
+- [ ] Settings replaces Providers: the product, the session, the extension.
+
+**Slice 62: the setup, step by step.**
+
+- [ ] Product, Claude Code, the extension (skipped for a forum-only operator), the account, where it listens, a first listen, each checked before the next and resumed where the operator stopped.
+
 ### Later
 
 - [x] Evergreen threads that rank on a search engine, found with a `site:` search for the profile's terms (proposed, slice 32): slice 43.

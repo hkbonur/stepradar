@@ -1,17 +1,17 @@
 # Stepradar
 
-The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit, Hacker News and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, drafts a reply a judge has read, in the account's voice, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and tells the operator what waits (ADR 0008).
+The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, drafts a reply a judge has read, in the account's tone, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and lists what waits in the inbox (ADR 0008). It thinks with the operator's own Claude session (ADR 0010).
 
 This file is a glossary only: it defines what each term _is_, not how it is implemented. When several words exist for one concept, the canonical word is the heading and the rejected ones are listed under _Avoid_.
 
 ## People
 
 **Operator**:
-The person who owns a Stepradar workspace, connects their own accounts, posts the drafts they like by hand, and does the few things only a human can (connect an account, set a key, paste a link where a platform has no API). Anyone who runs Stepradar for their own product; no login yet, one workspace per backend.
+The person who owns a Stepradar workspace, adds their own accounts, posts the drafts they like, and does the few things only a human can (run a Claude Code session, add the extension, post on a forum). Anyone who runs Stepradar for their own product; no login yet, one workspace per backend.
 _Avoid_: user (ambiguous with the readers), admin, owner.
 
 **Workspace**:
-One operator's Stepradar: the sponsor with its product profile, the quiet hours and the accounts. One per install today.
+One operator's Stepradar: the sponsor with its product profile and the accounts. One per install today.
 _Avoid_: tenant, organization, project, team.
 
 **Reader**:
@@ -20,7 +20,7 @@ _Avoid_: viewer, audience (fine for the group, not the individual), lead; never 
 
 **Customer**:
 Someone who has the problem the sponsor solves now and may come to use it: the author of a thread, or one of its readers. Nobody has signed up yet when Stepradar finds them; whether one does is the sponsor's own analytics' to say.
-_Avoid_: buyer, lead, prospect, user, possible customer (fine in copy, where it names the notification).
+_Avoid_: buyer, lead, prospect, user, possible customer (fine in copy).
 
 **Sponsor**:
 The product the operator builds and promotes, set up on the first run (**Setup**) and kept on the workspace: its name, its website, and its **pitch** (what it does, in one sentence the writer says in its own words, never as an ad read). A draft either names the sponsor, with the affiliation line, or leaves it out so the account helps on its own. The demo seed's sponsor is Formstep.
@@ -33,65 +33,57 @@ _Avoid_: profile on its own (an account's profile is its page on its platform), 
 ## Accounts
 
 **Account**:
-One of the operator's own accounts on one platform: its platform, its handle, its niche and audience, its tone and bible, its communities, its affiliation line, its sponsor dial, its reply budget and its voice. An account owns its replies, switchers, comments, history and memory. The operator connects as many as they have, several on one platform if they like. It shows as its platform's logo and its handle.
+One of the operator's own accounts on one platform: its platform, its handle, its niche, its tone, its communities, its affiliation line and its reply budget. An account owns its replies, switchers, comments and memory. The operator adds as many as they have, several on one platform if they like. It shows as its platform's logo and its handle.
 _Avoid_: persona, profile, bot, channel (fine casually for a platform account, never as the term).
 
 **Platform**:
-Where an account lives: `reddit`, `hackernews`, `x`, `linkedin` or `forum`. Each has its own platform reader and its own draft shape.
+Where an account lives: `reddit` or `forum`. Each has its own platform reader and its own draft shape. Hacker News, X and LinkedIn are no platforms (ADR 0010).
 _Avoid_: network, site, channel.
 
 **Forum**:
-A product's community forum, such as the n8n Community, where an account is the operator's username: the `forum` platform. Every forum is its own site, so a forum account names its forum, and its links and its handle are read against that forum: one username on two forums is two accounts. A forum on Discourse is read the way any visitor reads it; a forum on other software, such as the Zapier Community, is run by hand, like LinkedIn. A forum's categories are its communities.
+A product's community forum, such as the n8n Community, where an account is the operator's username: the `forum` platform. Every forum is its own site, so a forum account names its forum, and its links and its handle are read against that forum: one username on two forums is two accounts. A forum on Discourse is read the way any visitor reads it; a forum on other software, such as the Zapier Community, is run by hand. A forum's categories are its communities.
 _Avoid_: board, community (that is one of its categories), Discourse (that is the software).
 
 **Place**:
-An account's platform, and for a forum account its one forum: Reddit, Hacker News, the n8n Community. A place holds the communities the account takes part in, and two accounts share a place when they are on one platform, and on forums on the same forum.
+An account's platform, and for a forum account its one forum: Reddit, the n8n Community. A place holds the communities the account takes part in, and two accounts share a place when they are on one platform, and on forums on the same forum.
 _Avoid_: site, host (fine as the mechanism), venue, network.
 
-**Connection**:
-What lets Stepradar read an account on a platform that needs the operator's permission: on Reddit, the operator's consent through Reddit's own page. A connection can expire or be revoked; then a checklist item asks to connect again. Hacker News, X, LinkedIn and forum accounts need only their handle in v1.
-_Avoid_: integration, login, OAuth (fine as the mechanism).
-
 **Setup**:
-The first run (`/setup`): what Stepradar does, the product, then the operator's accounts. "Add account" in the sidebar runs the account step again.
-_Avoid_: wizard, onboarding (that was the persona roster), signup.
+The first run (`/setup`), one step at a time, each checked before the next: the product, Claude Code (the plugin and a listening session), the Chrome extension (for Reddit), the first account, where it listens, and a first listen. "Add account" in the sidebar runs the account steps again.
+_Avoid_: wizard (fine in casual talk, never in copy), onboarding (that was the persona roster), signup.
 
 **Agent**:
-A worker of the workspace with one role, serving every account. Three agents take jobs: the **researcher** listens for threads worth answering, reads the comments under the operator's posted items and the mentions of the account, and imports the account's own items; the **writer** turns a heard thread or a comment into a reply draft, and drafts a message to a switcher when the operator asks; the **analyst** matches what the operator posted and learns the account's voice. Within the writer's job the **judge** reads each written reply as the thread's author would before it waits for the operator (Judgment). Each role takes jobs from its own queue; an account's page lists its recent jobs, each with what it did or why it did nothing.
-_Avoid_: bot, assistant, sub-agent, worker (fine in copy; never as the term, since the Cloudflare Worker is a process).
+A worker of the workspace with one role, serving every account. Three agents take jobs: the **researcher** listens for threads worth answering and reads the comments under the operator's posted items; the **writer** turns a heard thread or a comment into a reply draft, and drafts a message to a switcher when the operator asks; the **analyst** matches what the operator posted by hand on a forum. Within the writer's job the **judge** reads each written reply as the thread's author would before it waits for the operator (Judgment). Their thinking is done by the session.
+_Avoid_: bot, assistant, sub-agent, worker (fine in copy; never as the term).
 
-**Voice**:
-How an account writes, learned by the analyst from the account's history: the language, a summary and traits the LLM writes, and the length mix and the emoji and hashtag habits counted from the account's own items. The operator edits the language, summary and traits on the account's voice page. Every reply and message is written in it; until it is learned the writer writes in English in the account's tone.
-_Avoid_: style, tone (that is the account's tone), writing style.
+**Session**:
+The operator's own Claude Code session, with Stepradar's plugin, while it listens (`/stepradar:listen`): it classifies, writes and judges for Stepradar on the operator's subscription (ADR 0010). While no session listens, heard threads wait; nothing falls back to an API key.
+_Avoid_: agent (that is a role), bot, model (fine casually), Claude (fine in copy).
 
 **Niche**:
-What an account talks about, in its readers' words ("n8n workflows for agencies"), never the sponsor's name; its **audience** is who it talks to. What is said to the account is read against the niche.
-_Avoid_: topic, vertical, market.
+What an account talks about and who it talks to, in its readers' words ("n8n workflows for agencies, for the people who run them"), never the sponsor's name. A comment under the account's item is read against the niche.
+_Avoid_: topic, vertical, market, audience (part of the niche).
 
 **Tone**:
-How an account sounds, in a few words the operator sets ("dry, direct").
-_Avoid_: voice (that is learned from the history), style, mood.
-
-**Bible**:
-An account's character in a paragraph: who it is and how it speaks, told at setup and edited by the operator. The writer goes by the tone and the bible until a voice is learned, and reads them beside it after. Something the account must never say belongs in a rule.
-_Avoid_: persona, system prompt, guidelines, rules (those the writer never breaks).
+How an account sounds: who it is and how it speaks, in a few words or a paragraph the operator sets ("dry, direct; a builder who has shipped n8n flows for agencies"). The writer writes in it, beside the last replies the account posted. Something the account must never say belongs in a rule.
+_Avoid_: voice, bible (both folded into the tone), persona, style, mood, system prompt.
 
 **Affiliation line**:
 How an account says that the operator builds the sponsor ("I'm building Formstep, so take this with salt"), set once per account. Every draft that names the sponsor carries it where it first names the sponsor.
 _Avoid_: disclaimer, disclosure (fine for the practice), bio.
 
 **Sponsor dial**:
-The share of an account's replies over a rolling seven days, posted or waiting, that may name the sponsor unasked, as a number from 0 to 1 (0.1 by default). An answer to a thread that names the sponsor, and a reply the operator asked for, are left out of it. Most replies help without the sponsor, so the account earns attention by being useful.
+The share of an account's replies over a rolling seven days, posted or waiting, that may name the sponsor unasked: one tenth, the same for every account, with no field to set. An answer to a thread that names the sponsor, and a reply the operator asked for, are left out of it. Most replies help without the sponsor, so the account earns attention by being useful.
 _Avoid_: ad ratio, promo rate, mention rate.
 
 **Reply budget**:
-How many reply drafts the writer prepares for an account a day, 0 to 20 (5 by default), counted from local midnight. Zero turns the listener off for the account. It budgets the operator's attention, not the platform's limits.
+How many reply drafts the writer prepares for an account a day, 0 to 20 (5 by default), counted from midnight on the operator's computer. Zero turns the listener off for the account. It budgets the operator's attention, not the platform's limits.
 _Avoid_: quota, limit (fine casually), rate limit.
 
 ## Drafts
 
 **Draft**:
-Text the writer wrote for the operator to post or send: a reply, in the account's voice and the platform's draft shape, or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
+Text the writer wrote for the operator to post or send: a reply, in the account's tone and the platform's draft shape, or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
 _Avoid_: suggestion, template, script (that was the video's spoken text).
 
 **Submit**:
@@ -103,15 +95,15 @@ The judge's reading of a written reply before the operator sees it, as the threa
 _Avoid_: score, rating, review, critique.
 
 **Draft shape**:
-What a draft looks like on its platform. On X and LinkedIn, ready-to-post text. On Reddit and on a forum, full text marked "rewrite in your words", since many communities remove text that reads machine-written. On Hacker News, at most three talking points with the facts or links to cite, since its moderators remove generated comments; the operator writes the comment.
+What a draft looks like on its platform. On Reddit and on a forum, full text marked "rewrite in your words", since many communities remove text that reads machine-written.
 _Avoid_: format (fine casually), template.
 
 **Reply**:
-A draft answer to someone else's post or comment, from the thread the listener heard or the comment someone left under the operator's own item, to what went out: the thread and the parent it answers, its community, where it came from (the listener's search, a mention, a comment, or a thread the operator pasted; a comment the operator picks after it was let go is the comment's answer again), the draft, what the judge found it adds, and once posted the operator's own text and its URL. Its status is one of **unread** (its thread is known only from a search engine's snippet, and waits for the operator's paste), **heard** (being written), **draft** (waiting for the operator), **posted** (final: whether someone answered it shows as comments under it) or **skipped** (with the reason: the writer or the judge passed, a rule covers it, the operator skipped it and why, or the draft went stale with its thread).
+A draft answer to someone else's post or comment, from the thread the listener heard or the comment someone left under the operator's own item, to what went out: the thread and the parent it answers, its community, where it came from (the listener's search, a comment, or a dropped thread the operator wanted all the same), the draft, what the judge found it adds, and once posted the operator's own text and its URL. Its status is one of **heard** (being written), **draft** (waiting for the operator), **posted** (final: whether someone answered it shows as comments under it) or **skipped** (with the reason: the writer or the judge passed, a rule covers it, the operator skipped it and why, or the draft went stale with its thread).
 _Avoid_: comment (that is someone's answer to the operator), engagement (the whole practice), interaction, response; turned down, rejected, dismissed (the operator skips a draft, the writer and the judge pass on a thread, the classifier drops one).
 
 **Fit**:
-The classifier's read of a heard thread for one account (ADR 0007): on a found thread, whether its author or its readers have the problem the sponsor solves now; on what is said to the account, whether it is on the niche. Then what its author wants, whether an answer would add something, and a score from 0 to 1 for how likely the author is to need the sponsor. A found thread is kept only when its author asks, asks for a recommendation or complains, at `REPLY_FIT_MIN` or above; what is said to the account (a comment, a mention, a thread the operator picked) is answered whatever it scores.
+The classifier's read of a heard thread for one account (ADR 0007): on a found thread, whether its author or its readers have the problem the sponsor solves now; on what is said to the account, whether it is on the niche. Then what its author wants, whether an answer would add something, and a score from 0 to 1 for how likely the author is to need the sponsor. A found thread is kept only when its author asks, asks for a recommendation or complains, at `REPLY_FIT_MIN` or above; a comment under the account's item and a dropped thread the operator wants all the same are answered whatever they score.
 _Avoid_: relevance, match (that is finding what the operator posted), rank.
 
 **Discussion** (of a thread):
@@ -119,121 +111,85 @@ The other posts of the thread a reply joins, as the platform reader reads them j
 _Avoid_: context, history, comments (those are answers to the operator).
 
 **Match**:
-Finding the operator's real comment that came from a reply draft, in the account's own recent activity, or from the link the operator pasted. A reply matches by its parent and by being posted after the draft was written, and the closest text only breaks a tie. An item the operator posted without a draft is kept too. Where a platform has no API, the pasted link is the match.
+Finding the operator's real forum post that came from a reply draft they posted by hand, in the account's own recent activity on the forum, or from the link they pasted. A reply matches by its parent and by being posted after the draft was written, and the closest text only breaks a tie. An item the operator posted without a draft is kept too. A reply posted with Submit needs no match: Stepradar knows its link.
 _Avoid_: verify, detect, sync, confirm.
 
 **Item**:
 One thing an account put out on its platform, a comment or a submission alike: a posted reply, or what the operator posted without a draft. Comments gather under an item.
 _Avoid_: post (that is one message in someone else's thread), publication, activity (fine for the platform's list of them), tweet.
 
-**History**:
-An account's own items as imported: read through its platform reader, or on X brought in from the operator's archive or pasted. The analyst learns the account's voice from it.
-_Avoid_: archive (that is one source of it), timeline, feed, imported posts.
-
-**Edit share**:
-How much of a ready-to-post draft the operator changed before posting it, from 0 (posted as written) to 1 (rewrote all of it), measured on X and LinkedIn only. The writer reads it, so drafts move toward what the operator actually posts. On Reddit, forums and Hacker News a rewrite is expected, so there is none.
-_Avoid_: diff, edit distance (fine as the mechanism), accuracy.
-
 ## Listening
 
 **Thread**:
-Someone else's post on a platform with the answers under it: a Reddit post and its comments, a Hacker News story, a forum topic, an X post and its replies. A reply joins a thread. A **found thread** is one the listener found itself, on its platform or through the web search; the others were said to the account (a comment, a mention) or picked by the operator (pasted). A found thread no platform reader reads whole is **unread** until the operator pastes it.
-_Avoid_: found as a status (a found thread's reply is unread, heard, draft, posted or skipped), topic, story, submission (each platform's own word, fine when naming that platform's thing), conversation, post (that is one message in it).
+Someone else's post on a platform with the answers under it: a Reddit post and its comments, a forum topic. A reply joins a thread. A **found thread** is one the listener found itself; the others were said to the account (a comment under its item).
+_Avoid_: found as a status (a found thread's reply is heard, draft, posted or skipped), topic, story, submission (each platform's own word, fine when naming that platform's thing), conversation, post (that is one message in it).
 
 **Community**:
-Where an account takes part: a subreddit, Hacker News (with its Ask and Show sections), a forum's category, an X topic, a LinkedIn audience. A community has its **rules** (a subreddit's rules, HN's guidelines, a forum's guidelines with its category's description), read when the listener first meets it and again every week, and whether they allow self-promotion. On Reddit and forums half of each sweep keeps to the communities the listener met. A removal or a ban shows in no platform reader, so it is the operator's to tell.
+Where an account takes part: a subreddit, or a forum's category. A community has its **rules** (a subreddit's rules, a forum's guidelines with its category's description), read when the listener first meets it and again every week, and whether they allow self-promotion. On Reddit the listener reads only the subreddits the operator lists; on a forum half of each sweep keeps to the categories it met. A removal or a ban shows in no platform reader, so it is the operator's to tell.
 _Avoid_: group, channel, sub (fine casually); forum names the platform, not one of its categories.
 
-**Community finder**:
-On the operator's request, from an account's page: the product profile's queries (the sponsor's name, each competitor with "alternative", each search term, at most ten) asked of the web search on Reddit and on the open web, the classifier's read of each thread's title and snippet, and the subreddits and forums ranked by how many customers asked there, with a few of their threads and whether the account listens there already. A count from snippets says where to look, not whom to answer; a subreddit is met by pasting one of its threads, and the web search then keeps this week's Reddit queries to the subreddits met (ADR 0008).
-_Avoid_: community discovery, audience research, subreddit finder (fine casually).
-
 **Listener**:
-The researcher's sweep, every hour, of an account's communities for threads with a customer in them, on platforms whose platform reader can search (Reddit, Hacker News and forums on Discourse): a forum's new topics, and the sponsor's name and the words of the product profile. The classifier reads each thread (Fit) with the account's last threads the operator posted a reply to, or skipped as not a customer, as examples; at most three found threads a sweep are kept, and none is heard twice. A found thread the classifier drops is remembered (Dropped thread), so a sweep reads only what is new. On X and LinkedIn in v1 the operator pastes a thread instead.
+The researcher's sweep, every hour, of an account's communities for threads with a customer in them: on Reddit, the newest posts of each subreddit the account listens in, read by the extension; on a forum on Discourse, its new topics and a search for the sponsor's name and the words of the product profile. The classifier reads each thread (Fit) with the account's last threads the operator posted a reply to, or skipped as not a customer, as examples; at most three found threads a sweep are kept, and none is heard twice. A found thread the classifier drops is remembered (Dropped thread), so a sweep reads only what is new.
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).
 
-**Web search**:
-The listener's daily pass through a search engine (Google, through Serper, on the operator's key) within an account's place: Reddit, or a forum's host. It asks a few of the product profile's queries a day in turn (the sponsor's name; each competitor with "alternative", "vs" or "switch from"; each search term), each this week and as it ranks now, so it finds threads where no platform reader searches and threads that rank for what a customer types, however old. A thread a platform reader reads whole (a Discourse topic) is heard like any found thread; one it does not (Reddit without its API) is kept from its title and the engine's snippet as **unread**, and waits three days for the operator to paste the post and its answers: the writer never drafts from a snippet (ADR 0008). A missing key stops only the web search, asked for once on the checklist.
-_Avoid_: scraping, SEO tool, Google alerts.
-
 **Switcher**:
-Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes. A post that offers or seeks work never holds one. Kept apart from the replies, with the competitor and what they are stuck on, and listed on Today for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or **lets them go** (ADR 0007).
+Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes. A post that offers or seeks work never holds one. Kept apart from the replies, with the competitor and what they are stuck on, and listed in the inbox for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or **lets them go** (ADR 0007).
 _Avoid_: lead, prospect, opportunity, churn risk; dismissed, skipped (a switcher is let go).
 
 **Signal**:
-What Stepradar keeps because it shows a customer: a found thread the listener keeps, on its platform or through the web search, answered by a judged reply (while its reply is being written the thread is **heard**; one the web search found that nothing reads whole is **unread** until the operator pastes it), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008).
-_Avoid_: customer (that is the person in it), lead, opportunity, trend, insight, mention (that is one origin of a reply).
-
-**Rising thread**:
-A thread the listener found and kept that is under two hours old and drew at least five comments at ten or more an hour: a reply now lands while people still read it, so the operator gets a push at once, one a sweep for the fastest, once per thread. None is pushed in the quiet hours: by their end the thread is no longer rising.
-_Avoid_: viral, trending, hot.
+What Stepradar keeps because it shows a customer: a found thread the listener keeps, answered by a judged reply (while its reply is being written the thread is **heard**), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008).
+_Avoid_: customer (that is the person in it), lead, opportunity, trend, insight, mention.
 
 **Dropped thread**:
-A found thread the classifier read and kept no reply for, with why ("no customer: …"). The listener and the web search remember it for as long as their search still looks back to it (a day past a sweep's freshness; thirty days for one the web search found), so it is read and judged once, not every hour. The account's replies page lists the dropped threads with why, and the operator can draft a reply anyway, which the classifier then reads as an example once the reply is posted or skipped. Only the classifier's drop is remembered: a thread held back by rules not yet read or by a sweep's limit, a comment and a mention are read again. Today's lead says how many threads the listeners read, kept and dropped in the last day.
+A found thread the classifier read and kept no reply for, with why ("no customer: …"). The listener remembers it for a day past its sweep's freshness, so it is read and judged once, not every hour. The account's page lists the last week's dropped threads with why, and the operator can draft a reply anyway, which the classifier then reads as an example once the reply is posted or skipped. Only the classifier's drop is remembered: a thread held back by rules not yet read or by a sweep's limit, and a comment are read again.
 _Avoid_: rejected, filtered, ignored, discarded.
 
-## Comments and notifications
+## Comments
 
 **Comment**:
-Someone's answer under one of the account's items, a posted reply or one posted without a draft, or a mention of the account. Its status is one of **new**, **answered** (the operator's reply under it went out) or **let go** (by the operator, or because no answer reached it in time). Every new comment gets a drafted answer, a reply that came from a comment, and a notification.
+Someone's answer under one of the account's items, a posted reply or or one posted without a draft. Its status is one of **new**, **answered** (the operator's reply under it went out) or **let go** (by the operator, or because no answer reached it in time). Every new comment gets a drafted answer, a reply that came from a comment. On Reddit the extension reads the comments under the operator's replies.
 _Avoid_: reply (that is the operator's), message, response, feedback; dismissed, skipped (a comment is let go).
-
-**Notification**:
-A web push to the operator's devices: a comment (several within ten minutes go as one), the morning digest, a rising thread the listener found, or a **possible customer**: a found thread kept at 0.85 or more whose author asks for a recommendation or names the sponsor or one of its competitors, one a sweep, waiting out the quiet hours. The morning digest also counts the threads found on the web that wait for a paste. Each one is logged, and Today's in-app list shows the same, so nothing depends on a push arriving.
-_Avoid_: alert, ping, toast (that is in-app UI).
-
-**Morning digest**:
-The notification each morning that says only what waits: how many reply drafts are ready, how many switchers wait to be written to and how many comments wait, then the next step those counts do not say. When nothing waits, there is none. It is pushed only: Today's own list leaves it out, since Today says what waits as it is now.
-_Avoid_: brief, summary, newsletter.
-
-**Quiet hours**:
-The workspace's window in which no notification is pushed; what arrives in it waits in Today's list and goes out as one when the window ends.
-_Avoid_: do not disturb, mute, pause (that is an account's kill switch).
 
 ## Rules and facts
 
 **Memory**:
-An account's one list of rules and facts, written by the operator on the account's page ("Rules and facts"), each active or retired. Nothing is deleted. The writer reads the active rules and facts before every reply and every message to a switcher.
+An account's one list of rules and facts, written by the operator on the account's page. A rule or fact removed is gone. The writer reads them before every reply and every message to a switcher.
 _Avoid_: notes, knowledge base, context (that is what one agent run reads), directive.
 
 **Fact**:
-Something true the operator tells an account to keep ("readers on r/n8n hate the word 'guys'"), on the account's Rules and facts page.
+Something true the operator tells an account to keep ("readers on r/n8n hate the word 'guys'"), on the account's page.
 _Avoid_: note, info, knowledge.
 
 **Rule**:
-Something the writer must always or never do, from the operator ("never name a customer"), on the account's Rules and facts page. The writer never breaks one; a heard thread a rule covers is skipped with the rule as its reason.
+Something the writer must always or never do, from the operator ("never name a customer"), on the account's page. The writer never breaks one; a heard thread a rule covers is skipped with the rule as its reason.
 _Avoid_: constraint, guideline, policy, directive.
-
-**Next step**:
-One of at most three recommendations on Today, derived by rules from the accounts' state, each with where it is done, in this order: comments waiting, then a draft about to go stale. The morning digest says the first its own counts do not.
-_Avoid_: tip, suggestion, insight, action item.
 
 ## Operations
 
-**Today**:
-The operator's first page: what waits on them across every account (reply drafts, unread threads, switchers, comments), the next steps, the notifications and the open checklist items.
-_Avoid_: dashboard, home, inbox, feed.
+**Inbox**:
+The operator's first page: one list of what waits on them across every account, blockers first, then reply drafts, comments and switchers, the one going stale soonest first, with the open item beside the list. Its count is the number of things that wait.
+_Avoid_: Today (its old name), dashboard, home, feed.
 
-**Checklist item**:
-Something only the operator can do, opened when Stepradar is blocked: set a key, or connect an account again. The bio and the voice are no items: the bio is a hint on the account's profile, and the voice is learned on its voice page. Items are listed by how much they hold back, a missing key first, then a connection, then the oldest. An item that asks for a step Stepradar sees (setting the key, connecting) closes once the step is taken.
-_Avoid_: todo, task, ticket.
+**Blocker**:
+Something only the operator can do before Stepradar can go on, shown at the top of the inbox: no session listening while threads wait, the extension not seen, a job that failed with what to do. A blocker closes by itself once Stepradar sees the step taken.
+_Avoid_: checklist item (that was its own page), todo, task, ticket, alert.
 
 **Job**:
 One unit of work a cron, an agent or the operator queued: a kind, the account it works for, the role that owns it, and a status (`queued`, `running`, `done`, `failed`). Every job runs on the backend. Jobs are the audit trail of what an account's agents did.
 _Avoid_: task, action, run, step.
 
 **Request**:
-Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): today, the extension reading a subreddit's new posts in the operator's Chrome. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a listen job, so a Reddit sweep shows where every sweep does.
+Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): the extension reading a subreddit's new posts or a thread in the operator's Chrome, or posting a reply on Submit; the session classifying, writing or judging. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a listen job, so a Reddit sweep shows where every sweep does.
 _Avoid_: task, ticket, message, errand.
 
 **Provider**:
-An external capability behind an interface with a mock and a real adapter: `llm`, the `classifier` (a fast model that reads every heard thread for whether a customer is in it and an answer is worth it), a **platform reader** per platform, the `web search` (Google through Serper), the `site` (the product's website, read once for a profile proposal) and the `notifier` (web push). The mode is chosen explicitly per deployment; the operator's keys (the Anthropic key, the Serper key, the Reddit app's) are stored from the setup and the Providers page, write-only; nothing falls back to mock when a key is missing.
+An external capability behind an interface with a mock and a real adapter: `llm` and the `classifier` (both the session in real mode), a **platform reader** per platform, and the `site` (the product's website, read once for a profile proposal). The mode is chosen explicitly per deployment, real on every install and mock for the tests and the demo seed; Stepradar holds no keys (ADR 0010).
 _Avoid_: integration, service, plugin, connector.
 
 **Platform reader**:
-The provider for one platform, read only: search (for the listener), the mentions of the account, the account's own activity (for the match and the history import), the comments under an item, a community's rules, the discussion a reply joins, a thread read whole by its id (for the web search), and where a pasted thread was said. A platform reader says which of these it can do; what it cannot do is a manual step the operator sees.
+The provider for one platform, read only: the listener's reads, the account's own activity (for the match), the comments under an item, a community's rules and the discussion a reply joins. On Reddit it is the extension, through requests. A platform reader says which of these it can do; what it cannot do is a manual step the operator sees.
 _Avoid_: scraper, client, API (fine as the mechanism).
 
 **Pause**:
-The operator's kill switch on an account: nothing listens, drafts or notifies for it until it is resumed. Nothing is lost.
-_Avoid_: disable, stop, archive, mute (that is quiet hours).
+The operator's kill switch on an account: nothing listens or drafts for it until it is resumed. Nothing is lost.
+_Avoid_: disable, stop, archive, mute.
