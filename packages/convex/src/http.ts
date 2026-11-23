@@ -1,4 +1,4 @@
-import { EXTENSION_CALLS, EXTENSION_PROTOCOL, fieldsWrong, type ClaimResponse, type ExtensionCall } from '@stepradar/shared'
+import { EXTENSION_CALLS, STEPRADAR_PROTOCOL, fieldsWrong, type ClaimResponse, type ExtensionCall } from '@stepradar/shared'
 import { httpRouter } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import type { z } from 'zod'
@@ -66,9 +66,9 @@ function extensionRoute<S extends z.ZodType>(
     method: 'POST',
     handler: httpAction(async (ctx, request) => {
       const protocol = request.headers.get('X-Stepradar-Protocol')
-      if (protocol !== String(EXTENSION_PROTOCOL)) {
+      if (protocol !== String(STEPRADAR_PROTOCOL)) {
         return new Response(
-          `Stepradar speaks protocol ${EXTENSION_PROTOCOL} and the extension ${protocol ?? 'none'}: update the one that is older.`,
+          `Stepradar speaks protocol ${STEPRADAR_PROTOCOL} and the extension ${protocol ?? 'none'}: update the one that is older.`,
           { status: 426 }
         )
       }

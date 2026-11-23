@@ -1,4 +1,4 @@
-import { EXTENSION_PROTOCOL } from '@stepradar/shared'
+import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
@@ -107,7 +107,7 @@ describe('Submit', () => {
     const token = await t.action(api.private.extension.createToken, {})
     const headers = {
       'Content-Type': 'application/json',
-      'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL),
+      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       Authorization: `Bearer ${token}`,
     }
     const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
@@ -134,7 +134,7 @@ describe('Submit', () => {
     const token = await t.action(api.private.extension.createToken, {})
     const headers = {
       'Content-Type': 'application/json',
-      'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL),
+      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       Authorization: `Bearer ${token}`,
     }
     const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()

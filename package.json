@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@11.0.9",
   "scripts": {
+    "stepradar": "node --experimental-strip-types scripts/stepradar.ts",
     "dev": "turbo run dev --filter=@stepradar/app --filter=@stepradar/convex",
     "backend:up": "node --experimental-strip-types scripts/local-convex.ts up",
     "backend:push": "node --experimental-strip-types scripts/local-convex.ts push",

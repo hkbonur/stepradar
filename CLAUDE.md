@@ -15,6 +15,7 @@ Stepradar finds the people who may become customers of the operator's product (t
 pnpm 11 + Turborepo, Node 24.21.0 (`.nvmrc`).
 
 ```bash
+pnpm stepradar            # one command for an install (ADR 0009): a local backend with no Convex account on its first run, real mode, the extension and plugin built, backend and studio running
 pnpm backend:up           # docker Convex on :3220/:3221, admin key, push functions (packages/convex/.env.local)
 pnpm backend:push         # push packages/convex again after a change (convex dev --once)
 pnpm backend:down         # stop the container (data volume stays)

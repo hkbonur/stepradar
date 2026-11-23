@@ -6,8 +6,8 @@ import { z } from 'zod'
  * Reddit in the operator's signed-in Chrome, since the backend cannot.
  */
 
-/** The protocol the backend and the extension speak; each refuses a peer that speaks another (ADR 0009, decision 7). */
-export const EXTENSION_PROTOCOL = 1
+/** The protocol Stepradar's pieces speak: the backend, the studio, the extension and the plugin; each refuses a peer that speaks another (ADR 0009, decision 7). */
+export const STEPRADAR_PROTOCOL = 1
 
 /** A request waits until the extension claims it, then is answered or failed; a claim the extension never answered is taken back. */
 export const REQUEST_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const

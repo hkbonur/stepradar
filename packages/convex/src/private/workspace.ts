@@ -7,6 +7,7 @@ import {
   type SponsorFields,
   type SponsorProblem,
   type SponsorProduct,
+  STEPRADAR_PROTOCOL,
 } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
@@ -46,6 +47,8 @@ export const create = mutation({
       name: fields.sponsorName,
       ...fields,
       appUrl: appUrlOf(args.appUrl),
+      // A new install answers on the operator's Claude session (ADR 0009, decision 2); the Providers page switches it.
+      languageModel: 'session',
     })
   },
 })
@@ -99,3 +102,9 @@ function appUrlOf(raw: string): string {
   if (!isWebUrl(value)) throw refusal('The app URL must be a full address, such as https://studio.example.com.')
   return value.replace(/\/+$/, '')
 }
+
+/** The protocol this backend speaks (shared `STEPRADAR_PROTOCOL`): the studio and the plugin refuse one that speaks another. */
+export const protocol = query({
+  args: {},
+  handler: async (): Promise<number> => STEPRADAR_PROTOCOL,
+})

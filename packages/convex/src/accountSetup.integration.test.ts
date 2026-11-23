@@ -1,3 +1,4 @@
+import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { REPLIES_PER_DAY_DEFAULT, emptySponsorProfile, type AccountIdentity, type AccountProposal } from '@stepradar/shared'
 import type { FunctionArgs } from 'convex/server'
 import { ConvexError } from 'convex/values'
@@ -64,7 +65,10 @@ describe('first-run setup', () => {
       sponsorName: 'Ledgerly',
       sponsorPitch: 'Bookkeeping that categorises every receipt for you.',
       appUrl: 'http://localhost:3300',
+      // A new install answers on the operator's Claude session (ADR 0009).
+      languageModel: 'session',
     })
+    expect(await t.query(api.private.workspace.protocol, {})).toBe(STEPRADAR_PROTOCOL)
     expect(await roster(t)).toEqual([])
     await expect(t.mutation(api.private.workspace.create, PRODUCT)).rejects.toThrow('Your product is already set up.')
   })
@@ -277,6 +281,7 @@ describe('account setup', () => {
 
   it('says which key is missing in real mode before the writer proposes, in words the studio shows', async () => {
     const t = await withProduct()
+    await t.mutation(api.private.model.choose, { model: 'anthropic' })
     vi.stubEnv('PROVIDERS_MODE', 'real')
     const proposing = t.action(api.private.accountSetup.propose, NORA)
     await expect(proposing).rejects.toBeInstanceOf(ConvexError)
