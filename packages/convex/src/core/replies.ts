@@ -79,6 +79,7 @@ type ReplyEvent =
   | { type: 'skipped'; why: SkipWhy | undefined }
   | { type: 'asked' }
   | { type: 'pasted'; text: string; fit: HeardFit; thread: ReplyThread; at: number }
+  | { type: 'read'; thread: ReplyThread; fit: HeardFit; at: number }
 
 function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
   switch (event.type) {
@@ -102,6 +103,8 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
     case 'pasted':
       // The operator chose it by pasting it, so it is written first and may answer about the sponsor where it asks.
       return { thread: { ...event.thread, text: event.text }, fit: event.fit, operatorAsked: true, heardAt: event.at }
+    case 'read':
+      return { thread: event.thread, fit: event.fit, heardAt: event.at }
   }
 }
 
@@ -508,6 +511,28 @@ export async function classifierExamples(ctx: Reader, accountId: Id<'accounts'>)
     ...customers.map((reply) => ({ text: asText(reply), customer: true })),
     ...others.map((reply) => ({ text: asText(reply), customer: false })),
   ]
+}
+
+/**
+ * A thread found on the web that waited for a paste, read whole by the
+ * extension instead (ADR 0009): its reply goes to the writer with the whole
+ * text and its author. A reply that no longer waits (pasted, gone stale) is
+ * left as it is. Says whether it moved.
+ */
+export async function hearRead(
+  ctx: MutationCtx,
+  accountId: Id<'accounts'>,
+  read: { externalId: string; thread: ReplyThread; fit: HeardFit },
+  now: number
+): Promise<boolean> {
+  const reply = await ctx.db
+    .query('replies')
+    .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', read.externalId))
+    .first()
+  if (reply?.status !== 'unread') return false
+  await moveReply(ctx, reply, { type: 'read', thread: read.thread, fit: read.fit, at: now })
+  await enqueueJob(ctx, { kind: 'write_replies', accountId })
+  return true
 }
 
 /**

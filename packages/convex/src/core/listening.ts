@@ -2,26 +2,16 @@ import { accountTitle, placeOf, searchFreshMs } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
-import { providersMode } from '../lib/env'
 import { cannotRead } from '../providers/platforms'
 import { listens } from './budget'
 import { accountReader } from './connections'
 import { communitiesToRead } from './communities'
 import { droppedIds } from './dropped'
 import { answeredSince } from './replies'
-import { askToRead } from './requests'
+import { askExtension, readsThroughExtension } from './requests'
 
 /** How many threads one sweep keeps, over all its queries or, through the extension, one subreddit's new posts read whole. */
 export const LISTEN_SEARCH_LIMIT = 10
-
-/**
- * Whether the account listens through the extension (ADR 0009, decision 4):
- * a Reddit account in real mode, since the backend cannot read Reddit. In
- * mock mode the mock reader's search stands in for it, as for every platform.
- */
-function listensThroughExtension(account: Doc<'accounts'>): boolean {
-  return account.platform === 'reddit' && providersMode() === 'real'
-}
 
 /**
  * Asks the extension to read each subreddit the account listens in: its new
@@ -37,13 +27,14 @@ export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, no
   const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
   for (const subreddit of subreddits) {
     const ask = {
+      kind: 'read_subreddit' as const,
       subreddit,
       since,
       limit: LISTEN_SEARCH_LIMIT,
       known,
       rules: rulesToRead.includes(subreddit),
     }
-    await askToRead(ctx, account._id, ask, now)
+    await askExtension(ctx, account._id, ask, now)
   }
   return subreddits.length
 }
@@ -60,7 +51,7 @@ export async function startSweep(
   now: number
 ): Promise<{ kind: 'started' } | { kind: 'cannot'; why: string }> {
   if (!listens(account)) return { kind: 'cannot', why: `${accountTitle(account)} answers nobody: give it a reply budget above 0 first.` }
-  if (listensThroughExtension(account)) {
+  if (readsThroughExtension(account)) {
     if ((await askToListen(ctx, account, now)) > 0) return { kind: 'started' }
     return {
       kind: 'cannot',

@@ -1,7 +1,7 @@
 import { EXTENSION_PROTOCOL, type ReadSubredditAsk } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
-import { askToRead } from './core/requests'
+import { askExtension } from './core/requests'
 import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -31,7 +31,7 @@ function call(t: T, path: string, token: string | null, body: unknown = {}, prot
 async function withRequest(t: T) {
   await t.run(async (ctx) => {
     const account = await insertAccount(ctx, { platform: 'reddit' })
-    await askToRead(ctx, account._id, ASK, Date.now())
+    await askExtension(ctx, account._id, { kind: 'read_subreddit', ...ASK }, Date.now())
   })
 }
 

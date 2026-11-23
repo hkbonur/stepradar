@@ -234,15 +234,18 @@ export const connectionStatusValidator = v.union(
   v.object({ kind: v.literal('revoked'), error: v.string(), at: v.number() })
 )
 
-/** What the extension is asked to do (shared `ReadSubredditAsk`), by kind. */
-export const requestAskValidator = v.object({
-  kind: v.literal('read_subreddit'),
-  subreddit: v.string(),
-  since: v.number(),
-  limit: v.number(),
-  known: v.array(v.string()),
-  rules: v.boolean(),
-})
+/** What the extension is asked to do (shared `RequestAsk`), by kind. */
+export const requestAskValidator = v.union(
+  v.object({
+    kind: v.literal('read_subreddit'),
+    subreddit: v.string(),
+    since: v.number(),
+    limit: v.number(),
+    known: v.array(v.string()),
+    rules: v.boolean(),
+  }),
+  v.object({ kind: v.literal('read_thread'), externalId: v.string(), url: v.string(), subreddit: v.string(), rules: v.boolean() })
+)
 
 /** A Reddit post the extension read whole (shared `RedditPost`). */
 const redditPostValidator = v.object({
@@ -258,11 +261,10 @@ const redditPostValidator = v.object({
 })
 
 /** What the extension answered (shared `RequestAnswer`), checked by `checkRequestAnswer` before it is stored. */
-export const requestAnswerValidator = v.object({
-  kind: v.literal('read_subreddit'),
-  posts: v.array(redditPostValidator),
-  rules: v.union(v.string(), v.null()),
-})
+export const requestAnswerValidator = v.union(
+  v.object({ kind: v.literal('read_subreddit'), posts: v.array(redditPostValidator), rules: v.union(v.string(), v.null()) }),
+  v.object({ kind: v.literal('read_thread'), post: v.union(redditPostValidator, v.null()), rules: v.union(v.string(), v.null()) })
+)
 
 /**
  * Where a request stands (shared `REQUEST_STATUSES`): waiting for the

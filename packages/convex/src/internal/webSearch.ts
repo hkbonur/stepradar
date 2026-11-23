@@ -77,10 +77,17 @@ export const search = internalAction({
     const web = webSearchProvider(keys)
     const now = Date.now()
     const queries = queriesOfDay(webQueries(workspace.sponsorName, workspace.sponsorProfile), Math.floor(now / DAY_MS))
-    // On Reddit, this week's threads come from the subreddits the account listens in, once it met some (the community
-    // finder proposes them); threads as they rank now come from anywhere on the site.
+    // On Reddit, this week's threads come from the subreddits the account listens in, the ones the operator listed and the
+    // ones it met (the community finder proposes them); threads as they rank now come from anywhere on the site.
     const met: string[] =
-      place.platform === 'reddit' ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id }) : []
+      place.platform === 'reddit'
+        ? [
+            ...new Set([
+              ...(account.listensIn ?? []),
+              ...(await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id })),
+            ]),
+          ]
+        : []
     const siteFilter = (when: 'week' | 'any') =>
       when === 'week' && met.length > 0 ? `(${met.map((name) => `site:${site}/r/${name}`).join(' OR ')})` : `site:${site}`
     const searches = queries.flatMap((query) =>
