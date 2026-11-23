@@ -4,8 +4,9 @@ import { PLATFORM_IN_WORDS, X_POST_LIMIT, platformLength, type Platform } from '
  * Replies: the listener finds threads with a customer in them on the
  * account's platform, the writer drafts a reply in the platform's shape or
  * passes on the thread within the account's daily reply budget, the judge
- * reads it, and the operator posts the reply by hand and says so. Stepradar
- * never posts, likes, votes or follows (ADR 0004).
+ * reads it, and the operator posts the reply by hand and says so, or, on
+ * Reddit, presses Submit, which has the extension post it as approved
+ * (ADR 0009). Stepradar never likes, votes or follows.
  */
 
 /**

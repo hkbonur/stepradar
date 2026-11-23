@@ -49,7 +49,8 @@ import { droppedIds, droppedView } from './dropped'
 /**
  * Replies (shared replies.ts): what the listener keeps, what becomes
  * of a written reply, and the daily reply budget. Every written reply waits
- * as a draft until the operator posts it by hand and says so (ADR 0004).
+ * as a draft until the operator posts it by hand and says so (ADR 0004), or
+ * presses Submit on Reddit, which has the extension post it (ADR 0009).
  */
 
 type Reader = { db: QueryCtx['db'] }

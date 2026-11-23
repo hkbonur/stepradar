@@ -418,7 +418,7 @@ const REPLY_QUALITY = [
 ].join('\n')
 
 const REPLY_JUDGE_SYSTEM = [
-  "You are the judge. Before a reply reaches the account's operator, who posts it by hand under their own name, you read the thread, what was already answered and the draft, as the thread's author and the place's regulars would.",
+  "You are the judge. Before a reply reaches the account's operator, who posts it under their own name, you read the thread, what was already answered and the draft, as the thread's author and the place's regulars would.",
   'Decide three things:',
   '- answersQuestion: the draft answers what the thread asks, or asks for the one detail the answer turns on. False when it answers a neighbouring question, or gives advice that would fit any thread.',
   '- addsSomething: it says something the thread and the discussion do not already hold. False when it repeats an answer already given or only agrees.',

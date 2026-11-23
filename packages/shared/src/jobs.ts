@@ -10,7 +10,7 @@ export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
 export const JOB_STATUSES = ['queued', 'running', 'done', 'failed'] as const
 export type JobStatus = (typeof JOB_STATUSES)[number]
 
-/** Every unit of agent work. Every job runs on the backend (ADR 0004): Stepradar never posts, so nothing needs the operator's machine. */
+/** Every unit of agent work. Every job runs on the backend; what only the operator's Chrome can do is a request (shared requests.ts, ADR 0009). */
 export const JOB_KINDS = {
   poll_comments: { role: 'researcher' },
   import_history: { role: 'researcher' },

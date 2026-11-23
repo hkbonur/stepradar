@@ -149,7 +149,7 @@ export default defineSchema({
     .index('by_account_kind_status', ['accountId', 'kind', 'status']),
 
   // Replies (shared replies.ts): one row per thread the listener heard or the operator pasted, answered or passed
-  // on. A written reply waits as a draft until the operator posts it by hand and says so. Never deleted.
+  // on. A written reply waits as a draft until the operator posts it by hand and says so, or presses Submit on Reddit. Never deleted.
   replies: defineTable({
     accountId: v.id('accounts'),
     origin: replyOriginValidator,
