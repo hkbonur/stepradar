@@ -1,0 +1,79 @@
+import { z } from 'zod'
+
+/**
+ * Requests: the work only something outside the backend can do, stored for
+ * it to claim once and answer (ADR 0009, decision 3). The extension reads
+ * Reddit in the operator's signed-in Chrome, since the backend cannot.
+ */
+
+/** The protocol the backend and the extension speak; each refuses a peer that speaks another (ADR 0009, decision 7). */
+export const EXTENSION_PROTOCOL = 1
+
+/** A request waits until the extension claims it, then is answered or failed; a claim the extension never answered is taken back. */
+export const REQUEST_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const
+export type RequestStatus = (typeof REQUEST_STATUSES)[number]
+
+/** A subreddit's name as Reddit allows it: 2 to 21 letters, digits or underscores. */
+const SUBREDDIT_NAME = /^[A-Za-z0-9_]{2,21}$/
+
+/**
+ * The subreddit the operator means, from its name, `r/name` or a link to it,
+ * as Reddit writes it; null when the input names no subreddit.
+ */
+export function subredditName(input: string): string | null {
+  const path = input
+    .trim()
+    .replace(/^(?:https?:\/\/)?(?:[a-z]+\.)?reddit\.com/i, '')
+    .replace(/^\/+/, '')
+  const named = /^r\/([^/?#]*)/i.exec(path)
+  const name = named ? named[1] : path
+  if (name === undefined || !SUBREDDIT_NAME.test(name)) return null
+  return name
+}
+
+/** A Reddit post the extension read whole from its own page; the listener hears it like a forum's new topic. */
+const redditPostSchema = z.object({
+  externalId: z.string().regex(/^t3_[a-z0-9]+$/, 'a Reddit post id starts with t3_'),
+  url: z.url(),
+  title: z.string(),
+  text: z.string(),
+  author: z.object({ handle: z.string(), name: z.string() }),
+  postedAt: z.number(),
+  comments: z.number().int().nonnegative(),
+  score: z.number().int(),
+  community: z.string(),
+})
+
+export type RedditPost = z.infer<typeof redditPostSchema>
+
+/** What each kind of request is answered with, as the extension sends it. */
+const ANSWER_SCHEMAS = {
+  // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
+  read_subreddit: z.object({ posts: z.array(redditPostSchema), rules: z.string().nullable() }),
+}
+
+export type RequestKind = keyof typeof ANSWER_SCHEMAS
+
+export const REQUEST_KINDS = Object.keys(ANSWER_SCHEMAS) as RequestKind[]
+
+export type RequestAnswer = { [K in RequestKind]: { kind: K } & z.infer<(typeof ANSWER_SCHEMAS)[K]> }[RequestKind]
+
+/** What the extension is asked to read: one subreddit's posts since `since`, at most `limit` new ones, none of `known`, and its rules when `rules`. */
+export interface ReadSubredditAsk {
+  subreddit: string
+  since: number
+  limit: number
+  known: string[]
+  rules: boolean
+}
+
+/** The answer to a request of `kind`, checked before anything reads it; throws naming each field that is wrong. */
+export function parseRequestAnswer(kind: RequestKind, body: unknown): RequestAnswer {
+  const parsed = ANSWER_SCHEMAS[kind].safeParse(body)
+  if (!parsed.success) {
+    throw new Error(
+      `The ${kind} answer is not what was asked: ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`
+    )
+  }
+  return { kind, ...parsed.data }
+}
