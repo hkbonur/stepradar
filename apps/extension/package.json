@@ -1,0 +1,26 @@
+{
+  "name": "@stepradar/extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run",
+    "lint:check": "oxlint ./src ./test",
+    "lint:fix": "oxlint --fix ./src ./test",
+    "tsc:check": "tsc --noEmit",
+    "format:fix": "oxfmt --config ../../.oxfmtrc.json --write ./src ./test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check ./src ./test"
+  },
+  "dependencies": {
+    "@stepradar/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.7",
+    "@types/node": "^24.19.1",
+    "happy-dom": "^21.0.4",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.0",
+    "vitest": "^5.0.1"
+  }
+}
