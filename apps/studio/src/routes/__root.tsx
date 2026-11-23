@@ -1,13 +1,13 @@
 import { api } from '@stepradar/convex/_generated/api'
 import { ListChecksIcon, PlugsIcon, PlusIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
-import { handleOf, placeLabel, placeOf } from '@stepradar/shared'
+import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { studioKey } from '@/lib/studio-key'
 import { AccountMark, accountState } from '@/components/account-mark'
-import { Skeleton } from '@/components/ui'
+import { Alert, Mono, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
 
 // `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
@@ -362,6 +362,7 @@ function RootComponent() {
       )}
       <main id="page" tabIndex={-1} className="min-w-0 flex-1 outline-none">
         <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6">
+          <ProtocolAlert />
           <Outlet />
         </div>
       </main>
@@ -381,6 +382,7 @@ function SetupLayout() {
           <span className="font-semibold tracking-tight">Stepradar</span>
         </div>
         <main>
+          <ProtocolAlert />
           <Outlet />
         </main>
       </div>
@@ -396,6 +398,18 @@ function NotFound() {
         Back to Today
       </Link>
     </div>
+  )
+}
+
+/** Says so when the backend speaks another protocol than this studio (shared `STEPRADAR_PROTOCOL`): one of them is older. */
+function ProtocolAlert() {
+  const protocol = useQuery(api.private.workspace.protocol, {})
+  if (protocol === undefined || protocol === STEPRADAR_PROTOCOL) return null
+  return (
+    <Alert tone="danger" title="The studio and the backend are different versions" className="mb-6">
+      The backend speaks protocol {protocol} and this studio {STEPRADAR_PROTOCOL}. Run <Mono>pnpm stepradar</Mono> again so both are the
+      same.
+    </Alert>
   )
 }
 

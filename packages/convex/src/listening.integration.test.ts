@@ -1,4 +1,4 @@
-import { EXTENSION_PROTOCOL } from '@stepradar/shared'
+import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { askToListen } from './core/listening'
@@ -96,7 +96,7 @@ describe('listening on Reddit through the extension', () => {
     const token = await t.action(api.private.extension.createToken, {})
     const headers = {
       'Content-Type': 'application/json',
-      'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL),
+      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       Authorization: `Bearer ${token}`,
     }
     const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
@@ -166,7 +166,7 @@ describe('a Reddit thread the web search found', () => {
     const token = await t.action(api.private.extension.createToken, {})
     const headers = {
       'Content-Type': 'application/json',
-      'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL),
+      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       Authorization: `Bearer ${token}`,
     }
     const claimed = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()

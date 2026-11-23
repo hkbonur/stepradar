@@ -1,4 +1,4 @@
-import { EXTENSION_PROTOCOL } from '@stepradar/shared'
+import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { backend } from '../src/backend'
 
@@ -13,7 +13,7 @@ describe('backend', () => {
     expect(request).toEqual({ id: 'r1', ask })
     expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:3221/extension/claim', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret', 'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL) },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret', 'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL) },
       body: '{}',
     })
   })

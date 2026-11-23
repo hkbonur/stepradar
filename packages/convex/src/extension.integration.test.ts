@@ -1,4 +1,4 @@
-import { EXTENSION_PROTOCOL, type ReadSubredditAsk } from '@stepradar/shared'
+import { STEPRADAR_PROTOCOL, type ReadSubredditAsk } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import { api } from './_generated/api'
 import { askExtension } from './core/requests'
@@ -22,7 +22,7 @@ const POST = {
 type T = ReturnType<typeof setup>
 
 /** A call from the extension: its token, its protocol, and a JSON body. */
-function call(t: T, path: string, token: string | null, body: unknown = {}, protocol = EXTENSION_PROTOCOL) {
+function call(t: T, path: string, token: string | null, body: unknown = {}, protocol = STEPRADAR_PROTOCOL) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Stepradar-Protocol': String(protocol) }
   if (token !== null) headers.Authorization = `Bearer ${token}`
   return t.fetch(path, { method: 'POST', headers, body: JSON.stringify(body) })
@@ -91,7 +91,7 @@ describe('the extension over HTTP', () => {
     const t = setup()
     await withRequest(t)
     const old = await t.action(api.private.extension.createToken, {})
-    const outdated = await call(t, '/extension/claim', old, {}, EXTENSION_PROTOCOL + 1)
+    const outdated = await call(t, '/extension/claim', old, {}, STEPRADAR_PROTOCOL + 1)
     expect(outdated.status).toBe(426)
     expect(await outdated.text()).toMatch(/protocol/)
     await t.action(api.private.extension.createToken, {})

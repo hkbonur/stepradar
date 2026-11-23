@@ -1,4 +1,4 @@
-import { EXTENSION_PROTOCOL, type AnswerBody, type ClaimResponse, type ExtensionCall } from '@stepradar/shared'
+import { STEPRADAR_PROTOCOL, type AnswerBody, type ClaimResponse, type ExtensionCall } from '@stepradar/shared'
 
 /** Where the operator's Stepradar answers, and the token its studio made (the options page keeps both). */
 export interface Connection {
@@ -14,7 +14,7 @@ export function backend(connection: Connection) {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${connection.token}`,
-        'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL),
+        'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       },
       body: JSON.stringify(body),
     })

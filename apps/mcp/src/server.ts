@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { SKIP_WHYS } from '@stepradar/shared'
+import { SKIP_WHYS, STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { ConvexHttpClient } from 'convex/browser'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
@@ -23,9 +23,25 @@ const server = new McpServer({ name: 'stepradar', version: '0.1.0' })
 
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
+let spoken: Promise<void> | null = null
+
+/** Checks once that the backend speaks this plugin's protocol (shared `STEPRADAR_PROTOCOL`); one older than the other refuses every tool. */
+function sameProtocol(): Promise<void> {
+  spoken ??= stepradar.query(api.private.workspace.protocol, {}).then((protocol) => {
+    if (protocol !== STEPRADAR_PROTOCOL) {
+      spoken = null
+      throw new Error(
+        `Stepradar's backend speaks protocol ${protocol} and this plugin ${STEPRADAR_PROTOCOL}: run pnpm stepradar and reinstall the plugin, so both are the same.`
+      )
+    }
+  })
+  return spoken
+}
+
 /** A tool's answer: its text, or a refusal's own words (lib/errors.ts) as an error the session reads. */
 async function answer(run: () => Promise<string>): Promise<Result> {
   try {
+    await sameProtocol()
     return { content: [{ type: 'text', text: await run() }] }
   } catch (error) {
     const text =
