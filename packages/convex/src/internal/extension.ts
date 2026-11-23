@@ -1,0 +1,52 @@
+import { checkRequestAnswer } from '@stepradar/shared'
+import { v } from 'convex/values'
+import type { Doc } from '../_generated/dataModel'
+import { internalMutation, internalQuery } from '../_generated/server'
+import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
+import { answerRequest, claimNext, failRequest } from '../core/requests'
+import { refusal } from '../lib/errors'
+
+/** What the extension's routes (http.ts) do, once the call's token is known to be the studio's. */
+
+export const storeTokenHash = internalMutation({
+  args: { hash: v.string() },
+  handler: async (ctx, args): Promise<void> => replaceTokenHash(ctx, args.hash, Date.now()),
+})
+
+export const holds = internalQuery({
+  args: { hash: v.string() },
+  handler: async (ctx, args): Promise<boolean> => holdsToken(ctx, args.hash),
+})
+
+export const claim = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<Pick<Doc<'requests'>, '_id' | 'ask'> | null> => {
+    const now = Date.now()
+    await markClaimed(ctx, now)
+    const request = await claimNext(ctx, now)
+    return request && { _id: request._id, ask: request.ask }
+  },
+})
+
+/** The answer as the extension sent it, checked against what its request asked; an answer that is not is returned with why, for a 400. */
+export const answer = internalMutation({
+  args: { requestId: v.string(), answer: v.any() },
+  handler: async (ctx, args): Promise<{ kind: 'answered' } | { kind: 'invalid'; error: string }> => {
+    const requestId = ctx.db.normalizeId('requests', args.requestId)
+    const request = requestId && (await ctx.db.get(requestId))
+    if (!request) throw refusal('This request does not exist.')
+    const checked = checkRequestAnswer(request.ask.kind, args.answer)
+    if (checked.kind === 'invalid') return checked
+    await answerRequest(ctx, request._id, checked.answer, Date.now())
+    return { kind: 'answered' }
+  },
+})
+
+export const fail = internalMutation({
+  args: { requestId: v.string(), error: v.string() },
+  handler: async (ctx, args): Promise<void> => {
+    const requestId = ctx.db.normalizeId('requests', args.requestId)
+    if (!requestId) throw refusal('This request does not exist.')
+    await failRequest(ctx, requestId, args.error, Date.now())
+  },
+})

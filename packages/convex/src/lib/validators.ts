@@ -257,7 +257,7 @@ const redditPostValidator = v.object({
   community: v.string(),
 })
 
-/** What the extension answered (shared `RequestAnswer`), checked by `parseRequestAnswer` before it is stored. */
+/** What the extension answered (shared `RequestAnswer`), checked by `checkRequestAnswer` before it is stored. */
 export const requestAnswerValidator = v.object({
   kind: v.literal('read_subreddit'),
   posts: v.array(redditPostValidator),

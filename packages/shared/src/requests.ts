@@ -67,13 +67,10 @@ export interface ReadSubredditAsk {
   rules: boolean
 }
 
-/** The answer to a request of `kind`, checked before anything reads it; throws naming each field that is wrong. */
-export function parseRequestAnswer(kind: RequestKind, body: unknown): RequestAnswer {
+/** The answer to a request of `kind`, checked before anything reads it: the answer, or what is wrong with it, field by field. */
+export function checkRequestAnswer(kind: RequestKind, body: unknown): { kind: 'valid'; answer: RequestAnswer } | { kind: 'invalid'; error: string } {
   const parsed = ANSWER_SCHEMAS[kind].safeParse(body)
-  if (!parsed.success) {
-    throw new Error(
-      `The ${kind} answer is not what was asked: ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`
-    )
-  }
-  return { kind, ...parsed.data }
+  if (parsed.success) return { kind: 'valid', answer: { kind, ...parsed.data } }
+  const fields = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
+  return { kind: 'invalid', error: `The ${kind} answer is not what was asked: ${fields}` }
 }

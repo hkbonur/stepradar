@@ -363,4 +363,12 @@ export default defineSchema({
   })
     .index('by_status', ['status.kind', 'createdAt'])
     .index('by_account_status', ['accountId', 'status.kind']),
+
+  // The extension the operator connected (ADR 0009, decision 4): one row, holding the hash of the token the studio
+  // showed once, and when the extension last asked for work.
+  extension: defineTable({
+    tokenHash: v.string(),
+    createdAt: v.number(),
+    lastClaimAt: v.optional(v.number()),
+  }),
 })

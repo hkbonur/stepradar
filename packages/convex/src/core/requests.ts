@@ -67,7 +67,7 @@ async function claimedRequest(ctx: MutationCtx, requestId: Id<'requests'>): Prom
   return request
 }
 
-/** What the extension read, checked against the kind's schema (shared `parseRequestAnswer`) before it got here. */
+/** What the extension read, checked against the kind's schema (shared `checkRequestAnswer`) before it got here. */
 export async function answerRequest(ctx: MutationCtx, requestId: Id<'requests'>, answer: RequestAnswer, now: number): Promise<Doc<'requests'>> {
   const request = await claimedRequest(ctx, requestId)
   const status = { kind: 'answered' as const, at: now, answer }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRequestAnswer, subredditName } from './requests'
+import { checkRequestAnswer, subredditName } from './requests'
 
 const POST = {
   externalId: 't3_1y3ft7h',
@@ -32,15 +32,17 @@ describe('subredditName', () => {
   })
 })
 
-describe('parseRequestAnswer', () => {
+describe('checkRequestAnswer', () => {
   it('takes a subreddit read: its posts read whole, and its rules when they were asked', () => {
-    const answer = parseRequestAnswer('read_subreddit', { posts: [POST], rules: 'No self-promotion outside Fridays.' })
-    expect(answer).toEqual({ kind: 'read_subreddit', posts: [POST], rules: 'No self-promotion outside Fridays.' })
+    expect(checkRequestAnswer('read_subreddit', { posts: [POST], rules: 'No self-promotion outside Fridays.' })).toEqual({
+      kind: 'valid',
+      answer: { kind: 'read_subreddit', posts: [POST], rules: 'No self-promotion outside Fridays.' },
+    })
   })
 
   it('refuses a post that is no Reddit post or was not read whole', () => {
-    expect(() => parseRequestAnswer('read_subreddit', { posts: [{ ...POST, externalId: 't1_abc' }], rules: null })).toThrow(/externalId/)
+    expect(checkRequestAnswer('read_subreddit', { posts: [{ ...POST, externalId: 't1_abc' }], rules: null })).toMatchObject({ kind: 'invalid', error: expect.stringMatching(/externalId/) })
     const { text: _text, ...titleOnly } = POST
-    expect(() => parseRequestAnswer('read_subreddit', { posts: [titleOnly], rules: null })).toThrow(/text/)
+    expect(checkRequestAnswer('read_subreddit', { posts: [titleOnly], rules: null })).toMatchObject({ kind: 'invalid', error: expect.stringMatching(/text/) })
   })
 })

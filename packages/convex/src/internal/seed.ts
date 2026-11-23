@@ -294,6 +294,7 @@ const TABLES = {
   jobs: true,
   droppedThreads: true,
   requests: true,
+  extension: true,
   providerKeys: false,
 } satisfies Record<TableNames, boolean>
 
