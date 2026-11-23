@@ -21,6 +21,8 @@ import {
   type DiscussionPost,
   type HeardFit,
   type HeardThread,
+  type RedditPost,
+  type RequestAnswer,
   writingTells,
 } from '@stepradar/shared'
 import { internal } from '../_generated/api'
@@ -83,6 +85,41 @@ function heardOf(thread: FoundThread, profile: string[]): HeardThread {
   return { ...heard, origin: 'search', ...(names === undefined ? {} : { names }) }
 }
 
+/** A request the extension answered, with what it read. */
+export const answeredRequest = internalQuery({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, args): Promise<{ ask: Doc<'requests'>['ask']; answer: RequestAnswer }> => {
+    const request = await ctx.db.get(args.requestId)
+    if (request?.status.kind !== 'answered') throw new Error(`request ${args.requestId} is not answered`)
+    return { ask: request.ask, answer: request.status.answer }
+  },
+})
+
+/** A post the extension read whole, as the listener hears a found thread. */
+function heardFromReddit(post: RedditPost): HeardThread {
+  const { score, ...thread } = post
+  return { ...thread, reach: score, origin: 'search' }
+}
+
+/**
+ * What stands in for Reddit's reader when the listener hears what the
+ * extension read: the subreddit's rules, when the request asked for them and
+ * the extension could read them. Any other community's rules are unread, so
+ * its posts wait for a sweep that reads them.
+ */
+function extensionReader(account: Doc<'accounts'>, request: { ask: Doc<'requests'>['ask']; answer: RequestAnswer }): PlatformReader {
+  return {
+    platform: account.platform,
+    name: 'extension',
+    rules: async (community) => {
+      if (!sameCommunity(community, request.ask.subreddit) || request.answer.rules === null) {
+        throw new Error(`The extension did not read the rules of r/${community}.`)
+      }
+      return request.answer.rules
+    },
+  }
+}
+
 /** The communities the account's Reddit or forum search keeps to (core/communities.ts `searchedCommunities`). */
 export const searchedCommunitiesOf = internalQuery({
   args: { accountId: v.id('accounts') },
@@ -114,12 +151,18 @@ export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read:
 
 /** The listener's sweep: what is new where the account takes part and what is said in the words of the sponsor's profile, kept where it is worth answering. Mentions and comments come through the comment poll (internal/comments.ts). */
 export const listen = internalAction({
-  args: { accountId: v.id('accounts') },
+  args: { accountId: v.id('accounts'), requestId: v.optional(v.id('requests')) },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
     const accountId = args.accountId
     const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
+    if (args.requestId !== undefined) {
+      const request = await ctx.runQuery(internal.internal.replies.answeredRequest, { requestId: args.requestId })
+      const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId }))
+      const heard = request.answer.posts.filter((post) => !known.has(post.externalId)).map(heardFromReddit)
+      return judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, request), keys }, heard)
+    }
     // Without its app's keys a platform's search cannot run; where the web search looks, it finds the threads instead (ADR 0008).
     const missing = providersMode() === 'real' ? readerKeys(account.platform).filter((key) => keys[key] === undefined) : []
     if (missing.length > 0 && webSiteOf(placeOf(account)) !== null)

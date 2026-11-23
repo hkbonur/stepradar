@@ -5,6 +5,7 @@ import { internalMutation, internalQuery } from '../_generated/server'
 import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
 import { answerRequest, claimNext, failRequest } from '../core/requests'
 import { refusal } from '../lib/errors'
+import { enqueueJob } from '../jobs/queue'
 
 /** What the extension's routes (http.ts) do, once the call's token is known to be the studio's. */
 
@@ -38,6 +39,8 @@ export const answer = internalMutation({
     const checked = checkRequestAnswer(request.ask.kind, args.answer)
     if (checked.kind === 'invalid') return checked
     await answerRequest(ctx, request._id, checked.answer, Date.now())
+    // What the extension read is heard as a sweep of its own, so it shows where every sweep does.
+    await enqueueJob(ctx, { kind: 'listen', accountId: request.accountId, requestId: request._id })
     return { kind: 'answered' }
   },
 })

@@ -1,5 +1,7 @@
+import { EXTENSION_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
+import { askToListen } from './core/listening'
 import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -67,5 +69,46 @@ describe('listening on Reddit through the extension', () => {
     const t = setup()
     const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'reddit' }))
     await expect(t.mutation(api.private.replies.listenNow, { accountId: account._id })).rejects.toThrow(/subreddits/)
+  })
+
+  it('hears what the extension read as a sweep of its own, and keeps the subreddit’s rules', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const inserted = await insertAccount(ctx, { platform: 'reddit' })
+      await ctx.db.patch(inserted._id, { listensIn: ['n8n'] })
+      return inserted
+    })
+    await t.run(async (ctx) => {
+      const fresh = await ctx.db.get(account._id)
+      if (fresh) await askToListen(ctx, fresh, Date.now())
+    })
+    const token = await t.action(api.private.extension.createToken, {})
+    const headers = { 'Content-Type': 'application/json', 'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL), Authorization: `Bearer ${token}` }
+    const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
+    const post = (id: string, title: string) => ({
+      externalId: `t3_${id}`,
+      url: `https://old.reddit.com/r/n8n/comments/${id}/`,
+      title,
+      text: `${title} I have tried Typeform and Tally and neither sends a form from inside a workflow.`,
+      author: { handle: 'someone', name: 'someone' },
+      postedAt: Date.now() - 3_600_000,
+      comments: 2,
+      score: 3,
+      community: 'n8n',
+    })
+    const answer = { posts: [post('aaa111', 'How do I send a form from an n8n workflow?'), post('bbb222', 'Which form tool for agents?')], rules: '1. No spam.' }
+    expect((await t.fetch('/extension/answer', { method: 'POST', headers, body: JSON.stringify({ requestId: request.id, answer }) })).status).toBe(200)
+    await t.finishAllScheduledFunctions(() => {})
+
+    const { jobs, community, heard } = await t.run(async (ctx) => ({
+      jobs: await ctx.db.query('jobs').collect(),
+      community: await ctx.db.query('communities').first(),
+      heard: [...(await ctx.db.query('replies').collect()), ...(await ctx.db.query('droppedThreads').collect())].length,
+    }))
+    const listen = jobs.find((job) => job.kind === 'listen')
+    expect(listen).toMatchObject({ status: 'done', accountId: account._id, requestId: request.id })
+    expect(listen?.result).toMatchObject({ read: 2 })
+    expect(heard).toBe(2)
+    expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
   })
 })

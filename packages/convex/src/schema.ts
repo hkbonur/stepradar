@@ -350,6 +350,8 @@ export default defineSchema({
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
+    // The request whose answer a listen job hears: a sweep the extension read (core/listening.ts). Absent on every other job.
+    requestId: v.optional(v.id('requests')),
   })
     .index('by_status', ['status'])
     .index('by_account', ['accountId'])
