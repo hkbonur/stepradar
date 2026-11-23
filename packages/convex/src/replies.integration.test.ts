@@ -321,6 +321,42 @@ describe('engagement on X', () => {
     expect((await view(t, account)).posted).toMatchObject([{ _id: asked._id, status: 'posted' }])
   })
 
+  it('writes a dropped thread the operator asks for first, whatever is left of the day’s budget', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx))
+    await setBudget(t, account, 1)
+    await listenNow(t, account)
+    expect((await view(t, account)).waiting).toHaveLength(1)
+
+    const droppedId = await t.run((ctx) =>
+      ctx.db.insert('droppedThreads', {
+        accountId: account._id,
+        externalId: '1840000000000000001',
+        origin: 'search',
+        thread: {
+          url: 'https://x.com/dana/status/1840000000000000001',
+          title: null,
+          text: 'How do you stop retries running twice?',
+          postedAt: Date.now() - 3_600_000,
+          author: { handle: 'dana', name: 'Dana' },
+          reach: 40,
+          community: null,
+        },
+        fit: { ...HEARD_FIT, relevant: false },
+        reason: 'no customer: a beginner learning the basics',
+        droppedAt: Date.now(),
+        keepUntil: Date.now() + 86_400_000,
+        mock: true,
+      })
+    )
+    await t.action(api.private.replies.draftDropped, { droppedId })
+    await t.finishAllScheduledFunctions(() => {})
+    const page = await view(t, account)
+    // It waits first, ahead of the drafts the budget allowed.
+    expect(page.waiting).toHaveLength(2)
+    expect(page.waiting[0]).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft', inReplyTo: '1840000000000000001' })
+  })
+
   it("tells the writer the name a thread was found by, a competitor's as one, and lets it name the sponsor only where the dial has room", async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
