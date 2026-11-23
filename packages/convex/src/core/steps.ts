@@ -5,8 +5,7 @@ import { repliesWithStatus } from './replies'
 
 /**
  * Next steps: what the operator does next, derived on read by rules, at most
- * three, each with where to do it. Today shows them; the morning digest
- * leads with the first after the counts it gives itself.
+ * three, each with where to do it. Today shows them.
  */
 
 type Reader = { db: QueryCtx['db'] }

@@ -287,8 +287,6 @@ const TABLES = {
   connections: true,
   communities: true,
   comments: true,
-  notifications: true,
-  pushSubscriptions: true,
   checklistItems: true,
   jobs: true,
   droppedThreads: true,

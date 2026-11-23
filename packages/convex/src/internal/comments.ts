@@ -16,7 +16,6 @@ import { providersMode } from '../lib/env'
 import { heardCommentValidator } from '../lib/validators'
 import { cannotRead, type PlatformComment } from '../providers/platforms'
 import { actionReader } from './connections'
-import { queueCommentNotification } from '../core/notifications'
 import { listens } from '../core/budget'
 import { judgeAndStore, type HeardResult } from './replies'
 
@@ -98,11 +97,6 @@ export const store = internalMutation({
   handler: async (ctx, args): Promise<void> => {
     const now = Date.now()
     await expireComments(ctx, args.accountId, now)
-    const fresh = await storeComments(ctx, args.accountId, args.heard, { now, mock: args.mock })
-    if (fresh.length === 0) return
-    // One poll's comments are one notification: the batch within ten minutes the plan asks for.
-    const account = await ctx.db.get(args.accountId)
-    if (!account) throw new Error(`account ${args.accountId} not found`)
-    await queueCommentNotification(ctx, account, fresh, { now, mock: args.mock })
+    await storeComments(ctx, args.accountId, args.heard, { now, mock: args.mock })
   },
 })

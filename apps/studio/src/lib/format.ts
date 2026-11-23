@@ -14,15 +14,6 @@ export function formatPercent(rate: number, digits = 1): string {
   return `${(rate * 100).toFixed(digits)}%`
 }
 
-export function formatTime(at: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(at))
-}
-
-/** An hour (0 to 23) as it reads on a clock: 16 is "16:00". */
-export function formatHour(hour: number): string {
-  return `${String(hour).padStart(2, '0')}:00`
-}
-
 /** A day in the past, with its year: an imported post can be years old. */
 export function formatDate(at: number): string {
   return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(at))

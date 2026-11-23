@@ -1,7 +1,7 @@
 import { PLATFORMS, needsConnection, type Platform, type PlatformPlace } from '@stepradar/shared'
 import { query } from '../_generated/server'
 import { keyStatuses } from '../core/keys'
-import { hasEnv, providersMode } from '../lib/env'
+import { providersMode } from '../lib/env'
 import { capabilitiesOf, readerKeys, realReader } from '../providers/platforms'
 import { jobRowOf } from '../core/jobs'
 
@@ -16,21 +16,15 @@ function shownPlace(platform: Platform): PlatformPlace {
 /**
  * The Providers page: what runs mock, what runs real, what each platform's
  * reader can do, and which keys are set: the operator's, stored in the
- * backend (core/keys.ts), each with its last characters only, and the
- * deployment's own web push keys.
+ * backend (core/keys.ts), each with its last characters only.
  */
 export const status = query({
   args: {},
   handler: async (ctx) => {
     const recentJobs = (await ctx.db.query('jobs').order('desc').take(30)).map(jobRowOf)
     const providerKeys = await keyStatuses(ctx)
-    // Each key a provider needs, by name, whether set: the operator's and the deployment's alike, for the adapters' table.
-    const set: Record<string, boolean> = {
-      ...Object.fromEntries(providerKeys.map((key) => [key.name, key.set])),
-      VAPID_PUBLIC_KEY: hasEnv('VAPID_PUBLIC_KEY'),
-      VAPID_PRIVATE_KEY: hasEnv('VAPID_PRIVATE_KEY'),
-      VAPID_SUBJECT: hasEnv('VAPID_SUBJECT'),
-    }
+    // Each key a provider needs, by name, whether set, for the adapters' table.
+    const set: Record<string, boolean> = Object.fromEntries(providerKeys.map((key) => [key.name, key.set]))
     // Built only to say what each reader reads, never read with, so they need no keys.
     const noKeys = {}
     return {
@@ -55,7 +49,6 @@ export const status = query({
           }
         }),
         { name: 'site', real: "The product's website, read once for a profile proposal", hasReal: true, needs: [] as string[] },
-        { name: 'notifier', real: 'Web push', hasReal: true, needs: ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] },
       ],
       recentJobs,
     }

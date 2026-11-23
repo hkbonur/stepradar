@@ -6,7 +6,6 @@ import { z } from 'zod'
 import { ArrowRightIcon } from '@phosphor-icons/react'
 import { AccountLabel } from '@/components/account-mark'
 import { CommentRow } from '@/components/comment-row'
-import { NotificationList } from '@/components/notification-list'
 import { ReplyEditor } from '@/components/reply-editor'
 import { SwitcherCard } from '@/components/switcher-card'
 import { Alert, Card, Empty, LinkButton, PageHeader, Skeleton, TabNav } from '@/components/ui'
@@ -46,8 +45,8 @@ function firstTab(today: TodayView): TodayTab {
  * the top. The lead says in one sentence what waits; the checklist as an
  * alert; then the next steps, and the comments that wait for an answer, the
  * reply drafts that deserve the next minute most and the people stuck with
- * a competitor, one tab each, every item its own card; beside them, from
- * 1280px, the next steps above what was pushed lately.
+ * a competitor, one tab each, every item its own card; from 1280px the
+ * next steps sit beside them.
  */
 function TodayPage() {
   const search = Route.useSearch()
@@ -81,8 +80,8 @@ function TodayPage() {
       </p>
       {today !== undefined && <Alerts today={today} />}
       {/*
-        One column under 1280px: the next steps, the lists, then the rail. From 1280px the lists take the
-        first column and the next steps head the rail, above how the accounts are doing.
+        One column under 1280px: the next steps, then the lists. From 1280px the lists take the first
+        column and the next steps the rail beside them.
       */}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[auto_1fr]">
         {today !== undefined && <NextSteps steps={today.nextSteps} />}
@@ -93,10 +92,6 @@ function TodayPage() {
             <Inbox today={today} lastVisit={lastVisit} tab={search.tab ?? firstTab(today)} onDone={onDone} />
           )}
         </div>
-        {/* It reads its own query, so it shows without waiting for Today's. */}
-        <aside aria-label="Pushed lately" className="space-y-4 xl:col-start-2 xl:row-start-2">
-          <NotificationList />
-        </aside>
       </div>
     </>
   )

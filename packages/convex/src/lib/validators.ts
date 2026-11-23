@@ -17,8 +17,6 @@ import {
   SELF_PROMOTION,
   REPLY_STATUSES,
   COMMENT_STATUSES,
-  NOTIFICATION_KINDS,
-  NOTIFICATION_STATUSES,
   SWITCHER_STATUSES,
   LANGUAGE_MODELS,
 } from '@stepradar/shared'
@@ -32,8 +30,6 @@ function literals<const T extends readonly string[]>(values: T): Validator<T[num
 }
 
 export const commentStatusValidator = literals(COMMENT_STATUSES)
-export const notificationKindValidator = literals(NOTIFICATION_KINDS)
-export const notificationStatusValidator = literals(NOTIFICATION_STATUSES)
 
 /** The sponsor's profile (shared `SponsorProfile`): what a search asks for. */
 export const sponsorProfileValidator = v.object({
@@ -41,16 +37,6 @@ export const sponsorProfileValidator = v.object({
   searchTerms: v.array(v.string()),
 })
 
-/** The operator's quiet hours (shared `QuietHours`). */
-export const quietHoursValidator = v.object({ start: v.number(), end: v.number(), timezone: v.string() })
-
-/** What one device made of a push (providers/notifier `PushOutcome`). */
-export const pushOutcomeValidator = v.union(
-  v.object({ kind: v.literal('sent') }),
-  v.object({ kind: v.literal('recorded') }),
-  v.object({ kind: v.literal('gone') }),
-  v.object({ kind: v.literal('failed'), error: v.string() })
-)
 export const providerKeyValidator = literals(PROVIDER_KEYS)
 export const platformValidator = literals(PLATFORMS)
 

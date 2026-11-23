@@ -3,7 +3,7 @@ import type { ReplyStatus } from './replies'
 /**
  * Comments (docs/plan.md, slice 6): someone's answer under one of the
  * account's posts or replies, or a mention of the account. Each fresh one
- * gets an answer draft and a notification; the match marks it answered when
+ * gets an answer draft; the match marks it answered when
  * it sees the operator's reply under it.
  */
 

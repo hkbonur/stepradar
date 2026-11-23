@@ -40,7 +40,6 @@ import {
 } from '../core/replies'
 import { accountBriefOf, voiceBriefOf } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
-import { queueCustomerNotification, queueRisingNotification } from '../core/notifications'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
 import { droppedReadValidator, heardFitValidator, heardThreadValidator, stuckWithValidator, writtenReplyValidator } from '../lib/validators'
@@ -260,8 +259,6 @@ export const storeHeardMutation = internalMutation({
     // In the same mutation as what was kept, so a pass that fails remembers nothing it did not store.
     await storeDropped(ctx, account, args.dropped, { now, mock: args.mock })
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
-    if (outcome.rising !== null) await queueRisingNotification(ctx, account, outcome.rising, { now, mock: args.mock })
-    if (outcome.customer !== null) await queueCustomerNotification(ctx, account, outcome.customer, { now, mock: args.mock })
     return outcome
   },
 })

@@ -1,8 +1,8 @@
 /**
  * The keys the operator brings for the real providers (ADR 0005): stored
  * write-only in the backend, asked for by the setup and set on the
- * Providers page. What the deployment itself runs on (`PROVIDERS_MODE`, the
- * web push keys, `CONVEX_SITE_URL`) stays on the deployment.
+ * Providers page. What the deployment itself runs on (`PROVIDERS_MODE`,
+ * `CONVEX_SITE_URL`) stays on the deployment.
  */
 export const PROVIDER_KEYS = ['ANTHROPIC_API_KEY', 'REDDIT_CLIENT_ID', 'REDDIT_CLIENT_SECRET', 'REDDIT_USER_AGENT'] as const
 export type ProviderKey = (typeof PROVIDER_KEYS)[number]

@@ -7,7 +7,6 @@
  * Run through `node --experimental-strip-types`; no build step.
  */
 import { execFileSync } from 'node:child_process'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -74,29 +73,13 @@ async function up(): Promise<void> {
   fs.writeFileSync(envLocal, `CONVEX_SELF_HOSTED_URL=${CONVEX_URL}\nCONVEX_SELF_HOSTED_ADMIN_KEY=${adminKey}\n`)
 
   const current = convex(['env', 'list'])
-  const defaults: Record<string, string> = {
-    PROVIDERS_MODE: 'mock',
-    ...(current.includes('VAPID_PUBLIC_KEY=') ? {} : vapidPair()),
-  }
+  const defaults: Record<string, string> = { PROVIDERS_MODE: 'mock' }
   for (const [name, value] of Object.entries(defaults)) {
     if (current.includes(`${name}=`)) continue
     convex(['env', 'set', name, value])
   }
   push()
   console.log(`Convex backend ready at ${CONVEX_URL} (HTTP routes at ${CONVEX_SITE_URL}).`)
-}
-
-/**
- * A VAPID key pair for local web push (docs/plan.md, "Notifier: web push"):
- * a P-256 key, its public point uncompressed and its private scalar, both
- * base64url, as the web-push package and the browser read them.
- */
-function vapidPair(): Record<string, string> {
-  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
-  const jwk = privateKey.export({ format: 'jwk' })
-  if (!jwk.x || !jwk.y || !jwk.d) throw new Error('node:crypto exported a P-256 key without its coordinates')
-  const point = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')])
-  return { VAPID_PUBLIC_KEY: point.toString('base64url'), VAPID_PRIVATE_KEY: jwk.d, VAPID_SUBJECT: 'mailto:operator@localhost' }
 }
 
 function push(): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCount, formatDateTime, formatElapsed, formatHour, languageName, plural } from './format'
+import { formatCount, formatDateTime, formatElapsed, languageName, plural } from './format'
 
 describe('format', () => {
   it('shortens counts to a few characters', () => {
@@ -12,10 +12,6 @@ describe('format', () => {
     expect(plural(1, 'post', 'posts')).toBe('post')
     expect(plural(0, 'post', 'posts')).toBe('posts')
     expect(plural(2, 'reply', 'replies')).toBe('replies')
-  })
-  it('writes an hour with two digits and no minutes', () => {
-    expect(formatHour(9)).toBe('09:00')
-    expect(formatHour(16)).toBe('16:00')
   })
   it('reads a moment on the clock of the time zone it is given', () => {
     const at = Date.UTC(2026, 9, 14, 14, 0)

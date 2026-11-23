@@ -27,7 +27,7 @@ A missing key is refused by name, never served from a mock. Hacker News and Disc
 ## Layout
 
 - `apps/studio` — the operator app (React, TanStack Router, Tailwind), served as static assets by Cloudflare
-- `packages/convex` — the backend: accounts, replies, switchers, comments, notifications, jobs, crons, providers
+- `packages/convex` — the backend: accounts, replies, switchers, comments, jobs, crons, providers
 - `packages/shared` — types and pure helpers shared by both
 
 Read `CONTEXT.md` for the vocabulary, `PRODUCT.md` for what Stepradar is for, and `docs/plan.md` for the plan and where the build stands.

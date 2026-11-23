@@ -8,8 +8,7 @@ import { itemsWithoutDraft, postedItems, postedSince } from '../core/posted'
  * The Posted page (docs/plan.md, "Studio screens"): what the account posted
  * within the comment window, newest first, each with the comments under it
  * and where their answers stand. What the operator posted without a draft
- * is listed too. A comment notification opens the page at the item the
- * comment is under.
+ * is listed too.
  */
 export const forAccount = query({
   args: { accountId: v.id('accounts') },

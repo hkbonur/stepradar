@@ -102,35 +102,6 @@ export const REPLIES_PER_DAY_DEFAULT = 5
 
 const HOUR_MS = 3_600_000
 
-/**
- * A found thread is rising when it is younger than RISING_AGE_MS and drew at
- * least RISING_COMMENTS_MIN comments, at RISING_COMMENTS_PER_HOUR an hour or
- * more: a reply now lands while people still read it, so the operator is
- * told at once. Its age counts at least RISING_AGE_FLOOR_MS, so a thread
- * heard a minute after it went up needs more than a handful of comments.
- */
-export const RISING_AGE_MS = 2 * HOUR_MS
-export const RISING_COMMENTS_MIN = 5
-export const RISING_COMMENTS_PER_HOUR = 10
-const RISING_AGE_FLOOR_MS = 10 * 60_000
-
-/** A rising thread's read: its comments, how many minutes it took, and the rate the rule reads. */
-export interface RisingRead {
-  comments: number
-  minutes: number
-  perHour: number
-}
-
-/** The thread's read when it is rising, null when it is not. */
-export function risingRead(thread: { postedAt: number; comments: number | null }, now: number): RisingRead | null {
-  if (thread.comments === null || thread.comments < RISING_COMMENTS_MIN) return null
-  const age = now - thread.postedAt
-  if (age >= RISING_AGE_MS) return null
-  const perHour = thread.comments / (Math.max(age, RISING_AGE_FLOOR_MS) / HOUR_MS)
-  if (perHour < RISING_COMMENTS_PER_HOUR) return null
-  return { comments: thread.comments, minutes: Math.max(1, Math.round(age / 60_000)), perHour }
-}
-
 /** How old a thread may be to still get an answer: a found thread goes cold within the day, a mention or a comment keeps two. */
 export const REPLY_FRESH_MS = {
   mention: 48 * HOUR_MS,
@@ -392,27 +363,6 @@ export function offersWork(post: { title: string | null; text: string; community
   if (post.community !== null && WORK_PLACE.test(post.community)) return true
   const said = `${post.title ?? ''}\n${post.text}`
   return OFFERS_WORK.some((pattern) => pattern.test(said))
-}
-
-/** A found thread kept at this score or more is pushed at once when its author asks for a tool (`customerAsk`, ADR 0008). */
-export const CUSTOMER_PUSH_MIN = 0.85
-
-/**
- * Why a kept found thread is worth the operator's attention now: it names
- * the sponsor or one of its competitors, or asks for a recommendation, at
- * CUSTOMER_PUSH_MIN or more; null when it does not.
- */
-export function customerAsk(
-  thread: { title: string | null; text: string },
-  fit: HeardFit,
-  sponsor: { name: string; competitors: readonly string[] }
-): string | null {
-  if (fit.score < CUSTOMER_PUSH_MIN) return null
-  if (asksAboutSponsor(thread, sponsor.name)) return `asks about ${sponsor.name}`
-  const competitor = sponsor.competitors.find((name) => asksAboutSponsor(thread, name))
-  if (competitor !== undefined) return `names ${competitor}`
-  if (fit.intent === 'recommendation') return 'asks for a recommendation'
-  return null
 }
 
 /** Whether two handles are one account's: case and a leading @ aside. */

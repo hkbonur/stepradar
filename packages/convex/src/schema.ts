@@ -14,9 +14,6 @@ import {
   providerKeyValidator,
   checklistStatusValidator,
   commentStatusValidator,
-  notificationKindValidator,
-  notificationStatusValidator,
-  quietHoursValidator,
   jobKindValidator,
   jobStatusValidator,
   memoryKindValidator,
@@ -49,8 +46,6 @@ export default defineSchema({
     sponsorProfile: sponsorProfileValidator,
     // Public origin of the studio app: where a platform's consent page sends the operator back to (internal/connections.ts).
     appUrl: v.string(),
-    // The operator's quiet hours, when nothing is pushed (shared notifications.ts); absent when they set none.
-    quietHours: v.optional(quietHoursValidator),
     // What answers the agents in real mode (shared LANGUAGE_MODELS): absent is the Anthropic key, as before ADR 0009.
     languageModel: v.optional(languageModelValidator),
   }),
@@ -251,44 +246,6 @@ export default defineSchema({
     .index('by_account_posted', ['accountId', 'postedAt'])
     // The comments under one of the account's items: the Posted page's threads.
     .index('by_account_parent', ['accountId', 'inReplyTo']),
-
-  // What the notifier pushed, or holds until the operator's quiet hours end (core/notifications.ts). Today's in-app
-  // list reads it; in mock mode it is all there is.
-  notifications: defineTable({
-    kind: notificationKindValidator,
-    // The account a comment notification is about; absent on the morning digest, which is about all of them.
-    accountId: v.optional(v.id('accounts')),
-    commentIds: v.array(v.id('comments')),
-    title: v.string(),
-    body: v.string(),
-    url: v.string(),
-    tag: v.string(),
-    // When it may be pushed: when it was made, or the end of the quiet hours it was made in.
-    dueAt: v.number(),
-    status: notificationStatusValidator,
-    // When a push run claimed it (status sending); a claim left standing by a run that died is taken back.
-    claimedAt: v.optional(v.number()),
-    // How many devices it reached once pushed, and what failed.
-    devices: v.number(),
-    sentAt: v.optional(v.number()),
-    error: v.optional(v.string()),
-    mock: v.boolean(),
-  })
-    .index('by_status_due', ['status', 'dueAt'])
-    .index('by_tag', ['tag'])
-    // Deleting an account deletes its notifications (core/accounts.ts `deleteAccountPage`).
-    .index('by_account', ['accountId']),
-
-  // One row per device the operator turned notifications on in (the browser's push subscription).
-  pushSubscriptions: defineTable({
-    endpoint: v.string(),
-    p256dh: v.string(),
-    auth: v.string(),
-    // The device as the studio named it, e.g. "Chrome on macOS".
-    label: v.string(),
-    createdAt: v.number(),
-    lastOkAt: v.optional(v.number()),
-  }).index('by_endpoint', ['endpoint']),
 
   // One row per account on a platform that reads it only once the operator lets it (shared `CONNECTED_PLATFORMS`).
   // Kept apart from accounts, so no query that lists accounts ever sends a token to the studio.

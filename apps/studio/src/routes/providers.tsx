@@ -4,7 +4,6 @@ import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { ExtensionCard } from '@/components/extension-card'
 import { LanguageModelCard } from '@/components/language-model-card'
-import { NotificationSettings } from '@/components/notification-settings'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
 import { JobList, failedJobs } from '@/components/job-list'
 import { ProviderKeys } from '@/components/provider-keys'
@@ -19,10 +18,7 @@ function ProvidersPage() {
   const failed = failedJobs(status.recentJobs)
   return (
     <>
-      <PageHeader
-        title="Providers"
-        lead="What reads each platform and drafts, your product and keys, and the devices that get notifications."
-      />
+      <PageHeader title="Providers" lead="What reads each platform and drafts, your product and keys." />
       {status.mode === 'mock' ? (
         <Alert tone="info" title="Running in mock mode" className="mb-6">
           Signals, threads, drafts and numbers are generated, so the whole loop can be walked. Set <Mono>PROVIDERS_MODE=real</Mono> on the
@@ -41,8 +37,8 @@ function ProvidersPage() {
           footer={
             <Collapsible summary="Where keys live and sources">
               <p>
-                Your keys live in your Stepradar backend, set under Your keys; the web push keys live in the Convex deployment's
-                environment. An adapter without its key fails loudly instead of pretending.
+                Your keys live in your Stepradar backend, set under Your keys. An adapter without its key fails loudly instead of
+                pretending.
               </p>
               <p className="mt-1.5">
                 The researcher searches every platform whose platform reader can. Comments come from each account's items through its
@@ -102,10 +98,6 @@ function ProvidersPage() {
           <LanguageModelCard />
 
           <ExtensionCard />
-
-          <Card title="Notifications">
-            <NotificationSettings />
-          </Card>
 
           <Card>
             <Collapsible

@@ -18,7 +18,3 @@ export function requireEnv(name: string): string {
   if (!value) throw refusal(`${name} is not set on this deployment. The Providers page lists the keys each provider needs.`)
   return value
 }
-
-export function hasEnv(name: string): boolean {
-  return Boolean(process.env[name])
-}

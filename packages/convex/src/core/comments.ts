@@ -79,20 +79,18 @@ function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): 
 /**
  * Stores the comments heard, each once: waiting for its answer while it is
  * fresh enough to answer (shared REPLY_FRESH_MS), let go when the poll first
- * reads it later than that, so a comment days old gets neither a draft nor a
- * notification. Returns the fresh ones.
+ * reads it later than that, so a comment days old gets no draft.
  */
 export async function storeComments(
   ctx: MutationCtx,
   accountId: Id<'accounts'>,
   heard: { thread: HeardComment; inReplyTo: string | null }[],
   args: { now: number; mock: boolean }
-): Promise<Doc<'comments'>[]> {
-  const fresh: Doc<'comments'>[] = []
+): Promise<void> {
   for (const { thread, inReplyTo } of heard) {
     if ((await commentOf(ctx, accountId, thread.externalId)) !== null) continue
     const isFresh = args.now - thread.postedAt <= REPLY_FRESH_MS[thread.origin]
-    const commentId = await ctx.db.insert('comments', {
+    await ctx.db.insert('comments', {
       accountId,
       externalId: thread.externalId,
       inReplyTo: inReplyTo ?? undefined,
@@ -105,12 +103,7 @@ export async function storeComments(
       heardAt: args.now,
       mock: args.mock,
     })
-    if (!isFresh) continue
-    const stored = await ctx.db.get(commentId)
-    if (stored === null) throw new Error(`comment ${commentId} vanished as it was stored`)
-    fresh.push(stored)
   }
-  return fresh
 }
 
 /**

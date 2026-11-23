@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { COMMENT_STATUS_LABELS, communityLabel, postedAnchor, placeLabel, type PlatformPlace } from '@stepradar/shared'
+import { COMMENT_STATUS_LABELS, communityLabel, placeLabel, type PlatformPlace } from '@stepradar/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import React from 'react'
@@ -18,8 +18,7 @@ type Row = PostedData['items'][number]
 /**
  * What the account posted this week (docs/plan.md, "Studio screens"), in the
  * account's frame: each reply that went out and what the operator posted
- * without a draft, newest first, as a card with the comments under it. A
- * comment notification opens the page at the item the comment is under.
+ * without a draft, newest first, as a card with the comments under it.
  */
 function PostedPage() {
   const params = Route.useParams()
@@ -86,7 +85,7 @@ function WindowCard(props: { data: PostedData }) {
 function PostedCard(props: { row: Row; place: PlatformPlace }) {
   const { item, comments } = props.row
   return (
-    <article id={item.externalId === null ? undefined : postedAnchor(item.externalId)} className="surface scroll-mt-6">
+    <article className="surface">
       <div className="card-pad">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ash">
           <span className="rounded-md bg-hairline-strong px-1.5 py-0.5 font-medium text-graphite">{ITEM_KIND_LABELS[item.kind]}</span>

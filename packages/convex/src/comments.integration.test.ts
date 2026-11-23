@@ -171,7 +171,7 @@ describe('the comment poll', () => {
     expect(await status()).toBe('let_go')
   })
 
-  it('stores and announces comments but drafts no answer while replies are off', async () => {
+  it('stores comments but drafts no answer while replies are off', async () => {
     const t = setup()
     const { account, itemId } = await withPostedReply(t)
     await t.run((ctx) => ctx.db.patch(account._id, { repliesPerDay: 0 }))
@@ -179,7 +179,6 @@ describe('the comment poll', () => {
     await poll(t, account)
     expect((await t.run((ctx) => ctx.db.query('comments').collect())).map((row) => row.status)).toContain('new')
     expect((await t.run((ctx) => ctx.db.query('replies').collect())).filter((reply) => reply.origin !== 'search')).toEqual([])
-    expect(await t.run((ctx) => ctx.db.query('notifications').collect())).toHaveLength(1)
     // No answer is coming, so the comment and the mention wait on the operator, and the sidebar counts them.
     const [row] = await t.query(api.private.accounts.list, {})
     expect(row?.counts.waitingTotal).toBe(2)

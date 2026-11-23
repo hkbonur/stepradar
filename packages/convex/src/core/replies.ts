@@ -8,8 +8,6 @@ import {
   replyProblems,
   type HeardFit,
   type HeardThread,
-  risingRead,
-  type RisingRead,
   type HeardVerdict,
   type ReplyStatus,
   draftRank,
@@ -28,7 +26,6 @@ import {
   CLASSIFIER_EXAMPLES_PER_VERDICT,
   type ClassifierExample,
   foundByListener,
-  customerAsk,
   CLASSIFIER_EXAMPLE_TEXT_MAX,
   SKIP_WHY_LABELS,
   type SkipWhy,
@@ -149,46 +146,6 @@ export async function budgetView(ctx: Reader, account: Doc<'accounts'>, now: num
 export interface HeardOutcome {
   kept: number
   stale: number
-  /** The kept thread drawing answers fastest, when one is rising (shared `isRising`); the operator is told at once. */
-  rising: RisingThread | null
-  /** The likeliest customer among the kept threads that ask for what the sponsor does (shared `customerAsk`); the operator is told at once. */
-  customer: CustomerThread | null
-}
-
-/** A found thread whose author asks for what the sponsor does, as the push names it. */
-export interface CustomerThread {
-  replyId: Id<'replies'>
-  /** Its title, or its first words where the platform posts no title. */
-  about: string
-  community: string | null
-  /** Why it is pushed (shared `customerAsk`): "asks for a recommendation", "names Typeform". */
-  why: string
-}
-
-/** A kept found thread that asks for what the sponsor does (shared `customerAsk`), with its score and why. */
-interface CustomerCandidate {
-  replyId: Id<'replies'>
-  thread: { title: string | null; text: string; community: string | null }
-  score: number
-  why: string
-}
-
-/** The likeliest customer among the kept threads that ask, as the push names it; null with none. */
-function likeliestCustomer(customers: CustomerCandidate[]): CustomerThread | null {
-  const [likeliest] = [...customers].sort((a, b) => b.score - a.score)
-  if (likeliest === undefined) return null
-  const { replyId, thread, why } = likeliest
-  return { replyId, about: thread.title ?? thread.text, community: thread.community, why }
-}
-
-/** A rising thread as the push names it: where it was said, and how many answered in how long. */
-export interface RisingThread {
-  replyId: Id<'replies'>
-  /** Its title, or its first words where the platform posts no title. */
-  about: string
-  community: string | null
-  comments: number
-  minutes: number
 }
 
 /** Whether the account has a reply to this very item. */
@@ -302,7 +259,7 @@ async function storeJudged(
     args.heard.map(({ post }) => post),
     args.now
   )
-  const { sponsorName, sponsorProfile } = await workspaceOf(ctx, account)
+  const { sponsorName } = await workspaceOf(ctx, account)
   // The rules first, then the classifier's read of what they keep.
   const judged = args.heard.map(({ post, fit }, index) => {
     const verdict = ruled[index]?.verdict
@@ -314,14 +271,12 @@ async function storeJudged(
     .sort((a, b) => b.fit.score - a.fit.score)
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
-  const rising: { replyId: Id<'replies'>; post: HeardThread; read: RisingRead }[] = []
-  const customers: CustomerCandidate[] = []
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
-    // The comment count says whether the thread is rising (shared `risingRead`); the reply keeps the thread as it was said.
+    // The reply keeps the thread as it was said, without its comment count.
     const { origin, externalId, comments: _comments, names, ...thread } = post
-    const replyId = await ctx.db.insert('replies', {
+    await ctx.db.insert('replies', {
       accountId: account._id,
       origin,
       inReplyTo: externalId,
@@ -334,16 +289,8 @@ async function storeJudged(
       heardAt: args.now,
       mock: args.mock,
     })
-    const read = origin === 'search' ? risingRead(post, args.now) : null
-    if (read !== null) rising.push({ replyId, post, read })
-    const why = foundByListener(origin) ? customerAsk(post, fit, { name: sponsorName, competitors: sponsorProfile.competitors }) : null
-    if (why !== null) customers.push({ replyId, thread: post, score: fit.score, why })
     kept += 1
   }
-  // One push a sweep for the likeliest customer who asks, and one for the thread drawing answers fastest unless it is the
-  // same thread: the rest wait on the replies page like any other.
-  const customer = likeliestCustomer(customers)
-  const [fastest] = rising.filter((thread) => thread.replyId !== customer?.replyId).sort((a, b) => b.read.perHour - a.read.perHour)
   for (const { post } of args.heard) {
     if (!answersComment(post)) continue
     const answer = await ctx.db
@@ -352,21 +299,7 @@ async function storeJudged(
       .first()
     await followAnswer(ctx, account._id, post.externalId, answer?.status ?? null)
   }
-  return {
-    kept,
-    stale,
-    rising:
-      fastest === undefined
-        ? null
-        : {
-            replyId: fastest.replyId,
-            about: fastest.post.title ?? fastest.post.text,
-            community: fastest.post.community,
-            comments: fastest.read.comments,
-            minutes: fastest.read.minutes,
-          },
-    customer,
-  }
+  return { kept, stale }
 }
 
 /**
