@@ -135,7 +135,7 @@ export const setPaused = mutation({
 
 /**
  * Delete an account and everything Stepradar keeps of it: its replies,
- * comments, switchers, history, rules and facts, and jobs. It is
+ * comments, switchers, items, rules and facts, and jobs. It is
  * paused first, so no cron queues work for it, then deleted page by page
  * (core/accounts.ts `deleteAccountPage`). Nothing on its platform is touched,
  * and it cannot be undone.

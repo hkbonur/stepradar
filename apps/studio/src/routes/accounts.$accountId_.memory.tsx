@@ -10,7 +10,7 @@ import { Button, Card, CardList, Collapsible, ErrorLine, Field, type FormState, 
 import { errorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 
-// `$accountId_`: the same /accounts/:id/memory address, outside the account page's route, like the voice page. The account
+// `$accountId_`: the same /accounts/:id/memory address, outside the account page's route, like the replies page. The account
 // page renders no outlet, so a route nested under it would show the account page and never this one.
 export const Route = createFileRoute('/accounts/$accountId_/memory')({ component: RulesAndFactsPage })
 

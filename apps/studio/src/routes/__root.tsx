@@ -199,7 +199,7 @@ function AccountLink(props: { account: AccountRow; selected: boolean; collapsed:
       params={{ accountId: props.account._id }}
       title={summary}
       aria-label={summary}
-      // Its replies, its voice, its rules and facts and what it posted select the row too; the router marks the account page itself as "page".
+      // Its replies, its rules and facts and what it posted select the row too; the router marks the account page itself as "page".
       aria-current={props.selected ? 'true' : undefined}
       className={cn('flex items-center rounded-lg hover:bg-paper-warm', {
         'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
@@ -287,17 +287,15 @@ function rowSummary(account: AccountRow, mark: WaitingMark): string {
   return parts.join(', ')
 }
 
-/** The account the current page belongs to: its own page, its voice, its rules and facts, its replies, or what it posted. */
+/** The account the current page belongs to: its own page, its rules and facts, its replies, or what it posted. */
 function useSelectedAccountId(): string | null {
   const matchRoute = useMatchRoute()
   const accountPage = matchRoute({ to: '/accounts/$accountId' })
-  // Their own matches: route matching is exact by default, so the account page's match never covers /voice or /replies.
-  const voicePage = matchRoute({ to: '/accounts/$accountId/voice' })
+  // Their own matches: route matching is exact by default, so the account page's match never covers /memory or /replies.
   const memoryPage = matchRoute({ to: '/accounts/$accountId/memory' })
   const repliesPage = matchRoute({ to: '/accounts/$accountId/replies' })
   const postedPage = matchRoute({ to: '/accounts/$accountId/posted' })
   if (accountPage) return accountPage.accountId
-  if (voicePage) return voicePage.accountId
   if (memoryPage) return memoryPage.accountId
   if (repliesPage) return repliesPage.accountId
   if (postedPage) return postedPage.accountId

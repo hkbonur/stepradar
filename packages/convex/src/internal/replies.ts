@@ -27,6 +27,7 @@ import { listens, replyBudget } from '../core/budget'
 import { writerMemory, type WriterMemory } from '../core/memory'
 import {
   REPLY_WRITES_PER_RUN,
+  postedLately,
   postedReplies,
   repliesWithStatus,
   repliesDraftedToday,
@@ -37,7 +38,7 @@ import {
   ruledHeard,
   classifierExamples,
 } from '../core/replies'
-import { accountBriefOf, voiceBriefOf } from '../core/accounts'
+import { accountBriefOf } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
@@ -46,12 +47,11 @@ import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead
 import { storeSwitchers } from '../core/switchers'
 import { cannotRead, platformReader, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
-import { llmProvider, type PostedLately, type ReplyBrief, type ReplyDraft } from '../providers/llm'
+import { llmProvider, type ReplyBrief, type ReplyDraft } from '../providers/llm'
 import type { LlmProvider } from '../providers/llm/types'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import { refusal } from '../lib/errors'
 import { communitiesOf, mixSweep, sameCommunity, searchedCommunities } from '../core/communities'
-import { postedLately } from '../core/history'
 import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type DisclosureContext } from '../core/disclosure'
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
@@ -271,7 +271,8 @@ interface WritingContext {
   /** The account's communities by name, with their rules as last read. */
   communities: Doc<'communities'>[]
   memory: WriterMemory
-  posted: PostedLately
+  /** The replies the operator posted lately, newest first (core/replies.ts `postedLately`). */
+  posted: string[]
   /**
    * The heard threads to write, at most REPLY_WRITES_PER_RUN: the ones the
    * operator asked for (a dropped thread, or one asked for again) and the answers to comments and mentions first and
@@ -433,7 +434,6 @@ function briefFor(
     community: community === null ? null : { name: community.name, rules: community.rulesText },
     operatorAsked: reply.operatorAsked,
     memory: context.memory,
-    voice: voiceBriefOf(account),
     posted: context.posted,
     discussion,
     problems: [],

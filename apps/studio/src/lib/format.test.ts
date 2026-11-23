@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCount, formatDateTime, formatElapsed, languageName, plural } from './format'
+import { formatCount, formatDateTime, formatElapsed, plural } from './format'
 
 describe('format', () => {
   it('shortens counts to a few characters', () => {
@@ -25,11 +25,5 @@ describe('format', () => {
     expect(formatElapsed(60 * 60_000)).toBe('1 h')
     expect(formatElapsed(65 * 60_000)).toBe('1 h 5 min')
     expect(formatElapsed(50 * 3_600_000)).toBe('2 d')
-  })
-  it('names a language tag, and knows when it cannot', () => {
-    expect(languageName('nb', 'en')).toBe('Norwegian Bokmål')
-    expect(languageName('tr', 'en')).toBe('Turkish')
-    expect(languageName('zz', 'en')).toBeNull()
-    expect(languageName('not a tag', 'en')).toBeNull()
   })
 })

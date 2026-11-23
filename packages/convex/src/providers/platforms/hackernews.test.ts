@@ -40,7 +40,7 @@ describe('the Hacker News reader', () => {
     vi.unstubAllGlobals()
   })
 
-  it("reads the account's newest stories and comments as its history, leaving out what was removed", async () => {
+  it("reads the account's newest stories and comments as its items, leaving out what was removed", async () => {
     stubFirebase({
       'user/nora_demo': { id: 'nora_demo', karma: 310, submitted: [41, 42, 40, 39] },
       'item/41': STORY,
@@ -55,25 +55,17 @@ describe('the Hacker News reader', () => {
         externalId: '41',
         parts: ['Show HN: Retries that never run twice'],
         postedAt: NOW - 3_600_000,
-        likes: 57,
-        reposts: 0,
-        replies: 12,
         parentId: null,
         url: 'https://news.ycombinator.com/item?id=41',
         community: 'Show HN',
-        lang: null,
       },
       {
         externalId: '42',
         parts: ["Use an idempotency key.\n\nIt's the only fix."],
         postedAt: NOW - 7_200_000,
-        likes: 0,
-        reposts: 0,
-        replies: 0,
         parentId: '7',
         url: 'https://news.ycombinator.com/item?id=42',
         community: 'Hacker News',
-        lang: null,
       },
     ])
   })

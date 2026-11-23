@@ -1,9 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import {
-  accountItemSourceValidator,
   postedValidator,
-  accountSourceCountsValidator,
   agentRoleValidator,
   checklistActionValidator,
   heardFitValidator,
@@ -22,8 +20,6 @@ import {
   replyStatusValidator,
   replyThreadValidator,
   sponsorProfileValidator,
-  voiceCountsValidator,
-  voiceValidator,
   skipWhyValidator,
   foundOriginValidator,
   requestAskValidator,
@@ -83,9 +79,6 @@ export default defineSchema({
     repliesPerDay: v.number(),
     paused: v.boolean(),
     timezone: v.string(),
-    // How the X account this account took over writes, learned from its imported posts (accountItems) and
-    // edited by the operator. Absent until the analyst learns it, and again once the history is cleared.
-    voice: v.optional(voiceValidator),
     // The subreddits a Reddit account listens in, as the operator listed them (ADR 0009, decision 4): the extension
     // reads each on every sweep. Absent until the operator lists one.
     listensIn: v.optional(v.array(v.string())),
@@ -94,52 +87,22 @@ export default defineSchema({
     .index('by_workspace', ['workspaceId'])
     .index('by_platform', ['platform']),
 
-  // The history of the X account an account took over (docs/plan.md, slice 5): imported from the X archive,
-  // pasted by the operator, or read from the timeline. Read only: importing never posts, likes or follows.
-  // A self-thread is one row with its parts, root first.
+  // The account's own items as its platform reader listed them (CONTEXT.md, "Item"), stored by the match
+  // (core/match.ts): what the operator posted without a draft is kept here, so the Posted page lists it and the
+  // comment poll reads the comments under it. A reply that came from one points at it by its id. Read only.
   accountItems: defineTable({
     accountId: v.id('accounts'),
-    // The X id of the post (a thread's root), or `paste-<hash>` for a pasted post; unique per account.
+    // The platform's id of the item; unique per account.
     externalId: v.string(),
     parts: v.array(v.string()),
     postedAt: v.number(),
-    likes: v.number(),
-    reposts: v.number(),
-    replies: v.number(),
-    // Likes plus reposts (core/history.ts, engagementOf), stored so the top posts are read through an index.
-    // Set once on import: a stored post is never overwritten, so its counts never change.
-    engagement: v.number(),
-    // What it answers, as its platform writes the id; absent on an original. A reader's items also keep their link
-    // and community, which an archived or pasted post does not know.
+    // What it answers, as its platform writes the id; absent on an original.
     parentId: v.optional(v.string()),
     url: v.optional(v.string()),
     community: v.optional(v.string()),
-    // Whether it answers someone else's post (parentId is set), stored for the indexes; the voice is learned from
-    // the rest (the originals).
-    isReply: v.boolean(),
-    // The language X detected; absent when it could not tell.
-    lang: v.optional(v.string()),
-    source: accountItemSourceValidator,
-    importedAt: v.number(),
   })
     .index('by_account_posted', ['accountId', 'postedAt'])
-    .index('by_account_external', ['accountId', 'externalId'])
-    // The originals (isReply false) most engaging first, and newest first: the top posts and what the analyst reads.
-    .index('by_account_reply_engagement', ['accountId', 'isReply', 'engagement', 'postedAt'])
-    .index('by_account_reply_posted', ['accountId', 'isReply', 'postedAt']),
-
-  // What an account's imported history counts, kept as posts are imported and deleted (core/history.ts), so
-  // the totals and the voice are read from one row and never from every post. One row per account that
-  // holds imported posts: none before the first import, and none once Clear history is done.
-  accountCounts: defineTable({
-    accountId: v.id('accounts'),
-    // Every imported post by where it came from; together, all of them.
-    bySource: accountSourceCountsValidator,
-    // The account's own items counted for the voice (shared VoiceCounts); together, the originals.
-    originals: voiceCountsValidator,
-    // Clear history is deleting the posts a page at a time; importing and learning the voice wait until it is done.
-    clearing: v.boolean(),
-  }).index('by_account', ['accountId']),
+    .index('by_account_external', ['accountId', 'externalId']),
 
   // The account's rules and facts (shared memory.ts), the one list the writer reads, written by the operator on the
   // account's page. The operator can retire one; the row stays, so the page can show what the account once kept to.
@@ -305,7 +268,7 @@ export default defineSchema({
   })
     .index('by_status', ['status'])
     .index('by_account', ['accountId'])
-    // The account's newest job of one kind, such as its last voice learned, however many other jobs came since.
+    // The account's newest job of one kind, such as its last listen, however many other jobs came since.
     .index('by_account_kind', ['accountId', 'kind']),
 
   // Work only the extension can do, in the operator's Chrome (shared requests.ts, ADR 0009, decision 3): one row per

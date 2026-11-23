@@ -1,5 +1,5 @@
 import type { PlatformPlace } from '@stepradar/shared'
-import { mockXHistory } from './history'
+import { mockActivity } from './activity'
 import { mockComments } from './items'
 import { mockMentions, mockXSearch } from './listen'
 import { mockSearch } from './search'
@@ -20,13 +20,13 @@ async function mockForumRules(community: string): Promise<string> {
   ].join('\n')
 }
 
-const activity = async (query: ActivityQuery) => mockXHistory(query).filter((post) => post.postedAt >= query.since)
+const activity = async (query: ActivityQuery) => mockActivity(query).filter((post) => post.postedAt >= query.since)
 
 /**
  * Each platform's mock reader, deterministic from its inputs. A mock reads
  * what its platform's real reader reads: Hacker News searches and reads the
  * account's posts and their comments; Reddit searches its subreddits and
- * reads their rules, as the extension does in real mode; X searches, hears its mentions and reads its history as its API
+ * reads their rules, as the extension does in real mode; X searches, hears its mentions and reads its items as its API
  * reader will once its tier is chosen; a Discourse forum searches, and reads
  * the account and its comments; LinkedIn, which has no read API, and a forum
  * on other software read nothing, so their steps are manual in mock mode

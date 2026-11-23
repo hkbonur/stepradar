@@ -107,19 +107,14 @@ describe('the comment poll', () => {
     // The operator answered the other one by hand; the match reads it as an item under the comment.
     await t.mutation(internal.internal.match.store, {
       accountId: account._id,
-      mock: true,
       items: [
         {
           externalId: '1990',
           parts: ['Redis, with a lock per event.'],
           postedAt: NOW,
-          likes: 0,
-          reposts: 0,
-          replies: 0,
           parentId: 'c-2',
           url: null,
           community: null,
-          lang: null,
         },
       ],
     })

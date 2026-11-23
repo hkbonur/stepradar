@@ -2,7 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
 import { useMutation } from 'convex/react'
 import { cn } from '@/lib/cn'
-import { ExternalLinkButton, LinkButton } from './ui'
+import { ExternalLinkButton } from './ui'
 
 type Item = Pick<Doc<'checklistItems'>, '_id' | 'accountId' | 'title' | 'action'>
 
@@ -19,22 +19,13 @@ export function ChecklistCheckbox(props: { item: Item; className: string }) {
   )
 }
 
-/** The item's action: open a page the operator acts on by hand, or learn the account's voice. */
+/** The item's action: open a page the operator acts on by hand. */
 export function ChecklistAction(props: { item: Item }) {
   const action = props.item.action
   if (action === undefined) return null
-  switch (action.kind) {
-    case 'visit':
-      return (
-        <ExternalLinkButton href={action.url} size="sm">
-          Open
-        </ExternalLinkButton>
-      )
-    case 'learn_voice':
-      return (
-        <LinkButton to="/accounts/$accountId/voice" params={{ accountId: props.item.accountId }} size="sm">
-          Open voice
-        </LinkButton>
-      )
-  }
+  return (
+    <ExternalLinkButton href={action.url} size="sm">
+      Open
+    </ExternalLinkButton>
+  )
 }

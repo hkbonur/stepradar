@@ -13,8 +13,6 @@ import { enqueueJob, markDone, markFailed, markRunning } from '../jobs/queue'
 
 const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unknown>> = {
   poll_comments: (ctx, job) => ctx.runAction(internal.internal.comments.poll, { accountId: job.accountId }),
-  import_history: (ctx, job) => ctx.runAction(internal.internal.researcher.importHistory, { accountId: job.accountId }),
-  learn_voice: (ctx, job) => ctx.runAction(internal.internal.analyst.learnVoice, { accountId: job.accountId }),
   // A sweep the extension read carries its request (internal/listening.ts); any other searches through the account's reader.
   listen: (ctx, job) =>
     job.requestId === undefined

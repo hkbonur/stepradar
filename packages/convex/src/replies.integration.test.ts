@@ -197,8 +197,6 @@ describe('engagement on X', () => {
     expect(after.posted.map((reply) => [reply._id, reply.text, reply.posted?.kind])).toEqual([
       [first._id, 'Edited before posting.', 'said'],
     ])
-    // On X the draft was ready to post, so how much the operator changed is kept: here, all of it.
-    expect(after.posted[0]?.posted?.editShare).toBe(1)
     await expect(t.mutation(api.private.replies.markPosted, { replyId: first._id, text: first.text })).rejects.toThrow(
       'This reply is posted; only a reply waiting for you can be marked posted.'
     )

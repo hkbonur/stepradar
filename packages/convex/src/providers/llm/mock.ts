@@ -1,12 +1,8 @@
 import {
-  POST_LENGTHS,
   namesSponsor,
   replyRuleCovers,
   xLength,
-  type Habit,
-  type LengthMix,
   type AccountProposal,
-  type PostLength,
   type ReplyOrigin,
   type ReplyThread,
   PLATFORM_DRAFT_SHAPES,
@@ -15,7 +11,6 @@ import {
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
-  AccountItemSample,
   LlmProvider,
   ProfileBrief,
   ProposalBrief,
@@ -24,8 +19,6 @@ import type {
   SwitcherMessageBrief,
   ReplyJudgeBrief,
   ReplyJudgment,
-  VoiceBrief,
-  VoiceDraft,
 } from './types'
 
 /**
@@ -34,8 +27,7 @@ import type {
  *
  * A reply passes on a post one of the account's reply rules covers, read
  * word for word (shared `replyRuleCovers`), unless the operator asked for it;
- * otherwise it answers with a tip, fit to its platform's limit. A learned
- * voice is the counted stats in words, in the account's tone.
+ * otherwise it answers with a tip, fit to its platform's limit.
  */
 export const mockLlm: LlmProvider = {
   name: 'mock',
@@ -58,15 +50,6 @@ export const mockLlm: LlmProvider = {
   async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
     if (brief.draft.includes(MOCK_WEAK_REPLY)) return { passes: false, note: '', fix: 'Answer the question the thread asks.' }
     return { passes: true, note: 'It answers the thread with a step its author can try.', fix: '' }
-  },
-  async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
-    const { stats } = brief
-    const mostly = LENGTH_WORDS[dominantLength(stats.lengthMix)]
-    return {
-      language: majorityLanguage([...brief.top, ...brief.newest]),
-      summary: `${brief.account.name} mostly writes ${mostly}, in a ${brief.account.tone} tone. Learned from ${stats.sampleSize} of the account's own items.`,
-      traits: [`Mostly ${mostly}`, EMOJI_TRAITS[stats.emoji], HASHTAG_TRAITS[stats.hashtags], `Tone: ${brief.account.tone}`],
-    }
   },
   async proposeAccount(brief) {
     return proposalFor(brief)
@@ -97,44 +80,11 @@ function writesWeak(brief: ReplyBrief): boolean {
   return brief.thread.text.includes(MOCK_WEAK_THREADS.once) && brief.problems.length === 0
 }
 
-/** A reply in the account's voice: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
+/** A reply in the account's tone: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
 function replyTextFor(brief: ReplyBrief): string {
   if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
     return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
   return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${REPLY_TIP}`
-}
-
-const LENGTH_WORDS: Record<PostLength, string> = { short: 'one-liners', medium: 'full posts', long: 'threads' }
-
-const EMOJI_TRAITS: Record<Habit, string> = {
-  never: 'No emoji',
-  rare: 'An emoji now and then, never more than one',
-  often: 'Emoji in most posts',
-}
-
-const HASHTAG_TRAITS: Record<Habit, string> = {
-  never: 'No hashtags',
-  rare: 'A hashtag now and then, at the end',
-  often: 'Hashtags on most posts',
-}
-
-/** The length with the largest share; a tie goes to the shorter one. */
-function dominantLength(mix: LengthMix): PostLength {
-  let best: PostLength = 'short'
-  for (const length of POST_LENGTHS) if (mix[length] > mix[best]) best = length
-  return best
-}
-
-/** The language most of the posts carry; English when X named none. A tie goes to the language seen first. */
-function majorityLanguage(posts: AccountItemSample[]): string {
-  const counts = new Map<string, number>()
-  for (const post of posts) {
-    if (post.lang === null) continue
-    counts.set(post.lang, (counts.get(post.lang) ?? 0) + 1)
-  }
-  let best: { lang: string; count: number } | null = null
-  for (const [lang, count] of counts) if (!best || count > best.count) best = { lang, count }
-  return best?.lang ?? 'en'
 }
 
 /** Drops whole words from the end until the text weighs at most `limit` on X, and marks the cut with an ellipsis. */

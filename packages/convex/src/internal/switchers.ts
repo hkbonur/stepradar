@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
-import { accountBriefOf, voiceBriefOf } from '../core/accounts'
+import { accountBriefOf } from '../core/accounts'
 import { messageDisclosureProblems } from '../core/disclosure'
 import { writerMemory } from '../core/memory'
 import { workspaceOf } from '../core/workspace'
@@ -46,7 +46,6 @@ export const messageBrief = internalQuery({
       sponsorPitch: workspace.sponsorPitch,
       affiliationLine: account.affiliationLine,
       memory: await writerMemory(ctx, account._id),
-      voice: voiceBriefOf(account),
       problems: [],
     }
   },

@@ -120,7 +120,7 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
       {props.steps && <div className="mb-8">{props.steps}</div>}
       <PageHeader
         title={props.firstRun ? 'Add your accounts' : 'Add accounts'}
-        lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and voice. Its agents find the threads where someone may need ${props.sponsorName}, and draft a reply for you to post to each.`}
+        lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and tone. Its agents find the threads where someone may need ${props.sponsorName}, and draft a reply for you to post to each.`}
       />
       <form
         className="card space-y-4"

@@ -8,7 +8,7 @@ import { AccountMark, accountState } from './account-mark'
 import { Mono, Pill, Skeleton, TabNav, filled, type TabItem } from './ui'
 
 /** An account's pages, each a tab of its frame, in the order the operator works through them. */
-export type AccountTab = 'overview' | 'replies' | 'posted' | 'memory' | 'voice'
+export type AccountTab = 'overview' | 'replies' | 'posted' | 'memory'
 
 function tabsOf(accountId: Id<'accounts'>, current: AccountTab): TabItem[] {
   const params = { accountId }
@@ -18,7 +18,6 @@ function tabsOf(accountId: Id<'accounts'>, current: AccountTab): TabItem[] {
     tab('replies', 'Replies', { to: '/accounts/$accountId/replies', params }),
     tab('posted', 'Posted', { to: '/accounts/$accountId/posted', params }),
     tab('memory', 'Rules and facts', { to: '/accounts/$accountId/memory', params }),
-    tab('voice', 'Voice', { to: '/accounts/$accountId/voice', params }),
   ]
 }
 

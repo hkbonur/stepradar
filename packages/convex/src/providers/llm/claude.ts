@@ -2,8 +2,6 @@ import { z } from 'zod'
 import {
   asksAboutSponsor,
   SWITCHER_MESSAGE_LIMIT,
-  VOICE_TRAITS_MAX,
-  type Habit,
   type AccountProposal,
   type DiscussionPost,
   type ReplyOrigin,
@@ -23,9 +21,7 @@ import type { WriterMemory } from '../../core/memory'
 import type { Model } from './model'
 import type {
   AccountBrief,
-  AccountItemSample,
   LlmProvider,
-  PostedLately,
   ProfileBrief,
   ProposalBrief,
   ReplyBrief,
@@ -33,8 +29,6 @@ import type {
   ReplyJudgeBrief,
   ReplyJudgment,
   SwitcherMessageBrief,
-  VoiceBrief,
-  VoiceDraft,
 } from './types'
 
 const messageSchema = z.object({ message: z.string() })
@@ -54,13 +48,6 @@ const replyJudgmentSchema = z.object({
   fix: z.string(),
 })
 
-// The trait count is said in the prompt and checked after parsing.
-const voiceDraftSchema = z.object({
-  language: z.string(),
-  summary: z.string(),
-  traits: z.array(z.string()),
-})
-
 const accountProposalSchema = z.object({
   affiliationLine: z.string(),
   tone: z.string(),
@@ -74,7 +61,7 @@ const sponsorProfileSchema = z.object({
   searchTerms: z.array(z.string()),
 })
 
-/** Claude as the writer, the judge and the analyst, on the operator's Claude session (providers/llm/session.ts). */
+/** Claude as the writer and the judge, on the operator's Claude session (providers/llm/session.ts). */
 export function claudeLlm(model: Model): LlmProvider {
   return {
     name: 'claude',
@@ -113,7 +100,7 @@ export function claudeLlm(model: Model): LlmProvider {
           brief.community === null
             ? ''
             : `The rules of ${communityLabel(brief.platform, brief.community.name)}, which win over anything else here:\n${brief.community.rules}`,
-          voiceInstruction(brief),
+          toneInstruction(brief.account),
           `Account bible:\n${brief.account.bible}`,
           postedInstruction(brief.posted),
           memoryInstruction(brief.memory),
@@ -149,7 +136,7 @@ export function claudeLlm(model: Model): LlmProvider {
           `Your operator builds ${brief.sponsorName}: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written, and say in a sentence or two how ${brief.sponsorName} could help with what they are stuck on, from this alone. If it would not, say only what you would try in their place.`,
           `Open with what they wrote, so they know why you write. Never a word against ${brief.stuckWith.competitor}, no claim you cannot back, no link (your operator adds one if they want), no pressure and no call to book a call. Ask whether they want to hear more, once.`,
           'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.',
-          voiceInstruction(brief),
+          toneInstruction(brief.account),
           memoryInstruction(brief.memory),
           `At most ${SWITCHER_MESSAGE_LIMIT} characters, plain words, no formatting.`,
           brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',
@@ -158,37 +145,6 @@ export function claudeLlm(model: Model): LlmProvider {
           .join('\n\n'),
       })
       return parsed.message.trim()
-    },
-    async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
-      const { stats } = brief
-      const parsed = await model.parse({
-        purpose: "learn the account's voice",
-        schema: voiceDraftSchema,
-        system: [
-          `You are the analyst for ${brief.account.name} (@${brief.account.handle}), an account on X in the niche "${brief.account.niche}".`,
-          "Read the account's own items and describe how it writes, so a writer can post in the same voice. Describe the style, not the topics.",
-        ].join('\n'),
-        prompt: [
-          `Counted from ${stats.sampleSize} original posts (replies to others left out): ${Math.round(stats.lengthMix.short * 100)}% one-liners, ${Math.round(stats.lengthMix.medium * 100)}% full posts, ${Math.round(stats.lengthMix.long * 100)}% threads; emoji ${stats.emoji}; hashtags ${stats.hashtags}. These are facts; do not restate them as traits.`,
-          `The posts with the most likes and reposts:\n${samplesBlock(brief.top)}`,
-          brief.newest.length > 0 ? `The newest posts:\n${samplesBlock(brief.newest)}` : '',
-          [
-            'Return:',
-            '- language: the BCP 47 tag of the language the account posts in (en, nb, tr, ...), the one most of its items are written in.',
-            '- summary: two or three sentences on how the account sounds, written for the writer who will imitate it.',
-            `- traits: 1 to ${VOICE_TRAITS_MAX} recurring moves, each a short phrase (how it opens, line breaks, lists, punctuation, questions, how it closes).`,
-          ].join('\n'),
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
-      })
-      const { language, summary } = parsed
-      const traits = parsed.traits.map((trait) => trait.trim()).filter((trait) => trait.length > 0)
-      if (language.trim().length === 0) throw new Error('The model returned a voice without a language')
-      if (summary.trim().length === 0) throw new Error('The model returned a voice without a summary')
-      if (traits.length === 0 || traits.length > VOICE_TRAITS_MAX)
-        throw new Error(`The model returned ${traits.length} traits; a voice has 1 to ${VOICE_TRAITS_MAX}`)
-      return { language: language.trim(), summary: summary.trim(), traits }
     },
     async proposeAccount(brief: ProposalBrief): Promise<AccountProposal> {
       const roster = brief.roster.map((account) => `- ${account.name} (${handleOf(account)}): ${account.niche}`).join('\n')
@@ -209,7 +165,7 @@ export function claudeLlm(model: Model): LlmProvider {
             '- tone: three to six words on how it sounds.',
             '- bio: one sentence for its profile on what it helps with and for whom. It claims no clients, years, fixes, tests or results.',
             '- bible: three to five sentences on who it is and how it speaks. Give it no backstory or experiences to claim: it explains from what it knows.',
-            `- affiliationLine: one short sentence, in its voice, that says the operator builds ${brief.sponsorName} and names it ("I'm building ${brief.sponsorName}, so take this with salt"). Every draft that names the sponsor says it.`,
+            `- affiliationLine: one short sentence, in its tone, that says the operator builds ${brief.sponsorName} and names it ("I'm building ${brief.sponsorName}, so take this with salt"). Every draft that names the sponsor says it.`,
           ].join('\n'),
         ]
           .filter(Boolean)
@@ -266,7 +222,7 @@ function pitchWords(pitch: string): string {
   return pitch.trim().replace(/[.!]+$/, '')
 }
 
-/** Who writes a reply or a message, and how it writes (shared `WRITING_RULES`). The bible and the voice follow in the request, in that order of weight. */
+/** Who writes a reply or a message, and how it writes (shared `WRITING_RULES`). The tone and the bible follow in the request. */
 function writerSystem(account: AccountBrief): string {
   return [
     `You are ${account.name} (${handleOf(account)}), who takes part on ${account.placeName} in the niche "${account.niche}".`,
@@ -274,41 +230,15 @@ function writerSystem(account: AccountBrief): string {
   ].join('\n')
 }
 
-/** With a learned voice, the account's language and style; without one, English in the account's tone, as before a takeover. */
-function voiceInstruction(brief: Pick<ReplyBrief, 'voice' | 'account'>): string {
-  const voice = brief.voice
-  if (!voice) return `Write in English. Tone: ${brief.account.tone}.`
-  return [
-    `Write in the language with the BCP 47 tag "${voice.language}", in this account's voice: ${voice.summary}`,
-    `Its recurring moves:\n- ${voice.traits.join('\n- ')}`,
-    `Emoji: ${HABIT_WORDS[voice.emoji]}. Hashtags: ${HABIT_WORDS[voice.hashtags]}.`,
-  ].join('\n')
+/** The account's tone, in English. */
+function toneInstruction(account: AccountBrief): string {
+  return `Write in English. Tone: ${account.tone}.`
 }
 
-const HABIT_WORDS: Record<Habit, string> = {
-  never: 'never',
-  rare: 'rarely, at most one',
-  often: 'often',
-}
-
-/** The account's posts verbatim, with their engagement, a thread's parts separated by ---. */
-function samplesBlock(samples: AccountItemSample[]): string {
-  return samples
-    .map((sample) => `<post likes="${sample.likes}" reposts="${sample.reposts}">\n${sample.parts.join('\n---\n')}\n</post>`)
-    .join('\n')
-}
-
-/**
- * The replies the operator posted lately, for the writer to move toward;
- * and, where it is kept, how much of the drafts they changed before posting.
- */
-function postedInstruction(posted: PostedLately): string {
-  if (posted.texts.length === 0) return ''
-  const share =
-    posted.editShare === null
-      ? ''
-      : `\nYour operator changed ${Math.round(posted.editShare * 100)}% of your drafts on average before posting them: write closer to what they post.`
-  return `The replies your operator posted lately, newest first, in the words that went out:\n<posted>\n${posted.texts.join('\n---\n')}\n</posted>${share}`
+/** The replies the operator posted lately, for the writer to move toward. */
+function postedInstruction(posted: string[]): string {
+  if (posted.length === 0) return ''
+  return `The replies your operator posted lately, newest first, in the words that went out:\n<posted>\n${posted.join('\n---\n')}\n</posted>`
 }
 
 /** Who wrote a thread and where, as far as the brief knows: " by Dana (@dana), in r/n8n". */

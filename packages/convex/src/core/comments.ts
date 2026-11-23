@@ -28,7 +28,7 @@ export interface CommentTarget {
 
 /**
  * The account's items posted within COMMENT_WINDOW_MS, each once: its posted
- * replies with their id, and the items of its history, which hold what it
+ * replies with their id, and the items the match kept, which hold what it
  * posted without a draft, each with the community it was said in.
  */
 export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now: number): Promise<CommentTarget[]> {
@@ -37,7 +37,7 @@ export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now
     .query('replies')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', since))
     .collect()
-  const history = await ctx.db
+  const items = await ctx.db
     .query('accountItems')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('postedAt', since))
     .collect()
@@ -50,7 +50,7 @@ export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now
     const item = postedItemOf(reply.posted)
     if (item) add(item.externalId, reply.thread.community)
   }
-  for (const row of history) add(row.externalId, row.community)
+  for (const row of items) add(row.externalId, row.community)
   return [...targets.values()]
 }
 

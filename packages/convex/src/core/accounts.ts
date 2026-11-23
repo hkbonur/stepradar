@@ -2,7 +2,7 @@ import { affiliationProblems, placeLabel, placeOf, takenHandleProblem } from '@s
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
-import type { AccountBrief, WriterVoice } from '../providers/llm/types'
+import type { AccountBrief } from '../providers/llm/types'
 import { assertRepliesPerDay } from './budget'
 
 type Reader = { db: QueryCtx['db'] }
@@ -12,7 +12,7 @@ export async function activeAccounts(ctx: Reader): Promise<Doc<'accounts'>[]> {
   return (await ctx.db.query('accounts').collect()).filter((account) => !account.paused)
 }
 
-/** The account as every brief to the writer and the analyst names it. */
+/** The account as every brief to the writer names it. */
 export function accountBriefOf(account: Doc<'accounts'>): AccountBrief {
   return {
     name: account.name,
@@ -24,13 +24,6 @@ export function accountBriefOf(account: Doc<'accounts'>): AccountBrief {
     tone: account.tone,
     bible: account.bible,
   }
-}
-
-/** The account's learned voice as the writer reads it for a reply or a message, or null before the analyst learned it. */
-export function voiceBriefOf(account: Doc<'accounts'>): WriterVoice {
-  if (!account.voice) return null
-  const { language, summary, traits, emoji, hashtags } = account.voice
-  return { language, summary, traits, emoji, hashtags }
 }
 
 /**
@@ -45,7 +38,7 @@ export function accountRefOf(account: Doc<'accounts'>) {
 export type AccountRef = ReturnType<typeof accountRefOf>
 
 /** An account's settings, as the operator gives them. */
-export type AccountFields = Omit<Doc<'accounts'>, '_id' | '_creationTime' | 'workspaceId' | 'paused' | 'createdAt' | 'voice'>
+export type AccountFields = Omit<Doc<'accounts'>, '_id' | '_creationTime' | 'workspaceId' | 'paused' | 'createdAt'>
 
 /**
  * A new account in the workspace, its first checklist items
@@ -84,7 +77,6 @@ const ACCOUNT_ROWS = [
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('comments').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('switchers').withIndex('by_account_external', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountItems').withIndex('by_account_posted', (q) => q.eq('accountId', id)),
-  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountCounts').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('memories').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('communities').withIndex('by_account_name', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('checklistItems').withIndex('by_account_status', (q) => q.eq('accountId', id)),

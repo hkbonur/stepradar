@@ -8,9 +8,6 @@ import type { ActivityQuery } from '../types'
  */
 const BAG: Record<'short' | 'medium' | 'thread' | 'reply', number> = { short: 11, medium: 17, thread: 7, reply: 5 }
 
-/** How many posts the mock timeline serves: 40. */
-export const MOCK_HISTORY_SIZE = Object.values(BAG).reduce((sum, count) => sum + count, 0)
-
 const SHORT: ((topic: Topic) => string)[] = [
   () => 'Rename every step. Future you will thank you.',
   (topic) => `Most ${topic.subject} problems are naming problems.`,
@@ -81,60 +78,30 @@ interface Topic {
 }
 
 /**
- * Plausible history for an account's account, deterministic per handle: the
- * same handle always gets the same posts with the same ids and counts, so a
- * second import adds nothing and the learned examples stay the same. Dates
- * count back from `now`. English, likes from 0 to 400, a few emoji, a
- * hashtag on two posts. The seed does not use it: Ada's demo history is
- * written by hand with ids of its own, so importing in mock mode adds
- * this generated set next to it.
+ * Plausible items for an account, deterministic per handle: the same handle
+ * always gets the same posts with the same ids, so a second read stores
+ * nothing new. Dates count back from `now`. None answers a draft: in mock
+ * mode the match finds nothing, and these are what the operator posted
+ * without one.
  */
-export function mockXHistory(query: ActivityQuery): AccountItem[] {
+export function mockActivity(query: ActivityQuery): AccountItem[] {
   const random = seededRandom(query.handle)
-  const tag = hashtagOf(query.niche)
   const shapes = shuffle(
     (Object.keys(BAG) as (keyof typeof BAG)[]).flatMap((shape) => Array.from({ length: BAG[shape] }, () => shape)),
     random
   )
   let postedAt = query.now
-  let hashtags = 0
   return shapes.map((shape, index): AccountItem => {
     postedAt -= Math.round((14 + random() * 16) * 3_600_000)
     const topic: Topic = { subject: query.niche.toLowerCase(), niche: query.niche }
     const externalId = `mock-${query.handle}-${String(index + 1).padStart(2, '0')}`
     if (shape === 'reply') {
-      const likes = Math.floor(random() * 20)
-      return {
-        externalId,
-        parts: [pick(REPLIES, random)],
-        postedAt,
-        likes,
-        reposts: 0,
-        replies: Math.floor(random() * 3),
-        parentId: `mock-someone-${index + 1}`,
-        url: null,
-        community: null,
-        // A short reply is often too short for X to name its language.
-        lang: index % 2 === 0 ? 'en' : null,
-      }
+      return { externalId, parts: [pick(REPLIES, random)], postedAt, parentId: `mock-someone-${index + 1}`, url: null, community: null }
     }
-    const likes = Math.floor(random() ** 2 * (shape === 'thread' ? 400 : 300))
-    const counts = { likes, reposts: Math.floor(likes * random() * 0.2), replies: Math.floor(likes * random() * 0.1) }
-    const original = { externalId, postedAt, ...counts, parentId: null, url: null, community: null, lang: 'en' }
+    const original = { externalId, postedAt, parentId: null, url: null, community: null }
     if (shape === 'thread') return { ...original, parts: pick(THREADS, random)(topic) }
-    const text = pick(shape === 'short' ? SHORT : MEDIUM, random)(topic)
-    // Two of the full posts carry a hashtag: rare, the way most accounts in a niche use them.
-    const tagged = shape === 'medium' && hashtags < 2
-    if (tagged) hashtags += 1
-    return { ...original, parts: [tagged ? `${text} #${tag}` : text] }
+    return { ...original, parts: [pick(shape === 'short' ? SHORT : MEDIUM, random)(topic)] }
   })
-}
-
-/** The niche's first word as a hashtag, so "n8n tutorials" tags #n8n. */
-function hashtagOf(niche: string): string {
-  const word = (niche.split(/\s+/)[0] ?? '').replace(/[^\p{L}\p{N}_]/gu, '')
-  if (word.length === 0) throw new Error('the niche makes no hashtag')
-  return word
 }
 
 /** mulberry32 seeded by an FNV-1a hash of the text: small, fast, and the same sequence for the same text everywhere. */

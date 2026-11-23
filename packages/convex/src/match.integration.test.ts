@@ -3,15 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { instantAt } from './core/dates'
-import { postedLately } from './core/history'
-import { mockXHistory } from './providers/platforms/mock/history'
+import { postedLately } from './core/replies'
+import { mockActivity } from './providers/platforms/mock/activity'
 import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-// The mock reader lists the mock history as the account's own items; each test says which posts the operator made.
-vi.mock('./providers/platforms/mock/history', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./providers/platforms/mock/history')>()
-  return { ...actual, mockXHistory: vi.fn(actual.mockXHistory) }
+// The mock reader lists the mock activity as the account's own items; each test says which posts the operator made.
+vi.mock('./providers/platforms/mock/activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./providers/platforms/mock/activity')>()
+  return { ...actual, mockActivity: vi.fn(actual.mockActivity) }
 })
 
 type Test = ReturnType<typeof setup>
@@ -26,25 +26,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.mocked(mockXHistory).mockReset()
+  vi.mocked(mockActivity).mockReset()
 })
 
 /** What the operator posted, as the account's platform reader lists it. */
 function postedByOperator(items: AccountItem[]): void {
-  vi.mocked(mockXHistory).mockReturnValue(items)
+  vi.mocked(mockActivity).mockReturnValue(items)
 }
 
 function own(overrides: Partial<AccountItem> & Pick<AccountItem, 'externalId'>): AccountItem {
   return {
     parts: ['Honestly? Idempotency keys. We dedupe on the event id in Postgres.'],
     postedAt: NOW - HOUR,
-    likes: 0,
-    reposts: 0,
-    replies: 0,
     parentId: '7',
     url: `https://news.ycombinator.com/item?id=${overrides.externalId}`,
     community: 'Hacker News',
-    lang: null,
     ...overrides,
   }
 }
@@ -86,7 +82,7 @@ async function hackerNews(t: Test, platform: Platform = 'hackernews'): Promise<D
 }
 
 describe('the match', () => {
-  it('finds the comment the operator wrote from a draft, and keeps everything read in the history, once', async () => {
+  it('finds the comment the operator wrote from a draft, and keeps every item read, once', async () => {
     const t = setup()
     const account = await hackerNews(t)
     const replyId = await insertDraft(t, account)
@@ -95,7 +91,7 @@ describe('the match', () => {
     postedByOperator([comment, story])
 
     expect(await match(t, account)).toEqual({ replies: 1, stored: 2, answered: 0 })
-    // The operator rewrote it in their own words, as Hacker News asks: the reply keeps what went out, and no edit share.
+    // The operator rewrote it in their own words, as Hacker News asks: the reply keeps what went out.
     const found = await t.run((ctx) => ctx.db.get(replyId))
     expect(found).toMatchObject({
       status: 'posted',
@@ -107,32 +103,25 @@ describe('the match', () => {
         url: 'https://news.ycombinator.com/item?id=41',
       },
     })
-    expect(found?.posted?.editShare).toBeUndefined()
-    // Both items join the history; the story, which no draft points at, was posted without a draft.
-    const history = await t.run((ctx) => ctx.db.query('accountItems').collect())
-    expect(history.map((row) => [row.externalId, row.isReply, row.community]).sort()).toEqual([
-      ['40', false, 'Show HN'],
-      ['41', true, 'Hacker News'],
+    // Both items are kept; the story, which no draft points at, was posted without a draft.
+    const items = await t.run((ctx) => ctx.db.query('accountItems').collect())
+    expect(items.map((row) => [row.externalId, row.parentId ?? null, row.community]).sort()).toEqual([
+      ['40', null, 'Show HN'],
+      ['41', '7', 'Hacker News'],
     ])
 
     // Run again: what was found stays found, and nothing is stored twice.
     expect(await match(t, account)).toEqual({ replies: 0, stored: 0, answered: 0 })
   })
 
-  it('says how much of a ready draft the operator changed on X', async () => {
+  it('keeps the words that went out, which the writer reads next time', async () => {
     const t = setup()
     const account = await hackerNews(t, 'x')
     const replyId = await insertDraft(t, account, { inReplyTo: '1840' })
     postedByOperator([own({ externalId: '1850', parentId: '1840', parts: [DRAFT.replace('three', 'five')], url: null, community: null })])
     await match(t, account)
-    const reply = await t.run((ctx) => ctx.db.get(replyId))
-    expect(reply?.status).toBe('posted')
-    expect(reply?.posted?.editShare).toBeGreaterThan(0)
-    expect(reply?.posted?.editShare).toBeLessThan(0.5)
-
-    // The writer reads what went out and how much the operator changed, to write closer to it next time.
-    const posted = await t.run((ctx) => postedLately(ctx, account._id))
-    expect(posted).toEqual({ texts: [DRAFT.replace('three', 'five')], editShare: reply?.posted?.editShare })
+    expect((await t.run((ctx) => ctx.db.get(replyId)))?.status).toBe('posted')
+    expect(await t.run((ctx) => postedLately(ctx, account._id))).toEqual([DRAFT.replace('three', 'five')])
   })
 
   it('fills in a reply marked posted without a link once it sees the comment, and asks for the link of a draft opened two days ago', async () => {

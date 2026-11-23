@@ -1,18 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { cannotRead } from './providers/platforms'
-import { mockXHistory } from './providers/platforms/mock/history'
+import { mockActivity } from './providers/platforms/mock/activity'
 import { HEARD_FIT, N8N_FORUM, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-// The mock reader lists the mock history as the account's own items; the match test says which the operator made.
-vi.mock('./providers/platforms/mock/history', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./providers/platforms/mock/history')>()
-  return { ...actual, mockXHistory: vi.fn(actual.mockXHistory) }
+// The mock reader lists the mock activity as the account's own items; the match test says which the operator made.
+vi.mock('./providers/platforms/mock/activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./providers/platforms/mock/activity')>()
+  return { ...actual, mockActivity: vi.fn(actual.mockActivity) }
 })
 
 afterEach(() => {
-  vi.mocked(mockXHistory).mockReset()
+  vi.mocked(mockActivity).mockReset()
 })
 
 const HOUR = 3_600_000
@@ -77,18 +77,14 @@ describe('a forum account', () => {
       })
     )
     // The operator clicked Reply under the third post of the topic, in their own words.
-    vi.mocked(mockXHistory).mockReturnValue([
+    vi.mocked(mockActivity).mockReturnValue([
       {
         externalId: '41/7',
         parts: ['I keep a table of submission ids and skip any I have seen.'],
         postedAt: now - HOUR,
-        likes: 0,
-        reposts: 0,
-        replies: 0,
         parentId: '41/3',
         url: 'https://community.n8n.io/t/form-webhook-runs-twice/41/7',
         community: 'Questions',
-        lang: null,
       },
     ])
     expect(await t.action(internal.internal.match.match, { accountId: account._id })).toMatchObject({ replies: 1 })

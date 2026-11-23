@@ -56,7 +56,7 @@ export interface MentionsQuery {
 /** Whose own items to read: the account, and the instant its newest post is dated just before. */
 export interface ActivityQuery {
   handle: string
-  /** Only what was posted since: the match reads the window it matches in, the history import everything (0). */
+  /** Only what was posted since: the window the match matches in. */
   since: number
   niche: string
   now: number
@@ -99,7 +99,7 @@ export interface PlatformReader {
   readonly search?: (query: SearchQuery) => Promise<FoundThread[]>
   /** What is said to the account: posts that mention it and comments under its posts, newest first. */
   readonly mentions?: (query: MentionsQuery) => Promise<HeardMention[]>
-  /** The account's own items, newest first, a thread folded into its root as shared `parseXArchive` does: the history import. */
+  /** The account's own items, newest first, a thread folded into its root: what the match reads. */
   readonly activity?: (query: ActivityQuery) => Promise<AccountItem[]>
   /** The comments under each of the account's items asked for, since a time. */
   readonly comments?: (query: CommentsQuery) => Promise<PlatformComment[]>

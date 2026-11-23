@@ -233,13 +233,9 @@ export function discourseReader(forum: Forum): PlatformReader {
         externalId: discourseItemId(topic.id, post.post_number),
         parts: [first ? `${topic.title}\n\n${text}`.trim() : text],
         postedAt: Date.parse(post.created_at),
-        likes: 0,
-        reposts: 0,
-        replies: 0,
         parentId: first ? null : discourseItemId(topic.id, whole.reply_to_post_number ?? 1),
         url: itemUrl(topic.slug, topic.id, post.post_number),
         community: await categoryName(topic.category_id),
-        lang: null,
       }
     })
     return items.flatMap((item) => (item === null ? [] : [item]))
@@ -336,13 +332,9 @@ export function discourseReader(forum: Forum): PlatformReader {
             externalId: discourseItemId(action.topic_id, action.post_number),
             parts: [topic ? `${action.title}\n\n${text}`.trim() : text],
             postedAt: Date.parse(action.created_at),
-            likes: 0,
-            reposts: 0,
-            replies: 0,
             parentId: topic ? null : discourseItemId(action.topic_id, action.reply_to_post_number ?? 1),
             url: itemUrl(action.slug, action.topic_id, action.post_number),
             community: await categoryName(action.category_id),
-            lang: null,
           })
         }
         // A user's actions are listed newest first, so no page is asked for past the first older one.

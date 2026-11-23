@@ -1,7 +1,7 @@
 import type { Doc } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { listens } from './budget'
-import { byChecklistRank } from '@stepradar/shared'
+import { byChecklistOrder } from '@stepradar/shared'
 
 type Reader = { db: QueryCtx['db'] }
 
@@ -35,13 +35,13 @@ export async function waitingOn(ctx: Reader, account: Doc<'accounts'>): Promise<
             .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'new'))
             .collect()
         ).length,
-    // What holds back most first (shared `byChecklistRank`).
+    // The oldest first (shared `byChecklistOrder`).
     checklist: (
       await ctx.db
         .query('checklistItems')
         .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', 'open'))
         .collect()
-    ).sort(byChecklistRank),
+    ).sort(byChecklistOrder),
   }
 }
 

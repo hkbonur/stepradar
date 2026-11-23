@@ -10,28 +10,9 @@ export function formatCount(value: number): string {
 // One rule for the word a count takes, for the studio and the backend alike.
 export { plural } from '@stepradar/shared'
 
-export function formatPercent(rate: number, digits = 1): string {
-  return `${(rate * 100).toFixed(digits)}%`
-}
-
-/** A day in the past, with its year: an imported post can be years old. */
+/** A day in the past, with its year. */
 export function formatDate(at: number): string {
   return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(at))
-}
-
-/**
- * A language tag (BCP 47, such as `nb`) as the operator reads it, "Norwegian
- * Bokmål". Null when the tag is malformed or names no language the browser
- * knows, so the caller says what an unknown tag shows instead.
- */
-export function languageName(tag: string, locale?: string): string | null {
-  try {
-    const name = new Intl.DisplayNames(locale, { type: 'language', fallback: 'none' }).of(tag)
-    return name === undefined ? null : name
-  } catch {
-    // A RangeError: the text is not a well-formed language tag at all.
-    return null
-  }
 }
 
 /**

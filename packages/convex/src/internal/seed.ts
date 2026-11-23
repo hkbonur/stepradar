@@ -1,17 +1,15 @@
-import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
+import { REPLIES_PER_DAY_DEFAULT, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
-import { insertAccountItems } from '../core/history'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
-import { ADA_VOICE_TEXT, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, adaXHistory } from './seedData'
+import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE } from './seedData'
 
 /**
  * The demo workspace: two X accounts and Ada's account on the n8n Community
- * forum, with the two categories she takes part in. Ada took over an X
- * account with its history and learned voice; her replies wait by where they
- * stand (drafts for the operator, posted, passed on), a comment under one
+ * forum, with the two categories she takes part in. Ada's replies wait by
+ * where they stand (drafts for the operator, posted, passed on), a comment under one
  * she posted waits with its drafted answer, and her rules and facts are on
  * her page. On the forum, someone stuck with a competitor waits to be
  * written to. Max has one thread the writer drafts on first run. Today, the
@@ -97,12 +95,6 @@ export const run = internalMutation({
       timezone: TIMEZONE,
       createdAt: now - 10 * DAY_MS,
     })
-
-    // Ada took over an X account that already had a history: the hand-written posts and replies, and the voice
-    // the analyst learned from them.
-    const adaHistory = adaXHistory(now)
-    await insertAccountItems(ctx, { accountId: adaId, source: 'mock', posts: adaHistory })
-    await ctx.db.patch(adaId, { voice: { ...ADA_VOICE_TEXT, ...voiceStats(adaHistory.map(voicedPostOf)), learnedAt: now - 3 * DAY_MS } })
 
     // Ada's rules and facts, the list the writer reads before every reply.
     await addMemory(ctx, ada, { kind: 'rule', text: 'never reply to politics', now: now - 5 * DAY_MS })
@@ -276,7 +268,6 @@ const TABLES = {
   workspaces: true,
   accounts: true,
   accountItems: true,
-  accountCounts: true,
   replies: true,
   switchers: true,
   memories: true,

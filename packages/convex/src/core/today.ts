@@ -1,4 +1,4 @@
-import { REPLY_STATUSES, byChecklistRank, draftRank, foundByListener, DAY_MS } from '@stepradar/shared'
+import { REPLY_STATUSES, byChecklistOrder, draftRank, foundByListener, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
@@ -95,8 +95,8 @@ export async function todayView(ctx: Reader, now: number) {
     nextSteps: nextSteps(await nextStepsInput(ctx, accounts), now)
       .filter((step) => step.kind !== 'comments')
       .slice(0, NEXT_STEPS_SHOWN),
-    // The count, and the title of the item that holds back most (shared `byChecklistRank`), so the alert says what to do first.
-    checklist: { total: checklist.length, first: [...checklist].sort(byChecklistRank)[0]?.title ?? null },
+    // The count, and the title of the oldest item (shared `byChecklistOrder`), so the alert says what to do first.
+    checklist: { total: checklist.length, first: [...checklist].sort(byChecklistOrder)[0]?.title ?? null },
     listened: await listenedSince(ctx, accounts, now - DAY_MS),
   }
 }

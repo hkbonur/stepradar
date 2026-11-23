@@ -1,11 +1,11 @@
 ---
 name: listen
-description: Answer what Stepradar's agents ask of a language model (classify found threads, write and judge replies, read a community's rules, learn a voice) from this Claude session. Use when the operator runs /stepradar:listen or asks this session to answer for Stepradar.
+description: Answer what Stepradar's agents ask of a language model (classify found threads, write and judge replies, read a community's rules) from this Claude session. Use when the operator runs /stepradar:listen or asks this session to answer for Stepradar.
 ---
 
 # Stepradar: answer as the language model
 
-Stepradar's agents (the classifier, the writer, the judge, the analyst) ask a language model for each step. In real mode those asks wait for this session: nothing else answers them. Each step waits at most 8 minutes, then fails and says to run this skill.
+Stepradar's agents (the classifier, the writer, the judge) ask a language model for each step. In real mode those asks wait for this session: nothing else answers them. Each step waits at most 8 minutes, then fails and says to run this skill.
 
 ## Loop
 

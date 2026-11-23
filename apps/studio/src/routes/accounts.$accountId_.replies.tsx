@@ -19,7 +19,7 @@ type RepliesView = (typeof VIEWS)[number]
 
 const searchSchema = z.object({ view: z.enum(VIEWS).optional() })
 
-// `$accountId_`: the same /accounts/:id/replies address, outside the account page's route, like the memory and voice
+// `$accountId_`: the same /accounts/:id/replies address, outside the account page's route, like the memory and posted
 // pages. The account page renders no outlet, so a route nested under it would show the account page and never this one.
 export const Route = createFileRoute('/accounts/$accountId_/replies')({ component: RepliesPage, validateSearch: searchSchema })
 

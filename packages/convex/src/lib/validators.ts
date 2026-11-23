@@ -1,9 +1,7 @@
 import { v, type Validator } from 'convex/values'
 import {
-  ACCOUNT_ITEM_SOURCES,
   AGENT_ROLES,
   CHECKLIST_STATUSES,
-  HABITS,
   JOB_KIND_LIST,
   JOB_STATUSES,
   MEMORY_KINDS,
@@ -43,8 +41,6 @@ export const agentRoleValidator = literals(AGENT_ROLES)
 export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
 export const checklistStatusValidator = literals(CHECKLIST_STATUSES)
-export const habitValidator = literals(HABITS)
-export const accountItemSourceValidator = literals(ACCOUNT_ITEM_SOURCES)
 export const memoryKindValidator = literals(MEMORY_KINDS)
 export const memoryStatusValidator = literals(MEMORY_STATUSES)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
@@ -122,69 +118,23 @@ export const writtenReplyValidator = v.union(
 
 /** How a reply went out (shared `Posted`): said with no link, linked, or found by the match. */
 export const postedValidator = v.union(
-  v.object({ kind: v.literal('said'), at: v.number(), editShare: v.optional(v.number()) }),
-  v.object({ kind: v.literal('linked'), at: v.number(), url: v.string(), externalId: v.string(), editShare: v.optional(v.number()) }),
-  v.object({
-    kind: v.literal('found'),
-    at: v.number(),
-    url: v.optional(v.string()),
-    externalId: v.string(),
-    editShare: v.optional(v.number()),
-  })
+  v.object({ kind: v.literal('said'), at: v.number() }),
+  v.object({ kind: v.literal('linked'), at: v.number(), url: v.string(), externalId: v.string() }),
+  v.object({ kind: v.literal('found'), at: v.number(), url: v.optional(v.string()), externalId: v.string() })
 )
 
-/** The share of each length among the account's originals (shared `LengthMix`). */
-export const lengthMixValidator = v.object({ short: v.number(), medium: v.number(), long: v.number() })
-
-/**
- * An X account's voice (shared `Voice`): the counted part from shared
- * `voiceStats`, the language, summary and traits the analyst wrote and the
- * operator edits (shared `voiceEditProblems` checks them).
- */
-export const voiceValidator = v.object({
-  language: v.string(),
-  summary: v.string(),
-  traits: v.array(v.string()),
-  lengthMix: lengthMixValidator,
-  emoji: habitValidator,
-  hashtags: habitValidator,
-  sampleSize: v.number(),
-  learnedAt: v.number(),
-})
-
-/** Imported posts by where they came from (shared ACCOUNT_ITEM_SOURCES), every source present. */
-export const accountSourceCountsValidator = v.object({ archive: v.number(), paste: v.number(), api: v.number(), mock: v.number() })
-
-/** The voice counts over an account's originals (shared `VoiceCounts`): originals of each length, and those with an emoji or a hashtag. */
-export const voiceCountsValidator = v.object({
-  lengths: v.object({ short: v.number(), medium: v.number(), long: v.number() }),
-  withEmoji: v.number(),
-  withHashtag: v.number(),
-})
-
-/** One post of an account's history as the studio parsed it (shared `AccountItem`). */
+/** One of the account's own items as its platform reader lists it (shared `AccountItem`). */
 export const accountItemValidator = v.object({
   externalId: v.string(),
   parts: v.array(v.string()),
   postedAt: v.number(),
-  likes: v.number(),
-  reposts: v.number(),
-  replies: v.number(),
   parentId: v.union(v.string(), v.null()),
   url: v.union(v.string(), v.null()),
   community: v.union(v.string(), v.null()),
-  lang: v.union(v.string(), v.null()),
 })
 
-/**
- * What a checklist item's button does: link a page the operator reads and acts on by hand (the
- * studio opens it in a new tab), or learn the account's voice.
- */
-export const checklistActionValidator = v.union(
-  v.object({ kind: v.literal('visit'), url: v.string() }),
-  // Bring the account's posts in and learn its voice, on its voice page (core/checklist.ts).
-  v.object({ kind: v.literal('learn_voice') })
-)
+/** What a checklist item's button does: link a page the operator reads and acts on by hand (the studio opens it in a new tab). */
+export const checklistActionValidator = v.object({ kind: v.literal('visit'), url: v.string() })
 
 /** What the extension is asked to do (shared `RequestAsk`), by kind. */
 export const requestAskValidator = v.union(

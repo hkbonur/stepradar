@@ -50,7 +50,6 @@ export function capabilitiesOf(reader: PlatformReader): ReaderCapability[] {
   return READER_CAPABILITIES.filter((capability) => reader[capability] !== undefined)
 }
 
-export { MOCK_HISTORY_SIZE, mockXHistory } from './mock/history'
 export {
   cannotRead,
   type CommentsQuery,

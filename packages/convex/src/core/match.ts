@@ -1,17 +1,7 @@
-import {
-  MATCH_WINDOW_MS,
-  itemTextOf,
-  postedItemOf,
-  sameThread,
-  textSimilarity,
-  type AccountItemSource,
-  type AccountItem,
-  type Platform,
-} from '@stepradar/shared'
+import { MATCH_WINDOW_MS, itemTextOf, postedItemOf, sameThread, textSimilarity, type AccountItem, type Platform } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { answerComments } from './comments'
-import { insertAccountItems } from './history'
 import { postedSince } from './posted'
 import { matchReply, repliesWithStatus } from './replies'
 
@@ -153,7 +143,7 @@ function replyCandidateOf(reply: Doc<'replies'>): ReplyCandidate {
 /** What one run of the match did. */
 export interface MatchResult {
   replies: number
-  /** Items read that were new to the account's history. */
+  /** Items read that the account did not hold yet. */
   stored: number
   /** Comments the operator answered. */
   answered: number
@@ -162,21 +152,16 @@ export interface MatchResult {
 /**
  * Matches the items the reader listed and stores what it found, in one
  * transaction with the read of what it looks for, so a reply the operator
- * moved meanwhile is never overwritten. Every item joins the account's
- * history, matched or not: a reply points at its item by id, and an item
- * none points at was posted without a draft.
+ * moved meanwhile is never overwritten. Every item is kept, matched or not:
+ * a reply points at its item by id, and an item none points at was posted
+ * without a draft.
  */
-export async function storeMatches(
-  ctx: MutationCtx,
-  account: Doc<'accounts'>,
-  items: AccountItem[],
-  args: { source: AccountItemSource; now: number }
-): Promise<MatchResult> {
-  const candidates = await candidatesOf(ctx, account._id, args.now)
+export async function storeMatches(ctx: MutationCtx, account: Doc<'accounts'>, items: AccountItem[], now: number): Promise<MatchResult> {
+  const candidates = await candidatesOf(ctx, account._id, now)
   let replies = 0
   for (const { id, item } of matchItems(items, candidates.replies, { known: candidates.known, platform: account.platform }))
-    if (await matchReply(ctx, account, id, item)) replies += 1
-  const { added } = await insertAccountItems(ctx, { accountId: account._id, source: args.source, posts: items })
+    if (await matchReply(ctx, id, item)) replies += 1
+  const added = await insertAccountItems(ctx, account._id, items)
   // An item under a comment is the operator's answer to it, drafted or not.
   const answered = await answerComments(
     ctx,
@@ -184,4 +169,32 @@ export async function storeMatches(
     items.flatMap((item) => (item.parentId === null ? [] : [item.parentId]))
   )
   return { replies, stored: added, answered }
+}
+
+/**
+ * Stores the items the account does not hold yet, by the platform's id, and
+ * says how many. An item already there is never overwritten, and one listed
+ * twice is stored once.
+ */
+async function insertAccountItems(ctx: MutationCtx, accountId: Id<'accounts'>, items: AccountItem[]): Promise<number> {
+  let added = 0
+  for (const item of items) {
+    if (item.parts.length === 0) throw new Error(`item ${item.externalId} has no parts`)
+    const existing = await ctx.db
+      .query('accountItems')
+      .withIndex('by_account_external', (q) => q.eq('accountId', accountId).eq('externalId', item.externalId))
+      .first()
+    if (existing) continue
+    await ctx.db.insert('accountItems', {
+      accountId,
+      externalId: item.externalId,
+      parts: item.parts,
+      postedAt: item.postedAt,
+      parentId: item.parentId ?? undefined,
+      url: item.url ?? undefined,
+      community: item.community ?? undefined,
+    })
+    added += 1
+  }
+  return added
 }

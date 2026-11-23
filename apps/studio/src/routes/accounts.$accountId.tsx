@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
-import { type MemoryKind, type Voice, SELF_PROMOTION_LABELS, communityLabel, accountTitle } from '@stepradar/shared'
+import { type MemoryKind, SELF_PROMOTION_LABELS, communityLabel, accountTitle } from '@stepradar/shared'
 import { CaretRightIcon } from '@phosphor-icons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
@@ -14,7 +14,7 @@ import { SubredditsCard } from '@/components/subreddits-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { JobList, failedJobs } from '@/components/job-list'
 import { Alert, Button, Card, CardList, Collapsible, Skeleton } from '@/components/ui'
-import { languageName, plural, relativeTime } from '@/lib/format'
+import { plural, relativeTime } from '@/lib/format'
 
 export const Route = createFileRoute('/accounts/$accountId')({ component: AccountPage })
 
@@ -138,8 +138,8 @@ function CommunitiesCard(props: { account: Doc<'accounts'>; communities: Account
 
 /**
  * The account's own pages, each with the one line that says whether it is
- * worth opening now: what waits in the replies, the rules and facts the
- * account keeps, and its voice.
+ * worth opening now: what waits in the replies, and the rules and facts the
+ * account keeps.
  */
 function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['replies']; listening: AccountData['listening'] }) {
   const accountId = props.account._id
@@ -153,9 +153,6 @@ function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['repl
         <PageRow to="/accounts/$accountId/memory" accountId={accountId} label="Rules and facts">
           <MemoryLine accountId={accountId} />
         </PageRow>
-        <PageRow to="/accounts/$accountId/voice" accountId={accountId} label="Voice">
-          {props.account.voice ? voiceSummary(props.account.voice) : 'Not learned: the writer keeps the account’s tone'}
-        </PageRow>
       </ul>
     </Card>
   )
@@ -163,7 +160,7 @@ function AtAGlance(props: { account: Doc<'accounts'>; replies: AccountData['repl
 
 /** One of the account's pages in a row; `view` opens the replies page on one of its lists. */
 function PageRow(props: {
-  to: '/accounts/$accountId/replies' | '/accounts/$accountId/memory' | '/accounts/$accountId/voice'
+  to: '/accounts/$accountId/replies' | '/accounts/$accountId/memory'
   view?: 'dropped'
   accountId: Id<'accounts'>
   label: string
@@ -248,14 +245,6 @@ function MemoryLine(props: { accountId: Id<'accounts'> }) {
   }
   const counts = [...count('rule', 'rule', 'rules'), ...count('fact', 'fact', 'facts')]
   return <>{counts.length === 0 ? 'Nothing kept yet' : counts.join(', ')}</>
-}
-
-/** The voice row: how many posts it was learned from and the language it writes in. */
-function voiceSummary(voice: Voice): string {
-  const name = languageName(voice.language)
-  // A tag the browser cannot name still says which language it is, so it shows as written.
-  const language = name === null ? voice.language : name
-  return `Learned from ${voice.sampleSize} posts, ${language}`
 }
 
 /**

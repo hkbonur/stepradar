@@ -1,4 +1,4 @@
-import { editShareOf, textSimilarity, type AccountItem } from '@stepradar/shared'
+import { textSimilarity, type AccountItem } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { Id } from '../_generated/dataModel'
 import { matchItems, type ReplyCandidate } from './match'
@@ -11,13 +11,9 @@ function item(overrides: Partial<AccountItem> & Pick<AccountItem, 'externalId'>)
   return {
     parts: ['A comment.'],
     postedAt: NOW,
-    likes: 0,
-    reposts: 0,
-    replies: 0,
     parentId: 't3_thread',
     url: null,
     community: 'n8n',
-    lang: null,
     ...overrides,
   }
 }
@@ -81,16 +77,5 @@ describe('the match', () => {
       known: new Set(['t1_before']),
     })
     expect(outcome).toEqual([{ id: 'linked', item: named }])
-  })
-})
-
-describe('the edit share', () => {
-  it('says how much of a ready draft the operator changed on X and LinkedIn, and nothing where they rewrite', () => {
-    const draft = 'Cap the retries at three and alert on the last one.'
-    expect(editShareOf('x', draft, draft)).toBe(0)
-    expect(editShareOf('linkedin', draft, 'Something else entirely, in my own words.')).toBe(1)
-    expect(editShareOf('x', draft, 'Cap the retries at three and alert on the final one.')).toBeGreaterThan(0)
-    expect(editShareOf('reddit', draft, 'Anything.')).toBeNull()
-    expect(editShareOf('hackernews', draft, draft)).toBeNull()
   })
 })

@@ -165,21 +165,18 @@ async function itemsSince(ids: number[], since: number): Promise<Item[]> {
 }
 
 /**
- * A story or a comment as the history keeps a post: a story is its title and
- * its text, a comment is a reply. Hacker News shows no comment's score, so a
- * comment's likes are 0, and it names no language. A job or a poll is no
- * post of the account's.
+ * A story or a comment as the match reads an item: a story is its title and
+ * its text, a comment is a reply. A job or a poll is no post of the
+ * account's.
  */
 export function accountItemOf(item: Item): AccountItem | null {
-  const base = { externalId: String(item.id), postedAt: item.time * 1000, url: `${HN_ITEM_URL}${item.id}`, reposts: 0, lang: null }
+  const base = { externalId: String(item.id), postedAt: item.time * 1000, url: `${HN_ITEM_URL}${item.id}` }
   if (item.type === 'story') {
     const title = item.title ?? ''
     const text = item.text === undefined ? '' : `\n\n${hnText(item.text)}`
     return {
       ...base,
       parts: [`${title}${text}`.trim()],
-      likes: item.score ?? 0,
-      replies: item.descendants ?? 0,
       parentId: null,
       community: hackerNewsCommunityOfTitle(title),
     }
@@ -188,8 +185,6 @@ export function accountItemOf(item: Item): AccountItem | null {
     return {
       ...base,
       parts: [hnText(item.text)],
-      likes: 0,
-      replies: item.kids?.length ?? 0,
       parentId: String(item.parent),
       community: 'Hacker News',
     }

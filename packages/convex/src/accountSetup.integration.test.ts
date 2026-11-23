@@ -260,15 +260,11 @@ describe('account setup', () => {
     )
   })
 
-  it("opens no checklist item for a new account's bio or voice: the bio is a hint on its profile, the voice is learned on its page", async () => {
+  it("opens no checklist item for a new account's bio: the bio is a hint on its profile", async () => {
     const t = await withProduct()
-    const { accountId } = await proposeAndCreate(t, NORA)
+    await proposeAndCreate(t, NORA)
     const openItems = async () => (await t.query(api.private.checklist.list, {})).filter((item) => item.status === 'open')
     expect(await openItems()).toEqual([])
-    await t.finishAllScheduledFunctions(() => {})
-    await t.mutation(api.private.history.importHistory, { accountId })
-    await t.finishAllScheduledFunctions(() => {})
-    await t.mutation(api.private.history.clearHistory, { accountId })
     await t.finishAllScheduledFunctions(() => {})
     expect(await openItems()).toEqual([])
   })

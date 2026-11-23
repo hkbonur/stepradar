@@ -1,6 +1,4 @@
-export * from './history'
 export * from './posted'
-export * from './voice'
 export * from './platforms'
 export * from './forums'
 export * from './jobs'

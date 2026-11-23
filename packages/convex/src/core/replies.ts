@@ -11,7 +11,6 @@ import {
   type HeardVerdict,
   type ReplyStatus,
   draftRank,
-  editShareOf,
   staleAt,
   type AccountItem,
   type Posted,
@@ -63,6 +62,19 @@ export function postedReplies(ctx: Reader, accountId: Id<'accounts'>): Promise<D
   return repliesWithStatus(ctx, accountId, 'posted')
 }
 
+/** How many of the operator's posted texts the writer reads. */
+const POSTED_LATELY = 5
+
+/**
+ * The account's last POSTED_LATELY posted replies, newest first, in the words
+ * that went out (the operator's, or the platform's once the match found
+ * them): the writer moves toward them.
+ */
+export async function postedLately(ctx: Reader, accountId: Id<'accounts'>): Promise<string[]> {
+  const latest = (await postedReplies(ctx, accountId)).sort((a, b) => wentOutAt(b) - wentOutAt(a)).slice(0, POSTED_LATELY)
+  return latest.map((reply) => reply.text)
+}
+
 const STALE_REASON = 'Went stale: nobody posted it while the thread still took answers.'
 
 /** A reply's moves, each an event of the shared table (REPLY_EVENTS) with the fields it carries. */
@@ -71,7 +83,7 @@ type ReplyEvent =
   | { type: 'passed'; reason: string; at: number }
   | { type: 'stale' }
   | { type: 'posted'; text: string; posted: Posted }
-  | { type: 'matched'; item: AccountItem; editShare: number | null }
+  | { type: 'matched'; item: AccountItem }
   | { type: 'skipped'; why: SkipWhy | undefined }
   | { type: 'asked' }
 
@@ -86,7 +98,7 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
     case 'posted':
       return { text: event.text, posted: event.posted }
     case 'matched':
-      return { text: itemTextOf(event.item), posted: foundPosted(event.item, event.editShare) }
+      return { text: itemTextOf(event.item), posted: foundPosted(event.item) }
     case 'skipped':
       return {
         skipReason: event.why === undefined ? 'You passed on it.' : `You passed on it: ${SKIP_WHY_LABELS[event.why].toLowerCase()}.`,
@@ -361,11 +373,10 @@ export async function markReplyPosted(
   // The operator answers for what they post themselves, the sponsor included; only the platform's own rules hold.
   const problems = replyProblems(posted.text, account.platform)
   if (problems.length > 0) throw refusal(problems.join(' '))
-  const text = posted.text.trim()
   await moveReply(ctx, reply, {
     type: 'posted',
-    text,
-    posted: saidPosted(now, postedLinkOf(placeOf(account), posted.url), editShareOf(account.platform, reply.text, text)),
+    text: posted.text.trim(),
+    posted: saidPosted(now, postedLinkOf(placeOf(account), posted.url)),
   })
 }
 
@@ -382,29 +393,19 @@ export async function markPostedByExtension(
 ): Promise<void> {
   const reply = await ctx.db.get(replyId)
   if (reply?.status !== 'draft') return
-  const account = await ctx.db.get(reply.accountId)
-  if (!account) throw new Error(`account ${reply.accountId} of reply ${reply._id} not found`)
   const link = { url: comment.permalink, externalId: comment.externalId }
-  await moveReply(ctx, reply, {
-    type: 'posted',
-    text: comment.text,
-    posted: saidPosted(now, link, editShareOf(account.platform, reply.text, comment.text)),
-  })
+  await moveReply(ctx, reply, { type: 'posted', text: comment.text, posted: saidPosted(now, link) })
 }
 
 /**
  * The match found a reply among the account's own items (core/match.ts): it
- * is posted in the platform's words, time, id and link. A draft found this
- * way gets its edit share now; a reply the operator marked posted keeps the
- * one their words gave it. A reply the operator moved meanwhile stays where
- * it is.
+ * is posted in the platform's words, time, id and link. A reply the operator
+ * moved meanwhile stays where it is.
  */
-export async function matchReply(ctx: MutationCtx, account: Doc<'accounts'>, replyId: Id<'replies'>, item: AccountItem): Promise<boolean> {
+export async function matchReply(ctx: MutationCtx, replyId: Id<'replies'>, item: AccountItem): Promise<boolean> {
   const reply = await replyOf(ctx, replyId)
   if (!canApplyReply(reply.status, 'matched')) return false
-  // A reply the operator marked posted keeps the edit share their words gave it.
-  const fresh = reply.status === 'draft' ? editShareOf(account.platform, reply.text, itemTextOf(item)) : null
-  await moveReply(ctx, reply, { type: 'matched', item, editShare: fresh ?? reply.posted?.editShare ?? null })
+  await moveReply(ctx, reply, { type: 'matched', item })
   return true
 }
 

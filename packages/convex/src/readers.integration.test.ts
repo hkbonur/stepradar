@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
-import { ARCHIVE_NEEDS_X } from './core/history'
 import { cannotRead, capabilitiesOf, realReader } from './providers/platforms'
 import { communitiesToRead, storeCommunityRules } from './core/communities'
 import { mockClassifier } from './providers/classifier/mock'
@@ -24,13 +23,6 @@ describe('platform readers', () => {
     expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([])
     await expect(t.mutation(api.private.replies.listenNow, { accountId: account._id })).rejects.toThrow(
       cannotRead({ platform: 'linkedin' }, 'search')
-    )
-    await expect(t.mutation(api.private.history.importHistory, { accountId: account._id })).rejects.toThrow(
-      cannotRead({ platform: 'linkedin' }, 'activity')
-    )
-    // The archive and the paste are X's formats.
-    await expect(t.mutation(api.private.history.importItems, { accountId: account._id, source: 'paste', posts: [] })).rejects.toThrow(
-      ARCHIVE_NEEDS_X
     )
   })
 
