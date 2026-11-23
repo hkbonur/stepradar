@@ -69,6 +69,7 @@ import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type Disclosu
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
 import { LISTEN_SEARCH_LIMIT } from '../core/listening'
+import { repliesPerWrite } from '../core/model'
 
 /**
  * Replies: the listener's sweep (the researcher), and the writer's replies,
@@ -373,9 +374,12 @@ export const writeReplies = internalAction({
     const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const readDiscussion = actionReader(ctx, account, connection, keys).discussion
     const outcome = { drafts: 0, skipped: 0 }
+    // On the session, one reply a run, so every ask fits in the action's ten minutes (core/model.ts `repliesPerWrite`).
+    const model = providersMode() === 'real' ? await ctx.runQuery(internal.internal.model.languageModel, {}) : 'anthropic'
+    const heard = context.heard.slice(0, repliesPerWrite(model, context.heard.length))
     // The week grows with each draft this run writes, so a run of drafts cannot pass the dial together.
     let week = context.week
-    for (const reply of context.heard) {
+    for (const reply of heard) {
       const community = communityOf(context, reply)
       const disclosure = disclosureFor(context, reply, community, week)
       // Read just before writing, so the reply repeats nothing said since the thread was heard.
@@ -393,7 +397,7 @@ export const writeReplies = internalAction({
         week = { posted: week.posted + 1, named: week.named + (namedUnasked ? 1 : 0) }
       }
     }
-    if (context.more) await ctx.runMutation(internal.internal.replies.writeAgain, { accountId })
+    if (context.more || heard.length < context.heard.length) await ctx.runMutation(internal.internal.replies.writeAgain, { accountId })
     return outcome
   },
 })

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { internal } from '../../_generated/api'
 import type { ActionCtx } from '../../_generated/server'
 import type { ProviderKeys } from '../../core/keys'
+import { MODEL_ASK_WAIT_MS } from '../../core/model'
 import { refusal } from '../../lib/errors'
 import { anthropicModel, type Model } from './model'
 
@@ -11,7 +12,7 @@ import { anthropicModel, type Model } from './model'
 type ModelCtx = Pick<ActionCtx, 'runQuery' | 'runMutation'>
 
 /** How often the waiting action looks for the session's answer, and how long it waits at most (an action runs ten minutes). */
-const TIMING = { pollMs: 1_500, waitMs: 8 * 60_000 }
+const TIMING = { pollMs: 1_500, waitMs: MODEL_ASK_WAIT_MS }
 
 /**
  * The operator's Claude session as the model (ADR 0009, decision 2): the
