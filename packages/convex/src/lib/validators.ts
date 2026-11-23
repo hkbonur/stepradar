@@ -244,7 +244,8 @@ export const requestAskValidator = v.union(
     known: v.array(v.string()),
     rules: v.boolean(),
   }),
-  v.object({ kind: v.literal('read_thread'), externalId: v.string(), url: v.string(), subreddit: v.string(), rules: v.boolean() })
+  v.object({ kind: v.literal('read_thread'), externalId: v.string(), url: v.string(), subreddit: v.string(), rules: v.boolean() }),
+  v.object({ kind: v.literal('post_reply'), replyId: v.string(), threadUrl: v.string(), subreddit: v.string(), text: v.string() })
 )
 
 /** A Reddit post the extension read whole (shared `RedditPost`). */
@@ -263,7 +264,8 @@ const redditPostValidator = v.object({
 /** What the extension answered (shared `RequestAnswer`), checked by `checkRequestAnswer` before it is stored. */
 export const requestAnswerValidator = v.union(
   v.object({ kind: v.literal('read_subreddit'), posts: v.array(redditPostValidator), rules: v.union(v.string(), v.null()) }),
-  v.object({ kind: v.literal('read_thread'), post: v.union(redditPostValidator, v.null()), rules: v.union(v.string(), v.null()) })
+  v.object({ kind: v.literal('read_thread'), post: v.union(redditPostValidator, v.null()), rules: v.union(v.string(), v.null()) }),
+  v.object({ kind: v.literal('post_reply'), permalink: v.string(), externalId: v.string(), text: v.string(), already: v.boolean() })
 )
 
 /**

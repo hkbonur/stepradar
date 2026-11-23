@@ -55,6 +55,14 @@ const ANSWER_SCHEMAS = {
   read_subreddit: z.object({ posts: z.array(redditPostSchema), rules: z.string().nullable() }),
   // One thread read whole, or none when Reddit no longer shows it, and its subreddit's rules when the request asked for them.
   read_thread: z.object({ post: redditPostSchema.nullable(), rules: z.string().nullable() }),
+  // A reply posted as the operator approved it (ADR 0009, decision 5): the comment as Reddit shows it, read back, and
+  // whether it was there already, from a post whose outcome was not known.
+  post_reply: z.object({
+    permalink: z.url(),
+    externalId: z.string().regex(/^t1_[a-z0-9]+$/, 'a Reddit comment id starts with t1_'),
+    text: z.string(),
+    already: z.boolean(),
+  }),
 }
 
 export type RequestKind = keyof typeof ANSWER_SCHEMAS
@@ -91,6 +99,10 @@ export function checkRequestAnswer(
       const parsed = ANSWER_SCHEMAS.read_thread.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
+    case 'post_reply': {
+      const parsed = ANSWER_SCHEMAS.post_reply.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
   }
 }
 
@@ -107,8 +119,22 @@ export interface ReadThreadAsk {
   rules: boolean
 }
 
+/** What the extension is asked to post: the approved text, as a comment on the thread, for the reply it answers. */
+export interface PostReplyAsk {
+  replyId: string
+  threadUrl: string
+  subreddit: string
+  text: string
+}
+
 /** What the extension is asked, by kind, as a claim hands it out. */
-export type RequestAsk = ({ kind: 'read_subreddit' } & ReadSubredditAsk) | ({ kind: 'read_thread' } & ReadThreadAsk)
+export type RequestAsk =
+  | ({ kind: 'read_subreddit' } & ReadSubredditAsk)
+  | ({ kind: 'read_thread' } & ReadThreadAsk)
+  | ({ kind: 'post_reply' } & PostReplyAsk)
+
+/** How many replies Stepradar posts in one community a day for one account at most (ADR 0009, decision 5): a person's pace. */
+export const POSTS_PER_COMMUNITY_PER_DAY = 2
 
 /** What the extension sends to each of the backend's routes (ADR 0009, decision 3). */
 export const EXTENSION_CALLS = {

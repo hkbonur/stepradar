@@ -371,6 +371,13 @@ export default defineSchema({
 
   // The extension the operator connected (ADR 0009, decision 4): one row, holding the hash of the token the studio
   // showed once, and when the extension last asked for work.
+  // The studio that may press Submit (ADR 0009, decision 5): one row, holding the hash of the key the first studio
+  // claimed and keeps in its own browser storage. A page on another site cannot read that key, so it cannot post.
+  studio: defineTable({
+    keyHash: v.string(),
+    createdAt: v.number(),
+  }),
+
   extension: defineTable({
     tokenHash: v.string(),
     createdAt: v.number(),

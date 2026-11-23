@@ -1,4 +1,5 @@
 import {
+  DAY_MS,
   WEB_RESULTS_PER_QUERY,
   parseThreadLink,
   placeLabel,
@@ -41,8 +42,6 @@ import { judgeAndStore, type HeardResult } from './replies'
 
 /** How many found threads one pass reads whole on a forum, its searches' limit in mind. */
 const WHOLE_READS_PER_PASS = 12
-
-const DAY_MS = 86_400_000
 
 /** A result the web search found in the account's place, by the thread it links to. */
 interface WebFound {

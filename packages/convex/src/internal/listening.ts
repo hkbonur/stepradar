@@ -20,7 +20,11 @@ import { judgeAndStore, type HeardResult } from './replies'
  * what a reader found (internal/replies.ts `judgeAndStore`).
  */
 
-type Answered = { ask: Doc<'requests'>['ask']; answer: RequestAnswer }
+/** A request to read, answered: a post is heard where it is answered (core/posting.ts), never by a listen job. */
+type Answered = {
+  ask: Exclude<Doc<'requests'>['ask'], { kind: 'post_reply' }>
+  answer: Exclude<RequestAnswer, { kind: 'post_reply' }>
+}
 
 /** A request the extension answered, with what it read. */
 export const answeredRequest = internalQuery({
@@ -28,7 +32,10 @@ export const answeredRequest = internalQuery({
   handler: async (ctx, args): Promise<Answered> => {
     const request = await ctx.db.get(args.requestId)
     if (request?.status.kind !== 'answered') throw new Error(`request ${args.requestId} is not answered`)
-    return { ask: request.ask, answer: request.status.answer }
+    const { ask } = request
+    const answer = request.status.answer
+    if (ask.kind === 'post_reply' || answer.kind === 'post_reply') throw new Error(`request ${args.requestId} is a post, not a read`)
+    return { ask, answer }
   },
 })
 

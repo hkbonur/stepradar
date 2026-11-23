@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { readRedditPage } from '../src/page'
+import { findComment, postComment, readRedditPage } from '../src/page'
 
 /** happy-dom's own controls on the test window, which its types do not put on `window`. */
 function setURL(url: string): void {
@@ -60,3 +60,62 @@ describe('readRedditPage', () => {
     expect(readRedditPage()).toEqual({ kind: 'unreadable', title: 'Welcome to Reddit' })
   })
 })
+
+describe('postComment', () => {
+  const THREAD = 'https://old.reddit.com/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/'
+
+  it('fills the thread’s comment box and submits it, as the signed-in operator', () => {
+    open('thread.html', THREAD)
+    let submitted = ''
+    document.querySelector('.commentarea > form.usertext')?.addEventListener('submit', (event) => {
+      event.preventDefault()
+      submitted = (document.querySelector('.commentarea > form.usertext textarea[name="text"]') as HTMLTextAreaElement).value
+    })
+    expect(postComment('Pick the one whose forms you understand.')).toEqual({ kind: 'submitted', user: 'stepradar_operator' })
+    expect(submitted).toBe('Pick the one whose forms you understand.')
+  })
+
+  it('posts nothing where the operator’s comment is there already, and says so', () => {
+    open('thread.html', THREAD)
+    addOwnComment('Pick the one whose forms you understand.')
+    expect(postComment('Pick the one whose   forms you understand.')).toEqual({
+      kind: 'already',
+      comment: { permalink: `${THREAD}own1/`, externalId: 't1_own1', text: 'Pick the one whose forms you understand.' },
+    })
+  })
+
+  it('says the thread takes no comment where it shows no comment box', () => {
+    open('thread.html', THREAD)
+    document.querySelector('.commentarea > form.usertext')?.remove()
+    expect(postComment('Hello')).toEqual({ kind: 'closed' })
+  })
+})
+
+describe('findComment', () => {
+  const THREAD = 'https://old.reddit.com/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/'
+
+  it('finds the comment once Reddit shows it, or the error Reddit shows instead', () => {
+    open('thread.html', THREAD)
+    expect(findComment('stepradar_operator', 'Pick one.')).toEqual({ kind: 'waiting' })
+    const limit = document.querySelector('.commentarea > form.usertext .error.RATELIMIT') as HTMLElement
+    limit.textContent = 'you are doing that too much. try again in 9 minutes.'
+    limit.style.display = ''
+    expect(findComment('stepradar_operator', 'Pick one.')).toEqual({
+      kind: 'error',
+      message: 'you are doing that too much. try again in 9 minutes.',
+    })
+    addOwnComment('Pick one.')
+    expect(findComment('stepradar_operator', 'Pick one.')).toMatchObject({ kind: 'found', comment: { externalId: 't1_own1' } })
+  })
+})
+
+/** The operator's own comment, as old.reddit renders one once it is posted. */
+function addOwnComment(text: string): void {
+  const thing = document.createElement('div')
+  thing.className = 'thing comment'
+  thing.dataset.fullname = 't1_own1'
+  thing.dataset.author = 'stepradar_operator'
+  thing.dataset.permalink = '/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/own1/'
+  thing.innerHTML = `<div class="entry"><form><div class="usertext-body"><div class="md"><p>${text}</p></div></div></form></div>`
+  document.querySelector('.commentarea .sitetable')?.prepend(thing)
+}
