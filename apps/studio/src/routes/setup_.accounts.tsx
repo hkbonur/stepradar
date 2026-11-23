@@ -26,7 +26,6 @@ import React from 'react'
 import { z } from 'zod'
 import { AccountMark, AccountName } from '@/components/account-mark'
 import { NICHE_HINT, repliesPerDayHint } from '@/components/account-profile'
-import { FinderCard } from '@/components/finder-card'
 import { SetupSteps } from '@/components/setup-steps'
 import { Button, ErrorLine, Field, Input, LinkButton, PageHeader, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
@@ -123,10 +122,6 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
         title={props.firstRun ? 'Add your accounts' : 'Add accounts'}
         lead={`Each account is one of your own, on ${platformsInWords('disjunction')}, with its own niche and voice. Its agents find the threads where someone may need ${props.sponsorName}, and draft a reply for you to post to each.`}
       />
-      {/* Where the customers ask comes first: an account listens only where it is made (ADR 0008). */}
-      <div className="mb-6">
-        <FinderCard description={`Find first where people ask for what ${props.sponsorName} does, then add an account there.`} />
-      </div>
       <form
         className="card space-y-4"
         onSubmit={(event) => {
@@ -486,11 +481,7 @@ function ForumRead(props: { forum: Forum }) {
   if (props.forum.software === 'discourse') {
     return <p className="text-sm">{props.forum.name} runs on Discourse, so Stepradar finds its threads and reads what you post there.</p>
   }
-  return (
-    <p className="text-sm">
-      Stepradar cannot read {props.forum.name}: paste a thread’s link to have it answered, and the link to what you posted.
-    </p>
-  )
+  return <p className="text-sm">Stepradar cannot read {props.forum.name}, so it finds no threads to answer there.</p>
 }
 
 /** A refusal from the backend, in a polite live region that stays mounted. */

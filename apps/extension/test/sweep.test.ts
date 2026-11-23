@@ -76,7 +76,7 @@ describe('readSubreddit', () => {
 describe('readThread', () => {
   const ASK = { externalId: 't3_a', url: 'https://www.reddit.com/r/n8n/comments/a/a_post/?utm_source=share', subreddit: 'n8n', rules: true }
 
-  it('reads a thread found on the web whole on old.reddit, with the rules when asked', async () => {
+  it('reads a thread whole on old.reddit, with the rules when asked', async () => {
     const post = listed('a', 1)
     const chrome = browser({
       'https://old.reddit.com/r/n8n/comments/a/a_post/': thread(post),

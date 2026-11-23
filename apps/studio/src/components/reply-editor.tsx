@@ -47,10 +47,10 @@ export function answering(thread: ReplyRow['thread'], platform: Platform): strin
 /**
  * The thread a reply answers, quoted: who wrote it and its reach, where it
  * came from, when it was posted, and a link to it on its platform; what
- * nothing read (a pasted thread's author or time) is left out, and so is a
+ * nothing read (a thread's author or time) is left out, and so is a
  * reach of nothing. Its text is clamped to four lines with Show the whole
  * thread, so the draft under it stays in view; a title that only repeats the
- * text's start (a pasted thread or a comment, titled by their first words) is
+ * text's start (a comment, titled by its first words) is
  * left out.
  */
 export function ThreadQuote(props: { reply: Pick<ReplyRow, 'thread' | 'origin'>; platform: Platform }) {
@@ -107,7 +107,7 @@ const COUNTER_NEAR = 0.8
  * Open thread and Copy (each stamps when the draft was opened), the link to it
  * once posted, I posted it, which records the words as they stand (ADR 0004),
  * and Skip, which asks why (what the classifier learns from, ADR 0008) on a
- * found or pasted thread and passes on it after a few seconds that Undo can
+ * found thread and passes on it after a few seconds that Undo can
  * take back.
  * The operator's edits are kept in the browser until the draft goes out or is
  * passed on. When the card leaves the list, focus moves to the card next to
@@ -359,11 +359,11 @@ function PostToReddit(props: {
 }
 
 /**
- * Why the operator passes on a found or pasted thread: one press each, the
+ * Why the operator passes on a found thread: one press each, the
  * first focused, and Keep it to close the question. Not a customer teaches
  * the classifier; the others only say why.
  */
-export function SkipWhyPicker(props: { question: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
+function SkipWhyPicker(props: { question: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
   const id = React.useId()
   return (
     <div role="group" aria-labelledby={id} className="flex flex-wrap items-center gap-2">

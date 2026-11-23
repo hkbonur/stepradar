@@ -111,7 +111,7 @@ export function fieldsWrong(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; ')
 }
 
-/** What the extension is asked to read whole: one thread found elsewhere (the web search), in its subreddit, with the rules when `rules`. */
+/** What the extension is asked to read whole: one thread, in its subreddit, with the rules when `rules`. No pass asks it yet; a later one reads the comments under posted replies. */
 export interface ReadThreadAsk {
   externalId: string
   url: string

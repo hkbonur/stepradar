@@ -167,7 +167,7 @@ export default defineSchema({
     .index('by_account_status', ['accountId', 'status'])
     .index('by_account_kind_status', ['accountId', 'kind', 'status']),
 
-  // Replies (shared replies.ts): one row per thread the listener heard or the operator pasted, answered or passed
+  // Replies (shared replies.ts): one row per thread the listener heard, answered or passed
   // on. A written reply waits as a draft until the operator posts it by hand and says so, or presses Submit on Reddit. Never deleted.
   replies: defineTable({
     accountId: v.id('accounts'),
@@ -219,8 +219,6 @@ export default defineSchema({
     fit: heardFitValidator,
     // Why it was dropped, as the classifier's verdict says it (shared `fitVerdict`).
     reason: v.string(),
-    // Read from the web search's title and snippet only, where no reader reads the thread whole (Reddit without its API).
-    snippet: v.boolean(),
     droppedAt: v.number(),
     // Until when the listener leaves it unread (shared `droppedKeepMs`); the next store of the account deletes it after.
     keepUntil: v.number(),

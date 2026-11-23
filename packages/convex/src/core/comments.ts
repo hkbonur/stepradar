@@ -69,7 +69,7 @@ export async function commentWaits(ctx: Reader, accountId: Id<'accounts'>, exter
 }
 
 /** One of the account's comments by the platform's id; null when no poll stored it. */
-export function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<Doc<'comments'> | null> {
+function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<Doc<'comments'> | null> {
   return ctx.db
     .query('comments')
     .withIndex('by_account_external', (q) => q.eq('accountId', accountId).eq('externalId', externalId))

@@ -11,12 +11,11 @@ export function ticksOffByHand(item: { action?: { kind: string } }): boolean {
 }
 
 /**
- * How much an item holds back, by what it asks: a missing key stops a whole
- * path of the listener (the web search, Reddit's reader), a connection stops
- * one account's reading, a page to visit by hand stops nothing. Lower comes
+ * How much an item holds back, by what it asks: a connection stops one
+ * account's reading, a page to visit by hand stops nothing. Lower comes
  * first, then the oldest.
  */
-const CHECKLIST_RANK = { set_provider_key: 0, connect_account: 1, visit: 2, learn_voice: 3 } as const
+const CHECKLIST_RANK = { connect_account: 0, visit: 1, learn_voice: 2 } as const
 
 /** An item done by hand on a platform, with no action, ranks with a page to visit. */
 const BY_HAND_RANK = CHECKLIST_RANK.visit

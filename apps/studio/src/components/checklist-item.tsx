@@ -25,17 +25,11 @@ export function ChecklistCheckbox(props: { item: Item; className: string }) {
   )
 }
 
-/** The item's action: set a key on the Providers page, open a page the operator acts on by hand, connect the account, or learn its voice. */
+/** The item's action: open a page the operator acts on by hand, connect the account, or learn its voice. */
 export function ChecklistAction(props: { item: Item }) {
   const action = props.item.action
   if (action === undefined) return null
   switch (action.kind) {
-    case 'set_provider_key':
-      return (
-        <LinkButton to="/providers" size="sm">
-          Set {action.key}
-        </LinkButton>
-      )
     case 'visit':
       return (
         <ExternalLinkButton href={action.url} size="sm">

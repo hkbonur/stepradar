@@ -2,7 +2,7 @@ import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { askToListen } from './core/listening'
-import { HEARD_FIT, insertAccount, insertPostedReply } from '../test/fixtures'
+import { insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -130,75 +130,5 @@ describe('listening on Reddit through the extension', () => {
     expect(listen?.result).toMatchObject({ read: 2 })
     expect(heard).toBe(2)
     expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
-  })
-})
-
-describe('a Reddit thread the web search found', () => {
-  it('is read whole by the extension, so the writer drafts from it without a paste', async () => {
-    vi.stubEnv('PROVIDERS_MODE', 'real')
-    const t = setup()
-    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'reddit' }))
-    const url = 'https://www.reddit.com/r/nocode/comments/abc123/which_form_tool/'
-    await t.mutation(internal.internal.webSearch.storeFoundMutation, {
-      accountId: account._id,
-      found: [
-        {
-          externalId: 't3_abc123',
-          thread: {
-            url,
-            title: 'Which form tool for agents?',
-            text: 'A snippet…',
-            postedAt: Date.now() - 3_600_000,
-            author: null,
-            reach: null,
-            community: 'nocode',
-          },
-          names: null,
-          fit: HEARD_FIT,
-        },
-      ],
-      mock: false,
-    })
-    const request = await t.run(async (ctx) => ctx.db.query('requests').first())
-    expect(request?.ask).toEqual({ kind: 'read_thread', externalId: 't3_abc123', url, subreddit: 'nocode', rules: true })
-
-    vi.stubEnv('PROVIDERS_MODE', 'mock')
-    const token = await t.action(api.private.extension.createToken, {})
-    const headers = {
-      'Content-Type': 'application/json',
-      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
-      Authorization: `Bearer ${token}`,
-    }
-    const claimed = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
-    const post = {
-      externalId: 't3_abc123',
-      url: 'https://old.reddit.com/r/nocode/comments/abc123/which_form_tool/',
-      title: 'Which form tool for agents?',
-      text: 'My agent needs a customer to fill a form mid-workflow. Tally cannot be sent from inside n8n. What do you use?',
-      author: { handle: 'asker', name: 'asker' },
-      postedAt: Date.now() - 3_600_000,
-      comments: 4,
-      score: 7,
-      community: 'nocode',
-    }
-    const answered = await t.fetch('/extension/answer', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ requestId: claimed.request.id, answer: { post, rules: '1. No spam.' } }),
-    })
-    expect(answered.status).toBe(200)
-    await t.finishAllScheduledFunctions(() => {})
-
-    const { reply, community, jobs } = await t.run(async (ctx) => ({
-      reply: await ctx.db.query('replies').first(),
-      community: await ctx.db.query('communities').first(),
-      jobs: await ctx.db.query('jobs').collect(),
-    }))
-    expect(reply?.thread).toMatchObject({ text: post.text, author: post.author })
-    expect(reply?.operatorAsked).toBe(false)
-    expect(reply?.status).not.toBe('unread')
-    expect(community).toMatchObject({ name: 'nocode', rulesText: '1. No spam.' })
-    expect(jobs.find((job) => job.kind === 'listen')).toMatchObject({ status: 'done' })
-    expect(jobs.some((job) => job.kind === 'write_replies')).toBe(true)
   })
 })

@@ -104,15 +104,10 @@ describe('dropped threads', () => {
       community: null,
     }
     await t.run(async (ctx) => {
-      await storeDropped(
-        ctx,
-        account,
-        [{ externalId: '1', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer', snippet: false }],
-        {
-          now: Date.now(),
-          mock: true,
-        }
-      )
+      await storeDropped(ctx, account, [{ externalId: '1', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
+        now: Date.now(),
+        mock: true,
+      })
     })
     expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, Date.now()))])).toEqual(['1'])
     // On X a found thread is searched for twelve hours; it is remembered a day past that.
@@ -130,7 +125,7 @@ describe('dropped threads', () => {
       const account = await insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' })
       await ctx.db.insert('replies', {
         accountId: account._id,
-        origin: 'pasted',
+        origin: 'search',
         inReplyTo: '328494',
         thread: {
           url: 'https://community.n8n.io/t/x/328494',

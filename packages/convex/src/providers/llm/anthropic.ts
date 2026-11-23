@@ -424,8 +424,6 @@ const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
   mention: 'It mentions you.',
   comment: 'It answers one of your items.',
   search: 'You found it where you take part; its author does not know you yet.',
-  web: 'You found it on the web, where it ranks for what a customer searches; its author does not know you yet, and people still read it.',
-  pasted: 'Your operator found it and wants you to answer it.',
 }
 
 /** Why a search for the sponsor's profile found the thread, so the reply answers the post that says the name. */

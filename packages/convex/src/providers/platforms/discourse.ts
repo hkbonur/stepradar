@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { refusal } from '../../lib/errors'
 import { htmlText } from '../html'
 import { rankFound } from './found'
-import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery, WholeThread } from './types'
+import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
 
 /** What any Discourse forum says of itself to a visitor: its title, and whether it asks visitors to sign in. */
 const basicInfoSchema = z.object({ title: z.string(), login_required: z.boolean() })
@@ -111,13 +111,6 @@ const topicSchema = z.object({
   slug: z.string(),
   category_id: z.number().nullish(),
   post_stream: z.object({ posts: z.array(postSchema) }),
-})
-/** A topic as its own page says it, read for a thread the web search found. */
-const wholeTopicSchema = topicSchema.extend({
-  title: z.string(),
-  posts_count: z.number(),
-  closed: z.boolean().optional(),
-  archived: z.boolean().optional(),
 })
 const postsPageSchema = z.object({ post_stream: z.object({ posts: z.array(postSchema) }) })
 const repliesSchema = z.array(postSchema)
@@ -409,40 +402,6 @@ export function discourseReader(forum: Forum): PlatformReader {
           text: cutShort(htmlText(post.cooked), DISCUSSION_TEXT_MAX),
           accepted: post.accepted_answer === true,
         }))
-    },
-
-    /** The post an id names, whole, with its topic's title and category; null when it is gone or its topic takes no more answers. */
-    async thread(externalId: string): Promise<WholeThread | null> {
-      const item = discourseItemOf(externalId)
-      if (item === null) return null
-      const page = await read(`/t/${item.topicId}.json`)
-      if (page === null) return null
-      const topic = wholeTopicSchema.parse(page)
-      const solved = topic.post_stream.posts.some((post) => post.accepted_answer === true)
-      if (topic.closed === true || topic.archived === true || solved) return null
-      // A topic's page lists its first twenty posts; a later one the web search found is left for the next pass.
-      const post = topic.post_stream.posts.find((candidate) => candidate.post_number === item.postNumber)
-      if (post === undefined || post.hidden === true) return null
-      return {
-        externalId,
-        url: itemUrl(topic.slug, topic.id, post.post_number),
-        title: topic.title,
-        text: cutShort(htmlText(post.cooked), THREAD_TEXT_MAX),
-        postedAt: Date.parse(post.created_at),
-        author: { handle: post.username, name: post.name || post.username },
-        reach: null,
-        community: await categoryName(topic.category_id),
-        comments: topic.posts_count - 1,
-      }
-    },
-
-    // A link names its topic, never its category: the topic says.
-    async community(externalId: string): Promise<string | null> {
-      const item = discourseItemOf(externalId)
-      if (item === null) return null
-      const page = await read(`/t/${item.topicId}.json`)
-      if (page === null) throw refusal(`${forum.name} has no topic ${item.topicId}.`)
-      return categoryName(topicSchema.parse(page).category_id)
     },
   }
 }

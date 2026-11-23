@@ -9,8 +9,6 @@ const crons = cronJobs()
 
 // Listen every hour; the writer drafts within the day's reply budget.
 crons.interval('listen for threads to answer', { hours: 1 }, internal.internal.schedule.listen, {})
-// Once a day: rankings barely move in an hour, and each query costs the operator a search (ADR 0008).
-crons.daily('search the web for threads to answer', { hourUTC: 6, minuteUTC: 20 }, internal.internal.schedule.webSearch, {})
 // Find what the operator posted soon after they post it, so the comments under it are read from the start.
 crons.interval('find what was posted', { minutes: 10 }, internal.internal.schedule.match, {})
 // Read the comments under what went out and the mentions, so a comment is answered and notified within ten minutes.

@@ -14,7 +14,6 @@ interface Waiting {
 /** What waits on the operator, as the session reads it: each list with its ids, and how many there are in all. */
 export interface WaitingToday {
   drafts: { shown: Waiting[]; total: number }
-  unread: { shown: Waiting[]; total: number }
   comments: { shown: Waiting[]; total: number }
   switchers: { shown: Waiting[]; total: number }
   checklist: { total: number; first: string | null }
@@ -38,10 +37,6 @@ export function waitingOf(view: TodayView): WaitingToday {
         id: reply._id,
         line: `${thread(reply, account)}; draft ${quote(reply.text, 200)}`,
       })),
-    },
-    unread: {
-      total: view.unread.total,
-      shown: view.unread.shown.map(({ reply, account }) => ({ id: reply._id, line: `${thread(reply, account)}; ${reply.thread.url}` })),
     },
     comments: {
       total: view.comments.total,
@@ -70,7 +65,6 @@ export function todayText(today: WaitingToday): string {
   }
   const lines = [
     ...list('Drafts waiting for the operator', today.drafts),
-    ...list('Threads found on the web, waiting to be read whole', today.unread),
     ...list('Comments waiting for an answer', today.comments),
     ...list('People stuck with a competitor', today.switchers),
   ]

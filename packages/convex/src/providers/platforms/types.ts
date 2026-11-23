@@ -44,12 +44,6 @@ export interface FoundThread extends ReplyThread {
   topics: string[]
 }
 
-/**
- * A thread read whole by its id, as the web search hands it to the listener
- * (ADR 0008): what a search found, with no reach read.
- */
-export type WholeThread = Omit<FoundThread, 'reach' | 'topics'> & { reach: null }
-
 /** A thread that names the account, heard to be answered. */
 export type HeardMention = HeardThread & { origin: 'mention' }
 
@@ -121,14 +115,6 @@ export interface PlatformReader {
    * nothing already said. Null when the platform no longer shows the thread.
    */
   readonly discussion?: (externalId: string) => Promise<DiscussionPost[] | null>
-  /**
-   * Where a thread was said, by the platform's id, for a pasted link that
-   * does not say: a forum's links name no category. Null where the thread
-   * is in none.
-   */
-  readonly community?: (externalId: string) => Promise<string | null>
-  /** The thread an id names, read whole; null when it is gone or takes no more answers (closed, archived, solved). */
-  readonly thread?: (externalId: string) => Promise<WholeThread | null>
 }
 
 /** Every capability a reader may have, in the order of the contract above. */
@@ -138,7 +124,6 @@ export const READER_CAPABILITIES = [
   'activity',
   'comments',
   'rules',
-  'community',
 ] as const satisfies readonly (keyof PlatformReader)[]
 
 export type ReaderCapability = (typeof READER_CAPABILITIES)[number]
@@ -162,7 +147,6 @@ const CAPABILITY_WORDS: Record<ReaderCapability, string> = {
   activity: "the account's own items",
   comments: 'the comments under a post',
   rules: "a community's rules",
-  community: 'where a thread was said',
 }
 
 /** The refusal for a step the account's platform reader cannot do: "Stepradar cannot read the account's own items on X yet." */

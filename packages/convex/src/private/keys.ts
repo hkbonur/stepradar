@@ -1,7 +1,6 @@
 import { providerKeyProblem } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { mutation } from '../_generated/server'
-import { closeKeyItems } from '../core/checklist'
 import { refusal } from '../lib/errors'
 import { providerKeyValidator } from '../lib/validators'
 
@@ -24,7 +23,6 @@ export const set = mutation({
       .first()
     if (existing === null) await ctx.db.insert('providerKeys', { name: args.name, value, setAt: Date.now() })
     else await ctx.db.patch(existing._id, { value, setAt: Date.now() })
-    await closeKeyItems(ctx, args.name, Date.now())
   },
 })
 

@@ -25,9 +25,6 @@ const COMMENTS_SHOWN = 10
 /** How many reply drafts Today lists; the rest wait on each account's replies page. */
 const DRAFTS_SHOWN = 5
 
-/** How many threads found on the web Today lists for the operator to paste; the rest wait on each account's replies page. */
-const UNREAD_SHOWN = 5
-
 /**
  * Where a waiting comment's answer stands: drafted for the operator to post,
  * being drafted, or not coming from the writer, since the account's replies
@@ -46,7 +43,6 @@ export async function todayView(ctx: Reader, now: number) {
   const accounts = await ctx.db.query('accounts').collect()
   const waiting: { comment: Doc<'comments'>; account: Doc<'accounts'>; answer: Doc<'replies'> | null }[] = []
   const drafts: Doc<'replies'>[] = []
-  const found: Doc<'replies'>[] = []
   for (const account of accounts) {
     const comments = await ctx.db
       .query('comments')
@@ -60,7 +56,6 @@ export async function todayView(ctx: Reader, now: number) {
       waiting.push({ comment, account, answer })
     }
     drafts.push(...(await repliesWithStatus(ctx, account._id, 'draft')))
-    found.push(...(await repliesWithStatus(ctx, account._id, 'unread')))
   }
 
   // Every draft shows once: an answer with its comment, the rest in the list.
@@ -85,14 +80,6 @@ export async function todayView(ctx: Reader, now: number) {
       return { reply, account: accountRefOf(account), rank: draftRank(reply, account.platform, now) }
     })
     .sort((a, b) => b.rank - a.rank)
-  // Found on the web, waiting for the paste (ADR 0008): the likeliest customer first, since such a thread goes cold on nobody's clock.
-  const waitingPaste = replyRowsOf(found, now)
-    .map((reply) => {
-      const account = byId.get(reply.accountId)
-      if (!account) throw new Error(`thread ${reply._id} has no account`)
-      return { reply, account: accountRefOf(account) }
-    })
-    .sort((a, b) => b.reply.fit.score - a.reply.fit.score)
 
   const checklist = await ctx.db
     .query('checklistItems')
@@ -102,7 +89,6 @@ export async function todayView(ctx: Reader, now: number) {
   return {
     comments: { shown: comments.slice(0, COMMENTS_SHOWN), total: comments.length },
     drafts: { shown: ranked.slice(0, DRAFTS_SHOWN), total: ranked.length },
-    unread: { shown: waitingPaste.slice(0, UNREAD_SHOWN), total: waitingPaste.length },
     // The people stuck with a competitor, for the operator to write to (ADR 0007).
     switchers: await waitingSwitchers(ctx),
     // What to do next, by the rules (core/steps.ts), a link away: the comments step is left out, since Today lists them itself.
@@ -116,7 +102,7 @@ export async function todayView(ctx: Reader, now: number) {
 }
 
 /**
- * What the listeners and the web search made of the last day, for Today's
+ * What the listeners made of the last day, for Today's
  * lead, so a day with nothing to answer still says they read: how many found
  * threads they kept and how many they dropped (core/dropped.ts), and whether
  * any account listens at all.

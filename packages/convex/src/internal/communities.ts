@@ -18,7 +18,7 @@ export interface UnreadCommunity {
 /**
  * Reads the rules of the communities among `names` never read, or not within
  * the week, and has the classifier say what they allow; for the listener and
- * for a pasted thread alike. A community whose rules cannot be read is
+ * for a dropped thread the operator drafts alike. A community whose rules cannot be read is
  * returned with the reason, so its threads stay out of this sweep: the
  * writer never answers where it does not know the rules (docs/plan.md, ground
  * rule 3).

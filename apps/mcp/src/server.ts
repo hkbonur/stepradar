@@ -75,8 +75,7 @@ const today = (): Promise<TodayView> => stepradar.query(api.private.today.view, 
 server.registerTool(
   'today',
   {
-    description:
-      'What waits on the operator in Stepradar: drafts, threads found on the web, comments and people stuck with a competitor, each with its id.',
+    description: 'What waits on the operator in Stepradar: drafts, comments and people stuck with a competitor, each with its id.',
   },
   () => answer(async () => todayText(waitingOf(await today())))
 )
@@ -105,16 +104,10 @@ server.registerTool(
   ({ replyId }) =>
     answer(async () => {
       const view = await today()
-      const row = [...view.drafts.shown, ...view.unread.shown].find(({ reply }) => reply._id === replyId)
-      if (!row) return `Reply ${replyId} is not among the drafts and threads Today shows.`
-      const { thread, text, status } = row.reply
-      return [
-        `Thread (${thread.url}):`,
-        thread.title ?? '',
-        thread.text,
-        '',
-        status === 'draft' ? `Draft:\n${text}` : 'No draft yet: it waits to be read whole.',
-      ].join('\n')
+      const row = view.drafts.shown.find(({ reply }) => reply._id === replyId)
+      if (!row) return `Reply ${replyId} is not among the drafts Today shows.`
+      const { thread, text } = row.reply
+      return [`Thread (${thread.url}):`, thread.title ?? '', thread.text, '', `Draft:\n${text}`].join('\n')
     })
 )
 
@@ -151,25 +144,6 @@ server.registerTool(
     answer(async () => {
       await stepradar.mutation(api.private.switchers.letGo, { switcherId: switcherId as Id<'switchers'> })
       return `Let ${switcherId} go.`
-    })
-)
-
-server.registerTool(
-  'paste_thread',
-  {
-    description:
-      "Answer a thread the operator found: its link and its text (and the community's rules, where Stepradar cannot read them). The writer drafts a reply.",
-    inputSchema: { accountId: z.string(), url: z.string(), text: z.string(), rules: z.string().optional() },
-  },
-  ({ accountId, url: link, text, rules }) =>
-    answer(async () => {
-      const replyId = await stepradar.action(api.private.replies.pasteThread, {
-        accountId: accountId as Id<'accounts'>,
-        url: link,
-        text,
-        rules,
-      })
-      return `Pasted as ${replyId}: the writer drafts a reply, which shows on Today.`
     })
 )
 

@@ -29,7 +29,6 @@ export const COMMENT_STATUS_LABELS: Record<CommentStatus, string> = {
  * gone stale lets it go.
  */
 export const COMMENT_STATUS_OF_ANSWER: Record<ReplyStatus, CommentStatus> = {
-  unread: 'new',
   heard: 'new',
   draft: 'new',
   posted: 'answered',

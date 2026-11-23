@@ -58,7 +58,6 @@ describe('platform readers', () => {
       'activity',
       'comments',
       'rules',
-      'community',
     ])
     const zapier = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
     expect(capabilitiesOf(realReader({ platform: 'forum', forum: zapier }, null, {}))).toEqual([])
@@ -82,29 +81,6 @@ describe('platform readers', () => {
     await t.mutation(api.private.replies.listenNow, { accountId: account._id })
     await t.finishAllScheduledFunctions(() => {})
     expect((await t.run((ctx) => ctx.db.query('communities').collect())).map((community) => community.rulesReadAt)).toEqual([readAt])
-  })
-
-  it('drafts a reply to a thread the operator pasted where nothing searches, once', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'ada-lovelace' }))
-    const url = 'https://www.linkedin.com/posts/dana-ruiz_retries-activity-7123456789-abcd'
-    const paste = (link: string) =>
-      t.action(api.private.replies.pasteThread, { accountId: account._id, url: link, text: 'How do you stop retries running twice?' })
-    await paste(url)
-    await t.finishAllScheduledFunctions(() => {})
-    const replies = await t.run((ctx) => ctx.db.query('replies').collect())
-    expect(replies).toMatchObject([
-      {
-        origin: 'pasted',
-        status: 'draft',
-        operatorAsked: true,
-        inReplyTo: 'urn:li:activity:7123456789',
-        // The link names its author; nothing says when it was posted or how far it reaches, so neither is made up.
-        thread: { author: { handle: 'dana-ruiz' }, text: 'How do you stop retries running twice?', postedAt: null, reach: null },
-      },
-    ])
-    await expect(paste(url)).rejects.toThrow('This thread already has a reply; it is on this page.')
-    await expect(paste('https://x.com/dana/status/1840')).rejects.toThrow('That is no link to a thread on LinkedIn.')
   })
 
   it('reads a community once whatever the case of its name', async () => {
@@ -133,39 +109,6 @@ describe('platform readers', () => {
     expect(heard.some((reply) => !reply.inReplyTo.startsWith('mock-reddit-kept-'))).toBe(true)
   })
 
-  it("answers a pasted Reddit thread under the rules the operator pasted while the app's keys are not set, and asks for them without", async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit', handle: 'nora' }))
-    vi.stubEnv('PROVIDERS_MODE', 'real')
-    const url = 'https://www.reddit.com/r/n8n/comments/1abcde/form_webhook_runs_twice/'
-    const text = 'My form webhook runs twice. How do you dedupe it?'
-    await expect(t.action(api.private.replies.pasteThread, { accountId: account._id, url, text })).rejects.toThrow(
-      'Stepradar could not read the rules of r/n8n: The Reddit app ID is not set. Add it on the Providers page. Paste them with the thread instead.'
-    )
-    await expect(t.action(api.private.replies.pasteThread, { accountId: account._id, url, text, rules: '  ' })).rejects.toThrow(
-      'Paste the community’s rules, or leave the field empty.'
-    )
-    const rules = '1. No self-promotion outside the weekly thread.'
-    await t.action(api.private.replies.pasteThread, { accountId: account._id, url, text, rules })
-    expect(await t.run((ctx) => ctx.db.query('communities').collect())).toMatchObject([{ name: 'n8n', rulesText: rules }])
-    expect(await t.run((ctx) => ctx.db.query('replies').collect())).toMatchObject([
-      { origin: 'pasted', inReplyTo: 't3_1abcde', thread: { community: 'n8n' } },
-    ])
-  })
-
-  it('refuses rules pasted with a thread that names no community', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'ada-lovelace' }))
-    await expect(
-      t.action(api.private.replies.pasteThread, {
-        accountId: account._id,
-        url: 'https://www.linkedin.com/posts/dana-ruiz_retries-activity-7123456789-abcd',
-        text: 'Retries?',
-        rules: 'Be kind.',
-      })
-    ).rejects.toThrow('This thread names no community, so it takes no rules.')
-  })
-
   it('answers nothing in a community whose rules it cannot read, and says so', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora' }))
@@ -173,12 +116,5 @@ describe('platform readers', () => {
     const outcome = await t.action(internal.internal.replies.listen, { accountId: account._id })
     expect(outcome).toMatchObject({ rulesUnread: [{ name: 'Hacker News', error: 'the model is down' }] })
     expect(await t.run((ctx) => ctx.db.query('replies').collect())).toEqual([])
-    await expect(
-      t.action(api.private.replies.pasteThread, {
-        accountId: account._id,
-        url: 'https://news.ycombinator.com/item?id=41000000',
-        text: 'Retries?',
-      })
-    ).rejects.toThrow('Stepradar could not read the rules of Hacker News: the model is down')
   })
 })

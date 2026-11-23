@@ -7,8 +7,6 @@ import {
   fitVerdict,
   foundByListener,
   type ClassifierExample,
-  PROVIDER_KEY_LABELS,
-  webSiteOf,
   namesSponsor,
   profileSearchTerms,
   repliesLeft,
@@ -38,7 +36,6 @@ import {
   type HeardOutcome,
   type WrittenReply,
   ruledHeard,
-  storePasted,
   classifierExamples,
 } from '../core/replies'
 import { accountBriefOf, voiceBriefOf } from '../core/accounts'
@@ -46,17 +43,10 @@ import { workspaceOf } from '../core/workspace'
 import { queueCustomerNotification, queueRisingNotification } from '../core/notifications'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
-import {
-  droppedReadValidator,
-  heardFitValidator,
-  heardThreadValidator,
-  stuckWithValidator,
-  threadLinkValidator,
-  writtenReplyValidator,
-} from '../lib/validators'
+import { droppedReadValidator, heardFitValidator, heardThreadValidator, stuckWithValidator, writtenReplyValidator } from '../lib/validators'
 import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
 import { storeSwitchers } from '../core/switchers'
-import { cannotRead, readerKeys, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
+import { cannotRead, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
 import { llmProvider, type PostedLately, type ReplyBrief, type ReplyDraft } from '../providers/llm'
 import type { LlmProvider } from '../providers/llm/types'
@@ -120,10 +110,6 @@ export const listen = internalAction({
     const { account, workspace, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    // Without its app's keys a platform's search cannot run; where the web search looks, it finds the threads instead (ADR 0008).
-    const missing = providersMode() === 'real' ? readerKeys(account.platform).filter((key) => keys[key] === undefined) : []
-    if (missing.length > 0 && webSiteOf(placeOf(account)) !== null)
-      return { skipped: `${missing.map((key) => PROVIDER_KEY_LABELS[key]).join(', ')} not set: the daily web search finds its threads` }
     const reader = actionReader(ctx, account, connection, keys)
     const search = reader.search
     if (!search) throw refusal(cannotRead(placeOf(account), 'search'))
@@ -211,7 +197,7 @@ export async function judgeAndStore(
 function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
   const { origin, externalId, comments: _comments, names, ...thread } = post
   if (!foundByListener(origin)) return []
-  return [{ externalId, origin, thread, ...(names === undefined ? {} : { names }), fit, reason, snippet: false }]
+  return [{ externalId, origin, thread, ...(names === undefined ? {} : { names }), fit, reason }]
 }
 
 /** A dropped thread the operator wants a reply to (core/dropped.ts `droppedOf`). */
@@ -275,8 +261,7 @@ export const storeHeardMutation = internalMutation({
     await storeDropped(ctx, account, args.dropped, { now, mock: args.mock })
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
     if (outcome.rising !== null) await queueRisingNotification(ctx, account, outcome.rising, { now, mock: args.mock })
-    if (outcome.customer !== null)
-      await queueCustomerNotification(ctx, account, outcome.customer, { now, mock: args.mock, waits: 'writing' })
+    if (outcome.customer !== null) await queueCustomerNotification(ctx, account, outcome.customer, { now, mock: args.mock })
     return outcome
   },
 })
@@ -295,7 +280,7 @@ interface WritingContext {
   posted: PostedLately
   /**
    * The heard threads to write, at most REPLY_WRITES_PER_RUN: the ones the
-   * operator asked for (pasted, or asked for again) and the answers to comments and mentions first and
+   * operator asked for (a dropped thread, or one asked for again) and the answers to comments and mentions first and
    * outside the budget (shared `answersFirst`), then the others by rank (shared `draftRank`),
    * within what is left of today's reply budget. The rest wait for tomorrow's
    * budget, or go stale.
@@ -502,13 +487,4 @@ async function judged(
 export const storeWrittenMutation = internalMutation({
   args: { replyId: v.id('replies'), written: writtenReplyValidator },
   handler: async (ctx, args) => storeWritten(ctx, args.replyId, args.written, Date.now()),
-})
-
-export const storePastedMutation = internalMutation({
-  args: { accountId: v.id('accounts'), link: threadLinkValidator, text: v.string(), fit: heardFitValidator },
-  handler: async (ctx, args): Promise<Id<'replies'>> => {
-    const account = await ctx.db.get(args.accountId)
-    if (!account) throw new Error(`account ${args.accountId} not found`)
-    return storePasted(ctx, account, { link: args.link, text: args.text, fit: args.fit }, Date.now())
-  },
 })

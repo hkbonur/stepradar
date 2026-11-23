@@ -40,9 +40,8 @@ export async function readSubreddit(
 }
 
 /**
- * A thread found elsewhere (the web search), read whole on old.reddit
- * whatever host its link names; no post when Reddit no longer shows it, and
- * the subreddit's rules when asked.
+ * One thread, read whole on old.reddit whatever host its link names; no
+ * post when Reddit no longer shows it, and the subreddit's rules when asked.
  */
 export async function readThread(
   ask: ReadThreadAsk,

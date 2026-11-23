@@ -24,7 +24,7 @@ function ChecklistPage() {
   const groups = [...new Set(open.map((item) => item.accountId))].map((accountId) => open.filter((item) => item.accountId === accountId))
   return (
     <>
-      <PageHeader title="Checklist" lead="What only you can do: connections, keys, steps on a platform, links to paste." />
+      <PageHeader title="Checklist" lead="What only you can do: connections, steps on a platform." />
       {!items && <Skeleton className="h-40 rounded-xl" />}
       {items && open.length === 0 && (
         <Empty>Nothing waits on you. The agents add an item here when they need a key or a step only you can take.</Empty>

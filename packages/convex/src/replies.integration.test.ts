@@ -321,23 +321,6 @@ describe('engagement on X', () => {
     expect((await view(t, account)).posted).toMatchObject([{ _id: asked._id, status: 'posted' }])
   })
 
-  it('writes the thread the operator pasted first, whatever is left of the day’s budget', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
-    await setBudget(t, account, 1)
-    await listenNow(t, account)
-    expect((await view(t, account)).waiting).toHaveLength(1)
-
-    const url = 'https://x.com/dana/status/1840000000000000001'
-    await t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'How do you stop retries running twice?' })
-    await t.finishAllScheduledFunctions(() => {})
-    const page = await view(t, account)
-    // It waits first, ahead of the drafts that reach more.
-    expect(page.waiting).toHaveLength(2)
-    expect(page.waiting[0]).toMatchObject({ origin: 'pasted', status: 'draft', inReplyTo: '1840000000000000001', thread: { reach: null } })
-    expect(page.beingWritten.length).toBeGreaterThan(0)
-  })
-
   it("tells the writer the name a thread was found by, a competitor's as one, and lets it name the sponsor only where the dial has room", async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx))
@@ -367,30 +350,6 @@ describe('engagement on X', () => {
     expect(by('Just use Tally')).toMatchObject({ names: { term: 'Tally', competitor: true }, mayNameSponsor: true })
     expect(by('Which client intake form')).toMatchObject({ names: { term: 'client intake form', competitor: false } })
     expect(by('How do you keep a webhook')).toMatchObject({ names: null })
-  })
-
-  it('writes a thread the account passed on again when the operator picks it, with the thread as it reads now', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
-    const url = 'https://x.com/dana/status/41'
-    const first = await t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'How do you dedupe a webhook?' })
-    await t.finishAllScheduledFunctions(() => {})
-    await t.mutation(api.private.replies.skip, { replyId: first })
-    // Waiting or posted, a thread takes no second reply; passed on, it is asked for again.
-    const again = await t.action(api.private.replies.pasteThread, {
-      accountId: account._id,
-      url,
-      text: 'How do you dedupe a webhook? Edit: on retries.',
-    })
-    expect(again).toBe(first)
-    await t.finishAllScheduledFunctions(() => {})
-    const page = await view(t, account)
-    expect(page.waiting.map((reply) => [reply._id, reply.thread.text, reply.operatorAsked])).toEqual([
-      [first, 'How do you dedupe a webhook? Edit: on retries.', true],
-    ])
-    await expect(t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'Once more' })).rejects.toThrow(
-      'This thread already has a reply; it is on this page.'
-    )
   })
 
   it('keeps the sponsor within the dial over the drafts of one sweep and the drafts that wait', async () => {

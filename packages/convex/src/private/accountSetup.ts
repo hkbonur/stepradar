@@ -89,7 +89,7 @@ function identityOf(args: Infer<typeof identityValidator>): AccountIdentity {
 /**
  * The forum at the address the operator gives (any of its pages will do):
  * its origin, its name, and whether Stepradar reads it or the operator
- * pastes its links by hand (providers/platforms `forumAt`).
+ * reads it by hand (providers/platforms `forumAt`).
  */
 export const checkForum = action({
   args: { address: v.string() },

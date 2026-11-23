@@ -10,8 +10,6 @@ import {
   REPLY_FRESH_MS,
   FORUM_SEARCH_FRESH_MS,
   heardVerdict,
-  snippetVerdict,
-  UNREAD_WAIT_MS,
   namesSponsor,
   replyProblems,
   replyRuleCovers,
@@ -21,14 +19,6 @@ import {
 } from './replies'
 
 const NOW = Date.UTC(2026, 9, 13, 12)
-const HEARD_FIT_FOR_SNIPPETS = {
-  relevant: true,
-  intent: 'question' as const,
-  replyWorthy: true,
-  score: 0.8,
-  confidence: 0.7,
-  reason: 'asks for a tool',
-}
 const HOUR = 3_600_000
 
 function heard(overrides: Partial<HeardThread> = {}): HeardThread {
@@ -159,35 +149,17 @@ describe('a post that offers or seeks work', () => {
     }
   })
 
-  it('keeps a customer who asks for help, and a pasted post whatever it says', () => {
+  it('keeps a customer who asks for help, and a mention whatever it says', () => {
     expect(heardVerdict(heard({ text: 'Looking for a Typeform alternative that chases clients for documents' }), CONTEXT)).toEqual({
       kind: 'keep',
     })
-    expect(heardVerdict(heard({ origin: 'pasted', text: '[For Hire] forms expert' }), CONTEXT)).toEqual({ kind: 'keep' })
-  })
-})
-
-describe('a thread read from its snippet', () => {
-  const thread = {
-    title: 'Typeform alternative for client intake?',
-    text: 'We need reminders and file uploads.',
-    community: 'smallbusiness',
-  }
-
-  it('keeps a customer as a found thread is kept, and drops a job post or a thread that asks for nothing', () => {
-    expect(snippetVerdict(thread, { ...HEARD_FIT_FOR_SNIPPETS, intent: 'recommendation' }, 'Formstep')).toEqual({ kind: 'keep' })
-    expect(snippetVerdict({ ...thread, title: '[For Hire] forms expert' }, HEARD_FIT_FOR_SNIPPETS, 'Formstep')).toEqual({
-      kind: 'drop',
-      reason: 'offers or seeks work, not a tool',
-    })
-    expect(snippetVerdict(thread, { ...HEARD_FIT_FOR_SNIPPETS, intent: 'discussion' }, 'Formstep').kind).toBe('drop')
+    expect(heardVerdict(heard({ origin: 'mention', text: '[For Hire] forms expert' }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 })
 
 describe('reach and freshness beyond X', () => {
-  it('drops no Reddit thread for its score, and answers a pasted thread however old it is', () => {
+  it('drops no Reddit thread for its score', () => {
     expect(heardVerdict(heard({ reach: 3 }), { ...CONTEXT, platform: 'reddit' })).toEqual({ kind: 'keep' })
-    expect(heardVerdict(heard({ origin: 'pasted', postedAt: NOW - 30 * 24 * HOUR }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 })
 
@@ -206,14 +178,10 @@ describe('a draft that waits', () => {
     expect(staleAt({ ...written, openedAt: NOW }, 'reddit')).toBe(NOW + OPENED_DRAFT_STALE_MS)
   })
 
-  it('lets a thread found on the web wait for the paste three days after it was heard', () => {
-    expect(staleAt({ ...written, status: 'unread', origin: 'web', writtenAt: undefined }, 'reddit')).toBe(NOW - 2 * HOUR + UNREAD_WAIT_MS)
-  })
-
-  it('keeps a forum topic draft while the topic still takes answers, and a pasted one a day', () => {
+  it('keeps a forum topic draft while the topic still takes answers, and one with no posting time a day', () => {
     expect(staleAt(written, 'forum')).toBe(NOW - 3 * HOUR + FORUM_SEARCH_FRESH_MS)
     expect(staleAt({ ...written, thread: { postedAt: NOW - 70 * HOUR } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
-    expect(staleAt({ ...written, origin: 'pasted', thread: { postedAt: null } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, thread: { postedAt: null } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
   })
 
   it('asks for its link two days after the operator opened it, while it waits', () => {
@@ -227,11 +195,11 @@ describe('a draft that waits', () => {
 describe('Today', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
 
-  it('ranks a draft by its fit, weighed by the freshness left in its thread, and a pasted one by its fit alone', () => {
+  it('ranks a draft by its fit, weighed by the freshness left in its thread, and one with no posting time by its fit alone', () => {
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, 'x', NOW)).toBe(0.8)
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, 'x', NOW)).toBeCloseTo(0.4)
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, 'x', NOW)).toBe(0)
-    expect(draftRank({ origin: 'pasted', fit, thread: { postedAt: null } }, 'x', NOW)).toBe(0.8)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, 'x', NOW)).toBe(0.8)
     // A forum topic keeps its freshness for days.
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - FORUM_SEARCH_FRESH_MS / 2 } }, 'forum', NOW)).toBeCloseTo(0.4)
   })

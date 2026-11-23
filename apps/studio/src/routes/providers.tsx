@@ -45,8 +45,8 @@ function ProvidersPage() {
                 environment. An adapter without its key fails loudly instead of pretending.
               </p>
               <p className="mt-1.5">
-                The researcher searches every platform whose platform reader can, and the web through the web search. Comments come from
-                each account's items through its platform reader. What a platform reader cannot do is a step you take by hand.
+                The researcher searches every platform whose platform reader can. Comments come from each account's items through its
+                platform reader. What a platform reader cannot do is a step you take by hand.
               </p>
             </Collapsible>
           }

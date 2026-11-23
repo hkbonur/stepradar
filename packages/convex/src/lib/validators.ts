@@ -66,18 +66,9 @@ export const memoryKindValidator = literals(MEMORY_KINDS)
 export const memoryStatusValidator = literals(MEMORY_STATUSES)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
 /** Where a found thread came from (shared `FoundOrigin`). */
-export const foundOriginValidator = v.union(v.literal('search'), v.literal('web'))
+export const foundOriginValidator = v.literal('search')
 export const skipWhyValidator = literals(SKIP_WHYS)
 export const selfPromotionValidator = literals(SELF_PROMOTION)
-
-/** A link to a thread the operator pasted, as the paste action read it (shared `ThreadLink`). */
-export const threadLinkValidator = v.object({
-  kind: v.literal('link'),
-  url: v.string(),
-  externalId: v.string(),
-  author: v.union(v.string(), v.null()),
-  community: v.union(v.string(), v.null()),
-})
 
 /** The classifier's read of a heard post (shared `HeardFit`). */
 export const heardFitValidator = v.object({
@@ -128,7 +119,6 @@ export const droppedReadValidator = v.object({
   names: v.optional(v.string()),
   fit: heardFitValidator,
   reason: v.string(),
-  snippet: v.boolean(),
 })
 
 /** A comment or a mention the comment poll heard (core/comments.ts `HeardComment`). */
@@ -204,12 +194,10 @@ export const accountItemValidator = v.object({
 })
 
 /**
- * What a checklist item's button does: send the operator to the Providers
- * page for a key, link a page the operator reads and acts on by hand (the
+ * What a checklist item's button does: link a page the operator reads and acts on by hand (the
  * studio opens it in a new tab), or connect the item's account.
  */
 export const checklistActionValidator = v.union(
-  v.object({ kind: v.literal('set_provider_key'), key: v.string() }),
   v.object({ kind: v.literal('visit'), url: v.string() }),
   // Connect the item's account to its platform (shared `CONNECTED_PLATFORMS`).
   v.object({ kind: v.literal('connect_account') }),

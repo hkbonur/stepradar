@@ -41,35 +41,12 @@ describe('a forum account', () => {
     )
   })
 
-  it('leaves every step on a forum Stepradar cannot read to the operator, and answers a thread pasted from that forum only', async () => {
+  it('leaves every step on a forum Stepradar cannot read to the operator', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: ZAPIER_FORUM, handle: 'ada' }))
     await expect(t.mutation(api.private.replies.listenNow, { accountId: account._id })).rejects.toThrow(
       cannotRead({ platform: 'forum', forum: ZAPIER_FORUM }, 'search')
     )
-    const paste = (url: string) =>
-      t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'How do I send a form to one customer from a Zap?' })
-    await expect(paste('https://community.n8n.io/t/webhook-retries/296315')).rejects.toThrow(
-      'That is no link to a thread on Zapier Community.'
-    )
-    await paste('https://community.zapier.com/how-do-i-3/send-a-form-to-one-customer-41')
-    await t.finishAllScheduledFunctions(() => {})
-    expect(await t.run((ctx) => ctx.db.query('replies').collect())).toMatchObject([
-      { origin: 'pasted', status: 'draft', inReplyTo: '/how-do-i-3/send-a-form-to-one-customer-41' },
-    ])
-  })
-
-  it('drafts a reply to a topic pasted from a Discourse forum under the rules of its category, which the link does not name', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
-    await t.action(api.private.replies.pasteThread, {
-      accountId: account._id,
-      url: 'https://community.n8n.io/t/form-webhook-runs-twice/41',
-      text: 'My form webhook runs twice. Which tool do you use?',
-    })
-    expect(await t.run((ctx) => ctx.db.query('replies').collect())).toMatchObject([{ inReplyTo: '41', thread: { community: 'Questions' } }])
-    // The mock forum's guidelines forbid advertising, so the category is read as one where the sponsor is not named.
-    expect(await t.run((ctx) => ctx.db.query('communities').collect())).toMatchObject([{ name: 'Questions', selfPromotion: 'forbidden' }])
   })
 
   it("finds the operator's reply to a topic posted under a later post of it, and reads the comments under it", async () => {

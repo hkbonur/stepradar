@@ -78,7 +78,6 @@ export function actionReader(
     comments: guard(reader.comments),
     rules: guard(reader.rules),
     discussion: guard(reader.discussion),
-    community: guard(reader.community),
   }
 }
 

@@ -10,7 +10,6 @@ import { ChecklistAction, ChecklistCheckbox } from '@/components/checklist-item'
 import { AccountFrame } from '@/components/account-frame'
 import { AccountSettings, ProfileCard } from '@/components/account-profile'
 import { DeleteAccount } from '@/components/delete-account'
-import { FinderCard } from '@/components/finder-card'
 import { SubredditsCard } from '@/components/subreddits-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { JobList, failedJobs } from '@/components/job-list'
@@ -86,7 +85,6 @@ function Overview(props: { data: AccountData }) {
         <WaitsOnYou account={account} waiting={data.waiting} />
         <SubredditsCard account={account} />
         <CommunitiesCard account={account} communities={data.communities} />
-        <FinderCard accountId={account._id} />
       </div>
       <div className="min-w-0 space-y-6">
         <AtAGlance account={account} replies={data.replies} listening={data.listening} />

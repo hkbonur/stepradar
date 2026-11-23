@@ -10,7 +10,6 @@ import {
   type HeardThread,
   risingRead,
   type RisingRead,
-  type ThreadLink,
   type HeardVerdict,
   type ReplyStatus,
   draftRank,
@@ -28,7 +27,6 @@ import {
   type PlatformPlace,
   CLASSIFIER_EXAMPLES_PER_VERDICT,
   type ClassifierExample,
-  type ReplyThread,
   foundByListener,
   customerAsk,
   CLASSIFIER_EXAMPLE_TEXT_MAX,
@@ -42,7 +40,7 @@ import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import { dayKey, instantAt } from './dates'
 import { replyBudget } from './budget'
-import { commentOf, commentWaits, followAnswer } from './comments'
+import { commentWaits, followAnswer } from './comments'
 import { workspaceOf } from './workspace'
 import { droppedIds, droppedView } from './dropped'
 
@@ -79,8 +77,6 @@ type ReplyEvent =
   | { type: 'matched'; item: AccountItem; editShare: number | null }
   | { type: 'skipped'; why: SkipWhy | undefined }
   | { type: 'asked' }
-  | { type: 'pasted'; text: string; fit: HeardFit; thread: ReplyThread; at: number }
-  | { type: 'read'; thread: ReplyThread; fit: HeardFit; at: number }
 
 function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
   switch (event.type) {
@@ -101,11 +97,6 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
       }
     case 'asked':
       return { operatorAsked: true, skipReason: undefined, skipWhy: undefined, text: '', judgeNote: undefined }
-    case 'pasted':
-      // The operator chose it by pasting it, so it is written first and may answer about the sponsor where it asks.
-      return { thread: { ...event.thread, text: event.text }, fit: event.fit, operatorAsked: true, heardAt: event.at }
-    case 'read':
-      return { thread: event.thread, fit: event.fit, heardAt: event.at }
   }
 }
 
@@ -135,7 +126,7 @@ async function replyOf(ctx: Reader, replyId: Id<'replies'>): Promise<Doc<'replie
 }
 
 /** How many found posts one sweep keeps, the ones with the most reach first, so drafts never pile up past a day's budget. */
-export const REPLY_SEARCH_PER_SWEEP = 3
+const REPLY_SEARCH_PER_SWEEP = 3
 
 /** How many heard posts one write_replies job writes. */
 export const REPLY_WRITES_PER_RUN = 10
@@ -175,7 +166,7 @@ export interface CustomerThread {
 }
 
 /** A kept found thread that asks for what the sponsor does (shared `customerAsk`), with its score and why. */
-export interface CustomerCandidate {
+interface CustomerCandidate {
   replyId: Id<'replies'>
   thread: { title: string | null; text: string; community: string | null }
   score: number
@@ -183,7 +174,7 @@ export interface CustomerCandidate {
 }
 
 /** The likeliest customer among the kept threads that ask, as the push names it; null with none. */
-export function likeliestCustomer(customers: CustomerCandidate[]): CustomerThread | null {
+function likeliestCustomer(customers: CustomerCandidate[]): CustomerThread | null {
   const [likeliest] = [...customers].sort((a, b) => b.score - a.score)
   if (likeliest === undefined) return null
   const { replyId, thread, why } = likeliest
@@ -246,10 +237,9 @@ function closesTopic(reply: Doc<'replies'>): boolean {
 /**
  * The found threads among the ids the account read before, which no pass
  * reads again: the ones it dropped and still remembers (core/dropped.ts), and
- * the ones with a reply in their thread (`threadHasReply`). The listener and
- * the web search ask the same.
+ * the ones with a reply in their thread (`threadHasReply`).
  */
-export async function readBefore(ctx: Reader, account: Doc<'accounts'>, externalIds: readonly string[], now: number): Promise<Set<string>> {
+async function readBefore(ctx: Reader, account: Doc<'accounts'>, externalIds: readonly string[], now: number): Promise<Set<string>> {
   const dropped = await droppedIds(ctx, account._id, now)
   const read = new Set<string>()
   for (const externalId of externalIds)
@@ -383,9 +373,9 @@ async function storeJudged(
  * Drafts, and heard posts the budget left unwritten, past their time (shared
  * `staleAt`) are passed on: the conversation moved on.
  */
-export async function skipStale(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
+async function skipStale(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
   let stale = 0
-  for (const status of ['unread', 'heard', 'draft'] as const) {
+  for (const status of ['heard', 'draft'] as const) {
     for (const reply of await repliesWithStatus(ctx, account._id, status)) {
       if (now <= staleAt(reply, account.platform)) continue
       await moveReply(ctx, reply, { type: 'stale' })
@@ -538,28 +528,6 @@ export async function classifierExamples(ctx: Reader, accountId: Id<'accounts'>)
 }
 
 /**
- * A thread found on the web that waited for a paste, read whole by the
- * extension instead (ADR 0009): its reply goes to the writer with the whole
- * text and its author. A reply that no longer waits (pasted, gone stale) is
- * left as it is. Says whether it moved.
- */
-export async function hearRead(
-  ctx: MutationCtx,
-  accountId: Id<'accounts'>,
-  read: { externalId: string; thread: ReplyThread; fit: HeardFit },
-  now: number
-): Promise<boolean> {
-  const reply = await ctx.db
-    .query('replies')
-    .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', read.externalId))
-    .first()
-  if (reply?.status !== 'unread') return false
-  await moveReply(ctx, reply, { type: 'read', thread: read.thread, fit: read.fit, at: now })
-  await enqueueJob(ctx, { kind: 'write_replies', accountId })
-  return true
-}
-
-/**
  * The operator asks for a reply to a post the account passed on: the writer
  * writes one whatever the rules say, it may answer about the sponsor, and it
  * waits as a draft for the operator to post.
@@ -606,68 +574,9 @@ export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: nu
         Number(b.operatorAsked) - Number(a.operatorAsked) || draftRank(b, account.platform, now) - draftRank(a, account.platform, now)
     ),
     beingWritten: await of('heard'),
-    // Found on the web, waiting for the operator's paste (ADR 0008): the likeliest customer first.
-    unread: (await of('unread')).sort((a, b) => b.fit.score - a.fit.score),
     posted: by(replyRowsOf(await postedReplies(ctx, account._id), now), wentOutAt).slice(0, HISTORY_ROWS),
     skipped: by(await of('skipped'), (reply) => reply.writtenAt ?? reply.heardAt).slice(0, HISTORY_ROWS),
     // What the classifier read and kept no reply for, with why (core/dropped.ts): the operator can draft one anyway.
     dropped: await droppedView(ctx, account._id),
   }
-}
-
-/**
- * A thread the operator pasted, where no reader hears it: it waits for the
- * writer as a reply the operator asked for, with the classifier's read kept
- * though never used to drop it. A thread already answered or pasted is
- * refused.
- */
-export async function storePasted(
-  ctx: MutationCtx,
-  account: Doc<'accounts'>,
-  pasted: { link: Extract<ThreadLink, { kind: 'link' }>; text: string; fit: HeardFit },
-  now: number
-): Promise<Id<'replies'>> {
-  const existing = await ctx.db
-    .query('replies')
-    .withIndex('by_account_target', (q) => q.eq('accountId', account._id).eq('inReplyTo', pasted.link.externalId))
-    .first()
-  if (existing?.status === 'unread') {
-    // A thread the web search found, pasted now: the writer drafts from its whole text.
-    await moveReply(ctx, existing, { type: 'pasted', text: pasted.text, fit: pasted.fit, thread: existing.thread, at: now })
-    await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
-    return existing._id
-  }
-  if (existing) {
-    if (existing.status !== 'skipped') throw refusal('This thread already has a reply; it is on this page.')
-    // A thread the account passed on or let go stale, picked now: asked for again, with the thread as it reads now.
-    await ctx.db.patch(existing._id, { thread: { ...existing.thread, text: pasted.text }, fit: pasted.fit, heardAt: now })
-    await askForReply(ctx, existing._id)
-    return existing._id
-  }
-  // A comment under the account's own item, picked after it was let go: the answer is the comment's again, so Today lists
-  // it with its comment, and the comment waits until the answer goes out or is passed on.
-  const comment = await commentOf(ctx, account._id, pasted.link.externalId)
-  const replyId = await ctx.db.insert('replies', {
-    accountId: account._id,
-    origin: comment === null ? 'pasted' : 'comment',
-    inReplyTo: pasted.link.externalId,
-    thread: {
-      url: pasted.link.url,
-      title: null,
-      text: pasted.text,
-      postedAt: null,
-      author: pasted.link.author === null ? null : { handle: pasted.link.author, name: pasted.link.author },
-      reach: null,
-      community: pasted.link.community,
-    },
-    fit: pasted.fit,
-    status: 'heard',
-    text: '',
-    operatorAsked: true,
-    heardAt: now,
-    mock: false,
-  })
-  if (comment !== null) await followAnswer(ctx, account._id, comment.externalId, 'heard')
-  await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
-  return replyId
 }

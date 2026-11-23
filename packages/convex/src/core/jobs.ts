@@ -35,17 +35,11 @@ export type JobOutcome = { kind: 'did'; line: string } | { kind: 'skipped'; why:
 
 const skippedSchema = z.object({ skipped: z.string() })
 const heardSchema = z.object({ read: z.number(), kept: z.number(), switchers: z.number().optional() })
-const webSchema = z.object({
-  asked: z.number(),
-  found: z.number(),
-  whole: z.object({ kept: z.number() }).optional(),
-  snippets: z.object({ kept: z.number() }).optional(),
-})
 const writtenSchema = z.object({ drafts: z.number(), skipped: z.number() })
 
 /**
  * A finished job's result, read for the operator: what a sweep read and kept,
- * what the web search asked and kept, what the writer drafted, or why the job
+ * what the writer drafted, or why the job
  * did nothing at all (a missing key, replies off), which is not a success.
  */
 export function jobOutcome(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>): JobOutcome {
@@ -58,12 +52,6 @@ export function jobOutcome(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>)
     const { read, kept, switchers = 0 } = heard.data
     const stuck = switchers > 0 ? `, ${switchers} stuck with a competitor` : ''
     return { kind: 'did', line: `read ${read} new ${plural(read, 'thread', 'threads')}, kept ${kept}${stuck}` }
-  }
-  if (job.kind === 'web_search') {
-    const web = webSchema.safeParse(job.result)
-    if (!web.success) return { kind: 'none' }
-    const kept = web.data.whole?.kept ?? web.data.snippets?.kept ?? 0
-    return { kind: 'did', line: `${web.data.asked} searches, ${web.data.found} threads found, kept ${kept}` }
   }
   if (job.kind === 'write_replies') {
     const written = writtenSchema.safeParse(job.result)

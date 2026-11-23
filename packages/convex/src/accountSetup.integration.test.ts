@@ -168,7 +168,6 @@ describe('account setup', () => {
         thread,
         fit: HEARD_FIT,
         reason: 'no customer',
-        snippet: false,
         droppedAt: Date.now(),
         keepUntil: Date.now() + 86_400_000,
         mock: true,

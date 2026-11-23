@@ -7,10 +7,10 @@ import { threadHasReply } from './replies'
 
 /**
  * Dropped threads (CONTEXT.md, "Dropped thread"): the found threads the
- * classifier read and kept no reply for. The listener and the web search
- * remember each one for a while (shared `droppedKeepMs`), so a thread is read
- * and judged once, not every hour; the replies page lists them with why, and
- * the operator can draft a reply anyway.
+ * classifier read and kept no reply for. The listener remembers each one
+ * for a while (shared `droppedKeepMs`), so a thread is read and judged
+ * once, not every hour; the replies page lists them with why, and the
+ * operator can draft a reply anyway.
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -23,7 +23,6 @@ export interface DroppedRead {
   names?: string
   fit: HeardFit
   reason: string
-  snippet: boolean
 }
 
 /** How many forgotten rows one store deletes, so a store stays small however long the account went unread. */
@@ -57,7 +56,7 @@ export async function storeDropped(
     const fields = {
       ...read,
       droppedAt: args.now,
-      keepUntil: args.now + droppedKeepMs(read.origin, account.platform),
+      keepUntil: args.now + droppedKeepMs(account.platform),
       mock: args.mock,
     }
     // A row past its time that this store did not get to is read again like a new one, and kept anew.
@@ -101,11 +100,9 @@ export async function droppedOf(ctx: Reader, droppedId: Id<'droppedThreads'>): P
 
 /**
  * The operator wants a reply to a thread the classifier dropped: it becomes a
- * reply they asked for, written first and outside the day's budget, or one
- * that waits for their paste where only a snippet was read (Reddit without
- * its API), since the writer never drafts from a snippet. The thread keeps
- * where it was found, so the classifier reads it as an example once the
- * operator posts the reply or turns it down.
+ * reply they asked for, written first and outside the day's budget. The
+ * thread keeps where it was found, so the classifier reads it as an example
+ * once the operator posts the reply or turns it down.
  */
 export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedThreads'>, now: number): Promise<Id<'replies'>> {
   const row = await droppedOf(ctx, droppedId)
@@ -119,13 +116,13 @@ export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedT
     thread: row.thread,
     ...(row.names === undefined ? {} : { names: row.names }),
     fit: row.fit,
-    status: row.snippet ? 'unread' : 'heard',
+    status: 'heard',
     text: '',
-    operatorAsked: !row.snippet,
+    operatorAsked: true,
     heardAt: now,
     mock: row.mock,
   })
   await ctx.db.delete(row._id)
-  if (!row.snippet) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
+  await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
   return replyId
 }
