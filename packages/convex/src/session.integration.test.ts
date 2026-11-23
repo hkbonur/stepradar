@@ -4,6 +4,7 @@ import { api } from './_generated/api'
 import type { ActionCtx } from './_generated/server'
 import { chosenModel, sessionModel } from './providers/llm/session'
 import type { ModelAsk } from './providers/llm/model'
+import { MODEL_ASK_WAIT_MS, repliesPerWrite } from './core/model'
 import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -79,5 +80,27 @@ describe('the Claude session as the model', () => {
     const claimed = await claimAsk(t)
     await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"bad","why":"it repeats the thread"}' })
     expect(await asked).toEqual({ verdict: 'bad', why: 'it repeats the thread' })
+  })
+
+  it('drops an ask nobody waits on any more, so the session never answers a step that already failed', async () => {
+    const t = setup()
+    const id = await t.run(async (ctx) =>
+      ctx.db.insert('modelRequests', {
+        purpose: 'write a reply',
+        system: '',
+        prompt: '',
+        schema: '{}',
+        status: { kind: 'queued' },
+        createdAt: Date.now() - MODEL_ASK_WAIT_MS - 1,
+      })
+    )
+    expect(await t.mutation(api.private.model.claim, {})).toBeNull()
+    expect((await t.run(async (ctx) => ctx.db.get(id)))?.status).toMatchObject({ kind: 'failed' })
+  })
+
+  it('has the writer draft one reply a run on the session, which answers each ask in its own time', () => {
+    expect(repliesPerWrite('session', 4)).toBe(1)
+    expect(repliesPerWrite('anthropic', 4)).toBe(4)
+    expect(repliesPerWrite('session', 0)).toBe(0)
   })
 })

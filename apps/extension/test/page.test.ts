@@ -71,16 +71,18 @@ describe('postComment', () => {
       event.preventDefault()
       submitted = (document.querySelector('.commentarea > form.usertext textarea[name="text"]') as HTMLTextAreaElement).value
     })
-    expect(postComment('Pick the one whose forms you understand.')).toEqual({ kind: 'submitted', user: 'stepradar_operator' })
+    expect(postComment('Pick the one whose forms you understand.')).toEqual({ kind: 'submitted', user: 'stepradar_operator', before: [] })
     expect(submitted).toBe('Pick the one whose forms you understand.')
   })
 
-  it('posts nothing where the operator’s comment is there already, and says so', () => {
+  it('posts nothing where the operator’s comment is there already, however Reddit rendered its markdown', () => {
     open('thread.html', THREAD)
-    addOwnComment('Pick the one whose forms you understand.')
-    expect(postComment('Pick the one whose   forms you understand.')).toEqual({
+    addOwnComment(
+      '<p>Try <strong>this</strong>:</p><ul><li>one</li><li>two</li></ul><p>See <a href="https://example.com">the docs</a>.</p>'
+    )
+    expect(postComment('Try **this**:\n\n- one\n- two\n\nSee [the docs](https://example.com).')).toEqual({
       kind: 'already',
-      comment: { permalink: `${THREAD}own1/`, externalId: 't1_own1', text: 'Pick the one whose forms you understand.' },
+      comment: { permalink: `${THREAD}own1/`, externalId: 't1_own1', text: 'Try this: one two See the docs.' },
     })
   })
 
@@ -94,28 +96,32 @@ describe('postComment', () => {
 describe('findComment', () => {
   const THREAD = 'https://old.reddit.com/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/'
 
-  it('finds the comment once Reddit shows it, or the error Reddit shows instead', () => {
+  it('finds the comment once Reddit shows it, by the id that was not there before, or the error Reddit shows instead', () => {
     open('thread.html', THREAD)
-    expect(findComment('stepradar_operator', 'Pick one.')).toEqual({ kind: 'waiting' })
+    expect(findComment('stepradar_operator', [])).toEqual({ kind: 'waiting' })
+    addOwnComment('<p>First.</p><p>Second, <em>rendered</em>.</p>')
+    expect(findComment('stepradar_operator', ['t1_own1'])).toEqual({ kind: 'waiting' })
+    expect(findComment('stepradar_operator', [])).toEqual({
+      kind: 'found',
+      comment: { permalink: `${THREAD}own1/`, externalId: 't1_own1', text: 'First. Second, rendered.' },
+    })
     const limit = document.querySelector('.commentarea > form.usertext .error.RATELIMIT') as HTMLElement
     limit.textContent = 'you are doing that too much. try again in 9 minutes.'
     limit.style.display = ''
-    expect(findComment('stepradar_operator', 'Pick one.')).toEqual({
+    expect(findComment('stepradar_operator', ['t1_own1'])).toEqual({
       kind: 'error',
       message: 'you are doing that too much. try again in 9 minutes.',
     })
-    addOwnComment('Pick one.')
-    expect(findComment('stepradar_operator', 'Pick one.')).toMatchObject({ kind: 'found', comment: { externalId: 't1_own1' } })
   })
 })
 
-/** The operator's own comment, as old.reddit renders one once it is posted. */
-function addOwnComment(text: string): void {
+/** The operator's own comment, as old.reddit renders one once it is posted, its body as rendered HTML. */
+function addOwnComment(html: string): void {
   const thing = document.createElement('div')
   thing.className = 'thing comment'
   thing.dataset.fullname = 't1_own1'
   thing.dataset.author = 'stepradar_operator'
   thing.dataset.permalink = '/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/own1/'
-  thing.innerHTML = `<div class="entry"><form><div class="usertext-body"><div class="md"><p>${text}</p></div></div></form></div>`
+  thing.innerHTML = `<div class="entry"><form><div class="usertext-body"><div class="md">${html}</div></div></form></div>`
   document.querySelector('.commentarea .sitetable')?.prepend(thing)
 }

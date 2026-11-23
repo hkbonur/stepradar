@@ -31,3 +31,6 @@ packages/convex/src/_generated
 # Wrangler
 .wrangler
 
+
+# Where the backend answers, written by `pnpm stepradar` for the Claude Code plugin.
+apps/mcp/plugin/stepradar.json

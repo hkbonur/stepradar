@@ -163,3 +163,20 @@ export const LANGUAGE_MODEL_LABELS: Record<LanguageModel, string> = {
   anthropic: 'Anthropic API key',
   session: 'Your Claude session',
 }
+
+/**
+ * A markdown text as the words Reddit shows once it renders it: no emphasis,
+ * list or heading marks, a link as its text, every run of space one space.
+ * A posted reply is told apart from its draft, and found among a thread's
+ * comments, by these words (ADR 0009, decision 5).
+ */
+export function plainWords(markdown: string): string {
+  return markdown
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(?:[-*+]|\d+[.)]|#{1,6}|>)\s+/gm, '')
+    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+    .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
+    .replace(/`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

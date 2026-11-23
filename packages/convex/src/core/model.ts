@@ -15,6 +15,18 @@ type Reader = { db: QueryCtx['db'] }
 
 const CLAIM_MS = 5 * 60_000
 
+/** How long an action waits on the session for one ask (providers/llm/session.ts); an ask older than that waits for nobody. */
+export const MODEL_ASK_WAIT_MS = 8 * 60_000
+
+/**
+ * How many replies one writer run drafts: all it was given on the key, one on
+ * the session, since a reply takes up to four asks (a draft, its judge, and
+ * once more with the problems named) and an action runs ten minutes at most.
+ */
+export function repliesPerWrite(model: LanguageModel, heard: number): number {
+  return model === 'session' ? Math.min(1, heard) : heard
+}
+
 /** What answers the agents in real mode: absent is the Anthropic key, as before ADR 0009. */
 export async function languageModelOf(ctx: Reader): Promise<LanguageModel> {
   return (await ctx.db.query('workspaces').first())?.languageModel ?? 'anthropic'
@@ -36,10 +48,16 @@ export async function claimModelRequest(ctx: MutationCtx, now: number): Promise<
       .withIndex('by_status', (q) => q.eq('status.kind', kind))
       .collect()
   const abandoned = (await of('claimed')).filter((request) => request.status.kind === 'claimed' && now - request.status.at > CLAIM_MS)
-  const next = [...(await of('queued')), ...abandoned].sort((a, b) => a.createdAt - b.createdAt)[0]
-  if (next === undefined) return null
-  await ctx.db.patch(next._id, { status: { kind: 'claimed', at: now } })
-  return next
+  for (const request of [...(await of('queued')), ...abandoned].sort((a, b) => a.createdAt - b.createdAt)) {
+    // The action that asked gave up on it (or died): an answer now would reach nobody.
+    if (now - request.createdAt > MODEL_ASK_WAIT_MS) {
+      await ctx.db.patch(request._id, { status: { kind: 'failed', at: now, error: 'nobody waits on it any more' } })
+      continue
+    }
+    await ctx.db.patch(request._id, { status: { kind: 'claimed', at: now } })
+    return request
+  }
+  return null
 }
 
 /** The session's answer, as text: the action that asked checks it against its schema. */

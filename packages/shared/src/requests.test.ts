@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkRequestAnswer, subredditName } from './requests'
+import { checkRequestAnswer, plainWords, subredditName } from './requests'
 
 const POST = {
   externalId: 't3_1y3ft7h',
@@ -74,5 +74,14 @@ describe('a reply the extension posted', () => {
     }
     expect(checkRequestAnswer('post_reply', posted)).toEqual({ kind: 'valid', answer: { kind: 'post_reply', ...posted } })
     expect(checkRequestAnswer('post_reply', { ...posted, externalId: 't3_od7k2p1' })).toMatchObject({ kind: 'invalid' })
+  })
+})
+
+describe('plainWords', () => {
+  it('reads a markdown draft as the words Reddit shows once it renders it', () => {
+    const draft = 'Try **this**:\n\n- one\n- two\n\nSee [the docs](https://example.com/docs).\n\n1. `code` too'
+    expect(plainWords(draft)).toBe('Try this: one two See the docs. code too')
+    expect(plainWords('First paragraph.\n\nSecond   one.')).toBe('First paragraph. Second one.')
+    expect(plainWords('Set my_flag to *true*, not __false__.')).toBe('Set my_flag to true, not false.')
   })
 })

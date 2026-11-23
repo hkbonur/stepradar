@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
+import { askExtension, claimNext } from './core/requests'
 import { HEARD_FIT, insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -119,7 +120,8 @@ describe('Submit', () => {
     const reply = await t.run(async (ctx) => ctx.db.get(replyId))
     expect(reply).toMatchObject({
       status: 'posted',
-      text: answer.text,
+      // The reply keeps the operator's approved words; what Reddit shows is said apart, below.
+      text: TEXT,
       posted: { kind: 'linked', url: permalink, externalId: 't1_od7k2p1' },
     })
     expect((await t.query(api.private.posting.states, { accountId: account._id })).posting).toEqual({
@@ -153,5 +155,65 @@ describe('Submit', () => {
     const t = setup()
     const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'hackernews' }))
     expect((await t.query(api.private.posting.states, { accountId: account._id })).submits).toBe(false)
+  })
+
+  it('takes a markdown draft as posted as approved, once Reddit rendered it', async () => {
+    const t = setup()
+    const { account, replyId } = await redditWithDraft(t)
+    const markdown = 'Pick **one**:\n\n- the forms you know\n- the rest later'
+    await t.mutation(api.private.posting.submit, { replyId, text: markdown, key: KEY })
+    const token = await t.action(api.private.extension.createToken, {})
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
+      Authorization: `Bearer ${token}`,
+    }
+    const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
+    const answer = {
+      permalink: `${THREAD_URL}c2/`,
+      externalId: 't1_c2',
+      text: 'Pick one: the forms you know the rest later',
+      already: false,
+    }
+    await t.fetch('/extension/answer', { method: 'POST', headers, body: JSON.stringify({ requestId: request.id, answer }) })
+    expect((await t.query(api.private.posting.states, { accountId: account._id })).posting).toEqual({})
+    expect((await t.run(async (ctx) => ctx.db.get(replyId)))?.text).toBe(markdown)
+  })
+
+  it('posts on a thread only: an answer to a comment is the operator’s to post', async () => {
+    const t = setup()
+    const { account } = await redditWithDraft(t)
+    const answerId = await t.run(async (ctx) => insertDraft(ctx, account, 't1_c9'))
+    await expect(t.mutation(api.private.posting.submit, { replyId: answerId, text: TEXT, key: KEY })).rejects.toThrow(
+      /only a reply to a thread/
+    )
+  })
+
+  it('hands a post out before any read, and never one whose draft no longer waits or that waited half an hour', async () => {
+    const t = setup()
+    const { account, replyId } = await redditWithDraft(t)
+    const now = Date.now()
+    const ids = await t.run(async (ctx) => {
+      const read = await askExtension(
+        ctx,
+        account._id,
+        { kind: 'read_subreddit', subreddit: 'n8n', since: 0, limit: 10, known: [], rules: false },
+        now - 60_000
+      )
+      const skipped = await insertDraft(ctx, account, 't3_skipped')
+      const old = await insertDraft(ctx, account, 't3_old')
+      const ask = (id: string) => ({ kind: 'post_reply' as const, replyId: id, threadUrl: THREAD_URL, subreddit: 'n8n', text: TEXT })
+      const gone = await askExtension(ctx, account._id, ask(skipped), now - 30_000)
+      await ctx.db.patch(skipped, { status: 'skipped' })
+      const stale = await askExtension(ctx, account._id, ask(old), now - 31 * 60_000)
+      const fresh = await askExtension(ctx, account._id, ask(replyId), now - 10_000)
+      return { read, gone, stale, fresh }
+    })
+    const first = await t.run(async (ctx) => claimNext(ctx, now))
+    expect(first?._id).toBe(ids.fresh)
+    expect((await t.run(async (ctx) => claimNext(ctx, now)))?._id).toBe(ids.read)
+    const { gone, stale } = await t.run(async (ctx) => ({ gone: await ctx.db.get(ids.gone), stale: await ctx.db.get(ids.stale) }))
+    expect(gone?.status).toMatchObject({ kind: 'failed', error: expect.stringMatching(/no longer waits/) })
+    expect(stale?.status).toMatchObject({ kind: 'failed', error: expect.stringMatching(/press Post to Reddit again/) })
   })
 })

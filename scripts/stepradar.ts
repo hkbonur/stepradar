@@ -71,28 +71,31 @@ async function main(): Promise<void> {
   if (fresh) step('Making a local backend (no Convex account needed)', 'pnpm', ['exec', 'convex', 'dev', '--once', '--typecheck', 'disable'], { cwd: convexRoot, env: ANONYMOUS })
   const env = readEnvLocal()
   const anonymous = env.CONVEX_DEPLOYMENT?.startsWith('anonymous:') === true
-  step('Building the Chrome extension', 'pnpm', ['--filter', '@stepradar/extension', 'build'])
+  const convexUrl = env.VITE_CONVEX_URL ?? 'http://127.0.0.1:3220'
+  const site = env.VITE_CONVEX_SITE_URL ?? 'http://127.0.0.1:3221'
+  step('Building the Chrome extension', 'pnpm', ['--filter', '@stepradar/extension', 'build'], { env: { VITE_STEPRADAR_SITE_URL: site } })
+  // The plugin reads where the backend answers from this file, copied with it when it is installed.
+  fs.writeFileSync(path.join(repoRoot, 'apps', 'mcp', 'plugin', 'stepradar.json'), `${JSON.stringify({ convexUrl }, null, 2)}\n`)
   step('Building the Claude Code plugin', 'pnpm', ['--filter', '@stepradar/mcp', 'build'])
 
   console.log('\n▸ Running the backend')
   keep('pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], { cwd: convexRoot, env: anonymous ? ANONYMOUS : {} })
-  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers.
-  const convexUrl = env.VITE_CONVEX_URL ?? 'http://127.0.0.1:3220'
   await waitForHttp(`${convexUrl}/version`)
   if (fresh) step('Reading real platforms, not mock data', 'pnpm', ['exec', 'convex', 'env', 'set', 'PROVIDERS_MODE', 'real'], { cwd: convexRoot, env: ANONYMOUS })
 
   console.log('\n▸ Running the studio')
+  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers.
   keep('pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], { cwd: path.join(repoRoot, 'apps', 'studio'), env: env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {} })
 
-  const site = env.VITE_CONVEX_SITE_URL ?? 'http://127.0.0.1:3221'
   console.log(`
 Stepradar runs at http://localhost:${STUDIO_PORT}. Ctrl+C stops it; your data stays.
 
 Left to do by hand, once:
   1. Chrome: chrome://extensions, Developer mode, Load unpacked: ${path.join(repoRoot, 'apps', 'extension', 'dist')}
-     In its options, Stepradar's address is ${site}, and the token comes from the studio's Providers page.
+     In its options, Stepradar's address is ${site} already; the token comes from the studio's Providers page.
   2. Claude Code: claude plugin marketplace add ${repoRoot}
                   claude plugin install stepradar@stepradar
+     (After an update: claude plugin update stepradar@stepradar, so it takes the new build and address.)
      Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's proposals
      first. /stepradar:today goes through what waits. The Providers page switches to an Anthropic key instead.
 `)

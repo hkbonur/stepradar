@@ -114,7 +114,7 @@ function readingWindow(): Tab & { close: () => Promise<void> } {
     },
     read: () => run(readRedditPage),
     post: (text) => run(postComment, text),
-    find: (user, text) => run(findComment, user, text),
+    find: (user, before) => run(findComment, user, before),
     close: async () => {
       if (windowId !== null) await chrome.windows.remove(windowId).catch(() => {})
     },

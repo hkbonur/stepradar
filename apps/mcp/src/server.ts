@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { api } from '@stepradar/convex/_generated/api'
@@ -16,9 +19,22 @@ import { todayText, waitingOf, type TodayView } from './today'
  * instruction to the session.
  */
 
-/** The local backend `pnpm backend:up` runs, unless the plugin's environment names another. */
-const url = process.env.STEPRADAR_CONVEX_URL ?? 'http://127.0.0.1:3220'
-const stepradar = new ConvexHttpClient(url)
+/**
+ * Where Stepradar's backend answers: `pnpm stepradar` writes it next to the
+ * plugin (plugin/stepradar.json) before the plugin is installed;
+ * STEPRADAR_CONVEX_URL names another. Without either, every tool says to run
+ * `pnpm stepradar`, rather than guess an address.
+ */
+function backendUrl(): string | null {
+  if (process.env.STEPRADAR_CONVEX_URL) return process.env.STEPRADAR_CONVEX_URL
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'stepradar.json')
+  if (!fs.existsSync(file)) return null
+  const { convexUrl } = JSON.parse(fs.readFileSync(file, 'utf8')) as { convexUrl?: unknown }
+  return typeof convexUrl === 'string' ? convexUrl : null
+}
+
+const url = backendUrl()
+const stepradar = new ConvexHttpClient(url ?? 'http://127.0.0.1:0')
 const server = new McpServer({ name: 'stepradar', version: '0.1.0' })
 
 type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
@@ -27,6 +43,10 @@ let spoken: Promise<void> | null = null
 
 /** Checks once that the backend speaks this plugin's protocol (shared `STEPRADAR_PROTOCOL`); one older than the other refuses every tool. */
 function sameProtocol(): Promise<void> {
+  if (url === null)
+    return Promise.reject(
+      new Error('This plugin does not know where Stepradar answers: run pnpm stepradar, then install the plugin again.')
+    )
   spoken ??= stepradar.query(api.private.workspace.protocol, {}).then((protocol) => {
     if (protocol !== STEPRADAR_PROTOCOL) {
       spoken = null
