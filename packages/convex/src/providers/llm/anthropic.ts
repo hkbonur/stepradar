@@ -1,5 +1,3 @@
-import Anthropic from '@anthropic-ai/sdk'
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import {
   asksAboutSponsor,
@@ -22,7 +20,7 @@ import {
   type SponsorProfile,
 } from '@stepradar/shared'
 import type { WriterMemory } from '../../core/memory'
-import { requireKey, type ProviderKeys } from '../../core/keys'
+import type { Model } from './model'
 import type {
   AccountBrief,
   AccountItemSample,
@@ -39,7 +37,7 @@ import type {
   VoiceDraft,
 } from './types'
 
-const MODEL = 'claude-opus-5-5'
+export const WRITER_MODEL = 'claude-opus-5-5'
 
 const messageSchema = z.object({ message: z.string() })
 
@@ -78,20 +76,20 @@ const sponsorProfileSchema = z.object({
   searchTerms: z.array(z.string()),
 })
 
-/** The Anthropic client every Claude adapter calls through, the llm here and the classifier, on the operator's key. */
-export function anthropicClient(keys: ProviderKeys): Anthropic {
-  return new Anthropic({ apiKey: requireKey(keys, 'ANTHROPIC_API_KEY') })
-}
-
-/** Claude on the operator's key, read where each call is made, so a missing key fails that step and names the key. */
-export function anthropicLlm(keys: ProviderKeys): LlmProvider {
+/**
+ * Claude, the writer, the judge and the analyst, on whichever transport the
+ * model is (providers/llm/model.ts): the operator's key, read where each
+ * call is made so a missing key fails that step and names the key, or their
+ * Claude session.
+ */
+export function anthropicLlm(model: Model): LlmProvider {
   return {
     name: 'anthropic',
     async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 2000,
-        output_config: { effort: 'medium', format: zodOutputFormat(replyJudgmentSchema) },
+      const parsed = await model.parse({
+        maxTokens: 2000,
+        effort: 'medium',
+        schema: replyJudgmentSchema,
         system: [{ type: 'text', text: REPLY_JUDGE_SYSTEM, cache_control: { type: 'ephemeral' } }],
         messages: [
           {
@@ -109,19 +107,17 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The model declined to judge this reply')
-      if (!response.parsed_output) throw new Error('The model returned no parseable judgment of the reply')
-      const { answersQuestion, addsSomething, standsUp, note, fix } = response.parsed_output
+      const { answersQuestion, addsSomething, standsUp, note, fix } = parsed
       const passes = answersQuestion && addsSomething && standsUp
       if (!passes && fix.trim() === '') throw new Error('The judge failed the reply without saying what to fix')
       return { passes, note: note.trim(), fix: fix.trim() }
     },
     async writeReply(brief: ReplyBrief): Promise<ReplyDraft> {
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 4000,
+      const parsed = await model.parse({
+        maxTokens: 4000,
         // A reply is read by the person who asked and by the place's regulars: it gets the writer's full care.
-        output_config: { effort: 'high', format: zodOutputFormat(replyDraftSchema) },
+        effort: 'high',
+        schema: replyDraftSchema,
         system: [{ type: 'text', text: writerSystem(brief.account), cache_control: { type: 'ephemeral' } }],
         messages: [
           {
@@ -154,9 +150,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The model declined to write this reply')
-      if (!response.parsed_output) throw new Error('The model returned no parseable reply')
-      const { skip, reason, text } = response.parsed_output
+      const { skip, reason, text } = parsed
       if (skip && !brief.operatorAsked) {
         if (reason.trim() === '') throw new Error('The model passed on the post without a reason')
         return { kind: 'skip', reason: reason.trim() }
@@ -164,10 +158,10 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
       return { kind: 'reply', text: text.trim() }
     },
     async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 2000,
-        output_config: { effort: 'high', format: zodOutputFormat(messageSchema) },
+      const parsed = await model.parse({
+        maxTokens: 2000,
+        effort: 'high',
+        schema: messageSchema,
         system: [{ type: 'text', text: writerSystem(brief.account), cache_control: { type: 'ephemeral' } }],
         messages: [
           {
@@ -189,16 +183,14 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The model declined to write this message')
-      if (!response.parsed_output) throw new Error('The model returned no parseable message')
-      return response.parsed_output.message.trim()
+      return parsed.message.trim()
     },
     async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
       const { stats } = brief
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 8000,
-        output_config: { effort: 'medium', format: zodOutputFormat(voiceDraftSchema) },
+      const parsed = await model.parse({
+        maxTokens: 8000,
+        effort: 'medium',
+        schema: voiceDraftSchema,
         system: [
           {
             type: 'text',
@@ -227,10 +219,8 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The model declined to describe this voice')
-      if (!response.parsed_output) throw new Error('The model returned no parseable voice')
-      const { language, summary } = response.parsed_output
-      const traits = response.parsed_output.traits.map((trait) => trait.trim()).filter((trait) => trait.length > 0)
+      const { language, summary } = parsed
+      const traits = parsed.traits.map((trait) => trait.trim()).filter((trait) => trait.length > 0)
       if (language.trim().length === 0) throw new Error('The model returned a voice without a language')
       if (summary.trim().length === 0) throw new Error('The model returned a voice without a summary')
       if (traits.length === 0 || traits.length > VOICE_TRAITS_MAX)
@@ -239,10 +229,10 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
     },
     async proposeAccount(brief: ProposalBrief): Promise<AccountProposal> {
       const roster = brief.roster.map((account) => `- ${account.name} (${handleOf(account)}): ${account.niche}`).join('\n')
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 4000,
-        output_config: { effort: 'medium', format: zodOutputFormat(accountProposalSchema) },
+      const parsed = await model.parse({
+        maxTokens: 4000,
+        effort: 'medium',
+        schema: accountProposalSchema,
         system: [
           {
             type: 'text',
@@ -273,9 +263,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The model declined to propose an account')
-      if (!response.parsed_output) throw new Error('The model returned no parseable account')
-      const proposal = response.parsed_output
+      const proposal = parsed
       return {
         tone: proposal.tone.trim(),
         bio: proposal.bio.trim(),
@@ -285,10 +273,10 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
     },
     async proposeProfile(brief: ProfileBrief): Promise<SponsorProfile> {
       const { competitors, searchTerms } = SPONSOR_PROFILE_LIMITS
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 2000,
-        output_config: { effort: 'medium', format: zodOutputFormat(sponsorProfileSchema) },
+      const parsed = await model.parse({
+        maxTokens: 2000,
+        effort: 'medium',
+        schema: sponsorProfileSchema,
         system: [
           {
             type: 'text',
@@ -313,9 +301,7 @@ export function anthropicLlm(keys: ProviderKeys): LlmProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The model declined to propose a product profile')
-      if (!response.parsed_output) throw new Error('The model returned no parseable product profile')
-      return fitSponsorProfile(response.parsed_output, brief.sponsorName)
+      return fitSponsorProfile(parsed, brief.sponsorName)
     },
   }
 }

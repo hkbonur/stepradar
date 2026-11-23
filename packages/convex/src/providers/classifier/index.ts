@@ -1,7 +1,8 @@
 import { placeLabel, placeOf } from '@stepradar/shared'
 import type { ProviderKeys } from '../../core/keys'
 import { providersMode } from '../../lib/env'
-import { anthropicClassifier } from './anthropic'
+import { CLASSIFIER_MODEL, anthropicClassifier } from './anthropic'
+import { anthropicModel } from '../llm/model'
 import { mockClassifier } from './mock'
 import type { ClassifierProvider, ClassifyBrief } from './types'
 import type { Doc } from '../../_generated/dataModel'
@@ -12,7 +13,7 @@ import type { Doc } from '../../_generated/dataModel'
  * slice 3).
  */
 export function classifierProvider(keys: ProviderKeys): ClassifierProvider {
-  return providersMode() === 'real' ? anthropicClassifier(keys) : mockClassifier
+  return providersMode() === 'real' ? anthropicClassifier(anthropicModel(keys, CLASSIFIER_MODEL)) : mockClassifier
 }
 
 /**
