@@ -5,6 +5,7 @@
     "packages/convex": { "entry": ["src/**/*.ts!"], "project": ["src/**", "test/**"] },
     "packages/shared": { "project": ["src/**"] },
     "apps/extension": { "project": ["src/**", "test/**"] },
+    "apps/mcp": { "entry": ["src/server.ts"], "project": ["src/**", "test/**"] },
     ".": { "ignore": [".claude/**"] }
   }
 }

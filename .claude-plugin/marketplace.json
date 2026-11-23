@@ -1,0 +1,11 @@
+{
+  "name": "stepradar",
+  "owner": { "name": "Formstep" },
+  "plugins": [
+    {
+      "name": "stepradar",
+      "source": "./apps/mcp/plugin",
+      "description": "Stepradar's Today in Claude Code: read the drafts, threads, comments and switchers that wait, and act on them."
+    }
+  ]
+}
