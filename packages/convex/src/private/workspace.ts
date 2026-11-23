@@ -71,7 +71,7 @@ export const proposeProfile = action({
     const product = checkedProduct(args)
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const site = await siteProvider().read(product.sponsorUrl)
-    const profile = await llmProvider(keys).proposeProfile({ ...product, page: site.read ? site.text : null })
+    const profile = await llmProvider(ctx, keys).proposeProfile({ ...product, page: site.read ? site.text : null })
     return { profile, site: site.read ? { read: true } : site }
   },
 })

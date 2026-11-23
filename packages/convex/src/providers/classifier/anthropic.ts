@@ -64,6 +64,7 @@ function examplesSaid(examples: ClassifyBrief['examples']): string[] {
 
 async function classifyBatch(model: Model, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<ClassifiedPost[]> {
   const parsed = await model.parse({
+    purpose: 'read found threads for customers',
     maxTokens: 4000,
     effort: 'low',
     schema: fitsSchema,
@@ -103,6 +104,7 @@ export function anthropicClassifier(model: Model): ClassifierProvider {
     name: 'anthropic',
     async communityRules(args) {
       const parsed = await model.parse({
+        purpose: "read a community's rules",
         maxTokens: 1000,
         effort: 'low',
         schema: rulesReadSchema,

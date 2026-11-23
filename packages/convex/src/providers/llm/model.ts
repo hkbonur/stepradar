@@ -10,6 +10,8 @@ import { requireKey, type ProviderKeys } from '../../core/keys'
  * checks on the answer are one.
  */
 export interface ModelAsk<T extends z.ZodType> {
+  /** What the ask is for, in a few words the session reads first ("write a reply"). */
+  purpose: string
   maxTokens: number
   effort: 'low' | 'medium' | 'high'
   schema: T

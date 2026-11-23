@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { ExtensionCard } from '@/components/extension-card'
+import { LanguageModelCard } from '@/components/language-model-card'
 import { NotificationSettings } from '@/components/notification-settings'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
 import { JobList, failedJobs } from '@/components/job-list'
@@ -97,6 +98,8 @@ function ProvidersPage() {
           <Card title="Your keys" description="Stored in your Stepradar backend and never shown again: only the last four characters.">
             <ProviderKeys keys={status.providerKeys} />
           </Card>
+
+          <LanguageModelCard />
 
           <ExtensionCard />
 

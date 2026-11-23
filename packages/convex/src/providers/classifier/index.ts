@@ -2,7 +2,8 @@ import { placeLabel, placeOf } from '@stepradar/shared'
 import type { ProviderKeys } from '../../core/keys'
 import { providersMode } from '../../lib/env'
 import { CLASSIFIER_MODEL, anthropicClassifier } from './anthropic'
-import { anthropicModel } from '../llm/model'
+import { chosenModel } from '../llm/session'
+import type { ActionCtx } from '../../_generated/server'
 import { mockClassifier } from './mock'
 import type { ClassifierProvider, ClassifyBrief } from './types'
 import type { Doc } from '../../_generated/dataModel'
@@ -12,8 +13,8 @@ import type { Doc } from '../../_generated/dataModel'
  * once it matches Haiku on the operator's labelled threads (docs/plan.md,
  * slice 3).
  */
-export function classifierProvider(keys: ProviderKeys): ClassifierProvider {
-  return providersMode() === 'real' ? anthropicClassifier(anthropicModel(keys, CLASSIFIER_MODEL)) : mockClassifier
+export function classifierProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>, keys: ProviderKeys): ClassifierProvider {
+  return providersMode() === 'real' ? anthropicClassifier(chosenModel(ctx, keys, CLASSIFIER_MODEL)) : mockClassifier
 }
 
 /**

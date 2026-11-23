@@ -87,6 +87,7 @@ export function anthropicLlm(model: Model): LlmProvider {
     name: 'anthropic',
     async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
       const parsed = await model.parse({
+        purpose: 'judge a reply draft',
         maxTokens: 2000,
         effort: 'medium',
         schema: replyJudgmentSchema,
@@ -114,6 +115,7 @@ export function anthropicLlm(model: Model): LlmProvider {
     },
     async writeReply(brief: ReplyBrief): Promise<ReplyDraft> {
       const parsed = await model.parse({
+        purpose: 'write a reply',
         maxTokens: 4000,
         // A reply is read by the person who asked and by the place's regulars: it gets the writer's full care.
         effort: 'high',
@@ -159,6 +161,7 @@ export function anthropicLlm(model: Model): LlmProvider {
     },
     async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
       const parsed = await model.parse({
+        purpose: 'write a message to someone stuck with a competitor',
         maxTokens: 2000,
         effort: 'high',
         schema: messageSchema,
@@ -188,6 +191,7 @@ export function anthropicLlm(model: Model): LlmProvider {
     async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
       const { stats } = brief
       const parsed = await model.parse({
+        purpose: "learn the account's voice",
         maxTokens: 8000,
         effort: 'medium',
         schema: voiceDraftSchema,
@@ -230,6 +234,7 @@ export function anthropicLlm(model: Model): LlmProvider {
     async proposeAccount(brief: ProposalBrief): Promise<AccountProposal> {
       const roster = brief.roster.map((account) => `- ${account.name} (${handleOf(account)}): ${account.niche}`).join('\n')
       const parsed = await model.parse({
+        purpose: 'propose an account',
         maxTokens: 4000,
         effort: 'medium',
         schema: accountProposalSchema,
@@ -274,6 +279,7 @@ export function anthropicLlm(model: Model): LlmProvider {
     async proposeProfile(brief: ProfileBrief): Promise<SponsorProfile> {
       const { competitors, searchTerms } = SPONSOR_PROFILE_LIMITS
       const parsed = await model.parse({
+        purpose: "propose the product's profile",
         maxTokens: 2000,
         effort: 'medium',
         schema: sponsorProfileSchema,

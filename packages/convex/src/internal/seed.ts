@@ -295,6 +295,7 @@ const TABLES = {
   requests: true,
   extension: true,
   studio: true,
+  modelRequests: true,
   providerKeys: false,
 } satisfies Record<TableNames, boolean>
 
