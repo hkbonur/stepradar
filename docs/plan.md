@@ -638,8 +638,8 @@ The operator asked for Stepradar to run on their Claude subscription the way des
 
 **Slice 50: spike, nothing kept.**
 
-- [ ] Does Convex's local mode (`convex dev --local`) run Stepradar's functions, crons and HTTP actions without Docker?
-- [ ] Can code in the operator's signed-in Chrome read `/r/<sub>/new` and a thread whole, where the backend gets 403? Read only, one public subreddit.
+- [x] Does Convex's local mode run Stepradar's functions, crons and HTTP actions without Docker? Yes: `convex dev --configure new --dev-deployment local` in a throwaway worktree pushed every table and function in 719 ms on a backend binary it downloaded, the Reddit callback route answered over HTTP, and the ten-minute `push due notifications` cron ran. With the CLI logged in, it registers the project in the operator's Convex team, so slice 56 has to find how an install runs without a Convex login.
+- [ ] Can code in the operator's signed-in Chrome read `/r/<sub>/new` and a thread whole, where the backend gets 403? Read only, one public subreddit. Claude in Chrome refuses reddit.com ("This site is not allowed due to safety restrictions"), so the operator's Claude session can never be the browser on Reddit: only Stepradar's own extension can.
 - [ ] What each answer changes in slices 51 to 56, written here.
 
 **Slice 51: requests, and Reddit listens through the extension.**
