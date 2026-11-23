@@ -1,6 +1,6 @@
 # ADR 0004: An engagement desk where the operator posts, not AI personas that publish videos
 
-**Status**: accepted, 2026-10-22. Supersedes the runner half of ADR 0001.
+**Status**: accepted, 2026-10-22. Supersedes the runner half of ADR 0001. "Never posts", "no runner" and "no browser extension in v1" are superseded by ADR 0009.
 
 ## Context
 

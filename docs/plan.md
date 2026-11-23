@@ -632,12 +632,53 @@ The operator asked for a smoke test and a review of the product's value, then fo
 
 - [x] A comment let go and then picked by pasting it is the comment's again, so Today lists it under Comments; the draft hints say to put what was posted in the box above, a community whose rules say nothing reads so, and Today's tabs sit two by two on a phone with short labels.
 
+### Slices 50 to 56: local, on the operator's Claude session, posting on one click (ADR 0009, operator, 2026-11-23)
+
+The operator asked for Stepradar to run on their Claude subscription the way design-in-browser hands work to a session, to read Reddit through the browser as other tools do, and to become a business other Claude Code users install on their own machines. Reddit has never listened (ADR 0008), and every model call is billed on the Anthropic key.
+
+**Slice 50: spike, nothing kept.**
+
+- [ ] Does Convex's local mode (`convex dev --local`) run Stepradar's functions, crons and HTTP actions without Docker?
+- [ ] Can code in the operator's signed-in Chrome read `/r/<sub>/new` and a thread whole, where the backend gets 403? Read only, one public subreddit.
+- [ ] What each answer changes in slices 51 to 56, written here.
+
+**Slice 51: requests, and Reddit listens through the extension.**
+
+- [ ] A `requests` table (CONTEXT.md "Request"): a kind, the account, what the one it is for needs, a status, a result checked against the kind's schema; claimed once over HTTP actions with the localhost token.
+- [ ] The extension (Manifest V3): the token, the backend's address, and a schedule that claims `read_subreddit` and answers with the subreddit's new posts.
+- [ ] The listener reads the posts a request brought back the way it reads a forum sweep's, on the Anthropic key for now; a subreddit read before is not read again.
+- [ ] The studio says when no extension has claimed a request lately.
+
+**Slice 52: a Reddit thread read whole.**
+
+- [ ] `read_thread`: a Reddit thread the web search or a sweep found is read whole by the extension, so the writer drafts from it without a paste and its author can be a switcher.
+
+**Slice 53: Submit.**
+
+- [ ] Submit on a reply queues `post_reply`; the extension posts the approved text, reads the comment back and answers with its permalink; the reply is posted, with its link, and the match has nothing to find.
+- [ ] The guards of ADR 0009, decision 5: disclosure on the edited text, a daily cap per community, one post per reply, the text read back compared.
+- [ ] Posting, posted and failed show on the reply; a failure says Reddit's words.
+- [ ] `CLAUDE.md`, `PRODUCT.md`, `CONTEXT.md` and the platform reader's "nothing here posts" say Stepradar posts on one click.
+
+**Slice 54: Today in Claude Code.**
+
+- [ ] A Claude Code plugin with an MCP server and a skill: what waits on Today, a reply's thread and draft, and let go, skip and paste from the session.
+
+**Slice 55: the session as the language model.**
+
+- [ ] The classifier, the writer and the judge ask the session through requests when the workspace says so; the Anthropic key stays as the other mode, never a fallback.
+- [ ] The listener, the writer and the voice become steps that wait on a request's answer instead of one action.
+
+**Slice 56: one install.**
+
+- [ ] One command runs the backend and the studio; migrations run on start; each piece says its protocol version and refuses a peer it does not speak to.
+
 ### Later
 
 - [x] Evergreen threads that rank on a search engine, found with a `site:` search for the profile's terms (proposed, slice 32): slice 43.
 - [ ] Proposed from the same read of Bazzly: a community finder at setup (slice 44), the classifier's score and reason on a draft with a minimum per account, a daily cap per community, a removal check by a logged-out read, and a read-only MCP over Today.
 - [ ] The X real reader, once the tier is chosen (decision 3 stands, operator, 2026-10-23).
-- [ ] The Chrome extension (its own ADR); still not needed (operator, 2026-10-23).
+- [x] The Chrome extension (its own ADR): ADR 0009, slices 51 to 53.
 
 Roughly a quarter of today's code is deleted. Most of the rest is renamed or generalized: signals, research, the listener and replies, experiments, strategy, memory, the journal, chat, the checklist, attribution, PostHog and the reports carry over.
 
