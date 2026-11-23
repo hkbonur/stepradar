@@ -20,6 +20,7 @@ import {
   NOTIFICATION_KINDS,
   NOTIFICATION_STATUSES,
   SWITCHER_STATUSES,
+  LANGUAGE_MODELS,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -279,3 +280,5 @@ export const requestStatusValidator = v.union(
   v.object({ kind: v.literal('answered'), at: v.number(), answer: requestAnswerValidator }),
   v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
 )
+
+export const languageModelValidator = literals(LANGUAGE_MODELS)

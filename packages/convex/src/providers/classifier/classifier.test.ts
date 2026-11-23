@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { anthropicClassifier } from './anthropic'
+import { CLASSIFIER_MODEL, anthropicClassifier } from './anthropic'
+import { anthropicModel } from '../llm/model'
 import { mockClassifier } from './mock'
 import type { ClassifyBrief } from './types'
 
@@ -95,7 +96,7 @@ describe('the Claude classifier', () => {
       { id: '0', ...READ },
       { id: '1', ...READ, relevant: false, replyWorthy: false, intent: 'other', score: 0, reason: 'food' },
     ])
-    const fits = await anthropicClassifier(KEYS).classify(BRIEF)
+    const fits = await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(BRIEF)
     expect(fits.map((read) => read.fit.reason)).toEqual(['about retries', 'food', 'thanks only'])
     const body = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))
     expect(body).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } })
@@ -103,13 +104,17 @@ describe('the Claude classifier', () => {
 
   it('refuses a read that leaves a post out or scores it outside 0 to 1', async () => {
     stubAnthropic([{ id: '0', ...READ }])
-    await expect(anthropicClassifier(KEYS).classify(BRIEF)).rejects.toThrow('The classifier left out post 1')
+    await expect(anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(BRIEF)).rejects.toThrow(
+      'The classifier left out post 1'
+    )
     stubAnthropic([
       { id: '0', ...READ, score: 1.4 },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    await expect(anthropicClassifier(KEYS).classify(BRIEF)).rejects.toThrow('The classifier scored post 0 outside 0 to 1')
+    await expect(anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(BRIEF)).rejects.toThrow(
+      'The classifier scored post 0 outside 0 to 1'
+    )
   })
 
   it('reads who is stuck with a competitor, spelled as the profile spells it, and refuses one the profile does not name', async () => {
@@ -120,14 +125,16 @@ describe('the Claude classifier', () => {
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    const [read] = await anthropicClassifier(KEYS).classify(brief)
+    const [read] = await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(brief)
     expect(read?.stuckWith).toEqual({ competitor: 'Jotform', problem: 'its node rejects an Enterprise domain' })
     stubAnthropic([
       { id: '0', ...READ, stuckWith: { ...stuck, competitor: 'Typeform' } },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    await expect(anthropicClassifier(KEYS).classify(brief)).rejects.toThrow('The classifier named "Typeform" on post 0')
+    await expect(anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(brief)).rejects.toThrow(
+      'The classifier named "Typeform" on post 0'
+    )
   })
 
   it("tells Haiku how the operator judged the account's earlier threads", async () => {
@@ -136,7 +143,7 @@ describe('the Claude classifier', () => {
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    await anthropicClassifier(KEYS).classify({
+    await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify({
       ...BRIEF,
       examples: [
         { text: 'Which form tool chases clients for missing files?', customer: true },
@@ -156,7 +163,7 @@ describe('the Claude classifier', () => {
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
-    const [read] = await anthropicClassifier(KEYS).classify(brief)
+    const [read] = await anthropicClassifier(anthropicModel(KEYS, CLASSIFIER_MODEL)).classify(brief)
     expect(read?.stuckWith).toBeNull()
   })
 })

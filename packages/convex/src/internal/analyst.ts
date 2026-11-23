@@ -34,7 +34,7 @@ export const learnVoice = internalAction({
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
     const reading: VoiceReading = await ctx.runQuery(internal.internal.analyst.voiceReading, { accountId, read: VOICE_READ_POSTS })
     const stats = voiceStatsOf(voiceSampleOf(reading.counts))
-    const draft = await llmProvider(keys).learnVoice({
+    const draft = await llmProvider(ctx, keys).learnVoice({
       account: accountBriefOf(account),
       stats,
       top: reading.top.map(sampleOf),

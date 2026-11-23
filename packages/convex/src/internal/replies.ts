@@ -163,7 +163,7 @@ export async function judgeAndStore(
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
   const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
-  const reads = await classifierProvider(keys).classify(
+  const reads = await classifierProvider(ctx, keys).classify(
     // A thread's title is half of what it asks, so the classifier reads both.
     classifyBriefOf(
       account,
@@ -369,7 +369,7 @@ export const writeReplies = internalAction({
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
     const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const llm = llmProvider(keys)
+    const llm = llmProvider(ctx, keys)
     const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const readDiscussion = actionReader(ctx, account, connection, keys).discussion
     const outcome = { drafts: 0, skipped: 0 }

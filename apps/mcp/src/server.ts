@@ -147,4 +147,57 @@ server.registerTool(
     })
 )
 
+/** How long model_wait waits for an ask before it says none came, so the session calls it again. */
+const WAIT_MS = 50_000
+const WAIT_POLL_MS = 2_000
+
+server.registerTool(
+  'model_wait',
+  {
+    description:
+      "Wait for the next ask Stepradar's agents have of a language model, when the workspace chose your Claude session to answer them. Returns what it is for, the prompt and the JSON schema the answer must fit; answer it with model_answer.",
+  },
+  () =>
+    answer(async () => {
+      for (const until = Date.now() + WAIT_MS; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS))) {
+        const ask = await stepradar.mutation(api.private.model.claim, {})
+        if (ask === null) continue
+        return [
+          `Ask ${ask.id}: ${ask.purpose}.`,
+          'Do what the system prompt says, as that agent. Answer through model_answer with JSON that fits the schema, and nothing else.',
+          `<system>\n${ask.system}\n</system>`,
+          `<prompt>\n${ask.prompt}\n</prompt>`,
+          `<schema>\n${ask.schema}\n</schema>`,
+        ].join('\n\n')
+      }
+      return 'No ask came. Call model_wait again to keep answering.'
+    })
+)
+
+server.registerTool(
+  'model_answer',
+  {
+    description: 'Answer an ask model_wait gave: JSON that fits its schema, as text.',
+    inputSchema: { id: z.string(), output: z.string() },
+  },
+  ({ id, output }) =>
+    answer(async () => {
+      await stepradar.mutation(api.private.model.answer, { id: id as Id<'modelRequests'>, output })
+      return `Answered ${id}. Call model_wait for the next.`
+    })
+)
+
+server.registerTool(
+  'model_decline',
+  {
+    description: 'Decline an ask model_wait gave, with why: its step fails with that reason. For an ask you cannot or should not answer.',
+    inputSchema: { id: z.string(), why: z.string() },
+  },
+  ({ id, why }) =>
+    answer(async () => {
+      await stepradar.mutation(api.private.model.decline, { id: id as Id<'modelRequests'>, why })
+      return `Declined ${id}.`
+    })
+)
+
 await server.connect(new StdioServerTransport())

@@ -10,7 +10,7 @@ import { setup } from '../test/setup'
 // Real mode reads Claude for the classifier; these tests read the mock's rules instead.
 vi.mock('./providers/classifier/anthropic', async () => {
   const { mockClassifier } = await import('./providers/classifier/mock')
-  return { anthropicClassifier: () => mockClassifier }
+  return { anthropicClassifier: () => mockClassifier, CLASSIFIER_MODEL: 'mock' }
 })
 
 afterEach(() => {

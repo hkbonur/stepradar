@@ -33,6 +33,7 @@ import {
   foundOriginValidator,
   requestAskValidator,
   requestStatusValidator,
+  languageModelValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -50,7 +51,25 @@ export default defineSchema({
     appUrl: v.string(),
     // The operator's quiet hours, when nothing is pushed (shared notifications.ts); absent when they set none.
     quietHours: v.optional(quietHoursValidator),
+    // What answers the agents in real mode (shared LANGUAGE_MODELS): absent is the Anthropic key, as before ADR 0009.
+    languageModel: v.optional(languageModelValidator),
   }),
+
+  // What the agents ask of a language model and the operator's Claude session answers (ADR 0009, decision 2): the
+  // prompt, the JSON schema the answer must fit, and where it stands. The action that asked waits on its row.
+  modelRequests: defineTable({
+    purpose: v.string(),
+    system: v.string(),
+    prompt: v.string(),
+    schema: v.string(),
+    status: v.union(
+      v.object({ kind: v.literal('queued') }),
+      v.object({ kind: v.literal('claimed'), at: v.number() }),
+      v.object({ kind: v.literal('answered'), at: v.number(), output: v.string() }),
+      v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+    ),
+    createdAt: v.number(),
+  }).index('by_status', ['status.kind', 'createdAt']),
 
   accounts: defineTable({
     workspaceId: v.id('workspaces'),

@@ -149,3 +149,17 @@ export type ExtensionCall = keyof typeof EXTENSION_CALLS
 export interface ClaimResponse {
   request: { id: string; ask: RequestAsk } | null
 }
+
+/**
+ * What answers the agents' asks of a language model in real mode (ADR 0009,
+ * decision 2): Claude on the operator's Anthropic key, or the operator's own
+ * Claude session through Stepradar's plugin. Chosen on the Providers page;
+ * neither falls back to the other.
+ */
+export const LANGUAGE_MODELS = ['anthropic', 'session'] as const
+export type LanguageModel = (typeof LANGUAGE_MODELS)[number]
+
+export const LANGUAGE_MODEL_LABELS: Record<LanguageModel, string> = {
+  anthropic: 'Anthropic API key',
+  session: 'Your Claude session',
+}

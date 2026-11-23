@@ -101,7 +101,7 @@ async function hearThread(
   if (failed) return { skipped: `the rules of r/${failed.name} could not be read: it waits for your paste` }
   const heard = heardFromReddit(post, 'web')
   const examples = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
-  const [read] = await classifierProvider(keys).classify(
+  const [read] = await classifierProvider(ctx, keys).classify(
     classifyBriefOf(account, workspace, [{ origin: 'web', text: `${post.title}\n\n${post.text}` }], examples)
   )
   if (read === undefined) throw new Error('the classifier read no thread')

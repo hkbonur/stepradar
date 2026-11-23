@@ -120,7 +120,7 @@ async function hearPasted(
   const text = args.text.trim()
   if (text === '') throw refusal('Paste the text you want to answer.')
   // A pasted thread is the operator's own pick, read for the niche only: the examples sort found threads.
-  const [read] = await classifierProvider(keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }], []))
+  const [read] = await classifierProvider(ctx, keys).classify(classifyBriefOf(account, workspace, [{ origin: 'pasted', text }], []))
   if (read === undefined) throw new Error('the classifier read no pasted thread')
   return ctx.runMutation(internal.internal.replies.storePastedMutation, { accountId: account._id, link, text, fit: read.fit })
 }

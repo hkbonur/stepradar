@@ -40,7 +40,7 @@ export async function readCommunityRules(
     try {
       const rulesText = await rules(name)
       const place = { platform: account.platform, placeName: placeLabel(placeOf(account)) }
-      const read = await classifierProvider(keys).communityRules({ ...place, community: name, rules: rulesText })
+      const read = await classifierProvider(ctx, keys).communityRules({ ...place, community: name, rules: rulesText })
       await ctx.runMutation(internal.internal.communities.storeCommunity, { accountId: account._id, name, rulesText, ...read })
     } catch (caught) {
       unread.push({ name, error: caught instanceof Error ? caught.message : String(caught) })

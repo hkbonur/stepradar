@@ -173,7 +173,7 @@ export async function readSnippets(
     account === null
       ? workspaceBriefOf(workspace, posts)
       : classifyBriefOf(account, workspace, posts, await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id }))
-  const reads = await classifierProvider(source.keys).classify(brief)
+  const reads = await classifierProvider(ctx, source.keys).classify(brief)
   return reads.map((read) => read.fit)
 }
 

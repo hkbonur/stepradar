@@ -1,12 +1,10 @@
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, profileCompetitor, quotedIn } from '@stepradar/shared'
 import { z } from 'zod'
-import type { ProviderKeys } from '../../core/keys'
-import { anthropicClient } from '../llm/anthropic'
+import type { Model } from '../llm/model'
 import type { ClassifiedPost, ClassifierProvider, ClassifyBrief } from './types'
 
 /** The fastest, cheapest model: the classifier reads every post the listener hears. */
-const MODEL = 'claude-haiku-5-5'
+export const CLASSIFIER_MODEL = 'claude-haiku-5-5'
 
 /** How many posts one request reads. */
 const BATCH = 10
@@ -64,11 +62,12 @@ function examplesSaid(examples: ClassifyBrief['examples']): string[] {
   ]
 }
 
-async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<ClassifiedPost[]> {
-  const response = await anthropicClient(keys).messages.parse({
-    model: MODEL,
-    max_tokens: 4000,
-    output_config: { effort: 'low', format: zodOutputFormat(fitsSchema) },
+async function classifyBatch(model: Model, brief: ClassifyBrief, posts: ClassifyBrief['posts']): Promise<ClassifiedPost[]> {
+  const parsed = await model.parse({
+    purpose: 'read found threads for customers',
+    maxTokens: 4000,
+    effort: 'low',
+    schema: fitsSchema,
     system: [{ type: 'text', text: system(brief), cache_control: { type: 'ephemeral' } }],
     messages: [
       {
@@ -77,9 +76,7 @@ async function classifyBatch(keys: ProviderKeys, brief: ClassifyBrief, posts: Cl
       },
     ],
   })
-  if (response.stop_reason === 'refusal') throw new Error('The classifier declined these posts')
-  if (!response.parsed_output) throw new Error('The classifier returned no parseable answer')
-  const byId = new Map(response.parsed_output.posts.map((fit) => [fit.id, fit]))
+  const byId = new Map(parsed.posts.map((fit) => [fit.id, fit]))
   return posts.map((post, index) => {
     const fit = byId.get(String(index))
     if (!fit) throw new Error(`The classifier left out post ${index}`)
@@ -102,14 +99,15 @@ function inUnit(value: number): boolean {
 const rulesReadSchema = z.object({ selfPromotion: z.enum(SELF_PROMOTION), reason: z.string() })
 
 /** Claude Haiku on the operator's key. */
-export function anthropicClassifier(keys: ProviderKeys): ClassifierProvider {
+export function anthropicClassifier(model: Model): ClassifierProvider {
   return {
     name: 'anthropic',
     async communityRules(args) {
-      const response = await anthropicClient(keys).messages.parse({
-        model: MODEL,
-        max_tokens: 1000,
-        output_config: { effort: 'low', format: zodOutputFormat(rulesReadSchema) },
+      const parsed = await model.parse({
+        purpose: "read a community's rules",
+        maxTokens: 1000,
+        effort: 'low',
+        schema: rulesReadSchema,
         messages: [
           {
             role: 'user',
@@ -121,14 +119,12 @@ export function anthropicClassifier(keys: ProviderKeys): ClassifierProvider {
           },
         ],
       })
-      if (response.stop_reason === 'refusal') throw new Error('The classifier declined these rules')
-      if (!response.parsed_output) throw new Error('The classifier returned no parseable read of the rules')
-      return response.parsed_output
+      return parsed
     },
     async classify(brief) {
       const read: ClassifiedPost[] = []
       for (let start = 0; start < brief.posts.length; start += BATCH) {
-        read.push(...(await classifyBatch(keys, brief, brief.posts.slice(start, start + BATCH))))
+        read.push(...(await classifyBatch(model, brief, brief.posts.slice(start, start + BATCH))))
       }
       return read
     },

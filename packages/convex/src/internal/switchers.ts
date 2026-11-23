@@ -19,7 +19,7 @@ import { messageShapeProblems, writingTells } from '@stepradar/shared'
 export async function draftSwitcherMessage(ctx: ActionCtx, switcherId: Id<'switchers'>): Promise<string> {
   const brief: SwitcherMessageBrief = await ctx.runQuery(internal.internal.switchers.messageBrief, { switcherId })
   const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-  const { draft, problems } = await draftChecked((next: SwitcherMessageBrief) => llmProvider(keys).writeSwitcherMessage(next), brief, {
+  const { draft, problems } = await draftChecked((next: SwitcherMessageBrief) => llmProvider(ctx, keys).writeSwitcherMessage(next), brief, {
     problemsOf: (text) => [...messageShapeProblems(text), ...messageDisclosureProblems(text, brief)],
     tellsOf: (text) => writingTells(text, [brief.affiliationLine]),
   })
