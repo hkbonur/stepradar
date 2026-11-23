@@ -52,3 +52,14 @@ describe('checkRequestAnswer', () => {
     })
   })
 })
+
+describe('a thread read whole', () => {
+  it('takes the post, or none when Reddit no longer shows it, with the rules when asked', () => {
+    expect(checkRequestAnswer('read_thread', { post: POST, rules: '1. Be kind.' })).toEqual({
+      kind: 'valid',
+      answer: { kind: 'read_thread', post: POST, rules: '1. Be kind.' },
+    })
+    expect(checkRequestAnswer('read_thread', { post: null, rules: null })).toMatchObject({ kind: 'valid' })
+    expect(checkRequestAnswer('read_thread', { post: { ...POST, text: undefined }, rules: null })).toMatchObject({ kind: 'invalid' })
+  })
+})

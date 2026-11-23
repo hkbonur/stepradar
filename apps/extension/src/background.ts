@@ -1,7 +1,8 @@
 import { backend } from './backend'
 import { readRedditPage, type RedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
-import { readSubreddit } from './sweep'
+import type { AnswerBody, RequestAsk } from '@stepradar/shared'
+import { readSubreddit, readThread, type ReadPage } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
@@ -38,9 +39,7 @@ async function work(): Promise<void> {
   try {
     for (let request = await stepradar.claim(); request !== null; request = await stepradar.claim()) {
       try {
-        const answer = await readSubreddit(request.ask, reader.read, pause)
-        await stepradar.answer(request.id, answer)
-        await noteOutcome(`Read r/${request.ask.subreddit}: ${answer.posts.length} new posts.`)
+        await stepradar.answer(request.id, await doRequest(request.ask, reader.read))
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         await stepradar.fail(request.id, why)
@@ -53,6 +52,18 @@ async function work(): Promise<void> {
     await reader.close()
     working = false
   }
+}
+
+/** What a request asks, read, with a line for the options page. */
+async function doRequest(ask: RequestAsk, read: ReadPage): Promise<AnswerBody> {
+  if (ask.kind === 'read_subreddit') {
+    const answer = await readSubreddit(ask, read, pause)
+    await noteOutcome(`Read r/${ask.subreddit}: ${answer.posts.length} new posts.`)
+    return answer
+  }
+  const answer = await readThread(ask, read, pause)
+  await noteOutcome(answer.post === null ? `A thread in r/${ask.subreddit} is gone.` : `Read a thread in r/${ask.subreddit} whole.`)
+  return answer
 }
 
 function pause(): Promise<void> {

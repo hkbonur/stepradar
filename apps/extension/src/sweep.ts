@@ -1,4 +1,4 @@
-import type { ReadSubredditAsk, RedditPost } from '@stepradar/shared'
+import type { ReadSubredditAsk, ReadThreadAsk, RedditPost } from '@stepradar/shared'
 import type { RedditPage } from './page'
 
 /** Opens a page in the extension's reading tab and reads it (background.ts). */
@@ -22,15 +22,38 @@ export async function readSubreddit(
   const posts: RedditPost[] = []
   for (const post of fresh) {
     await pause()
-    const page = await read(post.url)
-    if (page.kind !== 'thread') continue
-    const { author, ...rest } = page.post
-    posts.push({ ...rest, author: { handle: author, name: author } })
+    const whole = postOf(await read(post.url))
+    if (whole !== null) posts.push(whole)
   }
-  if (!ask.rules) return { posts, rules: null }
+  return { posts, rules: ask.rules ? await readRules(ask.subreddit, read, pause) : null }
+}
+
+/**
+ * A thread found elsewhere (the web search), read whole on old.reddit
+ * whatever host its link names; no post when Reddit no longer shows it, and
+ * the subreddit's rules when asked.
+ */
+export async function readThread(
+  ask: ReadThreadAsk,
+  read: ReadPage,
+  pause: () => Promise<void>
+): Promise<{ post: RedditPost | null; rules: string | null }> {
+  const link = new URL(ask.url)
+  const post = postOf(await read(`https://old.reddit.com${link.pathname}`))
+  return { post, rules: ask.rules ? await readRules(ask.subreddit, read, pause) : null }
+}
+
+/** A thread's page as the post Stepradar hears; null when the page shows no post. */
+function postOf(page: RedditPage): RedditPost | null {
+  if (page.kind !== 'thread') return null
+  const { author, ...rest } = page.post
+  return { ...rest, author: { handle: author, name: author } }
+}
+
+async function readRules(subreddit: string, read: ReadPage, pause: () => Promise<void>): Promise<string | null> {
   await pause()
-  const rules = await read(`https://old.reddit.com/r/${ask.subreddit}/about/rules/`)
-  return { posts, rules: rules.kind === 'rules' ? rules.rules : null }
+  const rules = await read(`https://old.reddit.com/r/${subreddit}/about/rules/`)
+  return rules.kind === 'rules' ? rules.rules : null
 }
 
 function unreadableTitle(page: RedditPage): string {

@@ -1,4 +1,4 @@
-import { EXTENSION_PROTOCOL, type ClaimResponse, type ExtensionCall, type RedditPost } from '@stepradar/shared'
+import { EXTENSION_PROTOCOL, type AnswerBody, type ClaimResponse, type ExtensionCall } from '@stepradar/shared'
 
 /** Where the operator's Stepradar answers, and the token its studio made (the options page keeps both). */
 export interface Connection {
@@ -23,7 +23,7 @@ export function backend(connection: Connection) {
   }
   return {
     claim: async (): Promise<ClaimResponse['request']> => ((await (await call('claim', {})).json()) as ClaimResponse).request,
-    answer: async (requestId: string, answer: { posts: RedditPost[]; rules: string | null }): Promise<void> => {
+    answer: async (requestId: string, answer: AnswerBody): Promise<void> => {
       await call('answer', { requestId, answer })
     },
     fail: async (requestId: string, error: string): Promise<void> => {

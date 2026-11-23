@@ -1,7 +1,7 @@
 import type { ReadSubredditAsk } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { ListedPost, RedditPage } from '../src/page'
-import { readSubreddit } from '../src/sweep'
+import { readSubreddit, readThread } from '../src/sweep'
 
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -70,5 +70,27 @@ describe('readSubreddit', () => {
   it('fails with what Reddit showed when the subreddit itself cannot be read', async () => {
     const chrome = browser({ [LISTING]: { kind: 'unreadable', title: 'Welcome to Reddit' } })
     await expect(readSubreddit(ask(), chrome.read, async () => {})).rejects.toThrow('Reddit showed "Welcome to Reddit" instead of r/n8n.')
+  })
+})
+
+describe('readThread', () => {
+  const ASK = { externalId: 't3_a', url: 'https://www.reddit.com/r/n8n/comments/a/a_post/?utm_source=share', subreddit: 'n8n', rules: true }
+
+  it('reads a thread found on the web whole on old.reddit, with the rules when asked', async () => {
+    const post = listed('a', 1)
+    const chrome = browser({
+      'https://old.reddit.com/r/n8n/comments/a/a_post/': thread(post),
+      'https://old.reddit.com/r/n8n/about/rules/': { kind: 'rules', rules: '1. Be kind.' },
+    })
+    const answer = await readThread(ASK, chrome.read, async () => {})
+    expect(answer).toEqual({
+      post: { ...post, author: { handle: 'author_a', name: 'author_a' }, text: 'The text of Post a.' },
+      rules: '1. Be kind.',
+    })
+  })
+
+  it('answers no post when Reddit no longer shows it', async () => {
+    const chrome = browser({})
+    expect(await readThread({ ...ASK, rules: false }, chrome.read, async () => {})).toEqual({ post: null, rules: null })
   })
 })

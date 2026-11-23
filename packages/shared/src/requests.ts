@@ -53,11 +53,16 @@ export type RedditPost = z.infer<typeof redditPostSchema>
 const ANSWER_SCHEMAS = {
   // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
   read_subreddit: z.object({ posts: z.array(redditPostSchema), rules: z.string().nullable() }),
+  // One thread read whole, or none when Reddit no longer shows it, and its subreddit's rules when the request asked for them.
+  read_thread: z.object({ post: redditPostSchema.nullable(), rules: z.string().nullable() }),
 }
 
 export type RequestKind = keyof typeof ANSWER_SCHEMAS
 
 export type RequestAnswer = { [K in RequestKind]: { kind: K } & z.infer<(typeof ANSWER_SCHEMAS)[K]> }[RequestKind]
+
+/** An answer as the extension sends it: the kind is its request's, so the body leaves it out. */
+export type AnswerBody = { [K in RequestKind]: z.infer<(typeof ANSWER_SCHEMAS)[K]> }[RequestKind]
 
 /** What the extension is asked to read: one subreddit's posts since `since`, at most `limit` new ones, none of `known`, and its rules when `rules`. */
 export interface ReadSubredditAsk {
@@ -73,9 +78,20 @@ export function checkRequestAnswer(
   kind: RequestKind,
   body: unknown
 ): { kind: 'valid'; answer: RequestAnswer } | { kind: 'invalid'; error: string } {
-  const parsed = ANSWER_SCHEMAS[kind].safeParse(body)
-  if (parsed.success) return { kind: 'valid', answer: { kind, ...parsed.data } }
-  return { kind: 'invalid', error: `The ${kind} answer is not what was asked: ${fieldsWrong(parsed.error)}` }
+  const invalid = (error: z.ZodError) => ({
+    kind: 'invalid' as const,
+    error: `The ${kind} answer is not what was asked: ${fieldsWrong(error)}`,
+  })
+  switch (kind) {
+    case 'read_subreddit': {
+      const parsed = ANSWER_SCHEMAS.read_subreddit.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+    case 'read_thread': {
+      const parsed = ANSWER_SCHEMAS.read_thread.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+  }
 }
 
 /** What is wrong with a value a schema refused, field by field. */
@@ -83,8 +99,16 @@ export function fieldsWrong(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; ')
 }
 
+/** What the extension is asked to read whole: one thread found elsewhere (the web search), in its subreddit, with the rules when `rules`. */
+export interface ReadThreadAsk {
+  externalId: string
+  url: string
+  subreddit: string
+  rules: boolean
+}
+
 /** What the extension is asked, by kind, as a claim hands it out. */
-export type RequestAsk = { kind: 'read_subreddit' } & ReadSubredditAsk
+export type RequestAsk = ({ kind: 'read_subreddit' } & ReadSubredditAsk) | ({ kind: 'read_thread' } & ReadThreadAsk)
 
 /** What the extension sends to each of the backend's routes (ADR 0009, decision 3). */
 export const EXTENSION_CALLS = {

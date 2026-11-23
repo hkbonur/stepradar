@@ -5,6 +5,8 @@ import { REPLY_SEARCH_PER_SWEEP, likeliestCustomer, readBefore, skipStale, type 
 import { storeDropped, type DroppedRead } from './dropped'
 import { workspaceOf } from './workspace'
 
+import { askExtension, readsThroughExtension } from './requests'
+import { communitiesToRead } from './communities'
 /**
  * Threads the web search found where no reader reads them whole (ADR 0008):
  * Reddit without its API, a forum on other software. Each is read from its
@@ -81,6 +83,13 @@ export async function storeFound(
       heardAt: args.now,
       mock: args.mock,
     })
+    // On Reddit the extension reads the thread whole, so it needs no paste (ADR 0009).
+    if (readsThroughExtension(account) && found.thread.community !== null) {
+      const subreddit = found.thread.community
+      const rules = (await communitiesToRead(ctx, account._id, [subreddit], args.now)).length > 0
+      const ask = { kind: 'read_thread' as const, externalId: found.externalId, url: found.thread.url, subreddit, rules }
+      await askExtension(ctx, account._id, ask, args.now)
+    }
     const why = customerAsk(found.thread, found.fit, { name: sponsorName, competitors: sponsorProfile.competitors })
     if (why !== null) customers.push({ replyId, thread: found.thread, score: found.fit.score, why })
   }

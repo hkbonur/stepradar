@@ -1,6 +1,7 @@
-import type { ReadSubredditAsk, RequestAnswer, RequestStatus } from '@stepradar/shared'
+import type { RequestAnswer, RequestAsk, RequestStatus } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { providersMode } from '../lib/env'
 import { refusal } from '../lib/errors'
 import { sameCommunity } from './communities'
 
@@ -39,12 +40,28 @@ async function openRequestsOf(ctx: Reader, accountId: Id<'accounts'>): Promise<D
   return open.flat()
 }
 
-/** Asks the extension to read a subreddit for the account; while one such request is open, it is the one returned. */
-export async function askToRead(ctx: MutationCtx, accountId: Id<'accounts'>, ask: ReadSubredditAsk, now: number): Promise<Id<'requests'>> {
+/**
+ * Whether the account reads through the extension (ADR 0009, decision 4): a
+ * Reddit account in real mode, since the backend cannot read Reddit. In mock
+ * mode the mock reader stands in for it, as for every platform.
+ */
+export function readsThroughExtension(account: Doc<'accounts'>): boolean {
+  return account.platform === 'reddit' && providersMode() === 'real'
+}
+
+/** Whether two asks are the same work: one subreddit's sweep, or one thread read whole. */
+function sameAsk(a: RequestAsk, b: RequestAsk): boolean {
+  if (a.kind === 'read_subreddit' && b.kind === 'read_subreddit') return sameCommunity(a.subreddit, b.subreddit)
+  if (a.kind === 'read_thread' && b.kind === 'read_thread') return a.externalId === b.externalId
+  return false
+}
+
+/** Asks the extension to do something for the account; while the same ask is open, that request is the one returned. */
+export async function askExtension(ctx: MutationCtx, accountId: Id<'accounts'>, ask: RequestAsk, now: number): Promise<Id<'requests'>> {
   const open = await openRequestsOf(ctx, accountId)
-  const waiting = open.find((request) => sameCommunity(request.ask.subreddit, ask.subreddit))
+  const waiting = open.find((request) => sameAsk(request.ask, ask))
   if (waiting) return waiting._id
-  return ctx.db.insert('requests', { accountId, ask: { kind: 'read_subreddit', ...ask }, status: { kind: 'queued' }, createdAt: now })
+  return ctx.db.insert('requests', { accountId, ask, status: { kind: 'queued' }, createdAt: now })
 }
 
 /** The oldest request waiting, or claimed so long ago that its claim is taken back, now claimed; null when none is. */

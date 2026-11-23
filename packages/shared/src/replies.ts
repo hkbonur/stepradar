@@ -68,6 +68,8 @@ export const REPLY_EVENTS = {
   stale: { from: ['unread', 'heard', 'draft'], to: 'skipped' },
   // The operator pasted a thread found on the web: the writer drafts from its whole text.
   pasted: { from: ['unread'], to: 'heard', refusal: (at) => `This thread is ${at}; only one that waits for your paste takes it.` },
+  // The extension read a thread found on the web whole (ADR 0009): the writer drafts from it, as from a paste nobody asked for.
+  read: { from: ['unread'], to: 'heard' },
   posted: { from: ['draft'], to: 'posted', refusal: (at) => `This reply is ${at}; only a reply waiting for you can be marked posted.` },
   skipped: { from: ['unread', 'draft'], to: 'skipped', refusal: (at) => `This reply is ${at}; only one waiting for you can be skipped.` },
   asked: { from: ['skipped'], to: 'heard', refusal: () => 'Only a post the account passed on can be asked for again.' },
