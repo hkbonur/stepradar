@@ -68,14 +68,12 @@ import { postedLately } from '../core/history'
 import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type DisclosureContext } from '../core/disclosure'
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
+import { LISTEN_SEARCH_LIMIT } from '../core/listening'
 
 /**
  * Replies: the listener's sweep (the researcher), and the writer's replies,
  * each read by the judge. The rules are in core/replies.ts.
  */
-
-/** How many threads one query of a sweep keeps over all its terms, the ones that move most first. */
-const LISTEN_SEARCH_LIMIT = 10
 
 /** A found thread as the listener hears it: found by search, with the first name of the sponsor's profile that found it. */
 function heardOf(thread: FoundThread, profile: string[]): HeardThread {

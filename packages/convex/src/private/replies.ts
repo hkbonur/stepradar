@@ -5,7 +5,6 @@ import { mutation, query, action, type ActionCtx } from '../_generated/server'
 import { listens } from '../core/budget'
 import { askForReply, markReplyPosted, openReply, repliesView, skipReply } from '../core/replies'
 import { enqueueJob } from '../jobs/queue'
-import { cannotRead } from '../providers/platforms'
 import { refusal } from '../lib/errors'
 import { skipWhyValidator } from '../lib/validators'
 import { accountRefOf } from '../core/accounts'
@@ -14,6 +13,7 @@ import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import { internal } from '../_generated/api'
 import { readCommunityRules } from '../internal/communities'
 import { actionReader } from '../internal/connections'
+import { startSweep } from '../core/listening'
 
 /** The replies page: the account's replies by where they stand, and today's budget. */
 export const list = query({
@@ -59,13 +59,11 @@ export const ask = mutation({
 /** Listen now instead of at the next hourly sweep. */
 export const listenNow = mutation({
   args: { accountId: v.id('accounts') },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<void> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
-    if (!listens(account)) throw refusal(`${accountTitle(account)} answers nobody: give it a reply budget above 0 first.`)
-    const reader = await accountReader(ctx, account)
-    if (!reader.search) throw refusal(cannotRead(placeOf(account), 'search'))
-    return enqueueJob(ctx, { kind: 'listen', accountId: account._id })
+    const sweep = await startSweep(ctx, account, Date.now())
+    if (sweep.kind === 'cannot') throw refusal(sweep.why)
   },
 })
 

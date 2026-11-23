@@ -15,7 +15,11 @@ const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unk
   poll_comments: (ctx, job) => ctx.runAction(internal.internal.comments.poll, { accountId: job.accountId }),
   import_history: (ctx, job) => ctx.runAction(internal.internal.researcher.importHistory, { accountId: job.accountId }),
   learn_voice: (ctx, job) => ctx.runAction(internal.internal.analyst.learnVoice, { accountId: job.accountId }),
-  listen: (ctx, job) => ctx.runAction(internal.internal.replies.listen, { accountId: job.accountId }),
+  // A sweep the extension read carries its request (internal/listening.ts); any other searches through the account's reader.
+  listen: (ctx, job) =>
+    job.requestId === undefined
+      ? ctx.runAction(internal.internal.replies.listen, { accountId: job.accountId })
+      : ctx.runAction(internal.internal.listening.hear, { accountId: job.accountId, requestId: job.requestId }),
   web_search: (ctx, job) => ctx.runAction(internal.internal.webSearch.search, { accountId: job.accountId }),
   write_replies: (ctx, job) => ctx.runAction(internal.internal.replies.writeReplies, { accountId: job.accountId }),
   match: (ctx, job) => ctx.runAction(internal.internal.match.match, { accountId: job.accountId }),

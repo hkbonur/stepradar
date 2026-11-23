@@ -11,7 +11,8 @@ import { platformValidator } from '../lib/validators'
 import { refusal } from '../lib/errors'
 import { waitingCount, waitingOn } from '../core/waiting'
 import { capabilitiesOf } from '../providers/platforms'
-import { communitiesOf } from '../core/communities'
+import { communitiesOf, sameCommunity } from '../core/communities'
+import { LISTENS_IN_MAX, subredditName } from '@stepradar/shared'
 
 /** What an account's settings change: everything but its handle and its platform, which name it and stay as it was made. */
 const settingsFields = {
@@ -106,6 +107,24 @@ export const update = mutation({
     assertRepliesPerDay(fields.repliesPerDay)
     assertAffiliation(fields.affiliationLine, (await workspaceOf(ctx, account)).sponsorName)
     await ctx.db.patch(accountId, fields)
+  },
+})
+
+/** The subreddits a Reddit account listens in, as the operator typed them: each kept once, by its name. */
+export const setListensIn = mutation({
+  args: { accountId: v.id('accounts'), communities: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) throw new Error('account not found')
+    if (account.platform !== 'reddit') throw refusal('Only a Reddit account listens in subreddits.')
+    const listensIn: string[] = []
+    for (const typed of args.communities.filter((community) => community.trim() !== '')) {
+      const name = subredditName(typed)
+      if (name === null) throw refusal(`"${typed.trim()}" is no subreddit: write its name, r/name or a link to it.`)
+      if (!listensIn.some((kept) => sameCommunity(kept, name))) listensIn.push(name)
+    }
+    if (listensIn.length > LISTENS_IN_MAX) throw refusal(`An account listens in ${LISTENS_IN_MAX} subreddits at most.`)
+    await ctx.db.patch(account._id, { listensIn })
   },
 })
 

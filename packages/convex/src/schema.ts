@@ -31,6 +31,8 @@ import {
   voiceValidator,
   skipWhyValidator,
   foundOriginValidator,
+  requestAskValidator,
+  requestStatusValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -77,6 +79,9 @@ export default defineSchema({
     // How the X account this account took over writes, learned from its imported posts (accountItems) and
     // edited by the operator. Absent until the analyst learns it, and again once the history is cleared.
     voice: v.optional(voiceValidator),
+    // The subreddits a Reddit account listens in, as the operator listed them (ADR 0009, decision 4): the extension
+    // reads each on every sweep. Absent until the operator lists one.
+    listensIn: v.optional(v.array(v.string())),
     createdAt: v.number(),
   })
     .index('by_workspace', ['workspaceId'])
@@ -345,9 +350,30 @@ export default defineSchema({
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
+    // The request whose answer a listen job hears: a sweep the extension read (core/listening.ts). Absent on every other job.
+    requestId: v.optional(v.id('requests')),
   })
     .index('by_status', ['status'])
     .index('by_account', ['accountId'])
     // The account's newest job of one kind, such as its last voice learned, however many other jobs came since.
     .index('by_account_kind', ['accountId', 'kind']),
+
+  // Work only the extension can do, in the operator's Chrome (shared requests.ts, ADR 0009, decision 3): one row per
+  // request, claimed once and answered with a checked result.
+  requests: defineTable({
+    accountId: v.id('accounts'),
+    ask: requestAskValidator,
+    status: requestStatusValidator,
+    createdAt: v.number(),
+  })
+    .index('by_status', ['status.kind', 'createdAt'])
+    .index('by_account_status', ['accountId', 'status.kind']),
+
+  // The extension the operator connected (ADR 0009, decision 4): one row, holding the hash of the token the studio
+  // showed once, and when the extension last asked for work.
+  extension: defineTable({
+    tokenHash: v.string(),
+    createdAt: v.number(),
+    lastClaimAt: v.optional(v.number()),
+  }),
 })
