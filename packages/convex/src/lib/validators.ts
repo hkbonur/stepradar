@@ -233,3 +233,45 @@ export const connectionStatusValidator = v.union(
   }),
   v.object({ kind: v.literal('revoked'), error: v.string(), at: v.number() })
 )
+
+/** What the extension is asked to do (shared `ReadSubredditAsk`), by kind. */
+export const requestAskValidator = v.object({
+  kind: v.literal('read_subreddit'),
+  subreddit: v.string(),
+  since: v.number(),
+  limit: v.number(),
+  known: v.array(v.string()),
+  rules: v.boolean(),
+})
+
+/** A Reddit post the extension read whole (shared `RedditPost`). */
+const redditPostValidator = v.object({
+  externalId: v.string(),
+  url: v.string(),
+  title: v.string(),
+  text: v.string(),
+  author: threadAuthorValidator,
+  postedAt: v.number(),
+  comments: v.number(),
+  score: v.number(),
+  community: v.string(),
+})
+
+/** What the extension answered (shared `RequestAnswer`), checked by `parseRequestAnswer` before it is stored. */
+export const requestAnswerValidator = v.object({
+  kind: v.literal('read_subreddit'),
+  posts: v.array(redditPostValidator),
+  rules: v.union(v.string(), v.null()),
+})
+
+/**
+ * Where a request stands (shared `REQUEST_STATUSES`): waiting for the
+ * extension, claimed by it at a time, answered with what it read, or failed
+ * with its reason.
+ */
+export const requestStatusValidator = v.union(
+  v.object({ kind: v.literal('queued') }),
+  v.object({ kind: v.literal('claimed'), at: v.number() }),
+  v.object({ kind: v.literal('answered'), at: v.number(), answer: requestAnswerValidator }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+)

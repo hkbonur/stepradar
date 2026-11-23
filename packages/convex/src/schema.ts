@@ -31,6 +31,8 @@ import {
   voiceValidator,
   skipWhyValidator,
   foundOriginValidator,
+  requestAskValidator,
+  requestStatusValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -350,4 +352,15 @@ export default defineSchema({
     .index('by_account', ['accountId'])
     // The account's newest job of one kind, such as its last voice learned, however many other jobs came since.
     .index('by_account_kind', ['accountId', 'kind']),
+
+  // Work only the extension can do, in the operator's Chrome (shared requests.ts, ADR 0009, decision 3): one row per
+  // request, claimed once and answered with a checked result.
+  requests: defineTable({
+    accountId: v.id('accounts'),
+    ask: requestAskValidator,
+    status: requestStatusValidator,
+    createdAt: v.number(),
+  })
+    .index('by_status', ['status.kind', 'createdAt'])
+    .index('by_account_status', ['accountId', 'status.kind']),
 })

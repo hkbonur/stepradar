@@ -293,6 +293,7 @@ const TABLES = {
   checklistItems: true,
   jobs: true,
   droppedThreads: true,
+  requests: true,
   providerKeys: false,
 } satisfies Record<TableNames, boolean>
 
