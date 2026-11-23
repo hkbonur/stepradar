@@ -30,8 +30,6 @@ const itemSchema = z
     title: z.string().optional(),
     text: z.string().optional(),
     url: z.string().optional(),
-    score: z.number().optional(),
-    descendants: z.number().optional(),
     kids: z.array(z.number()).optional(),
     parent: z.number().optional(),
     by: z.string().optional(),
