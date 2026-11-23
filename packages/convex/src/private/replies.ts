@@ -9,6 +9,8 @@ import { accountRefOf } from '../core/accounts'
 import { internal } from '../_generated/api'
 import { readCommunityRules } from '../internal/communities'
 import { platformReader } from '../providers/platforms'
+import { readsThroughExtension } from '../core/requests'
+import { rulesFromSweeps } from '../internal/listening'
 import { startSweep } from '../core/listening'
 
 /** The replies page: the account's replies by where they stand, and today's budget. */
@@ -72,7 +74,7 @@ export const draftDropped = action({
     const community = row.thread.community
     if (community !== null) {
       const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: row.accountId })
-      const reader = platformReader(placeOf(account))
+      const reader = readsThroughExtension(account) ? rulesFromSweeps(account) : platformReader(placeOf(account))
       const [failed] = (await readCommunityRules(ctx, { account, reader }, [community])).unread
       if (failed) {
         const label = communityLabel(account.platform, failed.name)

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import { instantAt } from './core/dates'
+import { storeCommunityRules } from './core/communities'
 import { droppedIds, storeDropped } from './core/dropped'
 import { mockClassifier } from './providers/classifier/mock'
 import type { ClassifyBrief } from './providers/classifier/types'
@@ -19,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 async function listenNow(t: Test, account: Doc<'accounts'>): Promise<void> {
@@ -70,6 +72,45 @@ describe('dropped threads', () => {
     expect(after?.dropped.map((dropped) => dropped._id)).not.toContain(row._id)
     const drafted = after?.waiting.find((reply) => reply.inReplyTo === row.externalId)
     expect(drafted).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft' })
+  })
+
+  it("drafts a dropped Reddit thread in real mode only once the extension read its subreddit's rules this week", async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+    const thread = {
+      url: 'https://www.reddit.com/r/n8n/comments/abc/forms/',
+      title: 'Which form tool?',
+      text: 'Looking for a form tool.',
+      postedAt: Date.now(),
+      author: null,
+      reach: null,
+      community: 'n8n',
+    }
+    await t.run((ctx) =>
+      storeDropped(ctx, account, [{ externalId: 't3_abc', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
+        now: Date.now(),
+        mock: false,
+      })
+    )
+    const droppedId = await t.run(async (ctx) => {
+      const row = await ctx.db.query('droppedThreads').first()
+      if (row === null) throw new Error('nothing was dropped')
+      return row._id
+    })
+    // The backend reads none of Reddit, so rules no sweep brought refuse the draft rather than leave the writer without them.
+    await expect(t.action(api.private.replies.draftDropped, { droppedId })).rejects.toThrow(/could not read the rules of r\/n8n/)
+    await t.run((ctx) =>
+      storeCommunityRules(
+        ctx,
+        account._id,
+        { name: 'n8n', rulesText: 'Be kind.', selfPromotion: 'allowed', reason: 'no rule against it' },
+        Date.now()
+      )
+    )
+    await t.action(api.private.replies.draftDropped, { droppedId })
+    const reply = await t.run(async (ctx) => ctx.db.query('replies').first())
+    expect(reply).toMatchObject({ inReplyTo: 't3_abc', operatorAsked: true })
   })
 
   it('reads again what a sweep kept past its limit, since the classifier did not drop it', async () => {

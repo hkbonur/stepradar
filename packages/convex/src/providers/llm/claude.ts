@@ -39,7 +39,7 @@ import type {
 
 const messageSchema = z.object({ message: z.string() })
 
-// One flat shape: structured outputs take no union. A skip has a reason and an empty text, a reply the reverse.
+// One flat shape: a skip has a reason and an empty text, a reply the reverse.
 const replyDraftSchema = z.object({
   skip: z.boolean(),
   reason: z.string(),
@@ -54,7 +54,7 @@ const replyJudgmentSchema = z.object({
   fix: z.string(),
 })
 
-// Structured outputs drop array bounds from the schema they send, so the trait count is said in the prompt and checked after parsing.
+// The trait count is said in the prompt and checked after parsing.
 const voiceDraftSchema = z.object({
   language: z.string(),
   summary: z.string(),
@@ -68,7 +68,7 @@ const accountProposalSchema = z.object({
   bible: z.string(),
 })
 
-// The counts are said in the prompt for the same reason, and a proposal is made to fit after it is read (shared `fitSponsorProfile`).
+// The counts are said in the prompt too, and a proposal is made to fit after it is read (shared `fitSponsorProfile`).
 const sponsorProfileSchema = z.object({
   competitors: z.array(z.string()),
   searchTerms: z.array(z.string()),

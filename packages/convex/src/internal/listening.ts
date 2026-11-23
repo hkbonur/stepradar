@@ -57,6 +57,21 @@ function extensionReader(account: Doc<'accounts'>, request: Answered): PlatformR
   }
 }
 
+/**
+ * Reddit's reader outside a sweep: the extension reads a subreddit's rules
+ * only with its new posts, so rules not read this week wait for a sweep of
+ * the subreddit, and the writer never answers there without them.
+ */
+export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
+  return {
+    platform: account.platform,
+    name: 'extension',
+    rules: async (community) => {
+      throw new Error(`The extension has not read the rules of r/${community} this week: it reads them with a sweep of the subreddit.`)
+    },
+  }
+}
+
 /** Hears what the extension read: one subreddit's new posts, judged and kept like a sweep's. */
 export const hear = internalAction({
   args: { accountId: v.id('accounts'), requestId: v.id('requests') },
