@@ -2,9 +2,10 @@ import { api } from '@stepradar/convex/_generated/api'
 import { ListChecksIcon, PlugsIcon, PlusIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { handleOf, placeLabel, placeOf } from '@stepradar/shared'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
+import { studioKey } from '@/lib/studio-key'
 import { AccountMark, accountState } from '@/components/account-mark'
 import { Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
@@ -304,6 +305,7 @@ function useSelectedAccountId(): string | null {
 }
 
 function RootComponent() {
+  useStudioKeyClaim()
   const [collapsed, setCollapsed] = React.useState(() => {
     try {
       return localStorage.getItem('sidebar') === 'collapsed'
@@ -395,6 +397,14 @@ function NotFound() {
       </Link>
     </div>
   )
+}
+
+/** Claims the studio key as the studio opens, so no other page can claim it first (lib/studio-key.ts). */
+function useStudioKeyClaim(): void {
+  const claim = useMutation(api.private.posting.claimStudioKey)
+  React.useEffect(() => {
+    void studioKey(claim)
+  }, [claim])
 }
 
 export const Route = createRootRoute({ component: RootComponent, notFoundComponent: NotFound })
