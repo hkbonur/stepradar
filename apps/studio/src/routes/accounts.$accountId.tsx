@@ -11,6 +11,7 @@ import { AccountFrame } from '@/components/account-frame'
 import { AccountSettings, ProfileCard } from '@/components/account-profile'
 import { DeleteAccount } from '@/components/delete-account'
 import { FinderCard } from '@/components/finder-card'
+import { SubredditsCard } from '@/components/subreddits-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { JobList, failedJobs } from '@/components/job-list'
 import { Alert, Button, Card, CardList, Collapsible, Skeleton } from '@/components/ui'
@@ -83,6 +84,7 @@ function Overview(props: { data: AccountData }) {
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0 space-y-6">
         <WaitsOnYou account={account} waiting={data.waiting} />
+        <SubredditsCard account={account} />
         <CommunitiesCard account={account} communities={data.communities} />
         <FinderCard accountId={account._id} />
       </div>

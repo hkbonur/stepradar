@@ -97,4 +97,15 @@ describe('the extension over HTTP', () => {
     await t.action(api.private.extension.createToken, {})
     expect((await call(t, '/extension/claim', old)).status).toBe(401)
   })
+
+  it('tells the studio when a token was made and when the extension last asked for work, never the token', async () => {
+    const t = setup()
+    expect(await t.query(api.private.extension.status, {})).toMatchObject({ tokenMadeAt: null, lastClaimAt: null })
+    const token = await t.action(api.private.extension.createToken, {})
+    await call(t, '/extension/claim', token)
+    const status = await t.query(api.private.extension.status, {})
+    expect(status.tokenMadeAt).toEqual(expect.any(Number))
+    expect(status.lastClaimAt).toEqual(expect.any(Number))
+    expect(JSON.stringify(status)).not.toContain(token)
+  })
 })
