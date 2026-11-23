@@ -1,7 +1,7 @@
 import type { ReadSubredditAsk } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
-import type { ListedPost, RedditPage } from '../src/page'
-import { readSubreddit, readThread } from '../src/sweep'
+import type { CommentSeen, ListedPost, PostStart, RedditPage } from '../src/page'
+import { postReply, readSubreddit, readThread, type Tab } from '../src/sweep'
 
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -92,5 +92,41 @@ describe('readThread', () => {
   it('answers no post when Reddit no longer shows it', async () => {
     const chrome = browser({})
     expect(await readThread({ ...ASK, rules: false }, chrome.read, async () => {})).toEqual({ post: null, rules: null })
+  })
+})
+
+describe('postReply', () => {
+  const ASK = { replyId: 'r1', threadUrl: 'https://www.reddit.com/r/n8n/comments/a/a_post/', subreddit: 'n8n', text: 'Try a form step.' }
+  const COMMENT = { permalink: 'https://old.reddit.com/r/n8n/comments/a/a_post/c1/', externalId: 't1_c1', text: 'Try a form step.' }
+
+  /** A tab whose thread answers the post with `start`, then shows `seen` one after another. */
+  function tab(start: PostStart, seen: CommentSeen[]): Tab & { opened: string[] } {
+    const opened: string[] = []
+    return {
+      opened,
+      open: async (url) => {
+        opened.push(url)
+      },
+      post: async () => start,
+      find: async () => seen.shift() ?? { kind: 'waiting' },
+      read: async () => ({ kind: 'unreadable', title: '' }),
+    }
+  }
+
+  it('posts on old.reddit and answers with the comment once Reddit shows it', async () => {
+    const thread = tab({ kind: 'submitted', user: 'me' }, [{ kind: 'waiting' }, { kind: 'found', comment: COMMENT }])
+    expect(await postReply(ASK, thread, async () => {})).toEqual({ ...COMMENT, already: false })
+    expect(thread.opened).toEqual(['https://old.reddit.com/r/n8n/comments/a/a_post/'])
+  })
+
+  it('answers with the comment already there instead of posting twice', async () => {
+    expect(await postReply(ASK, tab({ kind: 'already', comment: COMMENT }, []), async () => {})).toEqual({ ...COMMENT, already: true })
+  })
+
+  it('fails with Reddit’s own words, or with why it could not post', async () => {
+    const limited = tab({ kind: 'submitted', user: 'me' }, [{ kind: 'error', message: 'you are doing that too much.' }])
+    await expect(postReply(ASK, limited, async () => {})).rejects.toThrow('Reddit said: you are doing that too much.')
+    await expect(postReply(ASK, tab({ kind: 'signed-out' }, []), async () => {})).rejects.toThrow(/Sign in to Reddit/)
+    await expect(postReply(ASK, tab({ kind: 'closed' }, []), async () => {})).rejects.toThrow(/takes no more comments/)
   })
 })

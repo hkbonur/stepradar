@@ -1,4 +1,4 @@
-import { REPLY_STATUSES, byChecklistRank, draftRank, foundByListener } from '@stepradar/shared'
+import { REPLY_STATUSES, byChecklistRank, draftRank, foundByListener, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
@@ -27,8 +27,6 @@ const DRAFTS_SHOWN = 5
 
 /** How many threads found on the web Today lists for the operator to paste; the rest wait on each account's replies page. */
 const UNREAD_SHOWN = 5
-
-const DAY_MS = 86_400_000
 
 /**
  * Where a waiting comment's answer stands: drafted for the operator to post,

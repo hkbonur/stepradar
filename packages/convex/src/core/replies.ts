@@ -49,7 +49,8 @@ import { droppedIds, droppedView } from './dropped'
 /**
  * Replies (shared replies.ts): what the listener keeps, what becomes
  * of a written reply, and the daily reply budget. Every written reply waits
- * as a draft until the operator posts it by hand and says so (ADR 0004).
+ * as a draft until the operator posts it by hand and says so (ADR 0004), or
+ * presses Submit on Reddit, which has the extension post it (ADR 0009).
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -442,6 +443,29 @@ export async function markReplyPosted(
     type: 'posted',
     text,
     posted: saidPosted(now, postedLinkOf(placeOf(account), posted.url), editShareOf(account.platform, reply.text, text)),
+  })
+}
+
+/**
+ * The extension posted a draft the operator approved (ADR 0009, decision 5):
+ * it is posted in the words Reddit shows, with the comment's link and id.
+ * A reply the operator marked posted by hand meanwhile stays as it is.
+ */
+export async function markPostedByExtension(
+  ctx: MutationCtx,
+  replyId: Id<'replies'>,
+  comment: { permalink: string; externalId: string; text: string },
+  now: number
+): Promise<void> {
+  const reply = await ctx.db.get(replyId)
+  if (reply?.status !== 'draft') return
+  const account = await ctx.db.get(reply.accountId)
+  if (!account) throw new Error(`account ${reply.accountId} of reply ${reply._id} not found`)
+  const link = { url: comment.permalink, externalId: comment.externalId }
+  await moveReply(ctx, reply, {
+    type: 'posted',
+    text: comment.text,
+    posted: saidPosted(now, link, editShareOf(account.platform, reply.text, comment.text)),
   })
 }
 

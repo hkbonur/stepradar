@@ -62,7 +62,9 @@ describe('listening on Reddit through the extension', () => {
       requests: await ctx.db.query('requests').collect(),
       jobs: await ctx.db.query('jobs').collect(),
     }))
-    expect(requests.map((request) => [request.accountId, request.ask.subreddit, request.ask.rules])).toEqual([
+    expect(
+      requests.map((request) => [request.accountId, request.ask.subreddit, request.ask.kind === 'read_subreddit' && request.ask.rules])
+    ).toEqual([
       [account._id, 'n8n', false],
       [account._id, 'SaaS', true],
     ])

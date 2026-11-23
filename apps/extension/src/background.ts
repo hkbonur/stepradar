@@ -1,21 +1,24 @@
 import { backend } from './backend'
-import { readRedditPage, type RedditPage } from './page'
+import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
 import type { AnswerBody, RequestAsk } from '@stepradar/shared'
-import { readSubreddit, readThread, type ReadPage } from './sweep'
+import { postReply, readSubreddit, readThread, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
  * Stepradar for work and does it: each request reads a subreddit on
  * old.reddit in a tab of a minimized window of its own, a few seconds
  * between pages, and answers with what it read or says why it could not.
- * It never posts, votes or joins anything.
+ * It posts only a reply the operator approved with Submit in the studio,
+ * and never votes or joins anything.
  */
 
 const ALARM = 'claim'
 /** How long between two pages, at least, and how much longer at most. */
 const PAUSE_MS = 3_000
 const PAUSE_JITTER_MS = 2_000
+/** How long between two looks for a comment just posted. */
+const FIND_PAUSE_MS = 1_000
 /** How long a page may take to load before it counts as unreadable. */
 const LOAD_TIMEOUT_MS = 30_000
 
@@ -39,7 +42,7 @@ async function work(): Promise<void> {
   try {
     for (let request = await stepradar.claim(); request !== null; request = await stepradar.claim()) {
       try {
-        await stepradar.answer(request.id, await doRequest(request.ask, reader.read))
+        await stepradar.answer(request.id, await doRequest(request.ask, reader))
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         await stepradar.fail(request.id, why)
@@ -54,27 +57,40 @@ async function work(): Promise<void> {
   }
 }
 
-/** What a request asks, read, with a line for the options page. */
-async function doRequest(ask: RequestAsk, read: ReadPage): Promise<AnswerBody> {
-  if (ask.kind === 'read_subreddit') {
-    const answer = await readSubreddit(ask, read, pause)
-    await noteOutcome(`Read r/${ask.subreddit}: ${answer.posts.length} new posts.`)
-    return answer
+/** What a request asks, done in the extension's tab, with a line for the options page. */
+async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
+  const read: ReadPage = async (url) => {
+    await tab.open(url)
+    return tab.read()
   }
-  const answer = await readThread(ask, read, pause)
-  await noteOutcome(answer.post === null ? `A thread in r/${ask.subreddit} is gone.` : `Read a thread in r/${ask.subreddit} whole.`)
-  return answer
+  switch (ask.kind) {
+    case 'read_subreddit': {
+      const answer = await readSubreddit(ask, read, pause)
+      await noteOutcome(`Read r/${ask.subreddit}: ${answer.posts.length} new posts.`)
+      return answer
+    }
+    case 'read_thread': {
+      const answer = await readThread(ask, read, pause)
+      await noteOutcome(answer.post === null ? `A thread in r/${ask.subreddit} is gone.` : `Read a thread in r/${ask.subreddit} whole.`)
+      return answer
+    }
+    case 'post_reply': {
+      const answer = await postReply(ask, tab, () => new Promise((resolve) => setTimeout(resolve, FIND_PAUSE_MS)))
+      await noteOutcome(answer.already ? `Your reply in r/${ask.subreddit} was there already.` : `Posted your reply in r/${ask.subreddit}.`)
+      return answer
+    }
+  }
 }
 
 function pause(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, PAUSE_MS + Math.random() * PAUSE_JITTER_MS))
 }
 
-/** One minimized window with one tab, opened on the first page a run reads and closed when the run ends. */
-function readingWindow() {
+/** One minimized window with one tab, opened on the first page a run opens and closed when the run ends. */
+function readingWindow(): Tab & { close: () => Promise<void> } {
   let tabId: number | null = null
   let windowId: number | null = null
-  const open = async (url: string): Promise<number> => {
+  const navigate = async (url: string): Promise<number> => {
     if (tabId !== null) {
       await chrome.tabs.update(tabId, { url })
       return tabId
@@ -85,14 +101,21 @@ function readingWindow() {
     if (tabId === null) throw new Error('Chrome opened no tab to read in.')
     return tabId
   }
+  /** Runs one of page.ts's self-contained functions in the tab. */
+  const run = async <A extends unknown[], R>(func: (...args: A) => R, ...args: A): Promise<R> => {
+    if (tabId === null) throw new Error('No page is open to run in.')
+    const [result] = await chrome.scripting.executeScript({ target: { tabId }, func, args })
+    if (result?.result === undefined) throw new Error('Nothing could be read on the page.')
+    return result.result as R
+  }
   return {
-    read: async (url: string): Promise<RedditPage> => {
-      const tab = await loaded(() => open(url))
-      const [result] = await chrome.scripting.executeScript({ target: { tabId: tab }, func: readRedditPage })
-      if (result?.result === undefined) throw new Error(`Nothing could be read on ${url}.`)
-      return result.result as RedditPage
+    open: async (url) => {
+      await loaded(() => navigate(url))
     },
-    close: async (): Promise<void> => {
+    read: () => run(readRedditPage),
+    post: (text) => run(postComment, text),
+    find: (user, text) => run(findComment, user, text),
+    close: async () => {
       if (windowId !== null) await chrome.windows.remove(windowId).catch(() => {})
     },
   }

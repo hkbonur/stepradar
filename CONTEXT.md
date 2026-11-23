@@ -1,6 +1,6 @@
 # Stepradar
 
-The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit, Hacker News and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, drafts a reply a judge has read, in the account's voice, and the operator posts it by hand from their own account. Stepradar then finds what went out, reads the comments under it and drafts their answers, and tells the operator what waits (ADR 0008).
+The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit, Hacker News and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, drafts a reply a judge has read, in the account's voice, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and tells the operator what waits (ADR 0008).
 
 This file is a glossary only: it defines what each term _is_, not how it is implemented. When several words exist for one concept, the canonical word is the heading and the rejected ones are listed under _Avoid_.
 
@@ -91,8 +91,12 @@ _Avoid_: quota, limit (fine casually), rate limit.
 ## Drafts
 
 **Draft**:
-Text the writer wrote for the operator to post or send: a reply, in the account's voice and the platform's draft shape, or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, or skips it. Stepradar never posts a draft.
+Text the writer wrote for the operator to post or send: a reply, in the account's voice and the platform's draft shape, or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
 _Avoid_: suggestion, template, script (that was the video's spoken text).
+
+**Submit**:
+The operator's approval of a Reddit draft, one click per reply: Stepradar's extension posts exactly the text they approved, as a comment from their own account, and reads it back (ADR 0009). The disclosure rules hold on the text as edited, a community takes a few replies a day from an account, and only the studio holding the studio key can submit.
+_Avoid_: publish, auto-post, send.
 
 **Judgment**:
 The judge's reading of a written reply before the operator sees it, as the thread's author and the place's regulars would read it: whether it answers what the thread asks, adds something the discussion does not hold, and claims nothing a careful practitioner would not stand behind. A reply that fails goes back to the writer once with the judge's fix; a second miss passes on the thread with the judge's reason, unless the operator asked for the reply, which is kept with the judge's doubt said. A reply that passes carries one sentence on what it adds.

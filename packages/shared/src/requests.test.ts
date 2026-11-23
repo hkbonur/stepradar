@@ -63,3 +63,16 @@ describe('a thread read whole', () => {
     expect(checkRequestAnswer('read_thread', { post: { ...POST, text: undefined }, rules: null })).toMatchObject({ kind: 'invalid' })
   })
 })
+
+describe('a reply the extension posted', () => {
+  it('takes the comment Reddit shows, read back, and whether it was there before', () => {
+    const posted = {
+      permalink: 'https://old.reddit.com/r/n8n/comments/1y3ft7h/x/od7k2p1/',
+      externalId: 't1_od7k2p1',
+      text: 'Try a form step.',
+      already: false,
+    }
+    expect(checkRequestAnswer('post_reply', posted)).toEqual({ kind: 'valid', answer: { kind: 'post_reply', ...posted } })
+    expect(checkRequestAnswer('post_reply', { ...posted, externalId: 't3_od7k2p1' })).toMatchObject({ kind: 'invalid' })
+  })
+})

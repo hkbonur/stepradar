@@ -17,7 +17,7 @@ import {
   type SkipWhy,
 } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
-import { useMutation } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { CharacterCounter } from './character-counter'
@@ -27,10 +27,13 @@ import { Button, ClampedText, ErrorLine, ExternalLinkButton, Textarea } from './
 import { formatCount, relativeTime } from '@/lib/format'
 import { useKeptText } from '@/lib/use-kept-text'
 import { useCardActions } from '@/lib/use-card-actions'
+import { errorMessage } from '@/lib/errors'
+import { studioKey } from '@/lib/studio-key'
 
 /**
  * A reply draft as the replies page and Today show it: the thread it
- * answers, quoted, and the editor the operator posts it from (ADR 0004).
+ * answers, quoted, and the editor the operator posts it from (ADR 0004), or
+ * submits it from on Reddit (ADR 0009).
  */
 
 /** A waiting reply as the backend lists it (core/replies.ts `replyRowsOf`): the row, and whether it asks for its link. */
@@ -123,6 +126,9 @@ export function ReplyEditor(props: {
   const platform = props.place.platform
   const markPosted = useMutation(api.private.replies.markPosted)
   const skip = useMutation(api.private.replies.skip)
+  // Where the account posts through the extension (ADR 0009), Submit posts the draft as edited; I posted it stays for a hand post.
+  const posting = useQuery(api.private.posting.states, { accountId: props.reply.accountId })
+  const submits = posting?.submits === true
   const [text, setText, forgetText] = useKeptText(`reply-text:${props.reply._id}`, props.reply.text)
   const [url, setUrl, forgetUrl] = useKeptText(`reply-link:${props.reply._id}`, '')
   const card = React.useRef<HTMLElement>(null)
@@ -235,9 +241,19 @@ export function ReplyEditor(props: {
             compact
             className="min-w-56 flex-1"
           />
+          {submits && (
+            <PostToReddit
+              replyId={props.reply._id}
+              text={text}
+              author={author}
+              disabled={problems.length > 0}
+              state={posting.posting[props.reply._id]}
+              onPosted={forget}
+            />
+          )}
           <Button
             size="sm"
-            variant="primary"
+            variant={submits ? 'outline' : 'primary'}
             busy={actions.busy('posted')}
             disabled={problems.length > 0 || linkInvalid}
             onClick={() =>
@@ -269,6 +285,76 @@ export function ReplyEditor(props: {
         {askingWhy && <SkipWhyPicker question={`Why skip ${author}'s post?`} onPick={skipFor} onCancel={() => setAskingWhy(false)} />}
       </div>
     </article>
+  )
+}
+
+type PostingState = NonNullable<FunctionReturnType<typeof api.private.posting.states>>['posting'][string]
+
+/** Why Submit did not post, if it did not: this click's refusal first, else the extension's last failure. */
+function failureOf(state: SubmitState, posting: PostingState | undefined): string | null {
+  if (state.status === 'error') return state.message
+  if (posting?.kind === 'failed') return `Could not post: ${posting.error}`
+  return null
+}
+
+/** Submit's own state in this card: idle, sending the click, or refused with why. */
+type SubmitState = { status: 'idle' } | { status: 'sending' } | { status: 'error'; message: string }
+
+/**
+ * Submit (ADR 0009, decision 5): the extension posts the draft as edited.
+ * It shows Posting… until the extension answers, when the draft leaves the
+ * list as posted, and why when Reddit refused it, so it can be pressed again.
+ */
+function PostToReddit(props: {
+  replyId: ReplyRow['_id']
+  text: string
+  author: string
+  disabled: boolean
+  state: PostingState | undefined
+  onPosted: () => void
+}) {
+  const claim = useMutation(api.private.posting.claimStudioKey)
+  const submit = useMutation(api.private.posting.submit)
+  const [state, setState] = React.useState<SubmitState>({ status: 'idle' })
+  const send = async () => {
+    setState({ status: 'sending' })
+    const key = await studioKey(claim)
+    if (key.kind === 'elsewhere') {
+      setState({
+        status: 'error',
+        message:
+          'This browser does not hold the studio key, so it cannot post. Use the browser that first opened the studio, or run `npx convex run internal/posting:resetStudioKey` and reload.',
+      })
+      return
+    }
+    try {
+      await submit({ replyId: props.replyId, text: props.text, key: key.key })
+      props.onPosted()
+      setState({ status: 'idle' })
+    } catch (caught) {
+      setState({ status: 'error', message: errorMessage(caught) })
+    }
+  }
+  const posting = props.state?.kind === 'posting'
+  const failed = failureOf(state, props.state)
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="primary"
+        busy={state.status === 'sending' || posting}
+        disabled={props.disabled}
+        onClick={() => void send()}
+      >
+        {posting ? 'Posting…' : 'Post to Reddit'}
+        <span className="sr-only">: your reply to {props.author}</span>
+      </Button>
+      {failed !== null && (
+        <div className="basis-full">
+          <ErrorLine>{failed}</ErrorLine>
+        </div>
+      )}
+    </>
   )
 }
 

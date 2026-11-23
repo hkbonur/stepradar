@@ -1,8 +1,19 @@
-import type { ReadSubredditAsk, ReadThreadAsk, RedditPost } from '@stepradar/shared'
-import type { RedditPage } from './page'
+import type { PostReplyAsk, ReadSubredditAsk, ReadThreadAsk, RedditPost } from '@stepradar/shared'
+import type { CommentSeen, OwnComment, PostStart, RedditPage } from './page'
 
 /** Opens a page in the extension's reading tab and reads it (background.ts). */
 export type ReadPage = (url: string) => Promise<RedditPage>
+
+/** The extension's tab, for a post: open a page, then run page.ts's functions in it (background.ts). */
+export interface Tab {
+  open: (url: string) => Promise<void>
+  read: () => Promise<RedditPage>
+  post: (text: string) => Promise<PostStart>
+  find: (user: string, text: string) => Promise<CommentSeen>
+}
+
+/** How many times the post looks for the comment, a pause apart, before it gives up. */
+const FIND_TRIES = 15
 
 /**
  * What a read_subreddit request asks, read on old.reddit: the subreddit's
@@ -58,4 +69,25 @@ async function readRules(subreddit: string, read: ReadPage, pause: () => Promise
 
 function unreadableTitle(page: RedditPage): string {
   return page.kind === 'unreadable' ? page.title : page.kind
+}
+
+/**
+ * Posts the approved text as a comment on the thread (ADR 0009, decision 5)
+ * and reads it back. A comment of the operator's with the same words already
+ * there is the answer, so a post whose outcome was not known is never
+ * doubled; Reddit's own refusal (too fast, archived, banned) is the failure.
+ */
+export async function postReply(ask: PostReplyAsk, tab: Tab, pause: () => Promise<void>): Promise<OwnComment & { already: boolean }> {
+  await tab.open(`https://old.reddit.com${new URL(ask.threadUrl).pathname}`)
+  const start = await tab.post(ask.text)
+  if (start.kind === 'signed-out') throw new Error('Sign in to Reddit in this Chrome first: the extension posts as you.')
+  if (start.kind === 'closed') throw new Error('The thread takes no more comments: it is locked or archived.')
+  if (start.kind === 'already') return { ...start.comment, already: true }
+  for (let tries = 0; tries < FIND_TRIES; tries++) {
+    await pause()
+    const seen = await tab.find(start.user, ask.text)
+    if (seen.kind === 'found') return { ...seen.comment, already: false }
+    if (seen.kind === 'error') throw new Error(`Reddit said: ${seen.message}`)
+  }
+  throw new Error('Reddit did not show the comment: the extension looks for it before it posts again.')
 }

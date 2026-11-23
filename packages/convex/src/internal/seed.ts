@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit } from '@stepradar/shared'
+import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
 import { insertAccountItems } from '../core/history'
@@ -21,7 +21,6 @@ import { ADA_VOICE_TEXT, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, adaXH
  */
 
 const TIMEZONE = 'Europe/Oslo'
-const DAY_MS = 86_400_000
 const HOUR_MS = 3_600_000
 
 /** The n8n Community, where Ada also answers: a Discourse forum, read by the forum reader. */
@@ -295,6 +294,7 @@ const TABLES = {
   droppedThreads: true,
   requests: true,
   extension: true,
+  studio: true,
   providerKeys: false,
 } satisfies Record<TableNames, boolean>
 

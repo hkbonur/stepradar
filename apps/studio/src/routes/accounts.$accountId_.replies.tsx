@@ -215,7 +215,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
             onDone={onDone}
           />
           <p className="text-xs text-ash">
-            Every reply waits for you: post it on {placeLabel(data.account)} yourself, then say so here. Stepradar never posts.
+            Every reply waits for you: post it on {placeLabel(data.account)} yourself and say so here, or, on Reddit, press Post to Reddit.
           </p>
         </aside>
       </div>

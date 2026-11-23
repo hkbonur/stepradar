@@ -206,7 +206,8 @@ function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.
         <h1 className="text-metric">Welcome to Stepradar</h1>
         <p className="mt-2 max-w-[60ch] text-base text-graphite">
           Stepradar is your engagement desk on {platformsInWords('conjunction')}. For each of your accounts it finds the threads where
-          someone may need your product, and drafts a reply a judge has read. You post by hand; Stepradar never posts.
+          someone may need your product, and drafts a reply a judge has read. You approve every reply: on Reddit, Post to Reddit has the
+          extension post it, and elsewhere you post it yourself.
         </p>
       </div>
       <div>

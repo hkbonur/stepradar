@@ -16,13 +16,13 @@ One operator per install: a founder or marketer with a product to grow, short on
 
 ## Product Purpose
 
-Stepradar finds the people who may become customers of the operator's product, and drafts what to say to them: signals and drafts, nothing else (ADR 0008). On Reddit, Hacker News and product forums such as the n8n Community it finds the threads where someone has the problem the product solves, and the people stuck with one of its competitors; it drafts a reply in the operator's own voice that a judge has read, and waits. The operator posts by hand from their own accounts. Stepradar then finds what went out, drafts an answer to each comment under it, and tells the operator what waits.
+Stepradar finds the people who may become customers of the operator's product, and drafts what to say to them: signals and drafts, nothing else (ADR 0008). On Reddit, Hacker News and product forums such as the n8n Community it finds the threads where someone has the problem the product solves, and the people stuck with one of its competitors; it drafts a reply in the operator's own voice that a judge has read, and waits. The operator posts from their own accounts: by hand, or on Reddit with Submit, which has Stepradar's extension post the reply as they approved it. Stepradar then finds what went out, drafts an answer to each comment under it, and tells the operator what waits.
 
 The business goal: users for the operator's product by being genuinely useful where its customers already ask, without ads and without fake accounts. Anyone can run it for their own product today; accounts, billing and several workspaces come later.
 
 ## Positioning
 
-Stepradar never posts. It hands the operator a few judged replies a day to people who may need the product, each with what it adds, and the disclosure rule lives in the code.
+Stepradar posts nothing on its own. It hands the operator a few judged replies a day to people who may need the product, each with what it adds, and the disclosure rule lives in the code.
 
 ## Operating Context
 
@@ -51,7 +51,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 
 ## Product Principles
 
-1. **The operator posts, Stepradar never does.** Every word that reaches a platform goes out by the operator's hand from their own account. Stepradar listens, drafts, matches and notifies.
+1. **The operator approves every word.** Every word that reaches a platform is the operator's, from their own account: posted by their hand, or on Reddit by Submit, one click per reply, which has the extension post exactly what they approved. Stepradar never likes, votes, follows or joins.
 2. **Today is the home.** One page answers what needs the operator now: comments waiting, drafts ready, switchers to write to, next steps.
 3. **Affiliation is said out loud.** A draft that names the product says the operator builds it. A draft never speaks as a customer, and a community whose rules forbid self-promotion never hears the product's name.
 4. **Where customers ask, nowhere else.** A found thread is kept only when someone there may need the product: asking for a tool, weighing one, stuck with a competitor (ADR 0007). Reach decides nothing. Most drafts still help without naming the product; the sponsor dial caps the ones that name it unasked.

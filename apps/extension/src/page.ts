@@ -66,3 +66,62 @@ export function readRedditPage(): RedditPage {
   if (!document.querySelector('#siteTable')) return { kind: 'unreadable', title: document.title }
   return { kind: 'listing', posts: [...things].flatMap((thing) => listed(thing) ?? []) }
 }
+
+/** The operator's comment, as the thread shows it once it is posted. */
+export interface OwnComment {
+  permalink: string
+  externalId: string
+  text: string
+}
+
+export type PostStart =
+  | { kind: 'signed-out' }
+  | { kind: 'closed' }
+  | { kind: 'already'; comment: OwnComment }
+  | { kind: 'submitted'; user: string }
+
+/**
+ * Posts the text as a comment on the thread shown, as the operator signed in
+ * to Reddit; runs inside Reddit's tab, so it is self-contained like
+ * `readRedditPage`. A comment of theirs with the same words already there is
+ * returned instead, so a post whose outcome was not known is never doubled.
+ */
+export function postComment(text: string): PostStart {
+  const words = (value: string | null | undefined): string => (value ?? '').replace(/\s+/g, ' ').trim()
+  const user = words(document.querySelector('#header .user a[href*="/user/"]')?.textContent)
+  if (user === '') return { kind: 'signed-out' }
+  for (const thing of document.querySelectorAll<HTMLElement>('.commentarea .thing.comment')) {
+    const said = words(thing.querySelector('.usertext-body .md')?.textContent)
+    if (thing.dataset.author !== user || said !== words(text) || !thing.dataset.fullname || !thing.dataset.permalink) continue
+    return {
+      kind: 'already',
+      comment: { permalink: `https://old.reddit.com${thing.dataset.permalink}`, externalId: thing.dataset.fullname, text: said },
+    }
+  }
+  const form = document.querySelector<HTMLFormElement>('.commentarea > form.usertext')
+  const box = form?.querySelector<HTMLTextAreaElement>('textarea[name="text"]')
+  if (!form || !box) return { kind: 'closed' }
+  box.value = text
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  form.requestSubmit()
+  return { kind: 'submitted', user }
+}
+
+export type CommentSeen = { kind: 'found'; comment: OwnComment } | { kind: 'error'; message: string } | { kind: 'waiting' }
+
+/** After `postComment`: the comment once Reddit shows it, the error Reddit shows under the box, or neither yet. Self-contained too. */
+export function findComment(user: string, text: string): CommentSeen {
+  const words = (value: string | null | undefined): string => (value ?? '').replace(/\s+/g, ' ').trim()
+  for (const thing of document.querySelectorAll<HTMLElement>('.commentarea .thing.comment')) {
+    const said = words(thing.querySelector('.usertext-body .md')?.textContent)
+    if (thing.dataset.author !== user || said !== words(text) || !thing.dataset.fullname || !thing.dataset.permalink) continue
+    return {
+      kind: 'found',
+      comment: { permalink: `https://old.reddit.com${thing.dataset.permalink}`, externalId: thing.dataset.fullname, text: said },
+    }
+  }
+  const shown = [...document.querySelectorAll<HTMLElement>('.commentarea > form.usertext .error')].find(
+    (error) => error.style.display !== 'none' && words(error.textContent) !== ''
+  )
+  return shown ? { kind: 'error', message: words(shown.textContent) } : { kind: 'waiting' }
+}
