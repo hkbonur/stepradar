@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "stepradar": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/server.mjs"],
+      "env": { "STEPRADAR_CONVEX_URL": "http://127.0.0.1:3220" }
+    }
+  }
+}

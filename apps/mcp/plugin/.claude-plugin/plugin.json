@@ -1,0 +1,7 @@
+{
+  "name": "stepradar",
+  "version": "0.1.0",
+  "description": "Lets this session read what waits on Stepradar's Today, the drafts, threads, comments and switchers, and act on them as the studio does. It never posts.",
+  "keywords": ["stepradar", "reddit", "replies", "customers"],
+  "author": { "name": "Formstep" }
+}

@@ -25,6 +25,8 @@ pnpm test                 # Vitest, every package
 pnpm quality:check        # oxlint + oxfmt + tsc
 pnpm quality:fix
 pnpm knip
+pnpm --filter @stepradar/extension build   # then load apps/extension/dist unpacked in chrome://extensions
+pnpm --filter @stepradar/mcp build         # then: claude plugin marketplace add ./ && claude plugin install stepradar@stepradar
 
 # One package, one test
 pnpm --filter @stepradar/convex exec vitest run src/core/match.test.ts -t "test name"
