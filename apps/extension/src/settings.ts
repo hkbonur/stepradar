@@ -6,8 +6,12 @@ export interface Settings {
   last: { at: number; outcome: string } | null
 }
 
-/** The address the local backend's routes answer on (`pnpm backend:up`, VITE_CONVEX_SITE_URL). */
-export const DEFAULT_URL = 'http://127.0.0.1:3221'
+/**
+ * Where the backend's routes answer, as `pnpm stepradar` built the extension
+ * for this install (its VITE_CONVEX_SITE_URL); a build by hand starts on the
+ * Docker backend's (`pnpm backend:up`). The options page edits it.
+ */
+export const DEFAULT_URL: string = import.meta.env.VITE_STEPRADAR_SITE_URL ?? 'http://127.0.0.1:3221'
 
 export async function loadSettings(): Promise<Settings> {
   const stored = await chrome.storage.local.get(['connection', 'last'])

@@ -1,4 +1,4 @@
-import { DAY_MS, POSTS_PER_COMMUNITY_PER_DAY, replyProblems, type RequestAnswer } from '@stepradar/shared'
+import { DAY_MS, POSTS_PER_COMMUNITY_PER_DAY, plainWords, replyProblems, type RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
@@ -76,6 +76,8 @@ export async function submitReply(
   const account = await ctx.db.get(reply.accountId)
   if (!account) throw new Error(`account ${reply.accountId} not found`)
   if (!readsThroughExtension(account)) throw refusal('Stepradar posts only on Reddit, through its extension: post this one yourself.')
+  // The extension posts in the thread's own box; an answer to a comment belongs under it, which only the operator places.
+  if (!reply.inReplyTo.startsWith('t3_')) throw refusal('Stepradar posts only a reply to a thread: answer a comment yourself.')
   const community = reply.thread.community
   if (community === null) throw refusal('This thread is in no subreddit, so the extension cannot post to it.')
   const latest = (await postRequestsOf(ctx, account._id)).find((request) => request.ask.replyId === reply._id)
@@ -138,7 +140,8 @@ function stateOf(request: PostRequest): PostingState | null {
       return { kind: 'failed', error: request.status.error }
     case 'answered': {
       const answer = request.status.answer
-      if (answer.kind !== 'post_reply' || answer.text.trim() === request.ask.text.trim()) return null
+      // Reddit renders the draft's markdown, so the two are compared as the words a reader sees.
+      if (answer.kind !== 'post_reply' || plainWords(answer.text) === plainWords(request.ask.text)) return null
       return { kind: 'differs', approved: request.ask.text, shown: answer.text }
     }
   }
@@ -154,5 +157,6 @@ export async function heardPosted(
   if (request.ask.kind !== 'post_reply') throw new Error(`request ${request._id} asked no post`)
   const replyId = ctx.db.normalizeId('replies', request.ask.replyId)
   if (replyId === null) throw new Error(`request ${request._id} names no reply`)
-  await markPostedByExtension(ctx, replyId, answer, now)
+  // The reply keeps the operator's words as approved; the link and id are the comment's.
+  await markPostedByExtension(ctx, replyId, { permalink: answer.permalink, externalId: answer.externalId, text: request.ask.text }, now)
 }

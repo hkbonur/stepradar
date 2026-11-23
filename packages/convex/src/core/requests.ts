@@ -64,17 +64,47 @@ export async function askExtension(ctx: MutationCtx, accountId: Id<'accounts'>, 
   return ctx.db.insert('requests', { accountId, ask, status: { kind: 'queued' }, createdAt: now })
 }
 
-/** The oldest request waiting, or claimed so long ago that its claim is taken back, now claimed; null when none is. */
+/** How long a post may wait for the extension after Submit: past it, the operator presses Submit again rather than it going out late. */
+const POST_WAITS_MS = 30 * 60_000
+
+/**
+ * Why a waiting post must not go out any more: its draft no longer waits
+ * (skipped, gone stale, posted by hand), or it waited too long for the
+ * extension; null when it may.
+ */
+async function postNoLonger(ctx: Reader, request: Doc<'requests'>, now: number): Promise<string | null> {
+  if (request.ask.kind !== 'post_reply') return null
+  if (now - request.createdAt > POST_WAITS_MS) {
+    return 'It was not posted within 30 minutes of Submit, since Chrome or the extension was not running: press Post to Reddit again.'
+  }
+  const replyId = ctx.db.normalizeId('replies', request.ask.replyId)
+  const reply = replyId && (await ctx.db.get(replyId))
+  return reply?.status === 'draft' ? null : 'The draft no longer waits, so nothing was posted.'
+}
+
+/**
+ * The next request, now claimed: a post before any read, since the operator
+ * pressed Submit and waits for it, then the oldest; a claim never answered is
+ * taken back. A post that must not go out any more fails with why instead of
+ * being handed out. Null when nothing waits.
+ */
 export async function claimNext(ctx: MutationCtx, now: number): Promise<Doc<'requests'> | null> {
   const queued = await withStatus(ctx, 'queued')
   const abandoned = (await withStatus(ctx, 'claimed')).filter(
     (request) => request.status.kind === 'claimed' && now - request.status.at > CLAIM_MS
   )
-  const next = [...queued, ...abandoned].sort((a, b) => a.createdAt - b.createdAt)[0]
-  if (next === undefined) return null
-  const status = { kind: 'claimed' as const, at: now }
-  await ctx.db.patch(next._id, { status })
-  return { ...next, status }
+  const first = (request: Doc<'requests'>) => (request.ask.kind === 'post_reply' ? 0 : 1)
+  for (const request of [...queued, ...abandoned].sort((a, b) => first(a) - first(b) || a.createdAt - b.createdAt)) {
+    const why = await postNoLonger(ctx, request, now)
+    if (why !== null) {
+      await ctx.db.patch(request._id, { status: { kind: 'failed', at: now, error: why } })
+      continue
+    }
+    const status = { kind: 'claimed' as const, at: now }
+    await ctx.db.patch(request._id, { status })
+    return { ...request, status }
+  }
+  return null
 }
 
 /** The request the extension answers or fails: one it claimed and has not finished. */

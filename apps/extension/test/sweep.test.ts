@@ -114,7 +114,7 @@ describe('postReply', () => {
   }
 
   it('posts on old.reddit and answers with the comment once Reddit shows it', async () => {
-    const thread = tab({ kind: 'submitted', user: 'me' }, [{ kind: 'waiting' }, { kind: 'found', comment: COMMENT }])
+    const thread = tab({ kind: 'submitted', user: 'me', before: [] }, [{ kind: 'waiting' }, { kind: 'found', comment: COMMENT }])
     expect(await postReply(ASK, thread, async () => {})).toEqual({ ...COMMENT, already: false })
     expect(thread.opened).toEqual(['https://old.reddit.com/r/n8n/comments/a/a_post/'])
   })
@@ -124,7 +124,7 @@ describe('postReply', () => {
   })
 
   it('fails with Reddit’s own words, or with why it could not post', async () => {
-    const limited = tab({ kind: 'submitted', user: 'me' }, [{ kind: 'error', message: 'you are doing that too much.' }])
+    const limited = tab({ kind: 'submitted', user: 'me', before: [] }, [{ kind: 'error', message: 'you are doing that too much.' }])
     await expect(postReply(ASK, limited, async () => {})).rejects.toThrow('Reddit said: you are doing that too much.')
     await expect(postReply(ASK, tab({ kind: 'signed-out' }, []), async () => {})).rejects.toThrow(/Sign in to Reddit/)
     await expect(postReply(ASK, tab({ kind: 'closed' }, []), async () => {})).rejects.toThrow(/takes no more comments/)

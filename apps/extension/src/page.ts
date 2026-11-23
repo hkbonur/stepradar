@@ -78,24 +78,47 @@ export type PostStart =
   | { kind: 'signed-out' }
   | { kind: 'closed' }
   | { kind: 'already'; comment: OwnComment }
-  | { kind: 'submitted'; user: string }
+  | { kind: 'submitted'; user: string; before: string[] }
 
 /**
  * Posts the text as a comment on the thread shown, as the operator signed in
  * to Reddit; runs inside Reddit's tab, so it is self-contained like
- * `readRedditPage`. A comment of theirs with the same words already there is
- * returned instead, so a post whose outcome was not known is never doubled.
+ * `readRedditPage`. A comment of theirs that says the same words, as Reddit
+ * renders the text's markdown, is returned instead, so a post whose outcome
+ * was not known is never doubled. Says which of their comments were there
+ * before, so `findComment` knows the new one by its id.
  */
 export function postComment(text: string): PostStart {
-  const words = (value: string | null | undefined): string => (value ?? '').replace(/\s+/g, ' ').trim()
-  const user = words(document.querySelector('#header .user a[href*="/user/"]')?.textContent)
+  const spaced = (value: string | null | undefined): string => (value ?? '').replace(/\s+/g, ' ').trim()
+  // As shared `plainWords`, here since nothing outside this function reaches Reddit's tab.
+  const plain = (markdown: string): string =>
+    spaced(
+      markdown
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/^\s{0,3}(?:[-*+]|\d+[.)]|#{1,6}|>)\s+/gm, '')
+        .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
+        .replace(/(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g, '$1$2')
+        .replace(/`/g, '')
+    )
+  const rendered = (thing: Element): string => {
+    const body = thing.querySelector('.usertext-body .md')
+    const blocks = [...(body?.querySelectorAll('p, li, pre, blockquote, h1, h2, h3, h4, h5, h6') ?? [])]
+    return spaced(blocks.length === 0 ? body?.textContent : blocks.map((block) => block.textContent).join(' '))
+  }
+  const user = spaced(document.querySelector('#header .user a[href*="/user/"]')?.textContent)
   if (user === '') return { kind: 'signed-out' }
-  for (const thing of document.querySelectorAll<HTMLElement>('.commentarea .thing.comment')) {
-    const said = words(thing.querySelector('.usertext-body .md')?.textContent)
-    if (thing.dataset.author !== user || said !== words(text) || !thing.dataset.fullname || !thing.dataset.permalink) continue
+  const own = [...document.querySelectorAll<HTMLElement>('.commentarea .thing.comment')].filter(
+    (thing) => thing.dataset.author === user && thing.dataset.fullname && thing.dataset.permalink
+  )
+  const same = own.find((thing) => rendered(thing) === plain(text))
+  if (same) {
     return {
       kind: 'already',
-      comment: { permalink: `https://old.reddit.com${thing.dataset.permalink}`, externalId: thing.dataset.fullname, text: said },
+      comment: {
+        permalink: `https://old.reddit.com${same.dataset.permalink}`,
+        externalId: same.dataset.fullname ?? '',
+        text: rendered(same),
+      },
     }
   }
   const form = document.querySelector<HTMLFormElement>('.commentarea > form.usertext')
@@ -104,24 +127,28 @@ export function postComment(text: string): PostStart {
   box.value = text
   box.dispatchEvent(new Event('input', { bubbles: true }))
   form.requestSubmit()
-  return { kind: 'submitted', user }
+  return { kind: 'submitted', user, before: own.map((thing) => thing.dataset.fullname ?? '') }
 }
 
 export type CommentSeen = { kind: 'found'; comment: OwnComment } | { kind: 'error'; message: string } | { kind: 'waiting' }
 
-/** After `postComment`: the comment once Reddit shows it, the error Reddit shows under the box, or neither yet. Self-contained too. */
-export function findComment(user: string, text: string): CommentSeen {
-  const words = (value: string | null | undefined): string => (value ?? '').replace(/\s+/g, ' ').trim()
+/**
+ * After `postComment`: the operator's comment that was not there before, once
+ * Reddit shows it, with its words as rendered; the error Reddit shows under
+ * the box; or neither yet. Self-contained too.
+ */
+export function findComment(user: string, before: string[]): CommentSeen {
+  const spaced = (value: string | null | undefined): string => (value ?? '').replace(/\s+/g, ' ').trim()
   for (const thing of document.querySelectorAll<HTMLElement>('.commentarea .thing.comment')) {
-    const said = words(thing.querySelector('.usertext-body .md')?.textContent)
-    if (thing.dataset.author !== user || said !== words(text) || !thing.dataset.fullname || !thing.dataset.permalink) continue
-    return {
-      kind: 'found',
-      comment: { permalink: `https://old.reddit.com${thing.dataset.permalink}`, externalId: thing.dataset.fullname, text: said },
-    }
+    const id = thing.dataset.fullname
+    if (thing.dataset.author !== user || !id || before.includes(id) || !thing.dataset.permalink) continue
+    const body = thing.querySelector('.usertext-body .md')
+    const blocks = [...(body?.querySelectorAll('p, li, pre, blockquote, h1, h2, h3, h4, h5, h6') ?? [])]
+    const text = spaced(blocks.length === 0 ? body?.textContent : blocks.map((block) => block.textContent).join(' '))
+    return { kind: 'found', comment: { permalink: `https://old.reddit.com${thing.dataset.permalink}`, externalId: id, text } }
   }
   const shown = [...document.querySelectorAll<HTMLElement>('.commentarea > form.usertext .error')].find(
-    (error) => error.style.display !== 'none' && words(error.textContent) !== ''
+    (error) => error.style.display !== 'none' && spaced(error.textContent) !== ''
   )
-  return shown ? { kind: 'error', message: words(shown.textContent) } : { kind: 'waiting' }
+  return shown ? { kind: 'error', message: spaced(shown.textContent) } : { kind: 'waiting' }
 }

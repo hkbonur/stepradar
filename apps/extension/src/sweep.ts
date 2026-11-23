@@ -9,7 +9,7 @@ export interface Tab {
   open: (url: string) => Promise<void>
   read: () => Promise<RedditPage>
   post: (text: string) => Promise<PostStart>
-  find: (user: string, text: string) => Promise<CommentSeen>
+  find: (user: string, before: string[]) => Promise<CommentSeen>
 }
 
 /** How many times the post looks for the comment, a pause apart, before it gives up. */
@@ -85,7 +85,7 @@ export async function postReply(ask: PostReplyAsk, tab: Tab, pause: () => Promis
   if (start.kind === 'already') return { ...start.comment, already: true }
   for (let tries = 0; tries < FIND_TRIES; tries++) {
     await pause()
-    const seen = await tab.find(start.user, ask.text)
+    const seen = await tab.find(start.user, start.before)
     if (seen.kind === 'found') return { ...seen.comment, already: false }
     if (seen.kind === 'error') throw new Error(`Reddit said: ${seen.message}`)
   }
