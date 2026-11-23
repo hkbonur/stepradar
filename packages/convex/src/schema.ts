@@ -79,6 +79,9 @@ export default defineSchema({
     // How the X account this account took over writes, learned from its imported posts (accountItems) and
     // edited by the operator. Absent until the analyst learns it, and again once the history is cleared.
     voice: v.optional(voiceValidator),
+    // The subreddits a Reddit account listens in, as the operator listed them (ADR 0009, decision 4): the extension
+    // reads each on every sweep. Absent until the operator lists one.
+    listensIn: v.optional(v.array(v.string())),
     createdAt: v.number(),
   })
     .index('by_workspace', ['workspaceId'])

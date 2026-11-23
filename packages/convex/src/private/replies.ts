@@ -14,6 +14,7 @@ import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import { internal } from '../_generated/api'
 import { readCommunityRules } from '../internal/communities'
 import { actionReader } from '../internal/connections'
+import { askToListen, listensThroughExtension, noSubreddits } from '../core/listening'
 
 /** The replies page: the account's replies by where they stand, and today's budget. */
 export const list = query({
@@ -63,9 +64,13 @@ export const listenNow = mutation({
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
     if (!listens(account)) throw refusal(`${accountTitle(account)} answers nobody: give it a reply budget above 0 first.`)
+    if (listensThroughExtension(account)) {
+      if ((await askToListen(ctx, account, Date.now())) === 0) throw refusal(noSubreddits(account))
+      return
+    }
     const reader = await accountReader(ctx, account)
     if (!reader.search) throw refusal(cannotRead(placeOf(account), 'search'))
-    return enqueueJob(ctx, { kind: 'listen', accountId: account._id })
+    await enqueueJob(ctx, { kind: 'listen', accountId: account._id })
   },
 })
 

@@ -13,6 +13,9 @@ export const EXTENSION_PROTOCOL = 1
 export const REQUEST_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 
+/** How many subreddits a Reddit account listens in at most: each is a page or more the extension reads every hour. */
+export const LISTENS_IN_MAX = 10
+
 /** A subreddit's name as Reddit allows it: 2 to 21 letters, digits or underscores. */
 const SUBREDDIT_NAME = /^[A-Za-z0-9_]{2,21}$/
 
