@@ -77,7 +77,6 @@ import { LISTEN_SEARCH_LIMIT } from '../core/listening'
  * each read by the judge. The rules are in core/replies.ts.
  */
 
-
 /** A found thread as the listener hears it: found by search, with the first name of the sponsor's profile that found it. */
 function heardOf(thread: FoundThread, profile: string[]): HeardThread {
   const { topics, ...heard } = thread

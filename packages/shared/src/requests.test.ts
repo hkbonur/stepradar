@@ -41,8 +41,14 @@ describe('checkRequestAnswer', () => {
   })
 
   it('refuses a post that is no Reddit post or was not read whole', () => {
-    expect(checkRequestAnswer('read_subreddit', { posts: [{ ...POST, externalId: 't1_abc' }], rules: null })).toMatchObject({ kind: 'invalid', error: expect.stringMatching(/externalId/) })
+    expect(checkRequestAnswer('read_subreddit', { posts: [{ ...POST, externalId: 't1_abc' }], rules: null })).toMatchObject({
+      kind: 'invalid',
+      error: expect.stringMatching(/externalId/),
+    })
     const { text: _text, ...titleOnly } = POST
-    expect(checkRequestAnswer('read_subreddit', { posts: [titleOnly], rules: null })).toMatchObject({ kind: 'invalid', error: expect.stringMatching(/text/) })
+    expect(checkRequestAnswer('read_subreddit', { posts: [titleOnly], rules: null })).toMatchObject({
+      kind: 'invalid',
+      error: expect.stringMatching(/text/),
+    })
   })
 })

@@ -18,7 +18,10 @@ export async function tokenHash(token: string): Promise<string> {
 /** A new token: 32 random bytes, URL-safe. Made in an action, where randomness is not seeded. */
 export function newToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
 }
 
 async function extensionOf(ctx: Reader): Promise<Doc<'extension'> | null> {

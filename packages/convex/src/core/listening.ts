@@ -30,7 +30,13 @@ export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, no
   const known = [...(await droppedIds(ctx, account._id, now))]
   const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
   for (const subreddit of subreddits) {
-    const ask = { subreddit, since: now - searchFreshMs('reddit'), limit: LISTEN_SEARCH_LIMIT, known, rules: rulesToRead.includes(subreddit) }
+    const ask = {
+      subreddit,
+      since: now - searchFreshMs('reddit'),
+      limit: LISTEN_SEARCH_LIMIT,
+      known,
+      rules: rulesToRead.includes(subreddit),
+    }
     await askToRead(ctx, account._id, ask, now)
   }
   return subreddits.length

@@ -83,7 +83,11 @@ describe('listening on Reddit through the extension', () => {
       if (fresh) await askToListen(ctx, fresh, Date.now())
     })
     const token = await t.action(api.private.extension.createToken, {})
-    const headers = { 'Content-Type': 'application/json', 'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL), Authorization: `Bearer ${token}` }
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Stepradar-Protocol': String(EXTENSION_PROTOCOL),
+      Authorization: `Bearer ${token}`,
+    }
     const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
     const post = (id: string, title: string) => ({
       externalId: `t3_${id}`,
@@ -96,8 +100,13 @@ describe('listening on Reddit through the extension', () => {
       score: 3,
       community: 'n8n',
     })
-    const answer = { posts: [post('aaa111', 'How do I send a form from an n8n workflow?'), post('bbb222', 'Which form tool for agents?')], rules: '1. No spam.' }
-    expect((await t.fetch('/extension/answer', { method: 'POST', headers, body: JSON.stringify({ requestId: request.id, answer }) })).status).toBe(200)
+    const answer = {
+      posts: [post('aaa111', 'How do I send a form from an n8n workflow?'), post('bbb222', 'Which form tool for agents?')],
+      rules: '1. No spam.',
+    }
+    expect(
+      (await t.fetch('/extension/answer', { method: 'POST', headers, body: JSON.stringify({ requestId: request.id, answer }) })).status
+    ).toBe(200)
     await t.finishAllScheduledFunctions(() => {})
 
     const { jobs, community, heard } = await t.run(async (ctx) => ({

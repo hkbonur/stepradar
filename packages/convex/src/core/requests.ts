@@ -50,7 +50,9 @@ export async function askToRead(ctx: MutationCtx, accountId: Id<'accounts'>, ask
 /** The oldest request waiting, or claimed so long ago that its claim is taken back, now claimed; null when none is. */
 export async function claimNext(ctx: MutationCtx, now: number): Promise<Doc<'requests'> | null> {
   const queued = await withStatus(ctx, 'queued')
-  const abandoned = (await withStatus(ctx, 'claimed')).filter((request) => request.status.kind === 'claimed' && now - request.status.at > CLAIM_MS)
+  const abandoned = (await withStatus(ctx, 'claimed')).filter(
+    (request) => request.status.kind === 'claimed' && now - request.status.at > CLAIM_MS
+  )
   const next = [...queued, ...abandoned].sort((a, b) => a.createdAt - b.createdAt)[0]
   if (next === undefined) return null
   const status = { kind: 'claimed' as const, at: now }
@@ -68,7 +70,12 @@ async function claimedRequest(ctx: MutationCtx, requestId: Id<'requests'>): Prom
 }
 
 /** What the extension read, checked against the kind's schema (shared `checkRequestAnswer`) before it got here. */
-export async function answerRequest(ctx: MutationCtx, requestId: Id<'requests'>, answer: RequestAnswer, now: number): Promise<Doc<'requests'>> {
+export async function answerRequest(
+  ctx: MutationCtx,
+  requestId: Id<'requests'>,
+  answer: RequestAnswer,
+  now: number
+): Promise<Doc<'requests'>> {
   const request = await claimedRequest(ctx, requestId)
   const status = { kind: 'answered' as const, at: now, answer }
   await ctx.db.patch(request._id, { status })

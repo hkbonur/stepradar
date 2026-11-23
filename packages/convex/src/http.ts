@@ -61,7 +61,10 @@ function extensionRoute(path: string, handle: (ctx: ActionCtx, body: Record<stri
     handler: httpAction(async (ctx, request) => {
       const protocol = request.headers.get('X-Stepradar-Protocol')
       if (protocol !== String(EXTENSION_PROTOCOL)) {
-        return new Response(`Stepradar speaks protocol ${EXTENSION_PROTOCOL} and the extension ${protocol ?? 'none'}: update the one that is older.`, { status: 426 })
+        return new Response(
+          `Stepradar speaks protocol ${EXTENSION_PROTOCOL} and the extension ${protocol ?? 'none'}: update the one that is older.`,
+          { status: 426 }
+        )
       }
       const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1]
       if (token === undefined || !(await ctx.runQuery(internal.internal.extension.holds, { hash: await tokenHash(token) }))) {

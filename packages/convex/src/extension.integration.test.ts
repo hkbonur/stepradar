@@ -60,7 +60,10 @@ describe('the extension over HTTP', () => {
     const token = await t.action(api.private.extension.createToken, {})
     const { request } = await (await call(t, '/extension/claim', token)).json()
 
-    const wrong = await call(t, '/extension/answer', token, { requestId: request.id, answer: { posts: [{ ...POST, externalId: 't1_x' }], rules: null } })
+    const wrong = await call(t, '/extension/answer', token, {
+      requestId: request.id,
+      answer: { posts: [{ ...POST, externalId: 't1_x' }], rules: null },
+    })
     expect(wrong.status).toBe(400)
     expect(await wrong.text()).toMatch(/externalId/)
 

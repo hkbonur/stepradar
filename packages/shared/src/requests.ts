@@ -71,7 +71,10 @@ export interface ReadSubredditAsk {
 }
 
 /** The answer to a request of `kind`, checked before anything reads it: the answer, or what is wrong with it, field by field. */
-export function checkRequestAnswer(kind: RequestKind, body: unknown): { kind: 'valid'; answer: RequestAnswer } | { kind: 'invalid'; error: string } {
+export function checkRequestAnswer(
+  kind: RequestKind,
+  body: unknown
+): { kind: 'valid'; answer: RequestAnswer } | { kind: 'invalid'; error: string } {
   const parsed = ANSWER_SCHEMAS[kind].safeParse(body)
   if (parsed.success) return { kind: 'valid', answer: { kind, ...parsed.data } }
   const fields = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
