@@ -1,6 +1,7 @@
-import { EXTENSION_PROTOCOL } from '@stepradar/shared'
+import { EXTENSION_CALLS, EXTENSION_PROTOCOL, fieldsWrong, type ClaimResponse, type ExtensionCall } from '@stepradar/shared'
 import { httpRouter } from 'convex/server'
 import { ConvexError } from 'convex/values'
+import type { z } from 'zod'
 import { internal } from './_generated/api'
 import { httpAction, type ActionCtx } from './_generated/server'
 import { tokenHash } from './core/extension'
@@ -51,12 +52,17 @@ http.route({
 /**
  * A route the extension calls (ADR 0009, decision 4): it speaks the same
  * protocol (426 if not), carries the token the studio made last (401 if
- * not), and sends JSON. A refusal is a 409 with its words, for the
+ * not), and sends the body its call takes (shared `EXTENSION_CALLS`; 400
+ * naming the fields if not). A refusal is a 409 with its words, for the
  * extension to show; any other failure is a 500.
  */
-function extensionRoute(path: string, handle: (ctx: ActionCtx, body: Record<string, unknown>) => Promise<Response>) {
+function extensionRoute<S extends z.ZodType>(
+  call: ExtensionCall,
+  schema: S,
+  handle: (ctx: ActionCtx, body: z.infer<S>) => Promise<Response>
+) {
   http.route({
-    path,
+    path: `/extension/${call}`,
     method: 'POST',
     handler: httpAction(async (ctx, request) => {
       const protocol = request.headers.get('X-Stepradar-Protocol')
@@ -70,10 +76,10 @@ function extensionRoute(path: string, handle: (ctx: ActionCtx, body: Record<stri
       if (token === undefined || !(await ctx.runQuery(internal.internal.extension.holds, { hash: await tokenHash(token) }))) {
         return new Response('This token is not the one Stepradar made last: copy it again from the studio.', { status: 401 })
       }
-      const body: unknown = await request.json().catch(() => null)
-      if (typeof body !== 'object' || body === null) return new Response('The body is not a JSON object.', { status: 400 })
+      const body = schema.safeParse(await request.json().catch(() => null))
+      if (!body.success) return new Response(`The ${call} call is not what the route takes: ${fieldsWrong(body.error)}`, { status: 400 })
       try {
-        return await handle(ctx, body as Record<string, unknown>)
+        return await handle(ctx, body.data)
       } catch (error) {
         if (error instanceof ConvexError && typeof error.data === 'string') return new Response(error.data, { status: 409 })
         throw error
@@ -82,19 +88,20 @@ function extensionRoute(path: string, handle: (ctx: ActionCtx, body: Record<stri
   })
 }
 
-extensionRoute('/extension/claim', async (ctx) => {
+extensionRoute('claim', EXTENSION_CALLS.claim, async (ctx) => {
   const request = await ctx.runMutation(internal.internal.extension.claim, {})
-  return Response.json({ request: request && { id: request._id, ask: request.ask } })
+  const response: ClaimResponse = { request: request && { id: request._id, ask: request.ask } }
+  return Response.json(response)
 })
 
-extensionRoute('/extension/answer', async (ctx, body) => {
-  const outcome = await ctx.runMutation(internal.internal.extension.answer, { requestId: String(body.requestId), answer: body.answer })
+extensionRoute('answer', EXTENSION_CALLS.answer, async (ctx, body) => {
+  const outcome = await ctx.runMutation(internal.internal.extension.answer, body)
   if (outcome.kind === 'invalid') return new Response(outcome.error, { status: 400 })
   return new Response(null, { status: 200 })
 })
 
-extensionRoute('/extension/fail', async (ctx, body) => {
-  await ctx.runMutation(internal.internal.extension.fail, { requestId: String(body.requestId), error: String(body.error) })
+extensionRoute('fail', EXTENSION_CALLS.fail, async (ctx, body) => {
+  await ctx.runMutation(internal.internal.extension.fail, body)
   return new Response(null, { status: 200 })
 })
 

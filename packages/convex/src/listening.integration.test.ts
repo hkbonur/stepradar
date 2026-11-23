@@ -2,7 +2,7 @@ import { EXTENSION_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { askToListen } from './core/listening'
-import { insertAccount } from '../test/fixtures'
+import { insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -51,6 +51,12 @@ describe('listening on Reddit through the extension', () => {
       })
       return inserted
     })
+    // A thread the account answered is not read whole again; one from before the freshness window is not read at all.
+    const answered = await t.run(async (ctx) => {
+      const id = await insertPostedReply(ctx, account, { heardAt: NOW - 3_600_000 })
+      await insertPostedReply(ctx, account, { heardAt: NOW - 90 * 86_400_000 })
+      return (await ctx.db.get(id))?.inReplyTo
+    })
     await t.mutation(internal.internal.schedule.listen, {})
     const { requests, jobs } = await t.run(async (ctx) => ({
       requests: await ctx.db.query('requests').collect(),
@@ -61,6 +67,7 @@ describe('listening on Reddit through the extension', () => {
       [account._id, 'SaaS', true],
     ])
     expect(requests[0]?.ask.since).toBeLessThan(NOW)
+    expect(requests[0]?.ask.known).toEqual([answered])
     expect(jobs.filter((job) => job.kind === 'listen')).toEqual([])
   })
 

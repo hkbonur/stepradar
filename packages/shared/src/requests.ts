@@ -75,6 +75,27 @@ export function checkRequestAnswer(
 ): { kind: 'valid'; answer: RequestAnswer } | { kind: 'invalid'; error: string } {
   const parsed = ANSWER_SCHEMAS[kind].safeParse(body)
   if (parsed.success) return { kind: 'valid', answer: { kind, ...parsed.data } }
-  const fields = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
-  return { kind: 'invalid', error: `The ${kind} answer is not what was asked: ${fields}` }
+  return { kind: 'invalid', error: `The ${kind} answer is not what was asked: ${fieldsWrong(parsed.error)}` }
+}
+
+/** What is wrong with a value a schema refused, field by field. */
+export function fieldsWrong(error: z.ZodError): string {
+  return error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; ')
+}
+
+/** What the extension is asked, by kind, as a claim hands it out. */
+export type RequestAsk = { kind: 'read_subreddit' } & ReadSubredditAsk
+
+/** What the extension sends to each of the backend's routes (ADR 0009, decision 3). */
+export const EXTENSION_CALLS = {
+  claim: z.object({}),
+  answer: z.object({ requestId: z.string(), answer: z.unknown() }),
+  fail: z.object({ requestId: z.string(), error: z.string().min(1) }),
+}
+
+export type ExtensionCall = keyof typeof EXTENSION_CALLS
+
+/** What a claim sends back: the request to do, or none waiting. */
+export interface ClaimResponse {
+  request: { id: string; ask: RequestAsk } | null
 }

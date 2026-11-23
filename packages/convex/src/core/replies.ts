@@ -205,6 +205,15 @@ async function hasReplyTo(ctx: Reader, accountId: Id<'accounts'>, externalId: st
   return row !== null
 }
 
+/** The threads posted since `since` that the account has a reply to, by their ids: what a sweep need not read again. */
+export async function answeredSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<string[]> {
+  const replies = await ctx.db
+    .query('replies')
+    .withIndex('by_account_target', (q) => q.eq('accountId', accountId))
+    .collect()
+  return replies.filter((reply) => (reply.thread.postedAt ?? 0) >= since).map((reply) => reply.inReplyTo)
+}
+
 /**
  * Whether the account has a reply to the thread an item is in: to the item
  * itself, or on a forum to another post of its topic (shared `sameThread`)
