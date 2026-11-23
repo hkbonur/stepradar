@@ -57,8 +57,6 @@ const ANSWER_SCHEMAS = {
 
 export type RequestKind = keyof typeof ANSWER_SCHEMAS
 
-export const REQUEST_KINDS = Object.keys(ANSWER_SCHEMAS) as RequestKind[]
-
 export type RequestAnswer = { [K in RequestKind]: { kind: K } & z.infer<(typeof ANSWER_SCHEMAS)[K]> }[RequestKind]
 
 /** What the extension is asked to read: one subreddit's posts since `since`, at most `limit` new ones, none of `known`, and its rules when `rules`. */
