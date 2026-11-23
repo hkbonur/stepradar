@@ -218,6 +218,10 @@ _Avoid_: todo, task, ticket.
 One unit of work a cron, an agent or the operator queued: a kind, the account it works for, the role that owns it, and a status (`queued`, `running`, `done`, `failed`). Every job runs on the backend. Jobs are the audit trail of what an account's agents did.
 _Avoid_: task, action, run, step.
 
+**Request**:
+Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): today, the extension reading a subreddit's new posts in the operator's Chrome. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a listen job, so a Reddit sweep shows where every sweep does.
+_Avoid_: task, ticket, message, errand.
+
 **Provider**:
 An external capability behind an interface with a mock and a real adapter: `llm`, the `classifier` (a fast model that reads every heard thread for whether a customer is in it and an answer is worth it), a **platform reader** per platform, the `web search` (Google through Serper), the `site` (the product's website, read once for a profile proposal) and the `notifier` (web push). The mode is chosen explicitly per deployment; the operator's keys (the Anthropic key, the Serper key, the Reddit app's) are stored from the setup and the Providers page, write-only; nothing falls back to mock when a key is missing.
 _Avoid_: integration, service, plugin, connector.
