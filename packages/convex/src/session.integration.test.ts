@@ -22,10 +22,9 @@ const ASK: ModelAsk<typeof VERDICT> = {
 
 /** An action's context over the test backend: the model stores its ask and reads it back through these. */
 function actionCtx(t: T): Pick<ActionCtx, 'runQuery' | 'runMutation'> {
-  return { runQuery: (ref, ...args) => t.query(ref, ...args), runMutation: (ref, ...args) => t.mutation(ref, ...args) } as Pick<
-    ActionCtx,
-    'runQuery' | 'runMutation'
-  >
+  // The test backend takes the same references an action's context does; only their declared types differ.
+  const ctx = { runQuery: t.query, runMutation: t.mutation }
+  return ctx as unknown as Pick<ActionCtx, 'runQuery' | 'runMutation'>
 }
 
 /** The session's side: waits for an ask to claim, as the plugin's model_wait does. */
