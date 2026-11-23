@@ -4,6 +4,7 @@
     "apps/studio": { "entry": ["src/routes/**/*.tsx"], "project": ["src/**"] },
     "packages/convex": { "entry": ["src/**/*.ts!"], "project": ["src/**", "test/**"] },
     "packages/shared": { "project": ["src/**"] },
+    "apps/extension": { "project": ["src/**", "test/**"] },
     ".": { "ignore": [".claude/**"] }
   }
 }

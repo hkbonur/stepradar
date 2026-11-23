@@ -45,3 +45,20 @@ export async function markClaimed(ctx: MutationCtx, now: number): Promise<void> 
   const existing = await extensionOf(ctx)
   if (existing) await ctx.db.patch(existing._id, { lastClaimAt: now })
 }
+
+/** The extension as the Providers page shows it; the token itself never leaves the backend. */
+export interface ExtensionStatus {
+  tokenMadeAt: number | null
+  lastClaimAt: number | null
+  /** Where the extension calls: this deployment's HTTP routes. */
+  address: string | null
+}
+
+export async function extensionStatus(ctx: Reader): Promise<ExtensionStatus> {
+  const extension = await extensionOf(ctx)
+  return {
+    tokenMadeAt: extension?.createdAt ?? null,
+    lastClaimAt: extension?.lastClaimAt ?? null,
+    address: process.env.CONVEX_SITE_URL ?? null,
+  }
+}

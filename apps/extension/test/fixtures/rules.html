@@ -1,0 +1,644 @@
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en" class="js cssanimations csstransforms">
+  <head>
+    <title>Rules for r/n8n</title>
+    <meta name="keywords" content=" reddit, reddit.com, vote, comment, submit " />
+    <meta
+      name="description"
+      content="n8n is an extendable workflow automation tool. With a fair-code distribution model, n8n will always have visible source code, be available to..."
+    />
+    <meta name="referrer" content="origin-when-cross-origin" />
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=1024" />
+    <meta name="msapplication-TileColor" content="#ffffff" />
+    <meta name="msapplication-TileImage" content="//www.redditstatic.com/desktop2x/img/favicon/ms-icon-144x144.png" />
+    <meta name="theme-color" content="#ffffff" />
+    <!--[if gte IE 8]><!-->
+    <!--<![endif]-->
+    <!--[if gte IE 9]><!-->
+    <!--<![endif]-->
+    <!--[if lt IE 9]> <![endif]-->
+  </head>
+  <body class="subscriber modtools-page loggedin">
+    <div id="header" role="banner">
+      <a tabindex="1" href="#content" id="jumpToContent">jump to content</a>
+      <div id="sr-header-area"></div>
+      <div id="header-bottom-left">
+        <a href="/" id="header-img" class="default-header" title="">reddit.com</a>&nbsp;<span class="hover pagename redditname"
+          ><a href="https://old.reddit.com/r/n8n/">n8n</a></span
+        >
+        <ul class="tabmenu">
+          <li><a href="https://old.reddit.com/r/n8n/" class="choice">hot</a></li>
+          <li><a href="https://old.reddit.com/r/n8n/new/" class="choice">new</a></li>
+          <li><a href="https://old.reddit.com/r/n8n/rising/" class="choice">rising</a></li>
+          <li><a href="https://old.reddit.com/r/n8n/controversial/" class="choice">controversial</a></li>
+          <li><a href="https://old.reddit.com/r/n8n/top/" class="choice">top</a></li>
+          <li><a href="https://old.reddit.com/r/n8n/wiki/" class="choice">wiki</a></li>
+        </ul>
+      </div>
+      <div id="header-bottom-right">
+        <span class="user"
+          ><a href="https://old.reddit.com/user/stepradar_operator/">stepradar_operator</a>&nbsp;(<span class="userkarma" title="post karma"
+            >1</span
+          >)</span
+        ><span class="separator">|</span
+        ><a title="no new mail" href="https://old.reddit.com/message/inbox/" class="nohavemail" id="mail">messages</a
+        ><span class="separator">|</span
+        ><a title="notifications" href="https://reddit.com/notifications" id="notifications">notifications</a
+        ><span class="separator">|</span
+        ><a href="https://chat.reddit.com" data-message-type="expand.chat" target="chat-app" id="chat">chat messages</a
+        ><span class="separator">|</span>
+        <ul class="flat-list hover">
+          <li><a href="https://old.reddit.com/prefs/" class="pref-lang choice">preferences</a></li>
+        </ul>
+        <span class="separator">|</span>
+        <form method="post" action="https://old.reddit.com/logout" class="logout hover">
+          <input type="hidden" name="uh" value="" /><input type="hidden" name="top" value="off" /><input
+            type="hidden"
+            name="dest"
+            value="/r/n8n/about/rules/"
+          /><a href="javascript:void(0)" onclick="$(this).parent().submit()">logout</a>
+        </form>
+      </div>
+    </div>
+    <div class="side">
+      <div class="spacer">
+        <form action="https://old.reddit.com/r/n8n/search" id="search" role="search">
+          <input type="text" name="q" placeholder="search" tabindex="20" /><input type="submit" value="" tabindex="22" />
+          <div id="searchexpando" class="infobar">
+            <label><input type="checkbox" name="restrict_sr" tabindex="21" />limit my search to r/n8n</label>
+            <div id="moresearchinfo">
+              <a href="#" id="search_hidemore">[-]</a>
+              <p>use the following search parameters to narrow your results:</p>
+              <dl>
+                <dt>subreddit:<i>subreddit</i></dt>
+                <dd>find submissions in "subreddit"</dd>
+                <dt>author:<i>username</i></dt>
+                <dd>find submissions by "username"</dd>
+                <dt>site:<i>example.com</i></dt>
+                <dd>find submissions from "example.com"</dd>
+                <dt>url:<i>text</i></dt>
+                <dd>search for "text" in url</dd>
+                <dt>selftext:<i>text</i></dt>
+                <dd>search for "text" in self post contents</dd>
+                <dt>self:yes (or self:no)</dt>
+                <dd>include (or exclude) self posts</dd>
+                <dt>nsfw:yes (or nsfw:no)</dt>
+                <dd>include (or exclude) results marked as NSFW</dd>
+              </dl>
+              <p>e.g. <code>subreddit:aww site:imgur.com dog</code></p>
+              <p><a href="https://www.reddit.com/wiki/search">see the search faq for details.</a></p>
+            </div>
+            <p><a href="https://www.reddit.com/wiki/search" id="search_showmore">advanced search: by author, subreddit...</a></p>
+          </div>
+        </form>
+      </div>
+      <div class="spacer">
+        <div class="sidebox submit submit-link">
+          <div class="morelink">
+            <a
+              href="https://old.reddit.com/r/n8n/submit"
+              data-event-action="submit"
+              data-type="subreddit"
+              data-event-detail="link"
+              class="login-required access-required"
+              target="_top"
+              >Submit a new link</a
+            >
+            <div class="nub"></div>
+          </div>
+        </div>
+      </div>
+      <div class="spacer">
+        <div class="sidebox submit submit-text">
+          <div class="morelink">
+            <a
+              href="https://old.reddit.com/r/n8n/submit?selftext=true"
+              data-event-action="submit"
+              data-type="subreddit"
+              data-event-detail="self"
+              class="login-required access-required"
+              target="_top"
+              >Submit a new text post</a
+            >
+            <div class="nub"></div>
+          </div>
+        </div>
+      </div>
+      <div class="spacer">
+        <div class="titlebox">
+          <h1 class="hover redditname"><a href="https://old.reddit.com/r/n8n/" class="hover">n8n</a></h1>
+          <span class="fancy-toggle-button subscribe-button toggle" style="" data-sr_name="n8n"
+            ><a
+              class="option active remove login-required"
+              href="#"
+              tabindex="100"
+              onclick="return toggle(this, unsubscribe('t5_36pcjp'), subscribe('t5_36pcjp'))"
+              >leave</a
+            ><a class="option add" href="#">join</a></span
+          >
+          <form class="toggle flairtoggle">
+            <input id="flair_enabled" type="checkbox" name="flair_enabled" checked="checked" /><label for="flair_enabled"
+              >Show my flair on this subreddit. It looks like:</label
+            >
+          </form>
+          <div class="tagline">
+            <a href="https://old.reddit.com/user/stepradar_operator" class="author may-blank id-t2_2pje8tp2cg">stepradar_operator</a
+            ><span class="userattrs"></span>
+          </div>
+          <form action="#" class="usertext warn-on-unload" onsubmit="return post_form(this, 'editusertext')" id="form-t5_36pcjp6yw">
+            <input type="hidden" name="thing_id" value="t5_36pcjp" />
+            <div class="usertext-body may-blank-within md-container">
+              <div class="md">
+                <p><a href="https://n8n.io/">https://n8n.io/</a> and</p>
+
+                <p><a href="https://github.com/n8n-io/n8n">https://github.com/n8n-io/n8n</a></p>
+
+                <p>
+                  n8n is an extendable workflow automation tool. With a <a href="http://faircode.io/">fair-code</a> distribution model, n8n
+                  will always have visible source code, be available to self-host, and allow you to add your own custom functions, logic and
+                  apps. n8n's node-based approach makes it highly versatile, enabling you to connect anything to everything.
+                </p>
+              </div>
+            </div>
+          </form>
+          <div class="bottom">
+            created by <a href="https://old.reddit.com/user/dueyfinster" class="author may-blank id-t2_3f76r">dueyfinster</a
+            ><span class="userattrs"></span
+            ><span class="age"
+              >a community for <time title="Tue Sep 29 17:39:42 2020 UTC" datetime="2020-09-29T17:39:42+00:00">6 years</time></span
+            >
+          </div>
+        </div>
+      </div>
+      <div class="spacer">
+        <div class="sidebox create">
+          <div class="morelink">
+            <a
+              href="https://old.reddit.com/subreddits/create"
+              data-event-action="createsubreddit"
+              class="login-required access-required"
+              target="_top"
+              >Create your own subreddit</a
+            >
+            <div class="nub"></div>
+          </div>
+          <div class="spacer">
+            <a href="https://old.reddit.com/subreddits/create" class="login-required access-required"></a>
+            <div class="subtitle">...do it for the children.</div>
+            <div class="subtitle">...for your town.</div>
+          </div>
+        </div>
+      </div>
+      <div class="spacer">
+        <div class="sidecontentbox">
+          <div class="title"><h1>MODERATORS</h1></div>
+          <ul class="content">
+            <li class="message-button centered">
+              <a class="c-btn c-btn-primary login-required" href="/message/compose/?to=/r/n8n">message the mods</a>
+            </li>
+            <li>
+              <a href="https://old.reddit.com/user/DepartureNo2745" class="author may-blank id-t2_1ndbx9mbsw">DepartureNo2745</a
+              ><span class="flairrichtext flaircolorlight flair" title="MOD" style="background-color: #6ea659; border-color: #6ea659"
+                ><span>MOD</span></span
+              ><span class="userattrs"></span>
+            </li>
+            <li>
+              <a href="https://old.reddit.com/user/FIDST" class="author may-blank id-t2_2m1nrgmm">FIDST</a
+              ><span class="flairrichtext flaircolorlight flair" title="MOD" style="background-color: #6ea659; border-color: #6ea659"
+                ><span>MOD</span></span
+              ><span class="userattrs"></span>
+            </li>
+            <li>
+              <a href="https://old.reddit.com/user/n8n-bart" class="author may-blank id-t2_19ieaj7869">n8n-bart</a
+              ><span class="flairrichtext flaircolorlight flair" title="MOD" style="background-color: #6ea659; border-color: #6ea659"
+                ><span>MOD</span></span
+              ><span class="userattrs"></span>
+            </li>
+            <li>
+              <a href="https://old.reddit.com/user/AutoModerator" class="author may-blank id-t2_6l4z3">AutoModerator</a
+              ><span class="userattrs"></span>
+            </li>
+            <li>
+              <a href="https://old.reddit.com/user/bot-bouncer" class="author may-blank id-t2_1cvehhb668">bot-bouncer</a
+              ><span class="userattrs"></span>
+            </li>
+            <li class="more"><a href="/r/n8n/about/moderators">about moderation team »</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="spacer">
+        <div class="account-activity-box">
+          <p><a href="/account-activity">account activity</a></p>
+        </div>
+      </div>
+    </div>
+    <a name="content"></a>
+    <div class="content" role="main">
+      <div class="subreddit-rules-page">
+        <header class="md-container">
+          <div class="md">
+            <h2>Rules for r/n8n</h2>
+            <p>Rules that visitors must follow to participate. May be used as reasons to report or ban.</p>
+          </div>
+        </header>
+        <div class="md-container">
+          <div id="subreddit-rule-list" class="md">
+            <div
+              class="subreddit-rule-item"
+              data-priority="0"
+              data-description="You are welcome to post often! Ask for help, share templates, and contribute to the community. But excessive posting, misleading titles, or repetitive content may be removed."
+              data-violation-reason="Spam &amp; Clickbait"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">1.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">No Spam &amp; No Clickbait</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">Spam &amp; Clickbait</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        You are welcome to post often! Ask for help, share templates, and contribute to the community. But excessive
+                        posting, misleading titles, or repetitive content may be removed.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="1"
+              data-description="No AI Slop"
+              data-violation-reason="No AI Slop"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">2.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">No AI Slop</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span> <span class="subreddit-rule-violation-reason">No AI Slop</span>
+                    </div>
+                    <div class="subreddit-rule-description"><p>No AI Slop</p></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="2"
+              data-description="Do not promote your own tools, SaaS products, paid services, courses, or platforms. If you built something with n8n and want to share it, use the Workflow - Github Included flair and include the code. Posts that exist primarily to drive traffic to your product or service will be removed."
+              data-violation-reason="No Self Promotion or Advertising"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">3.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">No Self-Promotion or Advertising</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">No Self Promotion or Advertising</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        Do not promote your own tools, SaaS products, paid services, courses, or platforms. If you built something with n8n
+                        and want to share it, use the Workflow - Github Included flair and include the code. Posts that exist primarily to
+                        drive traffic to your product or service will be removed.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="3"
+              data-description='This is a technical subreddit focused on building with n8n — not on how to monetize it. Posts about starting an agency, finding clients, pricing your services, business models, or "how do I sell automation" are off-topic. We encourage users interested in the business side to head over to subreddits dedicated to entrepreneurship, freelancing, or consulting.'
+              data-violation-reason="No Agency or Finding Clients Posts"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">4.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">No Business, Agency, or Client-Related Posts</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">No Agency or Finding Clients Posts</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        This is a technical subreddit focused on building with n8n — not on how to monetize it. Posts about starting an
+                        agency, finding clients, pricing your services, business models, or "how do I sell automation" are off-topic. We
+                        encourage users interested in the business side to head over to subreddits dedicated to entrepreneurship,
+                        freelancing, or consulting.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="4"
+              data-description='This includes but is not limited to Gumroad, Skool, paid Discord servers, and communities that are free to join but require a signup. No "DM me for workflow," no "comment here for the link," no email signups for templates. If you&apos;re sharing a workflow, share it publicly using an approved method.'
+              data-violation-reason="No links to paid workflows &amp; paid communities"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">5.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">No Links to Paid Workflows, Paid Communities, or Signup-Required Content</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">No links to paid workflows &amp; paid communities</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        This includes but is not limited to Gumroad, Skool, paid Discord servers, and communities that are free to join but
+                        require a signup. No "DM me for workflow," no "comment here for the link," no email signups for templates. If you're
+                        sharing a workflow, share it publicly using an approved method.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="5"
+              data-description="You must share your Company Name and Website. If you do not have a company or website, you must include your LinkedIn profile. If there is a reason you can't do this publicly, message the mods for approval. A project description is required — low effort on this piece could lead to removal of the post."
+              data-violation-reason="Recruiting and Hiring Violation"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">6.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">Recruiting and Hiring</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">Recruiting and Hiring Violation</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        You must share your Company Name and Website. If you do not have a company or website, you must include your
+                        LinkedIn profile. If there is a reason you can't do this publicly, message the mods for approval. A project
+                        description is required — low effort on this piece could lead to removal of the post.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="6"
+              data-description="If you're sharing a workflow — whether as a post, screenshot, or video — the code must be included directly in the Reddit post. Acceptable ways to share:
+
+Github Repository
+Github Gist
+n8n.io/workflows/
+
+Sharing the code any other way is not allowed. Posts without a link to the code will be automatically removed. Screenshots alone do not count."
+              data-violation-reason="Code not included - Rule 6"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">7.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">All Workflow and Video Posts Must Include the Code</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">Code not included - Rule 6</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        If you're sharing a workflow — whether as a post, screenshot, or video — the code must be included directly in the
+                        Reddit post. Acceptable ways to share:
+                      </p>
+
+                      <p>Github Repository Github Gist n8n.io/workflows/</p>
+
+                      <p>
+                        Sharing the code any other way is not allowed. Posts without a link to the code will be automatically removed.
+                        Screenshots alone do not count.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="7"
+              data-description="Google links frequently become inaccessible or require permissions that make them unreliable for the community. Use one of the approved sharing methods listed in Rule 6 instead."
+              data-violation-reason="No Google Drive"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">8.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">No Google Drive or Google Docs Links</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">No Google Drive</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        Google links frequently become inaccessible or require permissions that make them unreliable for the community. Use
+                        one of the approved sharing methods listed in Rule 6 instead.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="8"
+              data-description="All posts must use the appropriate flair. Posts that use the wrong flair to sidestep rules (e.g., posting a workflow under Meta/News to avoid code-sharing requirements) will be removed."
+              data-violation-reason="Wrong Flair"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">9.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">Use the Correct Post Flair</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">Wrong Flair</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>
+                        All posts must use the appropriate flair. Posts that use the wrong flair to sidestep rules (e.g., posting a workflow
+                        under Meta/News to avoid code-sharing requirements) will be removed.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="9"
+              data-description="Low quality and off-topic posts are subject to removal at moderator discretion."
+              data-violation-reason="Low quality or off topic"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">10.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">Low Quality or Off Topic</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">Low quality or off topic</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>Low quality and off-topic posts are subject to removal at moderator discretion.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="subreddit-rule-item"
+              data-priority="10"
+              data-description="Be respectful. No personal attacks, harassment, or hostile behavior."
+              data-violation-reason="keep it civil"
+              data-kind="all"
+            >
+              <div class="subreddit-rule">
+                <div class="subreddit-rule-contents">
+                  <div class="subreddit-rule-content-number"><h4 class="subreddit-rule-number">11.</h4></div>
+                  <div class="subreddit-rule-contents-display">
+                    <h4 class="subreddit-rule-title">Keep it civil</h4>
+                    <div class="subreddit-rule-kind">Posts &amp; Comments</div>
+                    <div class="subreddit-rule-violation-reason-row">
+                      <span class="subreddit-rule-label">Reported as:</span>
+                      <span class="subreddit-rule-violation-reason">keep it civil</span>
+                    </div>
+                    <div class="subreddit-rule-description">
+                      <p>Be respectful. No personal attacks, harassment, or hostile behavior.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="footer-parent">
+      <div by-zero="" class="footer rounded">
+        <div class="col">
+          <ul class="flat-vert hover">
+            <li class="flat-vert title">about</li>
+            <li><a href="https://redditblog.com" class="choice">blog</a></li>
+            <li><span class="separator"></span><a href="https://www.redditinc.com" class="choice">about</a></li>
+            <li><span class="separator"></span><a href="https://www.redditinc.com/advertising" class="choice">advertising</a></li>
+            <li><span class="separator"></span><a href="https://www.redditinc.com/careers" class="choice">careers</a></li>
+          </ul>
+        </div>
+        <div class="col">
+          <ul class="flat-vert hover">
+            <li class="flat-vert title">help</li>
+            <li><a href="https://old.reddit.com/rules/" class="choice">site rules</a></li>
+            <li><span class="separator"></span><a href="https://www.reddithelp.com" class="choice">Reddit help center</a></li>
+            <li><span class="separator"></span><a href="https://old.reddit.com/wiki/reddiquette/" class="choice">reddiquette</a></li>
+            <li>
+              <span class="separator"></span><a href="https://old.reddit.com/help/healthycommunities/" class="choice">mod guidelines</a>
+            </li>
+            <li><span class="separator"></span><a href="https://old.reddit.com/contact/" class="choice">contact us</a></li>
+          </ul>
+        </div>
+        <div class="col">
+          <ul class="flat-vert hover">
+            <li class="flat-vert title">apps &amp; tools</li>
+            <li>
+              <a href="https://itunes.apple.com/us/app/reddit-the-official-app/id1064216828?mt=8" class="choice">Reddit for iPhone</a>
+            </li>
+            <li>
+              <span class="separator"></span
+              ><a href="https://play.google.com/store/apps/details?id=com.reddit.frontpage" class="choice">Reddit for Android</a>
+            </li>
+            <li><span class="separator"></span><a href="#" class="mweb-redirect-btn choice">mobile website</a></li>
+          </ul>
+        </div>
+        <div class="col">
+          <ul class="flat-vert hover">
+            <li class="flat-vert title">&lt;3</li>
+            <li><a href="https://old.reddit.com/premium/" class="buygold choice">reddit premium</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="bottommenu">
+        Use of this site constitutes acceptance of our <a href="https://old.reddit.com/help/useragreement">User Agreement</a> and
+        <a href="https://old.reddit.com/help/privacypolicy">Privacy Policy</a>. © 2026 reddit inc. All rights reserved.
+      </p>
+      <p class="bottommenu">REDDIT and the ALIEN Logo are registered trademarks of reddit inc.</p>
+    </div>
+    <img id="hsts_pixel" src="//reddit.com/static/pixel.png" />
+    <p class="bottommenu debuginfo">
+      <span class="icon">π</span>&nbsp;<span class="content"
+        >Rendered by PID 36 on reddit-service-r2-listing-77c776469-gl4zd at 2026-11-23 19:43:17.546188+00:00 running 3c1b65e country code:
+        NO.</span
+      >
+    </p>
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      style="
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0px;
+        border: 0px;
+        overflow: hidden;
+        clip: rect(0px, 0px, 0px, 0px);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      "
+    ></div>
+    <div
+      role="alert"
+      aria-live="assertive"
+      aria-atomic="true"
+      style="
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0px;
+        border: 0px;
+        overflow: hidden;
+        clip: rect(0px, 0px, 0px, 0px);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      "
+    ></div>
+  </body>
+</html>
