@@ -32,3 +32,11 @@ The operator also wants Stepradar to become a business that other people use, ea
 - No sign-in, no tenancy, no billing service and no encryption of stored keys are needed: the only auth is the localhost token the plugin and the extension carry. How Stepradar is sold (a licence checked locally, or a cloud tier later) is left open.
 - Hacker News and the forums keep their readers on the backend; only Reddit goes through the extension. X and LinkedIn are pasted, as before.
 - `CLAUDE.md`, `PRODUCT.md` and `CONTEXT.md` say Stepradar never posts; they change with the slice that posts (slice 53).
+
+## Amendments while it was built (2026-11-23)
+
+- **Reddit is read in tabs, not fetched.** Plain fetches of old.reddit met Reddit's JavaScript challenge within minutes, so the extension opens old.reddit's pages in a minimized window of its own and reads what they render (slice 50).
+- **Submit needs the studio key.** The local backend answers any page in the operator's browser over its WebSocket, so a page on another site could have edited a draft and submitted it. The first studio to open claims a key it keeps in its own browser storage; the backend keeps its hash and posts nothing without it (slice 53). Every other public function stays reachable that way.
+- **A post goes out on the thread only, found by its id.** The extension posts in a thread's own comment box, so a reply to a comment is the operator's to post. The comment it posts is the operator's one that was not there before, and an earlier post whose outcome was not known is recognized by its words as Reddit renders their markdown. A post waits 30 minutes at most for the extension, and goes out only while its draft still waits.
+- **A model ask is a row of its own, and the action waits on it.** Instead of splitting the listener, the writer and the voice into steps, an ask of the session is stored in `modelRequests` with the JSON schema of its answer, and the action that asked waits on the row for 8 minutes at most, then refuses. On the session the writer drafts one reply a run, so its asks fit in an action's ten minutes (slice 55).
+- **No migration runner yet.** Every schema change since this ADR is an optional field or a new table, which an older install takes as it is; the first change that needs a migration adds the runner (slice 56).
