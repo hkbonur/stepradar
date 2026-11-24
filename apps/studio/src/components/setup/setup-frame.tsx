@@ -49,7 +49,7 @@ export function SetupFrame(props: {
           <span className="font-semibold tracking-tight">{props.title}</span>
         </div>
         <nav aria-label="Setup steps">
-          <ol className="flex gap-1.5 md:flex-col md:gap-0.5">
+          <ol className="-ml-2 flex md:ml-0 md:flex-col md:gap-0.5">
             {props.steps.map((entry, index) => (
               <li key={entry.step}>
                 <StepButton
@@ -93,7 +93,8 @@ function StepButton(props: {
       title={label.title}
       onClick={props.onOpen}
       className={cn(
-        'flex w-full items-start gap-3 rounded-[10px] text-left transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-ash disabled:cursor-default md:px-3 md:py-2.5',
+        // On a phone the step is its mark alone, in a 40px target a finger can hit.
+        'flex items-center justify-center rounded-[10px] text-left transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-ash disabled:cursor-default max-md:size-10 md:w-full md:items-start md:justify-start md:gap-3 md:px-3 md:py-2.5',
         {
           'md:bg-paper md:shadow-[0_0_0_1px_var(--color-hairline-strong)]': props.current,
           'enabled:hover:bg-hairline-strong': !props.current,

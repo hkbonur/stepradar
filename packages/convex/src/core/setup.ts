@@ -5,12 +5,11 @@ import { providersMode } from '../lib/env'
 import { accountRefOf } from './accounts'
 import { sweepOf } from './jobs'
 import { sessionStatus } from './model'
-import { readsThroughExtension } from './requests'
 
 /**
  * The setup as Stepradar sees it (CONTEXT.md, Setup): whether the product
- * is set up, whether a session and the extension were ever seen, the
- * accounts, and for the account the last steps are about, where it listens
+ * is set up, when a session and the extension were last seen, and for the
+ * account the last steps are about, where it listens
  * and how its first listen goes. The studio works out the step from it, so a
  * setup left halfway resumes where it stopped.
  */
@@ -54,7 +53,6 @@ export async function setupProgress(ctx: Reader, now: number, choice: SetupAccou
       waiting: session.waiting,
     },
     extension: { lastClaimAt: extension?.lastClaimAt ?? null },
-    roster: accounts.map(accountRefOf),
     account: account === undefined ? null : await setupAccount(ctx, account, now),
   }
 }
@@ -64,7 +62,6 @@ async function setupAccount(ctx: Reader, account: Doc<'accounts'>, now: number) 
   return {
     ...accountRefOf(account),
     listensIn: account.listensIn ?? [],
-    readsThroughExtension: readsThroughExtension(account),
     listened: await listenedEver(ctx, account._id),
     reads: await recentReads(ctx, account._id, since),
     jobs: await recentListens(ctx, account._id, since),
@@ -88,13 +85,20 @@ async function listenedEver(ctx: Reader, accountId: Id<'accounts'>): Promise<boo
   return job !== null || request !== null
 }
 
-/** The subreddits the extension was asked to read lately, the newest ask of each. */
+/**
+ * The subreddits the extension was asked to read lately, the newest ask of
+ * each: those answered or failed within the hour, and every one still
+ * waiting or claimed, however old, since it still waits on the extension.
+ */
 async function recentReads(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<FirstListenRead[]> {
   const byStatus = await Promise.all(
     REQUEST_STATUSES.map((status) =>
       ctx.db
         .query('requests')
-        .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status.kind', status).gte('_creationTime', since))
+        .withIndex('by_account_status', (q) => {
+          const ofStatus = q.eq('accountId', accountId).eq('status.kind', status)
+          return status === 'queued' || status === 'claimed' ? ofStatus : ofStatus.gte('_creationTime', since)
+        })
         .collect()
     )
   )
@@ -105,7 +109,8 @@ async function recentReads(ctx: Reader, accountId: Id<'accounts'>, since: number
     const kept = newest.get(request.ask.subreddit)
     if (kept === undefined || kept.createdAt < request.createdAt) newest.set(request.ask.subreddit, request)
   }
-  return [...newest].map(([subreddit, request]) => ({
+  const bySubreddit = [...newest].sort(([a], [b]) => a.localeCompare(b))
+  return bySubreddit.map(([subreddit, request]) => ({
     subreddit,
     status: request.status.kind,
     error: request.status.kind === 'failed' ? request.status.error : null,

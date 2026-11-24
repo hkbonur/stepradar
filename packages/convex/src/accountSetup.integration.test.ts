@@ -35,7 +35,7 @@ async function withProduct(): Promise<Test> {
 }
 
 async function roster(t: Test) {
-  return (await t.query(api.private.setup.progress, { now: Date.now() })).roster
+  return t.query(api.private.accounts.list, {})
 }
 
 async function proposeAndCreate(t: Test, identity: AccountIdentity) {
@@ -255,9 +255,7 @@ describe('account setup', () => {
     // The same username on another forum is another account.
     const zapier = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
     await proposeAndCreate(t, { ...onN8n, forum: zapier })
-    expect(
-      (await roster(t)).map((account) => [account.platform, account.handle, 'forum' in account ? account.forum.origin : null])
-    ).toEqual([
+    expect((await roster(t)).map((account) => [account.platform, account.handle, account.forum?.origin ?? null])).toEqual([
       ['forum', 'Nora Notes', 'https://community.n8n.io'],
       ['forum', 'Nora Notes', 'https://community.zapier.com'],
     ])

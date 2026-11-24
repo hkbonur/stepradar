@@ -40,7 +40,6 @@ describe('the setup as Stepradar sees it', () => {
       product: false,
       session: { needed: false, listening: false, lastSeenAt: null, waiting: 0 },
       extension: { lastClaimAt: null },
-      roster: [],
       account: null,
     })
 
@@ -68,7 +67,6 @@ describe('the setup as Stepradar sees it', () => {
     const second = await t.run(async (ctx) => insertAccount(ctx, { handle: 'ada' }))
     expect((await progress(t)).account).toMatchObject({ _id: first._id, listensIn: [], listened: false, reads: [], jobs: [] })
     expect((await progress(t, second._id)).account).toMatchObject({ _id: second._id, platform: 'forum', listened: false })
-    expect((await progress(t)).roster.map((account) => account.handle)).toEqual(['ada_builds', 'ada'])
     const named = await t.query(api.private.setup.progress, { now: Date.now(), accountId: 'not an account' })
     expect(named.account).toBeNull()
   })
@@ -96,7 +94,6 @@ describe('the setup as Stepradar sees it', () => {
     })
     await t.mutation(api.private.replies.listenNow, { accountId: account._id })
     expect((await progress(t)).account).toMatchObject({
-      readsThroughExtension: true,
       listened: true,
       reads: expect.arrayContaining([
         { subreddit: 'n8n', status: 'queued', error: null },
@@ -108,5 +105,9 @@ describe('the setup as Stepradar sees it', () => {
     await extensionClaims(t)
     const reads = (await progress(t)).account?.reads ?? []
     expect(reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued'])
+
+    // Hours later, a read the extension still holds or has not taken is still shown: it still waits on it.
+    const later = await t.query(api.private.setup.progress, { now: Date.now() + 2 * 60 * 60_000 })
+    expect(later.account?.reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued'])
   })
 })
