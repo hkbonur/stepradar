@@ -194,7 +194,7 @@ export async function judgeAndStore(
 function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
   const { origin, externalId, names, ...thread } = post
   if (!foundByListener(origin)) return []
-  return [{ externalId, origin, thread, ...(names === undefined ? {} : { names }), fit, reason }]
+  return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason }]
 }
 
 /** A dropped thread the operator wants a reply to (core/dropped.ts `droppedOf`). */

@@ -63,7 +63,6 @@ describe('dropped threads', () => {
     const page = await t.query(api.private.replies.dropped, { accountId: account._id })
     expect(page).toHaveLength(dropped.length)
     for (const row of page ?? []) expect(row.reason).toBe('no customer: a beginner learning the basics')
-    expect((await repliesOf(t, account)).dropped.map((row) => row.origin)).toEqual(dropped.map(() => 'search'))
 
     // The same window heard again reads none of the dropped ones.
     reads.length = 0
@@ -94,7 +93,7 @@ describe('dropped threads', () => {
       community: 'n8n',
     }
     await t.run((ctx) =>
-      storeDropped(ctx, account, [{ externalId: 't3_abc', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
+      storeDropped(ctx, account, [{ externalId: 't3_abc', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
         now: Date.now(),
         mock: false,
       })
@@ -151,7 +150,7 @@ describe('dropped threads', () => {
       community: null,
     }
     await t.run(async (ctx) => {
-      await storeDropped(ctx, account, [{ externalId: 't3_abc1', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
+      await storeDropped(ctx, account, [{ externalId: 't3_abc1', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
         now: Date.now(),
         mock: true,
       })

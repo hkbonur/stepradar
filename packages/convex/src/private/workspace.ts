@@ -43,7 +43,7 @@ export const create = mutation({
     if (await ctx.db.query('workspaces').first()) throw refusal('Your product is already set up. Change it in Settings.')
     const { timezone, ...sponsor } = args
     const fields = checked(sponsor)
-    return ctx.db.insert('workspaces', { name: fields.sponsorName, ...fields, timezone: checkedTimezone(timezone) })
+    return ctx.db.insert('workspaces', { ...fields, timezone: checkedTimezone(timezone) })
   },
 })
 

@@ -53,7 +53,6 @@ describe('first-run setup', () => {
 
     await t.mutation(api.private.workspace.create, FIRST_RUN)
     expect(await t.query(api.private.workspace.get, {})).toMatchObject({
-      name: 'Ledgerly',
       sponsorName: 'Ledgerly',
       sponsorPitch: 'Bookkeeping that categorises every receipt for you.',
       timezone: 'Europe/Oslo',
@@ -181,7 +180,6 @@ describe('account setup', () => {
       await ctx.db.insert('droppedThreads', {
         accountId,
         externalId: 't3_abc1',
-        origin: 'search',
         thread,
         fit: HEARD_FIT,
         reason: 'no customer',

@@ -1,4 +1,4 @@
-import { droppedKeepMs, type FoundOrigin, type HeardFit, type ReplyThread } from '@stepradar/shared'
+import { droppedKeepMs, type HeardFit, type ReplyThread } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -18,7 +18,6 @@ type Reader = { db: QueryCtx['db'] }
 /** A found thread the classifier dropped, as a pass hands it to the store. */
 export interface DroppedRead {
   externalId: string
-  origin: FoundOrigin
   thread: ReplyThread
   names?: string
   fit: HeardFit
@@ -103,7 +102,8 @@ export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedT
     throw refusal('This thread already has a reply; it waits in the inbox or went out.')
   const replyId = await ctx.db.insert('replies', {
     accountId: account._id,
-    origin: row.origin,
+    // The listener drops only a thread its search found.
+    origin: 'search',
     inReplyTo: row.externalId,
     thread: row.thread,
     ...(row.names === undefined ? {} : { names: row.names }),

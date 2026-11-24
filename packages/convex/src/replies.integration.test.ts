@@ -343,7 +343,6 @@ describe('engagement on Reddit', () => {
       ctx.db.insert('droppedThreads', {
         accountId: account._id,
         externalId: 't3_retries',
-        origin: 'search',
         thread: {
           url: 'https://www.reddit.com/r/test/comments/retries/',
           title: null,
