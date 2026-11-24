@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { accountInWords, handleOf, plural } from '@stepradar/shared'
+import { accountInWords, extensionSeen, handleOf, plural } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { Button } from './ui'
@@ -16,9 +16,6 @@ import type { Inbox } from '@/lib/use-inbox'
  * is filtered to, now instead of at the next hour.
  */
 
-/** How long the extension may be silent before the strip says so; the inbox's blocker opens at the same time. */
-const EXTENSION_QUIET_MS = 15 * 60_000
-
 type Tone = 'ok' | 'waits' | 'off'
 
 const DOTS: Record<Tone, string> = { ok: 'bg-field-green', waits: 'bg-alert-amber', off: 'bg-fog' }
@@ -29,7 +26,8 @@ function Dot(props: { tone: Tone }) {
 
 function extensionLine(status: Inbox['status']['extension'], now: number): { tone: Tone; text: string } {
   if (status.lastSeenAt === null) return { tone: status.needed ? 'waits' : 'off', text: 'not connected' }
-  const tone = now - status.lastSeenAt <= EXTENSION_QUIET_MS ? 'ok' : status.needed ? 'waits' : 'off'
+  // Silent past the shared window, the strip says so as the inbox's blocker opens.
+  const tone = extensionSeen(status.lastSeenAt, now) ? 'ok' : status.needed ? 'waits' : 'off'
   return { tone, text: `seen ${relativeTime(status.lastSeenAt, now)}` }
 }
 

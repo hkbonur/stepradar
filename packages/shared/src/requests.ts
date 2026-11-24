@@ -12,6 +12,14 @@ export const STEPRADAR_PROTOCOL = 3
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
 
+/** How long the extension may go without asking for work and still count as connected: it asks every minute while Chrome runs. */
+export const EXTENSION_SEEN_MS = 15 * 60_000
+
+/** Whether the extension asked for work within EXTENSION_SEEN_MS. */
+export function extensionSeen(lastClaimAt: number | null, now: number): boolean {
+  return lastClaimAt !== null && now - lastClaimAt <= EXTENSION_SEEN_MS
+}
+
 /** A request waits until the extension claims it, then is answered or failed; a claim the extension never answered is taken back. */
 export const REQUEST_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]

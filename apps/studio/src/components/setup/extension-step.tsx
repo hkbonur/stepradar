@@ -1,12 +1,10 @@
 import { api } from '@stepradar/convex/_generated/api'
+import { extensionSeen } from '@stepradar/shared'
 import { useQuery } from 'convex/react'
 import { ExtensionPairing } from '@/components/extension-card'
 import { Button, Mono, Skeleton } from '@/components/ui'
 import { relativeTime } from '@/lib/format'
 import { LiveCheck, QuietButton, StepCard } from './setup-frame'
-
-/** How long ago the extension may have asked for work and still count as connected: it asks every minute while Chrome runs. */
-const EXTENSION_CONNECTED_MS = 15 * 60_000
 
 /**
  * Step 3, the Chrome extension, which reads Reddit and posts what the
@@ -17,7 +15,7 @@ const EXTENSION_CONNECTED_MS = 15 * 60_000
 export function ExtensionStep(props: { now: number; onBack?: () => void; onDone: () => void; onSkip: () => void }) {
   const status = useQuery(api.private.extension.status, {})
   const lastClaimAt = status?.lastClaimAt ?? null
-  const connected = lastClaimAt !== null && props.now - lastClaimAt <= EXTENSION_CONNECTED_MS
+  const connected = extensionSeen(lastClaimAt, props.now)
   return (
     <StepCard
       title="Add the Chrome extension"
