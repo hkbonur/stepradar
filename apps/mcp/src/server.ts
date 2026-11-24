@@ -41,20 +41,30 @@ type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
 let spoken: Promise<void> | null = null
 
-/** Checks once that the backend speaks this plugin's protocol (shared `STEPRADAR_PROTOCOL`); one older than the other refuses every tool. */
+/**
+ * Checks once that the backend speaks this plugin's protocol (shared
+ * `STEPRADAR_PROTOCOL`); one older than the other refuses every tool. A
+ * check that failed, a mismatch or a backend not up yet, is asked again by
+ * the next tool, so the session can answer once the backend runs.
+ */
 function sameProtocol(): Promise<void> {
   if (url === null)
     return Promise.reject(
       new Error('This plugin does not know where Stepradar answers: run pnpm stepradar, then install the plugin again.')
     )
-  spoken ??= stepradar.query(api.private.workspace.protocol, {}).then((protocol) => {
-    if (protocol !== STEPRADAR_PROTOCOL) {
+  spoken ??= stepradar
+    .query(api.private.workspace.protocol, {})
+    .then((protocol) => {
+      if (protocol !== STEPRADAR_PROTOCOL) {
+        throw new Error(
+          `Stepradar's backend speaks protocol ${protocol} and this plugin ${STEPRADAR_PROTOCOL}: run pnpm stepradar and reinstall the plugin, so both are the same.`
+        )
+      }
+    })
+    .catch((error: unknown) => {
       spoken = null
-      throw new Error(
-        `Stepradar's backend speaks protocol ${protocol} and this plugin ${STEPRADAR_PROTOCOL}: run pnpm stepradar and reinstall the plugin, so both are the same.`
-      )
-    }
-  })
+      throw error
+    })
   return spoken
 }
 
