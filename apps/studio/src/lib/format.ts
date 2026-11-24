@@ -16,9 +16,8 @@ export function formatDate(at: number): string {
 }
 
 /**
- * A moment as the operator reads it: month, day and time. Without a time zone
- * it is the browser's; a publish time passes the account's, because that is the
- * clock the account's publish hours are set in.
+ * A moment as the operator reads it: month, day and time, on the browser's
+ * clock unless a time zone is given.
  */
 export function formatDateTime(at: number, timeZone?: string): string {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).format(

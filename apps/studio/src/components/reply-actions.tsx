@@ -29,7 +29,7 @@ function failureOf(state: SubmitState, posting: PostingState | undefined): strin
   return null
 }
 
-/** Submit's own state in this card: idle, sending the click, or refused with why. */
+/** Submit's own state: idle, sending the click, or refused with why. */
 type SubmitState = { status: 'idle' } | { status: 'sending' } | { status: 'error'; message: string }
 
 /**
@@ -38,8 +38,6 @@ type SubmitState = { status: 'idle' } | { status: 'sending' } | { status: 'error
  * list as posted, and why when Reddit refused it, so it can be pressed again.
  */
 export function PostToReddit(props: {
-  /** Small in a card's band; full size in the inbox's open item. */
-  size?: 'sm' | 'md'
   replyId: Id<'replies'>
   text: string
   author: string
@@ -73,13 +71,7 @@ export function PostToReddit(props: {
   const failed = failureOf(state, props.state)
   return (
     <>
-      <Button
-        size={props.size ?? 'sm'}
-        variant="primary"
-        busy={state.status === 'sending' || posting}
-        disabled={props.disabled}
-        onClick={() => void send()}
-      >
+      <Button variant="primary" busy={state.status === 'sending' || posting} disabled={props.disabled} onClick={() => void send()}>
         {posting ? 'Posting…' : 'Post to Reddit'}
         <span className="sr-only">: your reply to {props.author}</span>
       </Button>

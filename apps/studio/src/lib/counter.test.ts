@@ -16,7 +16,7 @@ describe('counterTone', () => {
     expect(counterTone(281, 280)).toBe('over')
   })
 
-  it('reads a smaller limit, like the card title, the same way', () => {
+  it('reads a smaller limit, like the pitch’s, the same way', () => {
     expect(counterTone(54, 60)).toBe('near')
     expect(counterTone(61, 60)).toBe('over')
   })

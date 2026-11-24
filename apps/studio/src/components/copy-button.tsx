@@ -9,7 +9,7 @@ type CopyState = { status: 'idle' } | { status: 'copied' } | { status: 'refused'
  * or that the browser refused it, so the operator selects it by hand. `what`
  * names what it copies for a screen reader ("the token").
  */
-export function CopyButton(props: { text: string; what: string; size?: 'sm' | 'md' }) {
+export function CopyButton(props: { text: string; what: string }) {
   const [state, setState] = React.useState<CopyState>({ status: 'idle' })
   const copy = () => {
     navigator.clipboard.writeText(props.text).then(
@@ -19,7 +19,7 @@ export function CopyButton(props: { text: string; what: string; size?: 'sm' | 'm
   }
   return (
     <span className="inline-flex items-center gap-2" aria-live="polite">
-      <Button size={props.size ?? 'sm'} onClick={copy}>
+      <Button size="sm" onClick={copy}>
         {state.status === 'copied' && <CheckIcon aria-hidden size={12} weight="bold" className="text-field-green-deep" />}
         {state.status === 'copied' ? 'Copied' : 'Copy'}
         <span className="sr-only"> {props.what}</span>

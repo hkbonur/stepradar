@@ -305,7 +305,6 @@ function DraftEditor(props: {
         <PostedLinkField
           place={props.account}
           label={`Link to your reply to ${props.author}`}
-          showLabel={false}
           value={url}
           onChange={setUrl}
           placeholder="Link to your reply, once posted (optional)"
@@ -315,7 +314,6 @@ function DraftEditor(props: {
       <div className="flex flex-wrap items-center gap-2">
         {post.kind === 'submit' ? (
           <PostToReddit
-            size="md"
             replyId={reply._id}
             text={text}
             author={props.author}
