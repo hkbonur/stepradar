@@ -82,7 +82,8 @@ function ProfileField(props: {
 }) {
   const id = React.useId()
   const [text, setText] = React.useState(props.saved)
-  const [shown, setShown] = React.useState(props.saved)
+  // What the field last took from the backend; null after a save, so the field takes what Stepradar kept, even unchanged.
+  const [shown, setShown] = React.useState<string | null>(props.saved)
   const [state, setState] = React.useState<SaveState>({ status: 'idle' })
   // What is saved changed (this save, or another tab's): the field shows it, and this field's "Saved" stays.
   if (shown !== props.saved) {
@@ -100,6 +101,7 @@ function ProfileField(props: {
     setState({ status: 'saving' })
     try {
       await props.save(text)
+      setShown(null)
       setState({ status: 'saved', message: 'Saved' })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
@@ -124,7 +126,7 @@ function ProfileField(props: {
               Save<span className="sr-only"> the {props.label.toLowerCase()}</span>
             </Button>
           )}
-          {!changed && state.status === 'saved' && <SavedNote>{state.message}</SavedNote>}
+          {state.status === 'saved' && <SavedNote>{state.message}</SavedNote>}
         </span>
       </div>
       {props.kind === 'text' && <Textarea {...control} className="min-h-24" onChange={(event) => edit(event.target.value)} />}

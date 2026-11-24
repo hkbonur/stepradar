@@ -57,7 +57,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
   const { state, run, busy } = useQueuedAction<'pause'>()
   return (
     <>
-      <header className="mb-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <header className="relative mb-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 items-center gap-3.5">
           <AccountMark platform={account.platform} size={40} state={accountState({ working: props.working, paused: account.paused })} />
           <div className="min-w-0">
@@ -131,9 +131,10 @@ function AccountMenu(props: { account: Doc<'accounts'> }) {
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
   return (
+    // The panel hangs from the header's right edge (the header is its positioned parent), so on a phone, where the
+    // buttons wrap under the handle, it still stays on the page.
     <div
       ref={wrap}
-      className="relative"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || !open) return
         setOpen(false)
@@ -154,7 +155,7 @@ function AccountMenu(props: { account: Doc<'accounts'> }) {
       {open && (
         <div
           id={panelId}
-          className="absolute top-full right-0 z-10 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-mist bg-paper p-3 shadow-lg"
+          className="absolute top-full right-0 z-10 mt-2 w-full max-w-96 rounded-xl border border-mist bg-paper p-3 shadow-lg"
         >
           <DeleteAccount accountId={props.account._id} title={accountInWords(props.account)} />
         </div>

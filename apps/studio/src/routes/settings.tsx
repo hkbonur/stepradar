@@ -54,7 +54,8 @@ function ProductForm(props: { saved: ProductDraft }) {
   const update = useMutation(api.private.workspace.update)
   const savedKey = Object.values(props.saved).join('\u0000')
   const [draft, setDraft] = React.useState(props.saved)
-  const [shown, setShown] = React.useState(savedKey)
+  // What the form last took from the backend; null after a save, so it takes what Stepradar kept, even unchanged.
+  const [shown, setShown] = React.useState<string | null>(savedKey)
   const [state, setState] = React.useState<SaveState>({ status: 'idle' })
   // What is saved changed (this save, another tab's or the setup's): the form shows it, and "Saved" stays.
   if (shown !== savedKey) {
@@ -72,6 +73,7 @@ function ProductForm(props: { saved: ProductDraft }) {
     setState({ status: 'saving' })
     try {
       await update(productFields(draft))
+      setShown(null)
       setState({ status: 'saved', message: 'Saved' })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })

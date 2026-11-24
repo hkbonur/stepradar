@@ -68,7 +68,8 @@ function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string[] }) {
   const setListensIn = useMutation(api.private.accounts.setListensIn)
   const savedText = props.saved.map((name) => `r/${name}`).join(', ')
   const [text, setText] = React.useState(savedText)
-  const [shown, setShown] = React.useState(savedText)
+  // What the field last took from the backend; null after a save, so the field takes the names as kept, even unchanged.
+  const [shown, setShown] = React.useState<string | null>(savedText)
   const [state, setState] = React.useState<SaveState>({ status: 'idle' })
   // What is saved changed (this save, or another tab's): the field shows it, and the confirmation stays.
   if (shown !== savedText) {
@@ -81,6 +82,7 @@ function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string[] }) {
     setState({ status: 'saving' })
     try {
       const kept = await setListensIn({ accountId: props.accountId, communities: text.split(/[\s,]+/) })
+      setShown(null)
       setState({
         status: 'saved',
         message: kept === 0 ? 'Saved: it listens in no subreddit' : `Saved ${kept} ${plural(kept, 'subreddit', 'subreddits')}`,
