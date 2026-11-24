@@ -91,6 +91,9 @@ const replyThreadFields = {
 
 export const replyThreadValidator = v.object(replyThreadFields)
 
+/** One post of the discussion a reply joins (shared `DiscussionPost`), as the reply keeps it (shared `keptDiscussion`). */
+export const discussionPostValidator = v.object({ author: v.string(), text: v.string(), accepted: v.boolean() })
+
 /** A thread the listener heard (shared `HeardThread`), as the listen action hands it to the mutation that keeps it. */
 export const heardThreadValidator = v.object({
   ...replyThreadFields,
@@ -108,6 +111,7 @@ export const droppedReadValidator = v.object({
   names: v.optional(v.string()),
   fit: heardFitValidator,
   reason: v.string(),
+  discussion: v.optional(v.array(discussionPostValidator)),
 })
 
 /** A comment the comment poll heard (core/comments.ts `HeardComment`). */

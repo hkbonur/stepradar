@@ -1,4 +1,4 @@
-import { droppedKeepMs, type HeardFit, type ReplyThread } from '@stepradar/shared'
+import { droppedKeepMs, type DiscussionPost, type HeardFit, type ReplyThread } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -22,6 +22,8 @@ export interface DroppedRead {
   names?: string
   fit: HeardFit
   reason: string
+  /** The comments read with it (shared `keptDiscussion`); absent where none were read. */
+  discussion?: DiscussionPost[]
 }
 
 /** How many forgotten rows one store deletes, so a store stays small however long the account went unread. */
@@ -107,6 +109,7 @@ export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedT
     inReplyTo: row.externalId,
     thread: row.thread,
     ...(row.names === undefined ? {} : { names: row.names }),
+    ...(row.discussion === undefined ? {} : { discussion: row.discussion }),
     fit: row.fit,
     status: 'heard',
     text: '',

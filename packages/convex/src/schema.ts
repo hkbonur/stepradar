@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import {
   postedValidator,
+  discussionPostValidator,
   agentRoleValidator,
   heardFitValidator,
   stuckWithValidator,
@@ -123,6 +124,10 @@ export default defineSchema({
     text: v.string(),
     // What the judge found the draft adds to its thread, in one sentence for the operator; absent on a draft written before replies were judged.
     judgeNote: v.optional(v.string()),
+    // What the writer was shown of the thread's discussion (shared `keptDiscussion`): the comments the extension read
+    // with a Reddit post as it was heard, or what a forum's reader read just before writing. Absent where nothing read
+    // it, and on a reply heard before slice 65; empty where it was read and nobody had answered.
+    discussion: v.optional(v.array(discussionPostValidator)),
     // Why it was passed on: the writer's reason, the rule it broke, the judge's read, the sponsor filter, a stale draft or the operator.
     skipReason: v.optional(v.string()),
     // Why the operator passed on it, when they did and said (shared SKIP_WHYS); the classifier learns from it (ADR 0008).
@@ -157,6 +162,8 @@ export default defineSchema({
     fit: heardFitValidator,
     // Why it was dropped, as the classifier's verdict says it (shared `fitVerdict`).
     reason: v.string(),
+    // The comments read with it, as a reply keeps them, so a reply drafted anyway reads them too; absent where none were read.
+    discussion: v.optional(v.array(discussionPostValidator)),
     droppedAt: v.number(),
     // Until when the listener leaves it unread (shared `droppedKeepMs`); the next store of the account deletes it after.
     keepUntil: v.number(),

@@ -20,6 +20,7 @@ import {
   type ListenPlace,
   type ThreadComment,
   writingTells,
+  keptDiscussion,
 } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -44,7 +45,14 @@ import { accountBriefOf } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
-import { droppedReadValidator, heardFitValidator, heardThreadValidator, stuckWithValidator, writtenReplyValidator } from '../lib/validators'
+import {
+  discussionPostValidator,
+  droppedReadValidator,
+  heardFitValidator,
+  heardThreadValidator,
+  stuckWithValidator,
+  writtenReplyValidator,
+} from '../lib/validators'
 import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
 import { countHeard } from '../core/listenCounts'
 import { storeSwitchers } from '../core/switchers'
@@ -187,12 +195,12 @@ export async function judgeAndStore(
   const { unread } = await readCommunityRules(ctx, { account, reader }, met, asksBy)
   const kept = judged
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
-    .map(({ post, fit }) => ({ post, fit }))
+    .map(({ post, fit }) => ({ post, fit, ...readDiscussionOf(beside, post) }))
   // Only a found thread the classifier dropped is remembered: one held back by unread rules or by the sweep's limit, a
   // comment is read again next time.
   const dropped = judged.flatMap(({ post, fit }) => {
     const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
-    return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason) : []
+    return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason, readDiscussionOf(beside, post)) : []
   })
   const outcome: HeardOutcome = await ctx.runMutation(internal.internal.replies.storeHeardMutation, {
     accountId: account._id,
@@ -216,6 +224,17 @@ export interface ReadBeside {
 }
 
 /**
+ * The comments read under a thread, as its reply keeps them for the writer
+ * and the brief (shared `DiscussionPost`): none where the pass read none, so
+ * the writer is told they were not read rather than that nobody answered.
+ */
+function readDiscussionOf(beside: ReadBeside, post: HeardThread): { discussion?: DiscussionPost[] } {
+  const comments = beside.discussion?.get(post.externalId)
+  if (comments === undefined) return {}
+  return { discussion: keptDiscussion(comments.map(({ author, text }) => ({ author, text, accepted: false }))) }
+}
+
+/**
  * A commenter stuck with a competitor, as a switcher keeps them: their own
  * comment, by them, under the thread's title, so the inbox quotes their words
  * and links to their comment.
@@ -232,10 +251,10 @@ function commenterPost(post: HeardThread, comment: ThreadComment | undefined): H
 }
 
 /** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment, which is read again. */
-function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
+function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string, read: { discussion?: DiscussionPost[] }): DroppedRead[] {
   const { origin, externalId, names, ...thread } = post
   if (!foundByListener(origin)) return []
-  return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason }]
+  return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason, ...read }]
 }
 
 /** A dropped thread the operator wants a reply to (core/dropped.ts `droppedOf`). */
@@ -286,7 +305,9 @@ export const ruledIn = internalQuery({
 export const storeHeardMutation = internalMutation({
   args: {
     accountId: v.id('accounts'),
-    heard: v.array(v.object({ post: heardThreadValidator, fit: heardFitValidator })),
+    heard: v.array(
+      v.object({ post: heardThreadValidator, fit: heardFitValidator, discussion: v.optional(v.array(discussionPostValidator)) })
+    ),
     dropped: v.array(droppedReadValidator),
     // The threads Reddit's search found, by the query that found them; the others are counted under their community.
     searched: v.optional(v.array(v.object({ externalId: v.string(), query: v.string() }))),
@@ -437,13 +458,19 @@ export const writeReplies = internalAction({
     for (const reply of heard) {
       const community = communityOf(context, reply)
       const disclosure = disclosureFor(context, reply, community, week)
-      // Read just before writing, so the reply repeats nothing said since the thread was heard.
-      const discussion = readDiscussion ? await readDiscussion(reply.inReplyTo) : 'unread'
+      // Read just before writing where the reader can, so the reply repeats nothing said since the thread was heard;
+      // else what was read with the thread (a Reddit post's comments), or nothing.
+      const discussion = readDiscussion ? await readDiscussion(reply.inReplyTo) : (reply.discussion ?? 'unread')
+      const shown = discussion === null || discussion === 'unread' ? null : keptDiscussion(discussion)
       const written: WrittenReply =
         discussion === null
           ? { kind: 'skip', reason: `The thread is gone from ${placeLabel(placeOf(account))}.` }
           : await writeOne(llm, briefFor(context, reply, community, disclosure, discussion === 'unread' ? null : discussion), disclosure)
-      const status = await ctx.runMutation(internal.internal.replies.storeWrittenMutation, { replyId: reply._id, written })
+      const status = await ctx.runMutation(internal.internal.replies.storeWrittenMutation, {
+        replyId: reply._id,
+        written,
+        ...(shown === null ? {} : { discussion: shown }),
+      })
       if (status === 'draft') outcome.drafts += 1
       else if (status === 'skipped') outcome.skipped += 1
       // Every draft is in the dial's week once written; one naming the sponsor unasked counts as named too.
@@ -565,7 +592,11 @@ async function judged(
   return { kind: 'weak', text: draft.text, fix: judgment.fix }
 }
 
+/** Keeps what the writer made of a heard thread, and the discussion it was shown, which the brief reads too. */
 export const storeWrittenMutation = internalMutation({
-  args: { replyId: v.id('replies'), written: writtenReplyValidator },
-  handler: async (ctx, args) => storeWritten(ctx, args.replyId, args.written, Date.now()),
+  args: { replyId: v.id('replies'), written: writtenReplyValidator, discussion: v.optional(v.array(discussionPostValidator)) },
+  handler: async (ctx, args) => {
+    if (args.discussion !== undefined) await ctx.db.patch(args.replyId, { discussion: args.discussion })
+    return storeWritten(ctx, args.replyId, args.written, Date.now())
+  },
 })
