@@ -65,6 +65,23 @@ describe('the Claude session as the model', () => {
     expect(await t.mutation(api.private.model.claim, {})).toBeNull()
   })
 
+  it('takes an answer that came after its last look, rather than giving up on it', async () => {
+    const t = setup()
+    const base = actionCtx(t)
+    // The session answers just as the action gives up: between its last look and the mutation that fails the ask.
+    const ctx: typeof base = {
+      runQuery: base.runQuery,
+      runMutation: (async (reference: Parameters<typeof base.runMutation>[0], args: Record<string, unknown>) => {
+        if (args.error === 'nobody answered in time') {
+          const claimed = await claimAsk(t)
+          await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"good","why":"late"}' })
+        }
+        return base.runMutation(reference, args)
+      }) as typeof base.runMutation,
+    }
+    expect(await sessionModel(ctx, { pollMs: 5, waitMs: 0 }).parse(ASK)).toEqual({ verdict: 'good', why: 'late' })
+  })
+
   it('fails the step with why when the session declines', async () => {
     const t = setup()
     const asked = sessionModel(actionCtx(t), QUICK).parse(ASK)

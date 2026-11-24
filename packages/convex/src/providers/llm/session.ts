@@ -17,7 +17,8 @@ const TIMING = { pollMs: 1_500, waitMs: MODEL_ASK_WAIT_MS }
  * ask is stored as a model request with the JSON schema its answer must fit,
  * the session answers through Stepradar's plugin, and this action waits on
  * the row and checks the answer against that schema. No session in time is
- * a refusal that says what to do.
+ * a refusal that says what to do; so is what the session said instead of an
+ * answer, or an answer that does not fit, since the operator reads them.
  */
 export function sessionModel(ctx: ModelCtx, timing = TIMING): Model {
   return {
@@ -28,15 +29,19 @@ export function sessionModel(ctx: ModelCtx, timing = TIMING): Model {
         prompt: ask.prompt,
         schema: JSON.stringify(z.toJSONSchema(ask.schema)),
       })
-      for (const until = Date.now() + timing.waitMs; Date.now() < until; await sleep(timing.pollMs)) {
-        const status = await ctx.runQuery(internal.internal.model.status, { id })
-        if (status?.kind === 'failed') throw new Error(`The Claude session could not ${ask.purpose}: ${status.error}`)
-        if (status?.kind !== 'answered') continue
-        const parsed = ask.schema.safeParse(jsonOf(status.output))
-        if (!parsed.success) throw new Error(`The Claude session's answer to "${ask.purpose}" does not fit: ${fieldsWrong(parsed.error)}`)
+      const checked = (output: string) => {
+        const parsed = ask.schema.safeParse(jsonOf(output))
+        if (!parsed.success) throw refusal(`The Claude session's answer to "${ask.purpose}" does not fit: ${fieldsWrong(parsed.error)}`)
         return parsed.data
       }
-      await ctx.runMutation(internal.internal.model.giveUp, { id, error: 'nobody answered in time' })
+      for (const until = Date.now() + timing.waitMs; Date.now() < until; await sleep(timing.pollMs)) {
+        const status = await ctx.runQuery(internal.internal.model.status, { id })
+        if (status?.kind === 'failed') throw refusal(`The Claude session could not ${ask.purpose}: ${status.error}`)
+        if (status?.kind === 'answered') return checked(status.output)
+      }
+      // An answer that came after the last look is still taken; giving up fails only an ask nobody answered.
+      const last = await ctx.runMutation(internal.internal.model.giveUp, { id, error: 'nobody answered in time' })
+      if (last?.kind === 'answered') return checked(last.output)
       throw refusal(noSessionRefusal(Math.round(timing.waitMs / 60_000)))
     },
   }

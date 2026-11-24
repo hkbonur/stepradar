@@ -15,7 +15,11 @@ export const status = internalQuery({
   handler: async (ctx, args): Promise<Doc<'modelRequests'>['status'] | null> => (await ctx.db.get(args.id))?.status ?? null,
 })
 
+/** The action stops waiting: an ask nobody answered fails; its status after, which may be an answer that just came. */
 export const giveUp = internalMutation({
   args: { id: v.id('modelRequests'), error: v.string() },
-  handler: async (ctx, args): Promise<void> => failModelRequest(ctx, args.id, args.error, Date.now()),
+  handler: async (ctx, args): Promise<Doc<'modelRequests'>['status'] | null> => {
+    await failModelRequest(ctx, args.id, args.error, Date.now())
+    return (await ctx.db.get(args.id))?.status ?? null
+  },
 })
