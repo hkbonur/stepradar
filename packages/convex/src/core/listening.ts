@@ -19,14 +19,13 @@ export const LISTEN_SEARCH_LIMIT = 10
  * where they were never read or not this week. Then it asks for a search of
  * all of Reddit by the product profile's next few queries (shared
  * `queriesOfSweep`), with the same posts known and the subreddits whose
- * rules are fresh. A subreddit, or a search, already asked for and not yet
- * answered is not asked twice (core/requests.ts). Returns how many
- * subreddits it asked about: none when the operator listed none, and then it
- * searches nothing either.
+ * rules are fresh. The search goes on while the operator lists no
+ * subreddit, since the sponsor's name always makes a query. A subreddit, or
+ * a search, already asked for and not yet answered is not asked twice
+ * (core/requests.ts).
  */
-export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
+export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<void> {
   const subreddits = account.listensIn ?? []
-  if (subreddits.length === 0) return 0
   const since = now - searchFreshMs('reddit')
   const known = [...new Set([...(await droppedIds(ctx, account._id, now)), ...(await answeredSince(ctx, account._id, since))])]
   const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
@@ -53,7 +52,6 @@ export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, no
     rulesFresh: met.filter((name) => !stale.includes(name)),
   }
   await askExtension(ctx, account._id, search, now)
-  return subreddits.length
 }
 
 /**
@@ -69,11 +67,8 @@ export async function startSweep(
 ): Promise<{ kind: 'started' } | { kind: 'cannot'; why: string }> {
   if (!listens(account)) return { kind: 'cannot', why: `${accountInWords(account)} answers nobody: give it a reply budget above 0 first.` }
   if (readsThroughExtension(account)) {
-    if ((await askToListen(ctx, account, now)) > 0) return { kind: 'started' }
-    return {
-      kind: 'cannot',
-      why: `Add the subreddits ${accountInWords(account)} listens in first: Stepradar reads them through its extension.`,
-    }
+    await askToListen(ctx, account, now)
+    return { kind: 'started' }
   }
   if (!platformReader(placeOf(account)).search) return { kind: 'cannot', why: cannotRead(placeOf(account), 'search') }
   await enqueueJob(ctx, { kind: 'listen', accountId: account._id })

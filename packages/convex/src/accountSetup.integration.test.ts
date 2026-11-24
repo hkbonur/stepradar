@@ -193,6 +193,7 @@ describe('account setup', () => {
         status: { kind: 'queued' },
         createdAt: Date.now(),
       })
+      await ctx.db.insert('listenCounts', { accountId, day: 0, place: { kind: 'search', query: 'intake' }, read: 3, kept: 1 })
     })
     await t.mutation(api.private.accounts.remove, { accountId })
     await t.finishAllScheduledFunctions(() => {})
@@ -203,9 +204,10 @@ describe('account setup', () => {
       jobs: (await ctx.db.query('jobs').collect()).filter((row) => row.accountId === accountId).length,
       dropped: (await ctx.db.query('droppedThreads').collect()).filter((row) => row.accountId === accountId).length,
       requests: (await ctx.db.query('requests').collect()).filter((row) => row.accountId === accountId).length,
+      counts: (await ctx.db.query('listenCounts').collect()).filter((row) => row.accountId === accountId).length,
       other: await ctx.db.get(other._id),
     }))
-    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, jobs: 0, dropped: 0, requests: 0 })
+    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, jobs: 0, dropped: 0, requests: 0, counts: 0 })
     expect(left.other).not.toBeNull()
     await expect(t.mutation(api.private.accounts.remove, { accountId })).rejects.toThrow('This account is already deleted.')
   })

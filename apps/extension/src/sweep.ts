@@ -55,8 +55,9 @@ export async function readSubreddit(
  * query, at most the limit over all queries, read whole with the query that
  * found it. Then the rules of each subreddit those posts are in whose rules
  * are not fresh, once each. A pause between pages keeps the pace a person's.
- * A post whose page cannot be read is left out; a search page Reddit does not
- * show fails the request, since a challenge would show on every page after.
+ * A post whose page cannot be read is left out, and so is a query whose
+ * search page Reddit does not show; only a search none of whose pages could
+ * be read fails, with what Reddit showed.
  */
 export async function searchReddit(
   ask: SearchRedditAsk,
@@ -65,11 +66,15 @@ export async function searchReddit(
 ): Promise<{ posts: (RedditPost & { query: string })[]; rules: { subreddit: string; rules: string }[] }> {
   const posts: (RedditPost & { query: string })[] = []
   const seen = new Set(ask.known)
+  const unread: RedditPage[] = []
   for (const [index, query] of ask.queries.entries()) {
     if (posts.length >= ask.limit) break
     if (index > 0) await pause()
     const listing = await read(redditSearchUrl(query))
-    if (listing.kind !== 'listing') throw new Error(`Reddit showed "${unreadableTitle(listing)}" instead of its search for ${query}.`)
+    if (listing.kind !== 'listing') {
+      unread.push(listing)
+      continue
+    }
     const fresh = listing.posts.filter((post) => post.postedAt >= ask.since && !seen.has(post.externalId))
     for (const post of fresh.slice(0, ask.limit - posts.length)) {
       seen.add(post.externalId)
@@ -77,6 +82,10 @@ export async function searchReddit(
       const whole = postOf(await read(post.url))
       if (whole !== null) posts.push({ ...whole, query })
     }
+  }
+  const [first] = unread
+  if (first !== undefined && unread.length === ask.queries.length) {
+    throw new Error(`Reddit showed "${unreadableTitle(first)}" instead of its search.`)
   }
   const fresh = new Set(ask.rulesFresh.map((name) => name.toLowerCase()))
   const rules: { subreddit: string; rules: string }[] = []

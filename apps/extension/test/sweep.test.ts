@@ -146,7 +146,7 @@ describe('searchReddit', () => {
     expect(pauses).toBe(chrome.opened.length - 1)
   })
 
-  it('stops at the limit over all queries, and fails with what Reddit showed instead of its search', async () => {
+  it('stops at the limit over all queries', async () => {
     const posts = [inSub('a', 'n8n', 1), inSub('b', 'n8n', 2)]
     const chrome = browser({
       [redditSearchUrl('Jotform alternative')]: { kind: 'listing', posts },
@@ -155,8 +155,18 @@ describe('searchReddit', () => {
     const answer = await searchReddit(searchAsk({ limit: 1, rulesFresh: ['n8n'] }), chrome.read, async () => {})
     expect(answer.posts.map((post) => post.externalId)).toEqual(['t3_a'])
     expect(chrome.opened).not.toContain(redditSearchUrl('"client portal"'))
+  })
+
+  it('leaves out a query whose search page Reddit does not show, and fails only when it shows none of them', async () => {
+    const post = inSub('a', 'n8n', 1)
+    const chrome = browser({
+      [redditSearchUrl('"client portal"')]: { kind: 'listing', posts: [post] },
+      [post.url]: thread(post),
+    })
+    const answer = await searchReddit(searchAsk({ rulesFresh: ['n8n'] }), chrome.read, async () => {})
+    expect(answer.posts.map((found) => [found.externalId, found.query])).toEqual([['t3_a', '"client portal"']])
     await expect(searchReddit(searchAsk(), browser({}).read, async () => {})).rejects.toThrow(
-      'Reddit showed "Page not found" instead of its search for Jotform alternative.'
+      'Reddit showed "Page not found" instead of its search.'
     )
   })
 })

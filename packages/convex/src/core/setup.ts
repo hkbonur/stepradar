@@ -19,9 +19,9 @@ type Reader = { db: QueryCtx['db'] }
 /** How far back a first listen is read: a sweep's reads and the jobs that hear them start within the hour. */
 const FIRST_LISTEN_MS = 60 * 60_000
 
-/** One subreddit the extension was asked to read in the first listen, and where that read stands. */
+/** One subreddit the extension was asked to read in the first listen, or (null) Reddit's search, and where that read stands. */
 export interface FirstListenRead {
-  subreddit: string
+  subreddit: string | null
   status: RequestStatus
   error: string | null
 }
@@ -86,9 +86,10 @@ async function listenedEver(ctx: Reader, accountId: Id<'accounts'>): Promise<boo
 }
 
 /**
- * The subreddits the extension was asked to read lately, the newest ask of
- * each: those answered or failed within the hour, and every one still
- * waiting or claimed, however old, since it still waits on the extension.
+ * The subreddits the extension was asked to read lately, and its search of
+ * Reddit, the newest ask of each: those answered or failed within the hour,
+ * and every one still waiting or claimed, however old, since it still waits
+ * on the extension. The search comes last.
  */
 async function recentReads(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<FirstListenRead[]> {
   const byStatus = await Promise.all(
@@ -103,14 +104,18 @@ async function recentReads(ctx: Reader, accountId: Id<'accounts'>, since: number
     )
   )
   const requests = byStatus.flat()
-  const newest = new Map<string, Doc<'requests'>>()
+  const newest = new Map<string | null, Doc<'requests'>>()
   for (const request of requests) {
-    if (request.ask.kind !== 'read_subreddit') continue
-    const kept = newest.get(request.ask.subreddit)
-    if (kept === undefined || kept.createdAt < request.createdAt) newest.set(request.ask.subreddit, request)
+    if (request.ask.kind !== 'read_subreddit' && request.ask.kind !== 'search_reddit') continue
+    const subreddit = request.ask.kind === 'read_subreddit' ? request.ask.subreddit : null
+    const kept = newest.get(subreddit)
+    if (kept === undefined || kept.createdAt < request.createdAt) newest.set(subreddit, request)
   }
-  const bySubreddit = [...newest].sort(([a], [b]) => a.localeCompare(b))
-  return bySubreddit.map(([subreddit, request]) => ({
+  const order = ([a]: [string | null, unknown], [b]: [string | null, unknown]) => {
+    if (a === null || b === null) return a === null ? 1 : -1
+    return a.localeCompare(b)
+  }
+  return [...newest].sort(order).map(([subreddit, request]) => ({
     subreddit,
     status: request.status.kind,
     error: request.status.kind === 'failed' ? request.status.error : null,

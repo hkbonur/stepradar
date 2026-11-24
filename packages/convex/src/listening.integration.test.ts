@@ -77,11 +77,14 @@ describe('listening on Reddit through the extension', () => {
     expect(jobs.filter((job) => job.kind === 'listen')).toEqual([])
   })
 
-  it('says to add subreddits when the operator asks to listen on a Reddit account without any', async () => {
+  it('only searches Reddit when the operator asks to listen on a Reddit account that lists no subreddit', async () => {
     vi.stubEnv('PROVIDERS_MODE', 'real')
     const t = setup()
     const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'reddit' }))
-    await expect(t.mutation(api.private.replies.listenNow, { accountId: account._id })).rejects.toThrow(/subreddits/)
+    await t.mutation(api.private.replies.listenNow, { accountId: account._id })
+    const asks = await t.run(async (ctx) => (await ctx.db.query('requests').collect()).map((request) => request.ask))
+    // The sponsor's name always makes a query, so the search has something to ask.
+    expect(asks).toEqual([expect.objectContaining({ kind: 'search_reddit', queries: ['Formstep'] })])
   })
 
   it('hears what the extension read as a sweep of its own, and keeps the subreddit’s rules', async () => {

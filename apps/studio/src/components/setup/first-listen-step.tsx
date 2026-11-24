@@ -27,7 +27,7 @@ const READ_STATUS: Record<'queued' | 'claimed' | 'answered', { tone: Line['tone'
 /**
  * Step 6, a first listen: Listen now sweeps the new account at once, and the
  * step shows it as Stepradar sees it: each subreddit the extension is asked
- * to read, the listen jobs with what they read and kept, and the asks that
+ * to read and its search of Reddit, the listen jobs with what they read and kept, and the asks that
  * wait for a Claude session. Then the inbox, where what it kept waits.
  */
 export function FirstListenStep(props: {
@@ -122,11 +122,12 @@ export function FirstListenStep(props: {
 /** What the first listen shows, from what Stepradar has: each subreddit's read, the jobs at work, what they read and kept, and every failure in its words. */
 function firstListenLines(account: SetupAccount): Line[] {
   const reads: Line[] = account.reads.map((read) => {
-    const label = communityLabel('reddit', read.subreddit)
-    if (read.status === 'failed')
-      return { key: `read-${read.subreddit}`, tone: 'failed', text: `${label}: the extension could not read it. ${read.error ?? ''}` }
+    // Null is the search of all of Reddit for the product profile's words that goes with every sweep.
+    const label = read.subreddit === null ? 'Reddit’s search' : communityLabel('reddit', read.subreddit)
+    const key = `read-${read.subreddit ?? 'search'}`
+    if (read.status === 'failed') return { key, tone: 'failed', text: `${label}: the extension could not read it. ${read.error ?? ''}` }
     const status = READ_STATUS[read.status]
-    return { key: `read-${read.subreddit}`, tone: status.tone, text: `${label}: ${status.text}` }
+    return { key, tone: status.tone, text: `${label}: ${status.text}` }
   })
   const working = account.jobs.filter((job) => job.status === 'queued' || job.status === 'running').length
   const done = account.jobs.filter((job) => job.status === 'done' && job.read !== null)
