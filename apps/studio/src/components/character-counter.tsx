@@ -5,8 +5,8 @@ import { counterTone } from '@/lib/counter'
  * `len / limit` in 11px mono: ash under 90 percent, amber up to the limit, red
  * past it (DESIGN.md, Character counter). The field it counts points to it,
  * and it is a polite live region that says near or over the limit in words,
- * since a screen reader does not get the color. Used by the post editor and
- * the reply drafts, so every limit the operator writes against reads the
+ * since a screen reader does not get the color. Used by the reply drafts and
+ * the product's pitch, so every limit the operator writes against reads the
  * same.
  */
 export function CharacterCounter(props: { id: string; length: number; limit: number }) {

@@ -12,15 +12,16 @@ import { enqueueJob, markDone, markFailed, markRunning } from '../jobs/queue'
  */
 
 const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unknown>> = {
-  poll_comments: (ctx, job) => ctx.runAction(internal.internal.comments.poll, { accountId: job.accountId }),
-  import_history: (ctx, job) => ctx.runAction(internal.internal.researcher.importHistory, { accountId: job.accountId }),
-  learn_voice: (ctx, job) => ctx.runAction(internal.internal.analyst.learnVoice, { accountId: job.accountId }),
-  // A sweep the extension read carries its request (internal/listening.ts); any other searches through the account's reader.
+  // What the extension read carries its request (internal/listening.ts, internal/comments.ts); any other job reads through
+  // the account's reader.
+  poll_comments: (ctx, job) =>
+    job.requestId === undefined
+      ? ctx.runAction(internal.internal.comments.poll, { accountId: job.accountId })
+      : ctx.runAction(internal.internal.comments.hear, { accountId: job.accountId, requestId: job.requestId }),
   listen: (ctx, job) =>
     job.requestId === undefined
       ? ctx.runAction(internal.internal.replies.listen, { accountId: job.accountId })
       : ctx.runAction(internal.internal.listening.hear, { accountId: job.accountId, requestId: job.requestId }),
-  web_search: (ctx, job) => ctx.runAction(internal.internal.webSearch.search, { accountId: job.accountId }),
   write_replies: (ctx, job) => ctx.runAction(internal.internal.replies.writeReplies, { accountId: job.accountId }),
   match: (ctx, job) => ctx.runAction(internal.internal.match.match, { accountId: job.accountId }),
 }
@@ -37,19 +38,20 @@ export const runJob = internalAction({
       const result = await run(ctx, job)
       await ctx.runMutation(internal.internal.dispatch.setDone, { jobId: args.jobId, result })
     } catch (error) {
-      await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, error: failureOf(error) })
+      await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, ...failureOf(error) })
     }
   },
 })
 
 /**
  * What a failed job says: a refusal's own words (lib/errors.ts), which an
- * action called from here wraps in "Uncaught ConvexError" and its stack; any
- * other error's message as it is, since that is a bug the operator reads raw.
+ * action called from here wraps in "Uncaught ConvexError" and its stack, and
+ * that it is one, so the inbox shows it as a blocker; any other error's
+ * message as it is, since that is a bug the operator reads raw.
  */
-function failureOf(error: unknown): string {
-  if (error instanceof ConvexError && typeof error.data === 'string') return error.data
-  return error instanceof Error ? error.message : String(error)
+function failureOf(error: unknown): { error: string; refused: boolean } {
+  if (error instanceof ConvexError && typeof error.data === 'string') return { error: error.data, refused: true }
+  return { error: error instanceof Error ? error.message : String(error), refused: false }
 }
 
 export const getJob = internalQuery({
@@ -68,16 +70,20 @@ export const setDone = internalMutation({
 })
 
 export const setFailed = internalMutation({
-  args: { jobId: v.id('jobs'), error: v.string() },
-  handler: async (ctx, args) => markFailed(ctx, args.jobId, args.error),
+  args: { jobId: v.id('jobs'), error: v.string(), refused: v.boolean() },
+  handler: async (ctx, args) => markFailed(ctx, args.jobId, { error: args.error, refused: args.refused }),
 })
 
-/** Retry a failed job: a fresh row of the same kind for the same account, so the audit trail keeps the failure. */
+/**
+ * Retry a failed job: a fresh row of the same kind for the same account, so
+ * the audit trail keeps the failure, hearing the same request when it heard
+ * one, since the extension answered it already.
+ */
 export const retryJob = internalMutation({
   args: { jobId: v.id('jobs') },
   handler: async (ctx, args): Promise<Id<'jobs'>> => {
     const job = await ctx.db.get(args.jobId)
     if (!job) throw new Error(`job ${args.jobId} not found`)
-    return enqueueJob(ctx, { kind: job.kind, accountId: job.accountId })
+    return enqueueJob(ctx, { kind: job.kind, accountId: job.accountId, requestId: job.requestId })
   },
 })

@@ -5,8 +5,8 @@ export interface ClassifyBrief {
   platform: Platform
   /** Where the account takes part: the platform's name, or a forum's (shared `placeLabel`). */
   placeName: string
+  /** What the account talks about and who it talks to. */
   niche: string
-  audience: string | undefined
   sponsorName: string
   sponsorPitch: string
   /** The products people compare the sponsor with, and what people call what it does (the sponsor's profile). */
@@ -29,7 +29,7 @@ export interface ClassifiedPost {
 
 /**
  * Sorts what the listener heard (docs/plan.md, slice 3): a read per post, in
- * the posts' order. Fast and cheap, since it reads every heard post.
+ * the posts' order. It reads every heard post, so one ask reads them all.
  */
 export interface ClassifierProvider {
   readonly name: string

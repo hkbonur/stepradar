@@ -20,6 +20,6 @@ export const states = query({
   handler: async (ctx, args): Promise<{ submits: boolean; posting: Record<string, PostingState> }> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
-    return postingStates(ctx, account)
+    return postingStates(ctx, account, Date.now())
   },
 })

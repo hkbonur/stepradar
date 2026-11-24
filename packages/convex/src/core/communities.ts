@@ -12,6 +12,29 @@ export async function communitiesOf(ctx: Reader, accountId: Id<'accounts'>): Pro
     .collect()
 }
 
+/** What the listener knows of a community's rules: nothing yet, or what they say of self-promotion, and when it read them. */
+export type CommunityRules = { kind: 'unread' } | { kind: 'read'; at: number; selfPromotion: SelfPromotion; reason: string }
+
+/**
+ * Where the account listens, as its page lists it: on Reddit the subreddits
+ * the operator named, in their order, each with its rules once read; on a
+ * forum the categories the listener met, by name.
+ */
+export function listensWhere(
+  account: Pick<Doc<'accounts'>, 'platform' | 'listensIn'>,
+  communities: readonly Doc<'communities'>[]
+): { name: string; rules: CommunityRules }[] {
+  const rulesOf = (community: Doc<'communities'> | undefined): CommunityRules =>
+    community === undefined
+      ? { kind: 'unread' }
+      : { kind: 'read', at: community.rulesReadAt, selfPromotion: community.selfPromotion, reason: community.reason }
+  if (account.platform === 'forum') return communities.map((community) => ({ name: community.name, rules: rulesOf(community) }))
+  return (account.listensIn ?? []).map((name) => ({
+    name,
+    rules: rulesOf(communities.find((community) => sameCommunity(community.name, name))),
+  }))
+}
+
 /** Whether two names are one community: a subreddit's name has no case (r/N8N is r/n8n). */
 export function sameCommunity(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase()
@@ -49,7 +72,7 @@ export async function storeCommunityRules(
 /** How many of the account's communities its search keeps to at most. */
 const SEARCHED_COMMUNITIES_MAX = 10
 
-/** The communities the account's Reddit or forum search keeps to: the first it met, by name, at most SEARCHED_COMMUNITIES_MAX. */
+/** The communities the account's search keeps to (a forum's; Reddit's only in mock mode, where the mock reader stands in for the extension): the first it met, by name, at most SEARCHED_COMMUNITIES_MAX. */
 export function searchedCommunities(communities: readonly Doc<'communities'>[]): string[] {
   return communities.slice(0, SEARCHED_COMMUNITIES_MAX).map((community) => community.name)
 }

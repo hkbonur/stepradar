@@ -1,6 +1,3 @@
-import type { Platform } from './platforms'
-import { PLATFORM_DRAFT_SHAPES } from './replies'
-
 /** How much two sets overlap: the members they share over all their members (Jaccard); 0 when either is empty. */
 export function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   if (a.size === 0 || b.size === 0) return 0
@@ -31,7 +28,7 @@ function shinglesOf(words: string[], size: number): Set<string> {
 /**
  * How alike two texts are, from 0 to 1: the overlap of their normalized word
  * shingles, runs of SHINGLE_WORDS words (fewer when a text is shorter). The
- * match breaks a tie with it; an edit share is what it leaves.
+ * match breaks a tie with it.
  */
 export function textSimilarity(a: string, b: string): number {
   const left = wordsOf(a)
@@ -39,15 +36,4 @@ export function textSimilarity(a: string, b: string): number {
   const size = Math.min(SHINGLE_WORDS, left.length, right.length)
   if (size === 0) return 0
   return jaccard(shinglesOf(left, size), shinglesOf(right, size))
-}
-
-/**
- * How much of a draft the operator changed before posting it, from 0 (posted
- * as written) to 1. Only where the draft is ready to post (X and LinkedIn):
- * on Reddit and Hacker News the operator is meant to rewrite it, so the
- * number means nothing there and is null.
- */
-export function editShareOf(platform: Platform, draft: string, posted: string): number | null {
-  if (PLATFORM_DRAFT_SHAPES[platform] !== 'text') return null
-  return 1 - textSimilarity(draft, posted)
 }

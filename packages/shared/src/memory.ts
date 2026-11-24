@@ -1,18 +1,12 @@
 /**
  * An account's rules and facts (CONTEXT.md, "Memory"): the one list the
  * operator writes on the account's page and the writer reads before every
- * reply and every message to a switcher. No entry is ever deleted: one the
- * operator retires stays, so the page can show what the account once kept
- * to.
+ * reply and every message to a switcher. One the operator removes is gone.
  */
 
 /** A rule the account keeps to ("never name a price"), or a fact it knows ("the free plan has 100 submissions"). */
 export const MEMORY_KINDS = ['fact', 'rule'] as const
 export type MemoryKind = (typeof MEMORY_KINDS)[number]
-
-/** Active entries are read. A retired one the operator took back: it is not read again, and it stays. */
-export const MEMORY_STATUSES = ['active', 'retired'] as const
-export type MemoryStatus = (typeof MEMORY_STATUSES)[number]
 
 /** An operator's entry stays one short sentence or two, so the writer's prompt stays short. */
 export const MEMORY_TEXT_MAX = 280

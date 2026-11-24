@@ -46,6 +46,27 @@ describe('readRedditPage', () => {
     expect(page.post.text).not.toMatch(/n8n is an extendable workflow automation tool/)
   })
 
+  it('reads each comment on a thread’s page with the one it answers, nested replies too, and leaves out a deleted one', () => {
+    open('thread.html', 'https://old.reddit.com/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/')
+    const page = readRedditPage()
+    if (page.kind !== 'thread') throw new Error(`read a ${page.kind}`)
+    const answering = Object.fromEntries(page.comments.map((comment) => [comment.externalId, comment.parentId]))
+    expect(answering['t1_19t2kl8mc88it']).toBe('t3_1y3ft7h')
+    expect(answering['t1_19t2nest01']).toBe('t1_19t2kl8mc88it')
+    expect(answering['t1_19t2nest02']).toBe('t1_19t2nest01')
+    expect(answering).not.toHaveProperty('t1_19t2nest03')
+    expect(page.comments).toHaveLength(12)
+    // A reply's own words only, never those of the replies under it.
+    expect(page.comments.find((comment) => comment.externalId === 't1_19t2nest01')).toEqual({
+      externalId: 't1_19t2nest01',
+      parentId: 't1_19t2kl8mc88it',
+      author: 'form_builder_fan',
+      text: 'Which retail problem did you start with?\nLogistics or invoices?',
+      url: 'https://old.reddit.com/r/n8n/comments/1y3ft7h/how_did_you_choose_your_ai_automation_niche_as_a/19t2nest01/',
+      postedAt: Date.parse('2026-11-23T15:40:00+00:00'),
+    })
+  })
+
   it('reads a subreddit’s rules as numbered text', () => {
     open('rules.html', 'https://old.reddit.com/r/n8n/about/rules/')
     const page = readRedditPage()

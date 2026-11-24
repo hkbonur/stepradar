@@ -1,21 +1,13 @@
 import {
-  POST_LENGTHS,
+  handleOf,
   namesSponsor,
   replyRuleCovers,
-  xLength,
-  type Habit,
-  type LengthMix,
   type AccountProposal,
-  type PostLength,
   type ReplyOrigin,
-  type ReplyThread,
-  PLATFORM_DRAFT_SHAPES,
-  REPLY_LIMITS,
   fitSponsorProfile,
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
-  AccountItemSample,
   LlmProvider,
   ProfileBrief,
   ProposalBrief,
@@ -24,8 +16,6 @@ import type {
   SwitcherMessageBrief,
   ReplyJudgeBrief,
   ReplyJudgment,
-  VoiceBrief,
-  VoiceDraft,
 } from './types'
 
 /**
@@ -34,8 +24,7 @@ import type {
  *
  * A reply passes on a post one of the account's reply rules covers, read
  * word for word (shared `replyRuleCovers`), unless the operator asked for it;
- * otherwise it answers with a tip, fit to its platform's limit. A learned
- * voice is the counted stats in words, in the account's tone.
+ * otherwise it answers with a tip, far within any platform's limit.
  */
 export const mockLlm: LlmProvider = {
   name: 'mock',
@@ -47,26 +36,12 @@ export const mockLlm: LlmProvider = {
       const rule = brief.memory.rules.find((candidate) => replyRuleCovers(candidate, brief.thread.text))
       if (rule !== undefined) return { kind: 'skip', reason: `My rule "${rule}" covers this post.` }
     }
-    const text = `${replyTextFor(brief)}${writesWeak(brief) ? ` ${MOCK_WEAK_REPLY}` : ''}`
-    // Hacker News gets talking points for the operator to write from, not a comment.
-    return {
-      kind: 'reply',
-      text: PLATFORM_DRAFT_SHAPES[brief.platform] === 'points' ? `- ${text}` : fit(text, REPLY_LIMITS[brief.platform]),
-    }
+    return { kind: 'reply', text: `${replyTextFor(brief)}${writesWeak(brief) ? ` ${MOCK_WEAK_REPLY}` : ''}` }
   },
   // The mock passes every reply but one that says it is weak, so a test can drive the judge's send-back.
   async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
     if (brief.draft.includes(MOCK_WEAK_REPLY)) return { passes: false, note: '', fix: 'Answer the question the thread asks.' }
     return { passes: true, note: 'It answers the thread with a step its author can try.', fix: '' }
-  },
-  async learnVoice(brief: VoiceBrief): Promise<VoiceDraft> {
-    const { stats } = brief
-    const mostly = LENGTH_WORDS[dominantLength(stats.lengthMix)]
-    return {
-      language: majorityLanguage([...brief.top, ...brief.newest]),
-      summary: `${brief.account.name} mostly writes ${mostly}, in a ${brief.account.tone} tone. Learned from ${stats.sampleSize} of the account's own items.`,
-      traits: [`Mostly ${mostly}`, EMOJI_TRAITS[stats.emoji], HASHTAG_TRAITS[stats.hashtags], `Tone: ${brief.account.tone}`],
-    }
   },
   async proposeAccount(brief) {
     return proposalFor(brief)
@@ -77,12 +52,9 @@ export const mockLlm: LlmProvider = {
 }
 
 /** How a mock reply opens, by where its thread came from. */
-const REPLY_OPENINGS: Record<ReplyOrigin, (author: ReplyThread['author']) => string> = {
-  mention: (author) => (author === null ? 'Thanks for the mention!' : `Thanks for the mention, @${author.handle}!`),
-  comment: () => 'Good question.',
-  search: () => 'Been there.',
-  web: () => 'Been there.',
-  pasted: () => 'Been there.',
+const REPLY_OPENINGS: Record<ReplyOrigin, string> = {
+  comment: 'Good question.',
+  search: 'Been there.',
 }
 
 /** The tip the mock answers every thread with. */
@@ -99,52 +71,11 @@ function writesWeak(brief: ReplyBrief): boolean {
   return brief.thread.text.includes(MOCK_WEAK_THREADS.once) && brief.problems.length === 0
 }
 
-/** A reply in the account's voice: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
+/** A reply in the account's tone: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
 function replyTextFor(brief: ReplyBrief): string {
   if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
-    return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
-  return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${REPLY_TIP}`
-}
-
-const LENGTH_WORDS: Record<PostLength, string> = { short: 'one-liners', medium: 'full posts', long: 'threads' }
-
-const EMOJI_TRAITS: Record<Habit, string> = {
-  never: 'No emoji',
-  rare: 'An emoji now and then, never more than one',
-  often: 'Emoji in most posts',
-}
-
-const HASHTAG_TRAITS: Record<Habit, string> = {
-  never: 'No hashtags',
-  rare: 'A hashtag now and then, at the end',
-  often: 'Hashtags on most posts',
-}
-
-/** The length with the largest share; a tie goes to the shorter one. */
-function dominantLength(mix: LengthMix): PostLength {
-  let best: PostLength = 'short'
-  for (const length of POST_LENGTHS) if (mix[length] > mix[best]) best = length
-  return best
-}
-
-/** The language most of the posts carry; English when X named none. A tie goes to the language seen first. */
-function majorityLanguage(posts: AccountItemSample[]): string {
-  const counts = new Map<string, number>()
-  for (const post of posts) {
-    if (post.lang === null) continue
-    counts.set(post.lang, (counts.get(post.lang) ?? 0) + 1)
-  }
-  let best: { lang: string; count: number } | null = null
-  for (const [lang, count] of counts) if (!best || count > best.count) best = { lang, count }
-  return best?.lang ?? 'en'
-}
-
-/** Drops whole words from the end until the text weighs at most `limit` on X, and marks the cut with an ellipsis. */
-function fit(text: string, limit: number): string {
-  if (xLength(text) <= limit) return text
-  const words = text.split(' ')
-  while (words.length > 1 && xLength(`${words.join(' ')}…`) > limit) words.pop()
-  return `${words.join(' ')}…`
+    return `${REPLY_OPENINGS[brief.origin]} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
+  return `${REPLY_OPENINGS[brief.origin]} ${REPLY_TIP}`
 }
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'the', 'for', 'of', 'in', 'on', 'to', 'with', 'how', 'your', 'small'])
@@ -173,22 +104,20 @@ function profileFor(brief: ProfileBrief): SponsorProfile {
 }
 
 /**
- * A mock proposal, deterministic from the niche: the niche's first real word
- * is the topic, and the bio and bible are templates around the
- * topic, the audience and the account's name.
+ * A mock proposal, deterministic from the pitch: the pitch's first telling
+ * word is the topic, and the niche and the tone are templates around the
+ * topic, the place and the account's handle.
  */
 function proposalFor(brief: ProposalBrief): AccountProposal {
-  const words = brief.niche.split(/[^A-Za-z0-9]+/).filter((word) => word.length > 0)
-  const topicWord = words.find((word) => !SMALL_WORDS.has(word.toLowerCase())) ?? words[0] ?? 'Craft'
-  const topic = titleCase(topicWord)
+  const topicWord = brief.sponsorPitch.split(/[^A-Za-z0-9]+/).find((word) => word.length >= 5 && !SMALL_WORDS.has(word.toLowerCase()))
+  const topic = titleCase((topicWord ?? 'craft').toLowerCase())
   return {
-    tone: 'plain, friendly, specific',
-    bio: `${topic} for ${brief.audience}, one short answer at a time.`,
-    affiliationLine: `I'm building ${brief.sponsorName}, so take this with salt.`,
-    bible: [
-      `${brief.name} talks to ${brief.audience} as "you" and shows the fix before explaining it.`,
+    niche: `${topic} questions, for the people who ask them on ${brief.placeName}`,
+    tone: [
+      `Plain, friendly, specific. ${handleOf(brief)} talks to readers as "you" and shows the fix before explaining it.`,
       'Short sentences. One idea per reply. Admits when a tool is the wrong choice.',
       `Never says "game changer" or "insane". Mentions ${brief.sponsorName} only in its own words, never as an ad read.`,
     ].join(' '),
+    affiliationLine: `I'm building ${brief.sponsorName}, so take this with salt.`,
   }
 }

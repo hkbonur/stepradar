@@ -4,10 +4,8 @@ import { internal } from '../_generated/api'
 import { internalAction, internalMutation } from '../_generated/server'
 import { storeMatches, type MatchResult } from '../core/match'
 import { refusal } from '../lib/errors'
-import { providersMode } from '../lib/env'
 import { accountItemValidator } from '../lib/validators'
-import { cannotRead } from '../providers/platforms'
-import { actionReader } from './connections'
+import { cannotRead, platformReader } from '../providers/platforms'
 
 /**
  * The analyst's match: it reads what the account posted within
@@ -19,9 +17,8 @@ export const match = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<MatchResult> => {
     const accountId = args.accountId
-    const { account, connection } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-    const activity = actionReader(ctx, account, connection, keys).activity
+    const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const activity = platformReader(placeOf(account)).activity
     if (!activity) throw refusal(cannotRead(placeOf(account), 'activity'))
     const now = Date.now()
     const items = await activity({
@@ -30,15 +27,15 @@ export const match = internalAction({
       niche: account.niche,
       now,
     })
-    return ctx.runMutation(internal.internal.match.store, { accountId, items, mock: providersMode() === 'mock' })
+    return ctx.runMutation(internal.internal.match.store, { accountId, items })
   },
 })
 
 export const store = internalMutation({
-  args: { accountId: v.id('accounts'), items: v.array(accountItemValidator), mock: v.boolean() },
+  args: { accountId: v.id('accounts'), items: v.array(accountItemValidator) },
   handler: async (ctx, args): Promise<MatchResult> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error(`account ${args.accountId} not found`)
-    return storeMatches(ctx, account, args.items, { source: args.mock ? 'mock' : 'api', now: Date.now() })
+    return storeMatches(ctx, account, args.items, Date.now())
   },
 })

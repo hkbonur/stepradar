@@ -7,10 +7,10 @@ import { threadHasReply } from './replies'
 
 /**
  * Dropped threads (CONTEXT.md, "Dropped thread"): the found threads the
- * classifier read and kept no reply for. The listener and the web search
- * remember each one for a while (shared `droppedKeepMs`), so a thread is read
- * and judged once, not every hour; the replies page lists them with why, and
- * the operator can draft a reply anyway.
+ * classifier read and kept no reply for. The listener remembers each one
+ * for a while (shared `droppedKeepMs`), so a thread is read and judged
+ * once, not every hour; the account's page lists them with why, and the
+ * operator can draft a reply anyway.
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -23,13 +23,12 @@ export interface DroppedRead {
   names?: string
   fit: HeardFit
   reason: string
-  snippet: boolean
 }
 
 /** How many forgotten rows one store deletes, so a store stays small however long the account went unread. */
 const FORGET_PER_STORE = 50
 
-/** How many dropped threads the replies page lists, newest first. */
+/** How many dropped threads the account's page lists, newest first. */
 const DROPPED_SHOWN = 30
 
 /** The ids of the found threads the account dropped and still remembers: no pass reads them again. */
@@ -57,7 +56,7 @@ export async function storeDropped(
     const fields = {
       ...read,
       droppedAt: args.now,
-      keepUntil: args.now + droppedKeepMs(read.origin, account.platform),
+      keepUntil: args.now + droppedKeepMs(account.platform),
       mock: args.mock,
     }
     // A row past its time that this store did not get to is read again like a new one, and kept anew.
@@ -74,22 +73,13 @@ function droppedRow(ctx: Reader, accountId: Id<'accounts'>, externalId: string):
     .first()
 }
 
-/** The account's dropped threads the replies page lists, newest first. */
-export function droppedView(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'droppedThreads'>[]> {
+/** The account's dropped threads since a time, newest first, at most DROPPED_SHOWN: what its page lists. */
+export function droppedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<Doc<'droppedThreads'>[]> {
   return ctx.db
     .query('droppedThreads')
-    .withIndex('by_account_dropped', (q) => q.eq('accountId', accountId))
+    .withIndex('by_account_dropped', (q) => q.eq('accountId', accountId).gte('droppedAt', since))
     .order('desc')
     .take(DROPPED_SHOWN)
-}
-
-/** How many found threads the account dropped since a time: what Today says the listeners read and let pass. */
-export async function droppedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<number> {
-  const rows = await ctx.db
-    .query('droppedThreads')
-    .withIndex('by_account_dropped', (q) => q.eq('accountId', accountId).gte('droppedAt', since))
-    .collect()
-  return rows.length
 }
 
 /** A dropped thread the operator acts on; a missing one was drafted or forgotten since the page read it. */
@@ -101,17 +91,16 @@ export async function droppedOf(ctx: Reader, droppedId: Id<'droppedThreads'>): P
 
 /**
  * The operator wants a reply to a thread the classifier dropped: it becomes a
- * reply they asked for, written first and outside the day's budget, or one
- * that waits for their paste where only a snippet was read (Reddit without
- * its API), since the writer never drafts from a snippet. The thread keeps
- * where it was found, so the classifier reads it as an example once the
- * operator posts the reply or turns it down.
+ * reply they asked for, written first and outside the day's budget. The
+ * thread keeps where it was found, so the classifier reads it as an example
+ * once the operator posts the reply or turns it down.
  */
 export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedThreads'>, now: number): Promise<Id<'replies'>> {
   const row = await droppedOf(ctx, droppedId)
   const account = await ctx.db.get(row.accountId)
   if (!account) throw new Error(`account ${row.accountId} not found`)
-  if (await threadHasReply(ctx, account, row.externalId)) throw refusal('This thread already has a reply; it is on this page.')
+  if (await threadHasReply(ctx, account, row.externalId))
+    throw refusal('This thread already has a reply; it waits in the inbox or went out.')
   const replyId = await ctx.db.insert('replies', {
     accountId: account._id,
     origin: row.origin,
@@ -119,13 +108,13 @@ export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedT
     thread: row.thread,
     ...(row.names === undefined ? {} : { names: row.names }),
     fit: row.fit,
-    status: row.snippet ? 'unread' : 'heard',
+    status: 'heard',
     text: '',
-    operatorAsked: !row.snippet,
+    operatorAsked: true,
     heardAt: now,
     mock: row.mock,
   })
   await ctx.db.delete(row._id)
-  if (!row.snippet) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
+  await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
   return replyId
 }

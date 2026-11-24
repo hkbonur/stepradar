@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { cannotRead } from './providers/platforms'
-import { mockXHistory } from './providers/platforms/mock/history'
+import { mockActivity } from './providers/platforms/mock/activity'
 import { HEARD_FIT, N8N_FORUM, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-// The mock reader lists the mock history as the account's own items; the match test says which the operator made.
-vi.mock('./providers/platforms/mock/history', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./providers/platforms/mock/history')>()
-  return { ...actual, mockXHistory: vi.fn(actual.mockXHistory) }
+// The mock reader lists the mock activity as the account's own items; the match test says which the operator made.
+vi.mock('./providers/platforms/mock/activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./providers/platforms/mock/activity')>()
+  return { ...actual, mockActivity: vi.fn(actual.mockActivity) }
 })
 
 afterEach(() => {
-  vi.mocked(mockXHistory).mockReset()
+  vi.mocked(mockActivity).mockReset()
 })
 
 const HOUR = 3_600_000
 
-/** A forum on software Stepradar cannot read: its steps are the operator's, like LinkedIn's. */
+/** A forum on software Stepradar cannot read: its steps are the operator's. */
 const ZAPIER_FORUM = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
 
 describe('a forum account', () => {
@@ -41,35 +41,12 @@ describe('a forum account', () => {
     )
   })
 
-  it('leaves every step on a forum Stepradar cannot read to the operator, and answers a thread pasted from that forum only', async () => {
+  it('leaves every step on a forum Stepradar cannot read to the operator', async () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: ZAPIER_FORUM, handle: 'ada' }))
     await expect(t.mutation(api.private.replies.listenNow, { accountId: account._id })).rejects.toThrow(
       cannotRead({ platform: 'forum', forum: ZAPIER_FORUM }, 'search')
     )
-    const paste = (url: string) =>
-      t.action(api.private.replies.pasteThread, { accountId: account._id, url, text: 'How do I send a form to one customer from a Zap?' })
-    await expect(paste('https://community.n8n.io/t/webhook-retries/296315')).rejects.toThrow(
-      'That is no link to a thread on Zapier Community.'
-    )
-    await paste('https://community.zapier.com/how-do-i-3/send-a-form-to-one-customer-41')
-    await t.finishAllScheduledFunctions(() => {})
-    expect(await t.run((ctx) => ctx.db.query('replies').collect())).toMatchObject([
-      { origin: 'pasted', status: 'draft', inReplyTo: '/how-do-i-3/send-a-form-to-one-customer-41' },
-    ])
-  })
-
-  it('drafts a reply to a topic pasted from a Discourse forum under the rules of its category, which the link does not name', async () => {
-    const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum: N8N_FORUM, handle: 'ada' }))
-    await t.action(api.private.replies.pasteThread, {
-      accountId: account._id,
-      url: 'https://community.n8n.io/t/form-webhook-runs-twice/41',
-      text: 'My form webhook runs twice. Which tool do you use?',
-    })
-    expect(await t.run((ctx) => ctx.db.query('replies').collect())).toMatchObject([{ inReplyTo: '41', thread: { community: 'Questions' } }])
-    // The mock forum's guidelines forbid advertising, so the category is read as one where the sponsor is not named.
-    expect(await t.run((ctx) => ctx.db.query('communities').collect())).toMatchObject([{ name: 'Questions', selfPromotion: 'forbidden' }])
   })
 
   it("finds the operator's reply to a topic posted under a later post of it, and reads the comments under it", async () => {
@@ -100,18 +77,14 @@ describe('a forum account', () => {
       })
     )
     // The operator clicked Reply under the third post of the topic, in their own words.
-    vi.mocked(mockXHistory).mockReturnValue([
+    vi.mocked(mockActivity).mockReturnValue([
       {
         externalId: '41/7',
         parts: ['I keep a table of submission ids and skip any I have seen.'],
         postedAt: now - HOUR,
-        likes: 0,
-        reposts: 0,
-        replies: 0,
         parentId: '41/3',
         url: 'https://community.n8n.io/t/form-webhook-runs-twice/41/7',
         community: 'Questions',
-        lang: null,
       },
     ])
     expect(await t.action(internal.internal.match.match, { accountId: account._id })).toMatchObject({ replies: 1 })

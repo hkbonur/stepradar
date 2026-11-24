@@ -2,27 +2,21 @@ import { PLATFORM_HANDLES, PLATFORM_KIND_LABELS, placeLabel, samePlace, type Pla
 import { namesSponsor, sameHandle } from './replies'
 
 /**
- * The setup's account step: the flow that adds the operator's own accounts, one step per
- * account, on the first run and one at a time later. The operator names the
- * account (its platform, its handle there and its name) with its niche and
- * audience; the writer proposes how it sounds, and the
- * operator edits the proposal in place before it is created.
+ * The setup's account step (CONTEXT.md, Setup), on the first run and from
+ * the sidebar's Add account. The operator names the account (its platform
+ * and its handle there); the writer proposes its niche, its tone and its
+ * affiliation line from the product, and the operator edits the proposal in
+ * place before it is created.
  */
 
-/** How many accounts the first run adds at most; more are added one at a time. */
-export const SETUP_ACCOUNTS_MAX = 5
-
 /**
- * Which of the operator's accounts it is, and who it talks to: what the
- * operator gives before the writer proposes. Its place is its platform, and
- * on a forum the forum the setup found at the address the operator gave.
+ * Which of the operator's accounts it is: what the operator gives before the
+ * writer proposes. Its place is its platform, and on a forum the forum the
+ * setup found at the address the operator gave.
  */
 export type AccountIdentity = PlatformPlace & {
   /** The account's handle on its platform, as the platform spells it (shared `PLATFORM_HANDLES`). */
   handle: string
-  name: string
-  niche: string
-  audience: string
 }
 
 /** An account as its handle is compared: where it takes part, and its handle there. */
@@ -30,9 +24,10 @@ type PlacedHandle = PlatformPlace & { handle: string }
 
 /** What the writer proposes for a new account, and what the operator edits before creating it. */
 export interface AccountProposal {
+  /** What the account talks about and who it talks to (CONTEXT.md, "Niche"). */
+  niche: string
+  /** Who the account is and how it speaks (CONTEXT.md, "Tone"). */
   tone: string
-  bio: string
-  bible: string
   /** How the account says it builds the sponsor, said as written in every draft that names it (CONTEXT.md, "Affiliation line"). */
   affiliationLine: string
 }
@@ -63,20 +58,28 @@ export function identityProblems(identity: AccountIdentity): string[] {
   const problems: string[] = []
   const handles = PLATFORM_HANDLES[identity.platform]
   if (!handles.pattern.test(identity.handle)) problems.push(`${PLATFORM_KIND_LABELS[identity.platform]} handles are ${handles.rule}.`)
-  if (identity.name.trim().length === 0) problems.push('The account needs a name.')
-  if (identity.niche.trim().length === 0) problems.push('Say what the account is about: its niche.')
-  if (identity.audience.trim().length === 0) problems.push('Say who the account talks to: its audience.')
   return problems
+}
+
+/** The fields of an account's profile written in words, each saved on its own on the account's page. */
+export const PROFILE_TEXT_FIELDS = ['niche', 'tone', 'affiliationLine'] as const
+export type ProfileTextField = (typeof PROFILE_TEXT_FIELDS)[number]
+
+/** What is wrong with one written field of the profile as the operator typed it; null when it can be saved. */
+export function profileFieldProblem(field: ProfileTextField, text: string, sponsorName: string): string | null {
+  switch (field) {
+    case 'niche':
+      return text.trim().length === 0 ? 'Say what the account talks about and who it talks to: its niche.' : null
+    case 'tone':
+      return text.trim().length === 0 ? 'Say who the account is and how it speaks: its tone.' : null
+    case 'affiliationLine':
+      return affiliationProblems(text, sponsorName)[0] ?? null
+  }
 }
 
 /** Everything wrong with the proposal as the operator edited it; none when the account can be created. */
 export function proposalProblems(proposal: AccountProposal, sponsorName: string): string[] {
-  const problems: string[] = []
-  if (proposal.tone.trim().length === 0) problems.push('Describe the tone in a few words.')
-  if (proposal.bio.trim().length === 0) problems.push('The account needs a bio.')
-  if (proposal.bible.trim().length === 0) problems.push('The bible says how the account speaks and what it never says.')
-  problems.push(...affiliationProblems(proposal.affiliationLine, sponsorName))
-  return problems
+  return PROFILE_TEXT_FIELDS.flatMap((field) => profileFieldProblem(field, proposal[field], sponsorName) ?? [])
 }
 
 /** What is wrong with an affiliation line: it must say, in a sentence that names it, that the operator builds the sponsor. */

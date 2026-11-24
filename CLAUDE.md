@@ -37,15 +37,15 @@ pnpm --filter @stepradar/convex codegen   # regenerate src/_generated after an A
 - Formatting is **oxfmt** and linting is **oxlint**. Never run prettier or eslint.
 - Turbo tasks depend on `^build`.
 - The studio app's `tsc:check` runs `gen:routes` first; `src/routeTree.gen.ts` is generated and gitignored.
-- Providers run in mock mode unless `PROVIDERS_MODE=real` is set on the Convex deployment. Real adapters need their keys, which the operator stores from the setup and the Providers page (`providerKeys`, ADR 0005); a missing key is an error, never a fallback to mock (ADR 0002).
+- Providers run in mock mode unless `PROVIDERS_MODE=real` is set on the Convex deployment. In real mode the operator's Claude session answers the agents (`/stepradar:listen`) and the Chrome extension reads Reddit; Stepradar holds no keys (ADR 0010). While either is away the work waits for it, never a fallback to mock (ADR 0002).
 
 ### Local backend notes
 
 - **Schema change with old rows.** From `packages/convex`, run `npx convex run internal/seed:reset` while the old code is still pushed, then `pnpm backend:push` from the root, then `npx convex run internal/seed:run`. The root has no `seed:reset`. `pnpm seed:fresh` wipes the demo data too. Account and reply ids change on every reset.
 - **The backend bundles `packages/shared`.** After editing shared, run `pnpm backend:push` again. After a schema change, restart the studio: a running Vite can serve a stale shared module.
-- **The local backend holds the operator's own workspace** (Formstep's real accounts, drafts and keys), not only demo data. Never run `seed:reset`, `seed:fresh` or `pnpm seed` on it unless asked; change a schema with optional fields or a one-off migration (`docs/plan.md`, slices 30, 32, 36). `pnpm dev` pushes every save that typechecks.
+- **The local backend holds the operator's own workspace** (Formstep's real accounts and drafts), not only demo data. Never run `seed:reset`, `seed:fresh` or `pnpm seed` on it unless asked; change a schema with optional fields or a one-off migration (`docs/plan.md`, slices 30, 32, 36). `pnpm dev` pushes every save that typechecks.
 - **Docker down.** `open -a OrbStack`, wait for `docker info`, then `pnpm backend:up`.
-- **Crons by hand.** `npx convex run internal/schedule:listen` queues every active account's sweep; `npx convex run internal/schedule:webSearch` queues the daily web search; `npx convex run internal/notifications:morningDigest` queues the digests due this hour. Read tables with `npx convex data <table> --order desc --limit N --format jsonl`.
+- **Crons by hand.** `npx convex run internal/schedule:listen` queues every active account's sweep (on Reddit, asks the extension to read each subreddit); `internal/schedule:match` finds what was posted; `internal/schedule:pollComments` reads the comments under it on a forum; `internal/schedule:redditComments` asks the extension for the comments under the Reddit replies. Read tables with `npx convex data <table> --order desc --limit N --format jsonl`.
 - **Refusals.** An error the operator should read is thrown with `refusal()` from `packages/convex/src/lib/errors.ts`, and the studio shows it through `errorMessage` in `apps/studio/src/lib/errors.ts`. A plain `Error` reaches the screen as raw "[CONVEX M(...)] Server Error" text.
 - **Where the build stands.** `docs/plan.md` "Progress" lists the slices done and what each left for later. Update it with every slice. The slices are built in the main session, without Workflow runs, with `$cleanup` and the maintainability review after each, at the operator's request.
 
@@ -56,7 +56,7 @@ One branch, `main`. Commit there. No release flow yet: deploying is `pnpm --filt
 ## Architecture
 
 - `apps/studio` — the operator app. Vite React SPA (TanStack Router, Tailwind v4, React Compiler), served as static assets by Cloudflare (`wrangler.toml`).
-- `packages/convex` — backend, layered like Formstep: `core/` domain rules (replies, switchers, comments, match, notifications, memory), `private/` operator queries and mutations, `internal/` agent actions and job dispatch, `providers/` adapters with mock and real implementations, `crons.ts`.
+- `packages/convex` — backend, layered like Formstep: `core/` domain rules (replies, switchers, comments, match, requests, inbox, setup, memory), `private/` operator queries and mutations, `internal/` agent actions and job dispatch, `providers/` adapters with mock and real implementations, `crons.ts`.
 - `packages/shared` — types and pure helpers used by the app and the backend (reply status machine, platform links, provider contracts).
 
 `core/` holds the domain rules; handlers call into it. Statuses are discriminated unions. Tests run on Vitest; `packages/convex` uses `convex-test`.

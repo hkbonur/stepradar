@@ -84,20 +84,22 @@ async function main(): Promise<void> {
   if (fresh) step('Reading real platforms, not mock data', 'pnpm', ['exec', 'convex', 'env', 'set', 'PROVIDERS_MODE', 'real'], { cwd: convexRoot, env: ANONYMOUS })
 
   console.log('\n▸ Running the studio')
-  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers.
-  keep('pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], { cwd: path.join(repoRoot, 'apps', 'studio'), env: env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {} })
+  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers. Either is
+  // told the folder it runs from, so its plugin command names it (apps/studio/src/lib/plugin-install.ts).
+  const studioEnv = { VITE_STEPRADAR_REPO: repoRoot, ...(env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}) }
+  keep('pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], { cwd: path.join(repoRoot, 'apps', 'studio'), env: studioEnv })
 
   console.log(`
 Stepradar runs at http://localhost:${STUDIO_PORT}. Ctrl+C stops it; your data stays.
 
 Left to do by hand, once:
   1. Chrome: chrome://extensions, Developer mode, Load unpacked: ${path.join(repoRoot, 'apps', 'extension', 'dist')}
-     In its options, Stepradar's address is ${site} already; the token comes from the studio's Providers page.
-  2. Claude Code: claude plugin marketplace add ${repoRoot}
+     In its options, Stepradar's address is ${site} already; the token comes from the studio's Settings.
+  2. Claude Code: claude plugin marketplace add ${/^[\w./~-]+$/.test(repoRoot) ? repoRoot : `'${repoRoot}'`}
                   claude plugin install stepradar@stepradar
      (After an update: claude plugin update stepradar@stepradar, so it takes the new build and address.)
-     Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's proposals
-     first. /stepradar:today goes through what waits. The Providers page switches to an Anthropic key instead.
+     Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's
+     proposals among them. /stepradar:inbox goes through what waits.
 `)
 }
 

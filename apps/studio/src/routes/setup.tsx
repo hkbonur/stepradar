@@ -1,272 +1,193 @@
 import { api } from '@stepradar/convex/_generated/api'
-import {
-  PROVIDER_KEY_HINTS,
-  PROVIDER_KEY_LABELS,
-  providerKeyProblem,
-  sponsorProductProblems,
-  sponsorProfileProblems,
-} from '@stepradar/shared'
-import { Navigate, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useMutation, useQuery } from 'convex/react'
-import type { FunctionReturnType } from 'convex/server'
+import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useQuery } from 'convex/react'
 import React from 'react'
-import { ProductFields, ProfileFields, emptyProduct, productFields, type ProductDraft } from '@/components/product-fields'
-import { keyStatusText } from '@/components/provider-keys'
-import { SetupSteps } from '@/components/setup-steps'
-import { Button, ErrorLine, Field, Input, Mono, Skeleton } from '@/components/ui'
-import { errorMessage } from '@/lib/errors'
-import { platformsInWords } from '@/lib/platforms'
+import { z } from 'zod'
+import { AccountStep } from '@/components/setup/account-step'
+import { ClaudeCodeStep } from '@/components/setup/claude-code-step'
+import { ExtensionStep } from '@/components/setup/extension-step'
+import { FirstListenStep } from '@/components/setup/first-listen-step'
+import { ListenWhereStep } from '@/components/setup/listen-where-step'
+import { ProductStep } from '@/components/setup/product-step'
+import { BackToInbox, SetupFrame, type SetupProgress } from '@/components/setup/setup-frame'
+import { Skeleton } from '@/components/ui'
+import { useNow } from '@/lib/use-now'
+import { useStableQuery } from '@/lib/use-stable-query'
+import {
+  ADD_ACCOUNT_STEPS,
+  SETUP_STEPS,
+  currentStep,
+  readSkipped,
+  stepState,
+  writeSkipped,
+  type SetupFacts,
+  type SetupStep,
+  type Skippable,
+} from '@/lib/setup-step'
 
-export const Route = createFileRoute('/setup')({ component: SetupPage })
+// `add`: the sidebar's Add account runs the account steps for one more account; `account` is the account the steps
+// are about once created, so its last steps survive a reload.
+const searchSchema = z.object({
+  add: z.boolean().optional().catch(undefined),
+  account: z.string().optional().catch(undefined),
+})
+
+export const Route = createFileRoute('/setup')({ component: SetupPage, validateSearch: searchSchema })
+
+/** How often the setup reads its clock again, so a session gone quiet shows as gone within it. */
+const SETUP_CLOCK_MS = 15_000
 
 /**
- * The first run (DESIGN.md, Setup): before any workspace exists the studio
- * opens here, without the sidebar, since every other page needs the product.
- * A welcome that says what Stepradar does, then the product the accounts
- * promote, then the Anthropic key the agents write with (ADR 0005), stored as
- * that step ends so the writer can propose the product's profile in the next
- * one: what a search asks for. Saving makes the
- * workspace and hands over to the account step, the setup's last.
- * The key can wait in mock mode, and the profile can stay empty: the
- * Providers page takes both later.
+ * The setup (DESIGN.md, Setup; CONTEXT.md, Setup): six steps, each checked
+ * before the next, opened on the first one still to do as worked out from
+ * what Stepradar sees (lib/setup-step.ts), so the operator resumes where
+ * they stopped. What they skipped is kept in this browser. Add account runs
+ * the last three for one more account, then goes back to the inbox.
  */
-type Step = 'welcome' | 'product' | 'key' | 'profile'
-
-/** The step that may show its problems: none until the operator tried to go on, so a blank form never opens red. */
-type Tried = 'product' | 'key' | 'profile' | null
-
 function SetupPage() {
+  const search = Route.useSearch()
+  const now = Math.floor(useNow(SETUP_CLOCK_MS) / SETUP_CLOCK_MS) * SETUP_CLOCK_MS
+  const add = search.add === true
   const workspace = useQuery(api.private.workspace.get, {})
-  const providers = useQuery(api.private.providers.status, {})
-  const create = useMutation(api.private.workspace.create)
-  const storeKey = useMutation(api.private.keys.set)
-  const navigate = useNavigate()
-  const [step, setStep] = React.useState<Step>('welcome')
-  const [draft, setDraft] = React.useState<ProductDraft>(emptyProduct)
-  const [key, setKey] = React.useState('')
-  const [tried, setTried] = React.useState<Tried>(null)
-  const [saving, setSaving] = React.useState(false)
-  const [error, setError] = React.useState<string | null>(null)
+  const progress = useStableQuery(api.private.setup.progress, {
+    now,
+    ...(search.account === undefined ? {} : { accountId: search.account }),
+  })
+  if (workspace === undefined || progress === undefined) return <Skeleton className="h-96 rounded-xl" />
+  // Add account is about the account it created, once the answer is about it; until then about none, not the first run's.
+  const account = add && progress.account?._id !== search.account ? null : progress.account
+  return <SetupSteps add={add} workspace={workspace} progress={{ ...progress, account }} now={now} />
+}
 
-  if (workspace === undefined || providers === undefined) return <Skeleton className="h-96" />
-  // Set up already, from another tab or a seed; while this tab saves, the save itself moves on.
-  if (workspace !== null && !saving) return <Navigate to="/" replace />
-
-  const patch = (change: Partial<ProductDraft>) => {
-    setDraft((current) => ({ ...current, ...change }))
-    setError(null)
+function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; progress: SetupProgress; now: number }) {
+  const navigate = useNavigate({ from: '/setup' })
+  const { progress } = props
+  const [skipped, setSkipped] = React.useState<Skippable[]>(readSkipped)
+  // The step the operator opened; until they open one, the first still to do.
+  const [opened, setOpened] = React.useState<SetupStep | null>(null)
+  const steps: readonly SetupStep[] = props.add ? ADD_ACCOUNT_STEPS : SETUP_STEPS
+  const facts: SetupFacts = {
+    product: progress.product,
+    // In mock mode nothing asks the session, so the step needs none.
+    sessionSeen: progress.session.lastSeenAt !== null || !progress.session.needed,
+    extensionSeen: progress.extension.lastClaimAt !== null,
+    account:
+      progress.account === null
+        ? null
+        : { platform: progress.account.platform, listensIn: progress.account.listensIn.length, listened: progress.account.listened },
   }
-  const stored = providers.providerKeys.find((status) => status.name === 'ANTHROPIC_API_KEY')
-  if (stored === undefined) throw new Error('the Providers status lists no Anthropic key')
-  const keyProblem = providerKeyProblem('ANTHROPIC_API_KEY', key)
-  // A key already stored, from an earlier try or the Providers page, needs no other.
-  const keyNeeded = !stored.set || key.trim() !== ''
-
-  // Each step checks its own part of the product (shared workspace.ts), so a step never names another's problem.
-  const fields = productFields(draft)
-  const productStepProblems = sponsorProductProblems(fields)
-  const profileStepProblems = sponsorProfileProblems(fields.sponsorProfile, fields.sponsorName)
-
-  const toKey = (event: React.FormEvent) => {
-    event.preventDefault()
-    setTried('product')
-    if (productStepProblems.length > 0) return
-    setStep('key')
+  const derived = currentStep(steps, facts, skipped)
+  const step = opened ?? derived
+  // Opened at once: a step that becomes done while it is open (a session connecting) stays open until Continue.
+  if (opened === null) setOpened(derived)
+  const at = steps.indexOf(step)
+  const reachUpTo = Math.max(steps.indexOf(derived), at)
+  const entries = steps.map((candidate, index) => {
+    const state = stepState(candidate, facts, skipped)
+    return { step: candidate, state, reachable: index <= reachUpTo || state !== 'todo' }
+  })
+  const previous = steps[at - 1]
+  const onBack = previous === undefined ? undefined : () => setOpened(previous)
+  const next = () => setOpened(steps[at + 1] ?? step)
+  const skip = (what: Skippable) => {
+    const kept = [...new Set([...skipped, what])]
+    setSkipped(kept)
+    writeSkipped(kept)
+    next()
   }
+  const finish = () => void navigate({ to: '/', search: props.add && progress.account !== null ? { account: progress.account._id } : {} })
 
-  /** The key is stored as its step ends, so the next step's proposal can be written with it. */
-  const toProfile = async (withKey: boolean) => {
-    if (saving) return
-    setSaving(true)
-    setError(null)
-    try {
-      if (withKey) await storeKey({ name: 'ANTHROPIC_API_KEY', value: key })
-      setKey('')
-      setTried(null)
-      setStep('profile')
-    } catch (caught) {
-      setError(errorMessage(caught))
-    }
-    setSaving(false)
-  }
-
-  const submitKey = (event: React.FormEvent) => {
-    event.preventDefault()
-    setTried('key')
-    if (keyNeeded && keyProblem !== null) return
-    void toProfile(keyNeeded)
-  }
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setTried('profile')
-    if (saving || profileStepProblems.length > 0) return
-    setSaving(true)
-    setError(null)
-    try {
-      await create({ ...fields, appUrl: window.location.origin })
-      await navigate({ to: '/setup/accounts', search: { first: true }, replace: true })
-    } catch (caught) {
-      setError(errorMessage(caught))
-      setSaving(false)
-    }
-  }
-
-  if (step === 'welcome') return <Welcome mode={providers.mode} onStart={() => setStep('product')} />
-
-  const productShown = tried === 'product' ? productStepProblems : []
-  const profileShown = tried === 'profile' ? profileStepProblems : []
   return (
-    <div className="space-y-8">
-      <SetupSteps current={step} />
-      {step === 'product' && (
-        <form className="card space-y-5" onSubmit={toKey} noValidate>
-          <StepHeading lead="The accounts build an audience around what it solves and mention it now and then, in their own words.">
-            What do your accounts promote?
-          </StepHeading>
-          <ProductFields value={draft} onChange={patch} invalid={productShown.map((problem) => problem.field)} />
-          <Problems messages={productShown.map((problem) => problem.message)} />
-          <Button type="submit" variant="primary">
-            Next
-          </Button>
-        </form>
-      )}
-      {step === 'key' && (
-        <form className="card space-y-5" onSubmit={submitKey} noValidate>
-          <StepHeading lead="The writer, the judge and the classifier run on Claude with your key. It stays in your Stepradar backend and is never shown again; the Providers page replaces or removes it.">
-            Which Anthropic key do your accounts write with?
-          </StepHeading>
-          <Field label={PROVIDER_KEY_LABELS.ANTHROPIC_API_KEY} hint={PROVIDER_KEY_HINTS.ANTHROPIC_API_KEY}>
-            <Input
-              name="ANTHROPIC_API_KEY"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={key}
-              onChange={(event) => {
-                setKey(event.target.value)
-                setError(null)
-              }}
-              placeholder={stored.set ? 'Paste a new key to replace it' : 'sk-ant-…'}
-              aria-invalid={(tried === 'key' && keyNeeded && keyProblem !== null) || undefined}
-            />
-          </Field>
-          {stored.set && <p className="text-xs text-field-green-deep">{keyStatusText(stored)}</p>}
-          <Problems messages={tried === 'key' && keyNeeded && keyProblem !== null ? [keyProblem] : []} />
-          {providers.mode === 'mock' && (
-            <p className="max-w-[60ch] text-xs text-ash">
-              Stepradar runs in mock mode now: nothing calls Claude until <Mono>PROVIDERS_MODE=real</Mono> is set on the Convex deployment.
-            </p>
-          )}
-          <div aria-live="polite">{error && <ErrorLine>{error}</ErrorLine>}</div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" busy={saving}>
-              Next
-            </Button>
-            {/* In real mode the writer needs the key to propose the profile and an account, the setup's next steps. */}
-            {!stored.set && providers.mode === 'mock' && (
-              <Button variant="ghost" disabled={saving} onClick={() => void toProfile(false)}>
-                Add it later
-              </Button>
-            )}
-            <Button variant="ghost" disabled={saving} onClick={() => setStep('product')}>
-              Back
-            </Button>
-          </div>
-        </form>
-      )}
-      {step === 'profile' && (
-        <form className="card space-y-5" onSubmit={save} noValidate>
-          <StepHeading
-            lead={`Threads rarely say a product's pitch. They name what people use today, or call the thing by a plain word. The writer proposes both for ${draft.sponsorName.trim()} from its website, and a search asks for them with its name; change anything, or leave it empty and fill it in later on the Providers page.`}
-          >
-            What should Stepradar search for?
-          </StepHeading>
-          <ProfileFields value={draft} onChange={patch} invalid={profileShown.map((problem) => problem.field)} />
-          <Problems messages={profileShown.map((problem) => problem.message)} />
-          <div aria-live="polite">{error && <ErrorLine>{error}</ErrorLine>}</div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" busy={saving}>
-              Save and build your accounts
-            </Button>
-            <Button variant="ghost" disabled={saving} onClick={() => setStep('key')}>
-              Back
-            </Button>
-          </div>
-        </form>
-      )}
-    </div>
+    <SetupFrame
+      title={props.add ? 'Add an account' : 'Stepradar setup'}
+      steps={entries}
+      current={step}
+      onOpen={setOpened}
+      aside={props.add ? <BackToInbox /> : 'Each step checks itself. You can leave and come back: Stepradar remembers where you stopped.'}
+    >
+      <CurrentStep
+        // Each step starts from what is saved, and its heading takes focus as it opens.
+        key={step}
+        step={step}
+        workspace={props.workspace}
+        progress={progress}
+        now={props.now}
+        done={stepState(step, facts, skipped) === 'done'}
+        forumsOnly={skipped.includes('extension')}
+        onBack={onBack}
+        onDone={next}
+        onSkip={skip}
+        onCreated={(accountId) => {
+          void navigate({ search: (current) => ({ ...current, account: accountId }), replace: true })
+          next()
+        }}
+        onFinish={finish}
+      />
+    </SetupFrame>
   )
 }
 
-function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.status>['mode']; onStart: () => void }) {
-  return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-metric">Welcome to Stepradar</h1>
-        <p className="mt-2 max-w-[60ch] text-base text-graphite">
-          Stepradar is your engagement desk on {platformsInWords('conjunction')}. For each of your accounts it finds the threads where
-          someone may need your product, and drafts a reply a judge has read. You approve every reply: on Reddit, Post to Reddit has the
-          extension post it, and elsewhere you post it yourself.
-        </p>
-      </div>
-      <div>
-        <h2 className="eyebrow mb-3">Four steps to start</h2>
-        <ol className="divide-y divide-mist border-y border-mist">
-          {[
-            ['Your product', 'What the accounts promote, in your words.'],
-            ['Your Anthropic key', 'The agents write with Claude on it; it can wait until you switch to real mode.'],
-            ['What to search for', 'The competitors and search terms threads are found by, proposed from your website.'],
-            [
-              'Your accounts',
-              `One to five of your own accounts on ${platformsInWords('conjunction')}, each with a niche and an audience you pick.`,
-            ],
-          ].map(([title, line], index) => (
-            <li key={title} className="flex items-baseline gap-4 py-3">
-              <span className="tabular w-4 shrink-0 font-mono text-xs text-ash">{index + 1}</span>
-              <span>
-                <span className="font-medium">{title}</span>
-                <span className="block text-sm text-ash">{line}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="space-y-3">
-        <Button variant="primary" onClick={props.onStart}>
-          Get started
-        </Button>
-        <p className="max-w-[60ch] text-xs text-ash">
-          Nothing goes out unless you post it.
-          {props.mode === 'mock' &&
-            ' Providers run in mock mode: threads and drafts are made up until PROVIDERS_MODE=real is set on the Convex deployment.'}
-        </p>
-      </div>
-    </div>
-  )
-}
-
-/** The step's question as its heading, which takes focus when the step appears, and one line on why it is asked. */
-function StepHeading(props: { children: React.ReactNode; lead: string }) {
-  const ref = React.useRef<HTMLHeadingElement>(null)
-  React.useEffect(() => ref.current?.focus(), [])
-  return (
-    <div>
-      <h1 ref={ref} tabIndex={-1} className="text-metric outline-none">
-        {props.children}
-      </h1>
-      <p className="mt-2 max-w-[60ch] text-graphite">{props.lead}</p>
-    </div>
-  )
-}
-
-/** The step's problems in the backend's words; a polite live list that stays mounted. */
-function Problems(props: { messages: string[] }) {
-  return (
-    <ul aria-live="polite" className="space-y-1 text-xs text-signal-red-deep">
-      {props.messages.map((message) => (
-        <li key={message}>{message}</li>
-      ))}
-    </ul>
-  )
+function CurrentStep(props: {
+  step: SetupStep
+  workspace: Doc<'workspaces'> | null
+  progress: SetupProgress
+  now: number
+  /** Whether Stepradar sees the step taken: Continue goes on from it, though the session or Chrome is closed now. */
+  done: boolean
+  forumsOnly: boolean
+  onBack: (() => void) | undefined
+  onDone: () => void
+  onSkip: (what: Skippable) => void
+  onCreated: (accountId: Id<'accounts'>) => void
+  onFinish: () => void
+}) {
+  const { progress } = props
+  const account = progress.account
+  const sponsorName = props.workspace?.sponsorName ?? ''
+  // A proposal asks the session, which in real mode waits minutes for one that does not listen; the fields stay the operator's.
+  const cannotPropose = progress.session.needed && !progress.session.listening
+  switch (props.step) {
+    case 'product':
+      return <ProductStep workspace={props.workspace} cannotPropose={cannotPropose} onDone={props.onDone} />
+    case 'session':
+      return (
+        <ClaudeCodeStep
+          done={props.done}
+          listening={progress.session.listening}
+          lastSeenAt={progress.session.lastSeenAt}
+          onBack={props.onBack}
+          onDone={props.onDone}
+          onSkip={() => props.onSkip('session')}
+        />
+      )
+    case 'extension':
+      return (
+        <ExtensionStep
+          done={props.done}
+          now={props.now}
+          onBack={props.onBack}
+          onDone={props.onDone}
+          onSkip={() => props.onSkip('extension')}
+        />
+      )
+    case 'account':
+      return (
+        <AccountStep
+          accountId={account?._id ?? null}
+          sponsorName={sponsorName}
+          cannotPropose={cannotPropose}
+          forumsOnly={props.forumsOnly}
+          onBack={props.onBack}
+          onCreated={props.onCreated}
+          onDone={props.onDone}
+        />
+      )
+    case 'listensWhere':
+      if (account === null) return null
+      return <ListenWhereStep accountId={account._id} sponsorName={sponsorName} onBack={props.onBack} onDone={props.onDone} />
+    case 'firstListen':
+      if (account === null) return null
+      return <FirstListenStep account={account} session={progress.session} onBack={props.onBack} onFinish={props.onFinish} />
+  }
 }

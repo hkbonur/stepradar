@@ -18,9 +18,6 @@ declare module '@tanstack/react-router' {
   }
 }
 
-// The service worker shows the notifier's pushes (public/sw.js); the studio works the same without it.
-if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ConvexProvider client={convex}>

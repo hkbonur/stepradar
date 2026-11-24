@@ -101,20 +101,6 @@
 @utility card-x {
   @apply px-4 sm:px-5;
 }
-/* A card's action band: the last part of a card that holds a draft or a form, paper-tint under a mist rule. */
-@utility card-band {
-  @apply rounded-b-xl border-t border-mist bg-paper-tint card-x py-3;
-}
-/* A table that runs the full width of a flush card: its first and last cells take the card's own side padding. */
-@utility card-table {
-  & :where(td, th):first-child {
-    @apply pl-4 sm:pl-5;
-  }
-  & :where(td, th):last-child {
-    @apply pr-4 sm:pr-5;
-  }
-}
-
 /*
  * A field: the placeholder in ash and the focused border in ash, so both read at 4.5:1 and 3:1. Under a finger
  * it is 40px high and its text 16px, since a phone's browser zooms the page into a smaller field on focus.
@@ -133,30 +119,6 @@
   }
 }
 
-/*
- * A row that scrolls sideways (Today's tabs on a phone) fades at its right edge while more of it waits,
- * so the cut-off tabs read as more to scroll to. Where scroll-driven animations are missing, or nothing
- * overflows, the timeline is inactive and nothing fades.
- */
-@property --scroll-fade {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes scroll-fade-x {
-  from {
-    --scroll-fade: 2.5rem;
-  }
-  to {
-    --scroll-fade: 0px;
-  }
-}
-@utility scroll-fade-x {
-  mask-image: linear-gradient(to right, black calc(100% - var(--scroll-fade)), transparent);
-  animation: scroll-fade-x linear both;
-  animation-timeline: scroll(self inline);
-}
-
 /* Status tints (DESIGN.md): the status is a dot and a wash, never a side stripe. */
 @utility tint-fog {
   --tint: var(--color-fog);
@@ -169,10 +131,6 @@
 @utility tint-field-green {
   --tint: var(--color-field-green);
   --tint-deep: var(--color-field-green-deep);
-}
-@utility tint-ink {
-  --tint: var(--color-ink);
-  --tint-deep: var(--color-ink-deep);
 }
 @utility tint-signal-red {
   --tint: var(--color-signal-red);

@@ -10,53 +10,19 @@ export function formatCount(value: number): string {
 // One rule for the word a count takes, for the studio and the backend alike.
 export { plural } from '@stepradar/shared'
 
-export function formatPercent(rate: number, digits = 1): string {
-  return `${(rate * 100).toFixed(digits)}%`
-}
-
-export function formatTime(at: number): string {
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(at))
-}
-
-/** An hour (0 to 23) as it reads on a clock: 16 is "16:00". */
-export function formatHour(hour: number): string {
-  return `${String(hour).padStart(2, '0')}:00`
-}
-
-/** A day in the past, with its year: an imported post can be years old. */
+/** A day in the past, with its year. */
 export function formatDate(at: number): string {
   return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(at))
 }
 
 /**
- * A language tag (BCP 47, such as `nb`) as the operator reads it, "Norwegian
- * Bokmål". Null when the tag is malformed or names no language the browser
- * knows, so the caller says what an unknown tag shows instead.
- */
-export function languageName(tag: string, locale?: string): string | null {
-  try {
-    const name = new Intl.DisplayNames(locale, { type: 'language', fallback: 'none' }).of(tag)
-    return name === undefined ? null : name
-  } catch {
-    // A RangeError: the text is not a well-formed language tag at all.
-    return null
-  }
-}
-
-/**
- * A moment as the operator reads it: month, day and time. Without a time zone
- * it is the browser's; a publish time passes the account's, because that is the
- * clock the account's publish hours are set in.
+ * A moment as the operator reads it: month, day and time, on the browser's
+ * clock unless a time zone is given.
  */
 export function formatDateTime(at: number, timeZone?: string): string {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone }).format(
     new Date(at)
   )
-}
-
-export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric' }): string {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Intl.DateTimeFormat(undefined, options).format(new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1))
 }
 
 export function relativeTime(at: number, now = Date.now()): string {
@@ -83,8 +49,16 @@ export function formatElapsed(ms: number): string {
   return `${Math.floor(hours / 24)} d`
 }
 
-/** Today as YYYY-MM-DD in the browser's timezone. */
-export function todayKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+/** An age or a time left at a glance, for a list row: "12 min", "4 h", "2 d", whole units rounded down. */
+export function formatAge(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} h`
+  return `${Math.floor(hours / 24)} d`
+}
+
+/** The IANA timezone of the operator's computer, as the browser reports it: the reply budget counts from its midnight. */
+export function browserTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
 }

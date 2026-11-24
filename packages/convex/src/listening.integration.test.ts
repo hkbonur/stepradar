@@ -2,7 +2,7 @@ import { STEPRADAR_PROTOCOL } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { askToListen } from './core/listening'
-import { HEARD_FIT, insertAccount, insertPostedReply } from '../test/fixtures'
+import { insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -28,7 +28,7 @@ describe('the subreddits a Reddit account listens in', () => {
 
   it('is a Reddit account’s only', async () => {
     const t = setup()
-    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'hackernews' }))
+    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'forum' }))
     await expect(t.mutation(api.private.accounts.setListensIn, { accountId: account._id, communities: ['n8n'] })).rejects.toThrow(/Reddit/)
   })
 })
@@ -130,75 +130,59 @@ describe('listening on Reddit through the extension', () => {
     expect(listen?.result).toMatchObject({ read: 2 })
     expect(heard).toBe(2)
     expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
+
+    // Retried, the job hears the same answer again, and keeps nothing twice.
+    if (listen === undefined) throw new Error('no listen job')
+    const retried = await t.mutation(api.private.jobs.retry, { jobId: listen._id })
+    await t.finishAllScheduledFunctions(() => {})
+    expect(await t.run((ctx) => ctx.db.get(retried))).toMatchObject({ status: 'done', requestId: request.id })
+    expect(
+      await t.run(async (ctx) => (await ctx.db.query('replies').collect()).length + (await ctx.db.query('droppedThreads').collect()).length)
+    ).toBe(2)
   })
-})
 
-describe('a Reddit thread the web search found', () => {
-  it('is read whole by the extension, so the writer drafts from it without a paste', async () => {
-    vi.stubEnv('PROVIDERS_MODE', 'real')
+  it('keeps the subreddit’s rules whenever a sweep brings them, so a thread it dropped there can be drafted', async () => {
     const t = setup()
-    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'reddit' }))
-    const url = 'https://www.reddit.com/r/nocode/comments/abc123/which_form_tool/'
-    await t.mutation(internal.internal.webSearch.storeFoundMutation, {
-      accountId: account._id,
-      found: [
-        {
-          externalId: 't3_abc123',
-          thread: {
-            url,
-            title: 'Which form tool for agents?',
-            text: 'A snippet…',
-            postedAt: Date.now() - 3_600_000,
-            author: null,
-            reach: null,
-            community: 'nocode',
-          },
-          names: null,
-          fit: HEARD_FIT,
-        },
-      ],
-      mock: false,
+    const account = await t.run(async (ctx) => {
+      const inserted = await insertAccount(ctx, { platform: 'reddit' })
+      await ctx.db.patch(inserted._id, { listensIn: ['n8n'] })
+      return inserted
     })
-    const request = await t.run(async (ctx) => ctx.db.query('requests').first())
-    expect(request?.ask).toEqual({ kind: 'read_thread', externalId: 't3_abc123', url, subreddit: 'nocode', rules: true })
-
-    vi.stubEnv('PROVIDERS_MODE', 'mock')
+    await t.run(async (ctx) => {
+      const fresh = await ctx.db.get(account._id)
+      if (fresh) await askToListen(ctx, fresh, Date.now())
+    })
     const token = await t.action(api.private.extension.createToken, {})
     const headers = {
       'Content-Type': 'application/json',
       'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       Authorization: `Bearer ${token}`,
     }
-    const claimed = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
+    const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
+    // Nothing about the niche: the classifier drops it.
     const post = {
-      externalId: 't3_abc123',
-      url: 'https://old.reddit.com/r/nocode/comments/abc123/which_form_tool/',
-      title: 'Which form tool for agents?',
-      text: 'My agent needs a customer to fill a form mid-workflow. Tally cannot be sent from inside n8n. What do you use?',
-      author: { handle: 'asker', name: 'asker' },
+      externalId: 't3_food1',
+      url: 'https://old.reddit.com/r/n8n/comments/food1/',
+      title: 'Best pizza in Oslo?',
+      text: 'Looking for a good pizza place near the office.',
+      author: { handle: 'someone', name: 'someone' },
       postedAt: Date.now() - 3_600_000,
-      comments: 4,
-      score: 7,
-      community: 'nocode',
+      comments: 0,
+      score: 1,
+      community: 'n8n',
     }
-    const answered = await t.fetch('/extension/answer', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ requestId: claimed.request.id, answer: { post, rules: '1. No spam.' } }),
-    })
-    expect(answered.status).toBe(200)
+    const body = JSON.stringify({ requestId: request.id, answer: { posts: [post], rules: '1. No spam.' } })
+    expect((await t.fetch('/extension/answer', { method: 'POST', headers, body })).status).toBe(200)
     await t.finishAllScheduledFunctions(() => {})
 
-    const { reply, community, jobs } = await t.run(async (ctx) => ({
-      reply: await ctx.db.query('replies').first(),
+    const { community, dropped } = await t.run(async (ctx) => ({
       community: await ctx.db.query('communities').first(),
-      jobs: await ctx.db.query('jobs').collect(),
+      dropped: await ctx.db.query('droppedThreads').first(),
     }))
-    expect(reply?.thread).toMatchObject({ text: post.text, author: post.author })
-    expect(reply?.operatorAsked).toBe(false)
-    expect(reply?.status).not.toBe('unread')
-    expect(community).toMatchObject({ name: 'nocode', rulesText: '1. No spam.' })
-    expect(jobs.find((job) => job.kind === 'listen')).toMatchObject({ status: 'done' })
-    expect(jobs.some((job) => job.kind === 'write_replies')).toBe(true)
+    expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
+    if (dropped === null) throw new Error('the sweep dropped nothing')
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    await t.action(api.private.replies.draftDropped, { droppedId: dropped._id })
+    expect(await t.run(async (ctx) => ctx.db.query('replies').first())).toMatchObject({ inReplyTo: 't3_food1', operatorAsked: true })
   })
 })

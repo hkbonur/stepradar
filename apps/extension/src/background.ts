@@ -2,7 +2,7 @@ import { backend } from './backend'
 import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
 import type { AnswerBody, RequestAsk } from '@stepradar/shared'
-import { postReply, readSubreddit, readThread, type ReadPage, type Tab } from './sweep'
+import { postReply, readComments, readSubreddit, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
@@ -31,12 +31,20 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 let working = false
 
-/** Does every request waiting, one after another, unless a run is already at it. */
+/** Does every request waiting, one after another, unless a run is already at it, even one still reading its settings. */
 async function work(): Promise<void> {
   if (working) return
+  working = true
+  try {
+    await workThrough()
+  } finally {
+    working = false
+  }
+}
+
+async function workThrough(): Promise<void> {
   const { connection } = await loadSettings()
   if (connection === null) return
-  working = true
   const stepradar = backend(connection)
   const reader = readingWindow()
   try {
@@ -46,14 +54,15 @@ async function work(): Promise<void> {
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         await stepradar.fail(request.id, why)
-        await noteOutcome(`Could not read r/${request.ask.subreddit}: ${why}`)
+        await noteOutcome(
+          `${request.ask.kind === 'post_reply' ? 'Could not post' : 'Could not read'} in r/${request.ask.subreddit}: ${why}`
+        )
       }
     }
   } catch (error) {
     await noteOutcome(`Could not reach Stepradar: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
     await reader.close()
-    working = false
   }
 }
 
@@ -69,9 +78,9 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Read r/${ask.subreddit}: ${answer.posts.length} new posts.`)
       return answer
     }
-    case 'read_thread': {
-      const answer = await readThread(ask, read, pause)
-      await noteOutcome(answer.post === null ? `A thread in r/${ask.subreddit} is gone.` : `Read a thread in r/${ask.subreddit} whole.`)
+    case 'read_comments': {
+      const answer = await readComments(ask, read, pause)
+      await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
       return answer
     }
     case 'post_reply': {

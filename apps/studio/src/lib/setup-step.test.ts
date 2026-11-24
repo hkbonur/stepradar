@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { ADD_ACCOUNT_STEPS, SETUP_STEPS, currentStep, stepState, type SetupFacts } from './setup-step'
+
+const NOTHING: SetupFacts = { product: false, sessionSeen: false, extensionSeen: false, account: null }
+const CONNECTED: SetupFacts = { ...NOTHING, product: true, sessionSeen: true, extensionSeen: true }
+const REDDIT = { platform: 'reddit' as const, listensIn: 0, listened: false }
+
+describe('the setup step', () => {
+  it('opens on the product until there is one', () => {
+    expect(currentStep(SETUP_STEPS, NOTHING, [])).toBe('product')
+  })
+
+  it('waits on Claude Code until a session was seen, or the operator skipped it', () => {
+    const product = { ...NOTHING, product: true }
+    expect(currentStep(SETUP_STEPS, product, [])).toBe('session')
+    expect(currentStep(SETUP_STEPS, product, ['session'])).toBe('extension')
+    expect(stepState('session', product, ['session'])).toBe('skipped')
+    expect(stepState('session', { ...product, sessionSeen: true }, ['session'])).toBe('done')
+  })
+
+  it('waits on the extension while Reddit is planned, and not for an operator who only uses forums', () => {
+    const session = { ...NOTHING, product: true, sessionSeen: true }
+    expect(currentStep(SETUP_STEPS, session, [])).toBe('extension')
+    expect(currentStep(SETUP_STEPS, session, ['extension'])).toBe('account')
+    expect(currentStep(SETUP_STEPS, { ...session, account: REDDIT }, [])).toBe('extension')
+    expect(stepState('extension', { ...session, account: { ...REDDIT, platform: 'forum' } }, [])).toBe('skipped')
+  })
+
+  it('asks for the account, then its subreddits on Reddit, then a first listen', () => {
+    expect(currentStep(SETUP_STEPS, CONNECTED, [])).toBe('account')
+    expect(currentStep(SETUP_STEPS, { ...CONNECTED, account: REDDIT }, [])).toBe('listensWhere')
+    expect(currentStep(SETUP_STEPS, { ...CONNECTED, account: { ...REDDIT, listensIn: 2 } }, [])).toBe('firstListen')
+    expect(currentStep(SETUP_STEPS, { ...CONNECTED, account: { ...REDDIT, platform: 'forum' } }, [])).toBe('firstListen')
+  })
+
+  it('stays on the first listen once every step is done', () => {
+    const done = { ...CONNECTED, account: { ...REDDIT, listensIn: 2, listened: true } }
+    expect(SETUP_STEPS.map((step) => stepState(step, done, []))).toEqual(SETUP_STEPS.map(() => 'done'))
+    expect(currentStep(SETUP_STEPS, done, [])).toBe('firstListen')
+  })
+
+  it('runs only the account steps for Add account, whatever the first run skipped', () => {
+    expect(currentStep(ADD_ACCOUNT_STEPS, { ...NOTHING, product: true }, [])).toBe('account')
+    expect(currentStep(ADD_ACCOUNT_STEPS, { ...NOTHING, product: true, account: REDDIT }, [])).toBe('listensWhere')
+  })
+})

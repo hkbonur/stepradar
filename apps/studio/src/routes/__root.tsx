@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { ListChecksIcon, PlugsIcon, PlusIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
+import { GearSixIcon, PlusIcon, TrayIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
@@ -9,15 +9,13 @@ import { studioKey } from '@/lib/studio-key'
 import { AccountMark, accountState } from '@/components/account-mark'
 import { Alert, Mono, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
+import { browserTimezone } from '@/lib/format'
+import { useInbox, type Inbox } from '@/lib/use-inbox'
 
-// `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
-// the sidebar never shows two selections at once.
-const NAV = [
-  { to: '/', label: 'Today', icon: SunIcon, exact: true },
-  { to: '/accounts', label: 'Accounts', icon: UsersThreeIcon, exact: true },
-  { to: '/checklist', label: 'Checklist', icon: ListChecksIcon, exact: false },
-  { to: '/providers', label: 'Providers', icon: PlugsIcon, exact: false },
-] as const
+// `exact`: an account's page lights up the account's row instead, so the section stays dark there and the sidebar never
+// shows two selections at once.
+const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
+const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
 
 type AccountRow = FunctionReturnType<typeof api.private.accounts.list>[number]
 
@@ -47,9 +45,7 @@ function Sidebar(props: {
   /** On a narrow screen, the open sidebar lies over the page instead of beside it, and a link followed or Escape closes it. */
   overlay?: { onClose: () => void }
 }) {
-  const checklist = useQuery(api.private.checklist.list, {})
-  const providers = useQuery(api.private.providers.status, {})
-  const open = checklist?.filter((item) => item.status === 'open').length ?? 0
+  const inbox = useInbox()
   return (
     // Sticky rather than a scroll container of its own: the page keeps window scroll, which the router resets on navigation.
     <aside
@@ -82,29 +78,21 @@ function Sidebar(props: {
         </button>
         {!props.collapsed && <span className="font-semibold tracking-tight">Stepradar</span>}
       </div>
-      <nav className="flex shrink-0 flex-col gap-0.5 px-2">
-        {NAV.map((item) => (
-          <NavItem key={item.to} item={item} count={item.to === '/checklist' ? open : 0} collapsed={props.collapsed} />
-        ))}
+      <nav aria-label="Inbox" className="flex shrink-0 flex-col gap-0.5 px-2">
+        <NavItem item={INBOX} count={inbox?.count ?? 0} collapsed={props.collapsed} />
       </nav>
-      <AccountRoster collapsed={props.collapsed} />
-      <div className="shrink-0 px-4 py-4 text-xs text-ash">
-        {/* Whether the drafts are real or generated; the rail keeps the mode alone. */}
-        {providers && (
-          <p className={cn('flex items-center gap-2', { 'justify-center': props.collapsed })}>
-            {!props.collapsed && 'Providers'}
-            <span className={cn('font-mono', { 'ml-auto': !props.collapsed })}>{providers.mode}</span>
-          </p>
-        )}
-      </div>
+      <AccountRoster collapsed={props.collapsed} inbox={inbox} />
+      <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
+        <NavItem item={SETTINGS} count={0} collapsed={props.collapsed} />
+      </nav>
     </aside>
   )
 }
 
-/** A nav entry: icon and name when open, the icon alone on the rail, where an open count shrinks to an amber dot. */
-function NavItem(props: { item: (typeof NAV)[number]; count: number; collapsed: boolean }) {
+/** A nav entry: icon and name when open, the icon alone on the rail, where a count of what waits shrinks to an amber dot. */
+function NavItem(props: { item: typeof INBOX | typeof SETTINGS; count: number; collapsed: boolean }) {
   const ItemIcon = props.item.icon
-  const name = props.count > 0 ? `${props.item.label}, ${props.count} open` : props.item.label
+  const name = props.count > 0 ? `${props.item.label}, ${props.count} waiting` : props.item.label
   return (
     <Link
       to={props.item.to}
@@ -134,8 +122,8 @@ function NavItem(props: { item: (typeof NAV)[number]; count: number; collapsed: 
   )
 }
 
-/** Every account as a row, oldest first, so the one the operator talks to is one click from any page. */
-function AccountRoster(props: { collapsed: boolean }) {
+/** Every account as a row, oldest first, so the one the operator talks to is one click from any page; then Add account. */
+function AccountRoster(props: { collapsed: boolean; inbox: Inbox | undefined }) {
   const accounts = useQuery(api.private.accounts.list, {})
   const selectedAccountId = useSelectedAccountId()
   const headingId = React.useId()
@@ -150,31 +138,44 @@ function AccountRoster(props: { collapsed: boolean }) {
         <h2 id={headingId} className={cn('eyebrow', { 'sr-only': props.collapsed })}>
           Accounts
         </h2>
-        <Link
-          to="/setup/accounts"
-          // One account through the setup's account step; with no account yet, the flow asks how many to build.
-          search={accounts !== undefined && accounts.length > 0 ? { count: 1 } : {}}
-          aria-label="New account"
-          title="New account"
-          className="flex size-6 items-center justify-center rounded-md text-ash hover:bg-hairline-strong hover:text-ink"
-        >
-          <PlusIcon size={14} aria-hidden />
-        </Link>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2">
-        <RosterBody accounts={accounts} selectedAccountId={selectedAccountId} collapsed={props.collapsed} />
+        <RosterBody accounts={accounts} inbox={props.inbox} selectedAccountId={selectedAccountId} collapsed={props.collapsed} />
+        {accounts !== undefined && accounts.length > 0 && (
+          <Link
+            to="/setup"
+            // One more account through the setup's account steps.
+            search={{ add: true }}
+            aria-label={props.collapsed ? 'Add account' : undefined}
+            title={props.collapsed ? 'Add account' : undefined}
+            className={cn('mt-0.5 flex items-center rounded-lg text-sm text-ash hover:bg-paper-warm hover:text-ink', {
+              'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
+              'mx-auto size-9 justify-center': props.collapsed,
+            })}
+          >
+            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center">
+              <PlusIcon size={14} />
+            </span>
+            {!props.collapsed && 'Add account'}
+          </Link>
+        )}
       </div>
     </section>
   )
 }
 
-function RosterBody(props: { accounts: AccountRow[] | undefined; selectedAccountId: string | null; collapsed: boolean }) {
+function RosterBody(props: {
+  accounts: AccountRow[] | undefined
+  inbox: Inbox | undefined
+  selectedAccountId: string | null
+  collapsed: boolean
+}) {
   if (props.accounts === undefined) return <RosterSkeleton collapsed={props.collapsed} />
   if (props.accounts.length === 0) {
     // The rail has no room for the sentence; its + button already leads to the flow.
     if (props.collapsed) return null
     return (
-      <Link to="/setup/accounts" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
+      <Link to="/setup" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
         No account yet.
       </Link>
     )
@@ -183,15 +184,20 @@ function RosterBody(props: { accounts: AccountRow[] | undefined; selectedAccount
     <ul className={cn('flex flex-col gap-0.5', { 'items-center': props.collapsed })}>
       {props.accounts.map((account) => (
         <li key={account._id} className={cn({ 'w-full': !props.collapsed })}>
-          <AccountLink account={account} selected={account._id === props.selectedAccountId} collapsed={props.collapsed} />
+          <AccountLink
+            account={account}
+            waiting={props.inbox?.items.filter((item) => item.account._id === account._id).length ?? 0}
+            selected={account._id === props.selectedAccountId}
+            collapsed={props.collapsed}
+          />
         </li>
       ))}
     </ul>
   )
 }
 
-function AccountLink(props: { account: AccountRow; selected: boolean; collapsed: boolean }) {
-  const mark = waitingMark(props.account)
+function AccountLink(props: { account: AccountRow; waiting: number; selected: boolean; collapsed: boolean }) {
+  const mark: WaitingMark = props.waiting > 0 ? { kind: 'waiting', count: props.waiting } : { kind: 'none' }
   const summary = rowSummary(props.account, mark)
   return (
     <Link
@@ -199,7 +205,6 @@ function AccountLink(props: { account: AccountRow; selected: boolean; collapsed:
       params={{ accountId: props.account._id }}
       title={summary}
       aria-label={summary}
-      // Its replies, its voice, its rules and facts and what it posted select the row too; the router marks the account page itself as "page".
       aria-current={props.selected ? 'true' : undefined}
       className={cn('flex items-center rounded-lg hover:bg-paper-warm', {
         'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
@@ -265,43 +270,24 @@ function RosterSkeleton(props: { collapsed: boolean }) {
 }
 
 /**
- * What waits on the operator, each thing once: open checklist items, the
- * drafts to post, and comments with no draft coming (core `waitingOn`).
- */
-function waitingMark(account: AccountRow): WaitingMark {
-  const waiting = account.counts.waitingTotal
-  return waiting > 0 ? { kind: 'waiting', count: waiting } : { kind: 'none' }
-}
-
-/**
  * The row's tooltip and accessible name. It replaces the row's content for
  * screen readers, so "paused" is always there, never only in the fog account
  * mark. Then the mark, which is what the operator acts on; "working" only
  * when there is no mark and the account mark shows its working dot.
  */
 function rowSummary(account: AccountRow, mark: WaitingMark): string {
-  const parts = [`${account.name}, ${handleOf(account)} on ${placeLabel(placeOf(account))}`]
+  const parts = [`${handleOf(account)} on ${placeLabel(placeOf(account))}`]
   if (account.paused) parts.push('paused')
   if (mark.kind === 'waiting') parts.push(`${mark.count} waiting on you`)
   if (mark.kind === 'none' && accountState(account) === 'working') parts.push('working')
   return parts.join(', ')
 }
 
-/** The account the current page belongs to: its own page, its voice, its rules and facts, its replies, or what it posted. */
+/** The account the current page belongs to: its own page. */
 function useSelectedAccountId(): string | null {
   const matchRoute = useMatchRoute()
   const accountPage = matchRoute({ to: '/accounts/$accountId' })
-  // Their own matches: route matching is exact by default, so the account page's match never covers /voice or /replies.
-  const voicePage = matchRoute({ to: '/accounts/$accountId/voice' })
-  const memoryPage = matchRoute({ to: '/accounts/$accountId/memory' })
-  const repliesPage = matchRoute({ to: '/accounts/$accountId/replies' })
-  const postedPage = matchRoute({ to: '/accounts/$accountId/posted' })
-  if (accountPage) return accountPage.accountId
-  if (voicePage) return voicePage.accountId
-  if (memoryPage) return memoryPage.accountId
-  if (repliesPage) return repliesPage.accountId
-  if (postedPage) return postedPage.accountId
-  return null
+  return accountPage ? accountPage.accountId : null
 }
 
 function RootComponent() {
@@ -326,16 +312,16 @@ function RootComponent() {
   const narrow = useNarrow()
   const [drawer, setDrawer] = React.useState(false)
   const workspace = useQuery(api.private.workspace.get, {})
+  const accounts = useQuery(api.private.accounts.list, {})
+  useFollowTimezone(workspace?.timezone)
   const location = useLocation()
-  // The first run's last step builds the accounts on /setup/accounts, still in the setup's layout (setup.tsx hands over with `first`).
-  const onSetup =
-    location.pathname === '/setup' ||
-    (location.pathname === '/setup/accounts' && 'first' in location.search && location.search.first === true)
+  const onSetup = location.pathname === '/setup'
   // On a narrow screen the rail stays in the page's flow and the open sidebar lies over it; the wide preference is untouched.
   const open = narrow && drawer
-  // Every page reads the product, so nothing renders until it is known, and the first run goes to the setup.
-  if (workspace === undefined) return <div className="min-h-dvh bg-canvas" />
-  if (workspace === null && !onSetup) return <Navigate to="/setup" replace />
+  // Every page reads the product and the accounts, so nothing renders until they are known, and the first run goes to the
+  // setup until it has both.
+  if (workspace === undefined || accounts === undefined) return <div className="min-h-dvh bg-canvas" />
+  if ((workspace === null || accounts.length === 0) && !onSetup) return <Navigate to="/setup" replace />
   if (onSetup) return <SetupLayout />
   return (
     <div className="flex min-h-dvh bg-canvas">
@@ -361,31 +347,31 @@ function RootComponent() {
         <button type="button" aria-label="Close the menu" className="fixed inset-0 z-20 bg-ink/20" onClick={() => setDrawer(false)} />
       )}
       <main id="page" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-        <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6">
-          <ProtocolAlert />
-          <Outlet />
-        </div>
+        {/* The inbox runs edge to edge, its panes scrolling on their own; every other page sits in the content column. */}
+        {location.pathname === '/' ? (
+          <>
+            <ProtocolAlert className="m-4" />
+            <Outlet />
+          </>
+        ) : (
+          <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6">
+            <ProtocolAlert className="mb-6" />
+            <Outlet />
+          </div>
+        )}
       </main>
     </div>
   )
 }
 
-/** The first run: the setup alone, no sidebar, since every page it would lead to needs the product first. */
+/** The setup alone, no sidebar: the first run's pages need the product and an account, and Add account goes back to the inbox. */
 function SetupLayout() {
   return (
     <div className="min-h-dvh bg-canvas">
-      <div className="mx-auto max-w-[40rem] px-5 py-10 sm:py-16">
-        <div className="mb-10 flex items-center gap-2">
-          <span aria-hidden className="flex size-5 items-center justify-center rounded-[6px] bg-ink">
-            <span className="size-2 rounded-full bg-field-green" />
-          </span>
-          <span className="font-semibold tracking-tight">Stepradar</span>
-        </div>
-        <main>
-          <ProtocolAlert />
-          <Outlet />
-        </main>
-      </div>
+      <main className="mx-auto max-w-[65rem] px-4 py-8 sm:px-6 md:py-12">
+        <ProtocolAlert className="mb-6" />
+        <Outlet />
+      </main>
     </div>
   )
 }
@@ -395,22 +381,35 @@ function NotFound() {
     <div className="py-20 text-center text-ash">
       <p>There is nothing at this address.</p>
       <Link to="/" className="mt-2 inline-block underline">
-        Back to Today
+        Back to the inbox
       </Link>
     </div>
   )
 }
 
 /** Says so when the backend speaks another protocol than this studio (shared `STEPRADAR_PROTOCOL`): one of them is older. */
-function ProtocolAlert() {
+function ProtocolAlert(props: { className: string }) {
   const protocol = useQuery(api.private.workspace.protocol, {})
   if (protocol === undefined || protocol === STEPRADAR_PROTOCOL) return null
   return (
-    <Alert tone="danger" title="The studio and the backend are different versions" className="mb-6">
+    <Alert tone="danger" title="The studio and the backend are different versions" className={props.className}>
       The backend speaks protocol {protocol} and this studio {STEPRADAR_PROTOCOL}. Run <Mono>pnpm stepradar</Mono> again so both are the
       same.
     </Alert>
   )
+}
+
+/**
+ * Keeps the workspace's timezone the one of the operator's computer, with
+ * nothing to edit: when the browser reports another, the workspace takes it,
+ * and the reply budget counts from its midnight.
+ */
+function useFollowTimezone(timezone: string | undefined): void {
+  const setTimezone = useMutation(api.private.workspace.setTimezone)
+  React.useEffect(() => {
+    if (timezone === undefined || timezone === browserTimezone()) return
+    void setTimezone({ timezone: browserTimezone() })
+  }, [timezone, setTimezone])
 }
 
 /** Claims the studio key as the studio opens, so no other page can claim it first (lib/studio-key.ts). */

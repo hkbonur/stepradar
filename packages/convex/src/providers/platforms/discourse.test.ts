@@ -189,7 +189,6 @@ describe('the Discourse search', () => {
         author: { handle: 'dana', name: 'Dana Ruiz' },
         reach: 4,
         community: 'Nodes',
-        comments: 4,
         topics: [],
       },
       expect.objectContaining({ externalId: '42', community: 'Built with n8n', author: { handle: 'mira', name: 'mira' } }),
@@ -528,20 +527,17 @@ describe('the discussion a reply joins', () => {
   })
 })
 
-describe('where a pasted topic was said', () => {
-  it("reads a topic's category from the topic, the categories once for the reader", async () => {
+describe('the categories and guidelines a reader reads', () => {
+  it('reads them once for the reader, however many rules it is asked for', async () => {
     const asked = stubForum({
       '/categories.json': CATEGORIES,
-      '/t/41.json': { id: 41, slug: 'form-webhook-runs-twice', posts_count: 5, category_id: 7, post_stream: { posts: [post(1)] } },
       '/guidelines': "<div itemprop='mainContentOfPage'><p>Be civil.</p></div><footer></footer>",
     })
     const reader = discourseReader(FORUM)
-    if (!reader.community || !reader.rules) throw new Error('the Discourse reader says where a topic was said, and reads rules')
-    expect(await reader.community('41/7')).toBe('Nodes')
+    if (!reader.rules) throw new Error('the Discourse reader reads rules')
     await reader.rules('Questions')
     await reader.rules('Nodes')
     expect(asked.filter((path) => path.startsWith('/categories.json'))).toHaveLength(1)
     expect(asked.filter((path) => path === '/guidelines')).toHaveLength(1)
-    await expect(reader.community('99')).rejects.toThrow('n8n Community has no topic 99.')
   })
 })

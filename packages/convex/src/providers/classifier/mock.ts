@@ -23,8 +23,8 @@ function intentOf(text: string): HeardIntent {
 }
 
 /**
- * A deterministic read: a mention or a reply under the account's post is
- * always on topic, since its author spoke to the account; a found post is
+ * A deterministic read: a comment under the account's item is always on
+ * topic, since its author spoke to the account; a found post is
  * relevant when it shares a word with the niche, or names the
  * sponsor, which scores highest (ADR 0007). The score grows with the words
  * shared.

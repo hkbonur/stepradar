@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { refusal } from '../../lib/errors'
 import { htmlText } from '../html'
 import { rankFound } from './found'
-import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery, WholeThread } from './types'
+import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
 
 /** What any Discourse forum says of itself to a visitor: its title, and whether it asks visitors to sign in. */
 const basicInfoSchema = z.object({ title: z.string(), login_required: z.boolean() })
@@ -112,13 +112,6 @@ const topicSchema = z.object({
   category_id: z.number().nullish(),
   post_stream: z.object({ posts: z.array(postSchema) }),
 })
-/** A topic as its own page says it, read for a thread the web search found. */
-const wholeTopicSchema = topicSchema.extend({
-  title: z.string(),
-  posts_count: z.number(),
-  closed: z.boolean().optional(),
-  archived: z.boolean().optional(),
-})
 const postsPageSchema = z.object({ post_stream: z.object({ posts: z.array(postSchema) }) })
 const repliesSchema = z.array(postSchema)
 const profileSchema = z.object({ user: z.object({ profile_hidden: z.boolean().optional() }) })
@@ -162,9 +155,8 @@ const RATE_LIMIT_WAIT_MAX_S = 60
  * by the topic and its number (shared `discourseItemId`); communities are
  * categories, whose rules are the forum's guidelines and the category's own
  * description. A search shows no views, so a found thread's reach is its
- * first post's likes; a posted item's reach is how many read it. Discourse
- * shows a visitor no one's mentions, so mentions are left out: answers under
- * the account's own items come with the comments. A forum hides the profile
+ * first post's likes; a posted item's reach is how many read it. Answers
+ * under the account's own items come with the comments. A forum hides the profile
  * of a user new to it from visitors, and a user can hide their own: that
  * account's posts are then read through the search, which lists them all
  * the same. The categories, the guidelines, a search and a found topic's
@@ -240,13 +232,9 @@ export function discourseReader(forum: Forum): PlatformReader {
         externalId: discourseItemId(topic.id, post.post_number),
         parts: [first ? `${topic.title}\n\n${text}`.trim() : text],
         postedAt: Date.parse(post.created_at),
-        likes: 0,
-        reposts: 0,
-        replies: 0,
         parentId: first ? null : discourseItemId(topic.id, whole.reply_to_post_number ?? 1),
         url: itemUrl(topic.slug, topic.id, post.post_number),
         community: await categoryName(topic.category_id),
-        lang: null,
       }
     })
     return items.flatMap((item) => (item === null ? [] : [item]))
@@ -299,7 +287,6 @@ export function discourseReader(forum: Forum): PlatformReader {
             author: { handle: post.username, name: post.name || post.username },
             reach: post.like_count,
             community,
-            comments: topic.posts_count - 1,
             topics: term === null ? [] : [term],
           })
         }
@@ -343,13 +330,9 @@ export function discourseReader(forum: Forum): PlatformReader {
             externalId: discourseItemId(action.topic_id, action.post_number),
             parts: [topic ? `${action.title}\n\n${text}`.trim() : text],
             postedAt: Date.parse(action.created_at),
-            likes: 0,
-            reposts: 0,
-            replies: 0,
             parentId: topic ? null : discourseItemId(action.topic_id, action.reply_to_post_number ?? 1),
             url: itemUrl(action.slug, action.topic_id, action.post_number),
             community: await categoryName(action.category_id),
-            lang: null,
           })
         }
         // A user's actions are listed newest first, so no page is asked for past the first older one.
@@ -409,40 +392,6 @@ export function discourseReader(forum: Forum): PlatformReader {
           text: cutShort(htmlText(post.cooked), DISCUSSION_TEXT_MAX),
           accepted: post.accepted_answer === true,
         }))
-    },
-
-    /** The post an id names, whole, with its topic's title and category; null when it is gone or its topic takes no more answers. */
-    async thread(externalId: string): Promise<WholeThread | null> {
-      const item = discourseItemOf(externalId)
-      if (item === null) return null
-      const page = await read(`/t/${item.topicId}.json`)
-      if (page === null) return null
-      const topic = wholeTopicSchema.parse(page)
-      const solved = topic.post_stream.posts.some((post) => post.accepted_answer === true)
-      if (topic.closed === true || topic.archived === true || solved) return null
-      // A topic's page lists its first twenty posts; a later one the web search found is left for the next pass.
-      const post = topic.post_stream.posts.find((candidate) => candidate.post_number === item.postNumber)
-      if (post === undefined || post.hidden === true) return null
-      return {
-        externalId,
-        url: itemUrl(topic.slug, topic.id, post.post_number),
-        title: topic.title,
-        text: cutShort(htmlText(post.cooked), THREAD_TEXT_MAX),
-        postedAt: Date.parse(post.created_at),
-        author: { handle: post.username, name: post.name || post.username },
-        reach: null,
-        community: await categoryName(topic.category_id),
-        comments: topic.posts_count - 1,
-      }
-    },
-
-    // A link names its topic, never its category: the topic says.
-    async community(externalId: string): Promise<string | null> {
-      const item = discourseItemOf(externalId)
-      if (item === null) return null
-      const page = await read(`/t/${item.topicId}.json`)
-      if (page === null) throw refusal(`${forum.name} has no topic ${item.topicId}.`)
-      return categoryName(topicSchema.parse(page).category_id)
     },
   }
 }

@@ -24,15 +24,12 @@
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check ./src ./test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.80.0",
     "@stepradar/shared": "workspace:*",
     "convex": "^1.46.0",
-    "web-push": "^3.6.7",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/node": "^24.13.5",
-    "@types/web-push": "^3.6.4",
     "convex-test": "^0.0.58",
     "typescript": "^6.0.3",
     "vite": "^8.3.0",

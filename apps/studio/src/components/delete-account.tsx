@@ -11,7 +11,7 @@ type DeleteState = { status: 'idle' } | { status: 'saving' } | { status: 'error'
 /**
  * Delete an account behind an inline confirm step, not a modal: the button
  * opens the question under it and focus moves to Cancel, the safe answer.
- * Once deleted the page it stood on is gone, so the studio goes to Today.
+ * Once deleted the page it stood on is gone, so the studio goes to the inbox.
  */
 export function DeleteAccount(props: { accountId: Id<'accounts'>; title: string }) {
   const remove = useMutation(api.private.accounts.remove)
@@ -35,7 +35,7 @@ export function DeleteAccount(props: { accountId: Id<'accounts'>; title: string 
     }
   }
   return (
-    <div className="mb-4 flex flex-col items-end gap-2">
+    <div className="flex flex-col items-start gap-2">
       <Button
         ref={triggerRef}
         size="sm"
@@ -47,9 +47,9 @@ export function DeleteAccount(props: { accountId: Id<'accounts'>; title: string 
         Delete account
       </Button>
       {confirming && (
-        <div id={confirmId} className="flex max-w-[26rem] flex-col items-end gap-2 text-right">
+        <div id={confirmId} className="flex flex-col items-start gap-2">
           <p className="text-xs">
-            Delete {props.title} from Stepradar, with its replies, comments, switchers, history, rules and facts? This cannot be undone. The
+            Delete {props.title} from Stepradar, with its replies, comments, switchers, items, rules and facts? This cannot be undone. The
             account on its platform stays as it is; only Stepradar forgets it.
           </p>
           <div className="flex gap-2">

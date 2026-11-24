@@ -37,7 +37,7 @@ One of the operator's own accounts on one platform: its platform, its handle, it
 _Avoid_: persona, profile, bot, channel (fine casually for a platform account, never as the term).
 
 **Platform**:
-Where an account lives: `reddit` or `forum`. Each has its own platform reader and its own draft shape. Hacker News, X and LinkedIn are no platforms (ADR 0010).
+Where an account lives: `reddit` or `forum`. Each has its own platform reader. Hacker News, X and LinkedIn are no platforms (ADR 0010).
 _Avoid_: network, site, channel.
 
 **Forum**:
@@ -83,7 +83,7 @@ _Avoid_: quota, limit (fine casually), rate limit.
 ## Drafts
 
 **Draft**:
-Text the writer wrote for the operator to post or send: a reply, in the account's tone and the platform's draft shape, or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
+Text the writer wrote for the operator to post or send: a reply, in the account's tone, as full text marked "rewrite it in your words", since many communities remove text that reads machine-written; or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
 _Avoid_: suggestion, template, script (that was the video's spoken text).
 
 **Submit**:
@@ -93,10 +93,6 @@ _Avoid_: publish, auto-post, send.
 **Judgment**:
 The judge's reading of a written reply before the operator sees it, as the thread's author and the place's regulars would read it: whether it answers what the thread asks, adds something the discussion does not hold, and claims nothing a careful practitioner would not stand behind. A reply that fails goes back to the writer once with the judge's fix; a second miss passes on the thread with the judge's reason, unless the operator asked for the reply, which is kept with the judge's doubt said. A reply that passes carries one sentence on what it adds.
 _Avoid_: score, rating, review, critique.
-
-**Draft shape**:
-What a draft looks like on its platform. On Reddit and on a forum, full text marked "rewrite in your words", since many communities remove text that reads machine-written.
-_Avoid_: format (fine casually), template.
 
 **Reply**:
 A draft answer to someone else's post or comment, from the thread the listener heard or the comment someone left under the operator's own item, to what went out: the thread and the parent it answers, its community, where it came from (the listener's search, a comment, or a dropped thread the operator wanted all the same), the draft, what the judge found it adds, and once posted the operator's own text and its URL. Its status is one of **heard** (being written), **draft** (waiting for the operator), **posted** (final: whether someone answered it shows as comments under it) or **skipped** (with the reason: the writer or the judge passed, a rule covers it, the operator skipped it and why, or the draft went stale with its thread).
@@ -147,7 +143,7 @@ _Avoid_: rejected, filtered, ignored, discarded.
 ## Comments
 
 **Comment**:
-Someone's answer under one of the account's items, a posted reply or or one posted without a draft. Its status is one of **new**, **answered** (the operator's reply under it went out) or **let go** (by the operator, or because no answer reached it in time). Every new comment gets a drafted answer, a reply that came from a comment. On Reddit the extension reads the comments under the operator's replies.
+Someone's answer under one of the account's items, a posted reply or one posted without a draft. Its status is one of **new**, **answered** (the operator's reply under it went out) or **let go** (by the operator, or because no answer reached it in time). Every new comment gets a drafted answer, a reply that came from a comment. On Reddit the extension reads the comments under the operator's replies.
 _Avoid_: reply (that is the operator's), message, response, feedback; dismissed, skipped (a comment is let go).
 
 ## Rules and facts
@@ -171,7 +167,7 @@ The operator's first page: one list of what waits on them across every account, 
 _Avoid_: Today (its old name), dashboard, home, feed.
 
 **Blocker**:
-Something only the operator can do before Stepradar can go on, shown at the top of the inbox: no session listening while threads wait, the extension not seen, a job that failed with what to do. A blocker closes by itself once Stepradar sees the step taken.
+Something only the operator can do before Stepradar can go on, shown at the top of the inbox: no session listening while threads wait, the extension not seen, a Reddit account that listens in no subreddit, a job that failed with what to do. A blocker closes by itself once Stepradar sees the step taken.
 _Avoid_: checklist item (that was its own page), todo, task, ticket, alert.
 
 **Job**:
@@ -179,7 +175,7 @@ One unit of work a cron, an agent or the operator queued: a kind, the account it
 _Avoid_: task, action, run, step.
 
 **Request**:
-Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): the extension reading a subreddit's new posts or a thread in the operator's Chrome, or posting a reply on Submit; the session classifying, writing or judging. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a listen job, so a Reddit sweep shows where every sweep does.
+Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): the extension reading a subreddit's new posts or the comments under the operator's replies in the operator's Chrome, or posting a reply on Submit; the session classifying, writing or judging. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a job, a listen or a comment read, so a Reddit sweep shows where every sweep does.
 _Avoid_: task, ticket, message, errand.
 
 **Provider**:

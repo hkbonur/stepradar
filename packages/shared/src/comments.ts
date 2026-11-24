@@ -2,8 +2,7 @@ import type { ReplyStatus } from './replies'
 
 /**
  * Comments (docs/plan.md, slice 6): someone's answer under one of the
- * account's posts or replies, or a mention of the account. Each fresh one
- * gets an answer draft and a notification; the match marks it answered when
+ * account's posts or replies. Each fresh one gets an answer draft; the match marks it answered when
  * it sees the operator's reply under it.
  */
 
@@ -16,20 +15,12 @@ import type { ReplyStatus } from './replies'
 export const COMMENT_STATUSES = ['new', 'answered', 'let_go'] as const
 export type CommentStatus = (typeof COMMENT_STATUSES)[number]
 
-/** What a comment's status says on the Posted page. */
-export const COMMENT_STATUS_LABELS: Record<CommentStatus, string> = {
-  new: 'Waits for your answer',
-  answered: 'Answered',
-  let_go: 'Let go',
-}
-
 /**
  * What a comment becomes as its answer moves: an answer waiting or being
  * written keeps it waiting, one that went out answers it, one passed on or
  * gone stale lets it go.
  */
 export const COMMENT_STATUS_OF_ANSWER: Record<ReplyStatus, CommentStatus> = {
-  unread: 'new',
   heard: 'new',
   draft: 'new',
   posted: 'answered',

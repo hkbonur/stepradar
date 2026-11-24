@@ -7,35 +7,33 @@ const SPONSOR = 'Formstep'
 const PITCH = 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.'
 
 const ACCOUNT = {
-  name: 'Ada Automates',
   handle: 'ada_automates',
-  platform: 'x' as const,
-  placeName: 'X',
+  platform: 'reddit' as const,
+  placeName: 'Reddit',
   niche: 'automation for small teams',
-  tone: 'plain',
-  bible: 'Ada says the point first.',
+  tone: 'Plain. Ada says the point first.',
 }
 
 describe('the mock reply writer', () => {
-  /** A thread on X by `handle`, whose followers are its reach. */
+  /** A Reddit thread in r/n8n by `handle`, whose score is its reach. */
   function thread(text: string, handle: string, reach: number): ReplyBrief['thread'] {
     return {
-      url: `https://x.com/${handle}/status/1`,
+      url: 'https://www.reddit.com/r/n8n/comments/abc123/',
       title: null,
       text,
       postedAt: 0,
       author: { handle, name: handle },
       reach,
-      community: null,
+      community: 'n8n',
     }
   }
 
   function replyBrief(overrides: Partial<ReplyBrief> = {}): ReplyBrief {
     return {
-      account: { ...ACCOUNT, bible: '' },
-      platform: 'x',
+      account: ACCOUNT,
+      platform: 'reddit',
       origin: 'search',
-      thread: thread('Politics aside, the new AI bill could change n8n for small shops.', 'kai', 25_800),
+      thread: thread('Politics aside, the new AI bill could change n8n for small shops.', 'kai', 258),
       sponsorName: SPONSOR,
       sponsorPitch: PITCH,
       affiliationLine: `I'm building ${SPONSOR}, so take this with salt.`,
@@ -44,8 +42,7 @@ describe('the mock reply writer', () => {
       community: null,
       operatorAsked: false,
       memory: { rules: ['Never reply to politics.'], facts: [] },
-      voice: null,
-      posted: { texts: [], editShare: null },
+      posted: [],
       discussion: null,
       problems: [],
       ...overrides,
@@ -58,19 +55,14 @@ describe('the mock reply writer', () => {
     expect(asked.kind).toBe('reply')
   })
 
-  it("answers a mention by name, within X's rules, and the sponsor only when the operator asked", async () => {
-    const mention = await mockLlm.writeReply(
-      replyBrief({
-        origin: 'mention',
-        thread: thread('@ada_automates which form tool?', 'tom', 410),
-      })
-    )
-    if (mention.kind !== 'reply') throw new Error('the mention was passed on')
-    expect(mention.text).toMatch(/^Thanks for the mention, @tom!/)
-    expect(replyProblems(mention.text, 'x')).toEqual([])
+  it("answers a comment under the account's item, within Reddit's rules, and names the sponsor only where it may", async () => {
+    const comment = await mockLlm.writeReply(replyBrief({ origin: 'comment', thread: thread('Which form tool is that?', 'tom', 4) }))
+    if (comment.kind !== 'reply') throw new Error('the comment was passed on')
+    expect(comment.text).toMatch(/^Good question\. /)
+    expect(replyProblems(comment.text, 'reddit')).toEqual([])
 
     const sponsored = replyBrief({
-      thread: thread('Has anyone tried Formstep?', 'mira', 5_400),
+      thread: thread('Has anyone tried Formstep?', 'mira', 54),
     })
     const plain = await mockLlm.writeReply({ ...sponsored, mayNameSponsor: false })
     if (plain.kind !== 'reply') throw new Error('the post was passed on')
@@ -80,14 +72,14 @@ describe('the mock reply writer', () => {
     expect(answered.text).toContain(`I'm building ${SPONSOR}, so take this with salt. ${SPONSOR} does that`)
   })
 
-  it("answers a thread with its one tip, within X's rules", async () => {
+  it("answers a thread with its one tip, within Reddit's rules", async () => {
     const write = async () => {
       const draft = await mockLlm.writeReply(replyBrief({ memory: { ...replyBrief().memory, rules: [] } }))
       if (draft.kind !== 'reply') throw new Error('the post was passed on')
       return draft.text
     }
     const text = await write()
-    expect(replyProblems(text, 'x')).toEqual([])
+    expect(replyProblems(text, 'reddit')).toEqual([])
     expect(text).toMatch(/^Been there\. /)
     expect(await write()).toBe(text)
   })

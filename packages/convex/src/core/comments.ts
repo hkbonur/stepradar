@@ -3,11 +3,16 @@ import {
   COMMENT_WINDOW_MS,
   REPLY_FRESH_MS,
   postedItemOf,
+  redditPostOf,
+  subredditName,
   type HeardThread,
+  type ReadCommentsAsk,
   type ReplyStatus,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { communitiesToRead } from './communities'
+import { askExtension } from './requests'
 
 /**
  * Comments (shared comments.ts): which of the account's items the comment
@@ -17,18 +22,19 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 
 type Reader = { db: QueryCtx['db'] }
 
-/** A comment or a mention as the listener's path hears it: a thread to answer. */
-export type HeardComment = HeardThread & { origin: 'comment' | 'mention' }
+/** A comment as the listener's path hears it: a thread to answer. */
+export type HeardComment = HeardThread & { origin: 'comment' }
 
-/** One of the account's items to read the comments under: its id on the platform, and where it was said. */
+/** One of the account's items to read the comments under: its id on the platform, its link, and where it was said. */
 export interface CommentTarget {
   externalId: string
+  url: string | null
   community: string | null
 }
 
 /**
  * The account's items posted within COMMENT_WINDOW_MS, each once: its posted
- * replies with their id, and the items of its history, which hold what it
+ * replies with their id, and the items the match kept, which hold what it
  * posted without a draft, each with the community it was said in.
  */
 export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now: number): Promise<CommentTarget[]> {
@@ -37,21 +43,51 @@ export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now
     .query('replies')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', since))
     .collect()
-  const history = await ctx.db
+  const items = await ctx.db
     .query('accountItems')
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('postedAt', since))
     .collect()
   const targets = new Map<string, CommentTarget>()
-  const add = (externalId: string, community: string | null | undefined) => {
+  const add = (externalId: string, url: string | null | undefined, community: string | null | undefined) => {
     const known = targets.get(externalId)
-    if (known === undefined || known.community === null) targets.set(externalId, { externalId, community: community ?? null })
+    if (known === undefined || known.community === null) {
+      targets.set(externalId, { externalId, url: url ?? known?.url ?? null, community: community ?? null })
+    }
   }
   for (const reply of replies) {
     const item = postedItemOf(reply.posted)
-    if (item) add(item.externalId, reply.thread.community)
+    if (item) add(item.externalId, item.url, reply.thread.community)
   }
-  for (const row of history) add(row.externalId, row.community)
+  for (const row of items) add(row.externalId, row.url, row.community)
   return [...targets.values()]
+}
+
+/**
+ * Asks the extension to read the replies under the account's Reddit comments
+ * posted within COMMENT_WINDOW_MS (ADR 0010, decision 3): one ask per thread,
+ * naming each of the operator's comments in it, with the subreddit's rules
+ * where they were not read this week. A thread already asked for and not yet
+ * answered is not asked twice (core/requests.ts). Only a comment has replies
+ * to read under it, by its link: a link to the thread itself names none.
+ * Returns how many threads it asked about.
+ */
+export async function askToReadComments(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
+  const threads = new Map<string, Omit<ReadCommentsAsk, 'rules'>>()
+  for (const target of await commentTargets(ctx, account._id, now)) {
+    if (!target.externalId.startsWith('t1_') || target.url === null) continue
+    const threadId = redditPostOf(target.url)
+    const subreddit = target.community ?? subredditName(target.url)
+    if (threadId === null || subreddit === null) continue
+    const thread = threads.get(threadId) ?? { threadId, subreddit, items: [] }
+    thread.items.push({ externalId: target.externalId, url: target.url })
+    threads.set(threadId, thread)
+  }
+  const subreddits = [...new Set([...threads.values()].map((thread) => thread.subreddit))]
+  const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
+  for (const thread of threads.values()) {
+    await askExtension(ctx, account._id, { kind: 'read_comments', ...thread, rules: rulesToRead.includes(thread.subreddit) }, now)
+  }
+  return threads.size
 }
 
 /** The ids of the comments the poll stored within COMMENT_WINDOW_MS, which a reader skips reading again. */
@@ -69,7 +105,7 @@ export async function commentWaits(ctx: Reader, accountId: Id<'accounts'>, exter
 }
 
 /** One of the account's comments by the platform's id; null when no poll stored it. */
-export function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<Doc<'comments'> | null> {
+function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): Promise<Doc<'comments'> | null> {
   return ctx.db
     .query('comments')
     .withIndex('by_account_external', (q) => q.eq('accountId', accountId).eq('externalId', externalId))
@@ -79,23 +115,21 @@ export function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: st
 /**
  * Stores the comments heard, each once: waiting for its answer while it is
  * fresh enough to answer (shared REPLY_FRESH_MS), let go when the poll first
- * reads it later than that, so a comment days old gets neither a draft nor a
- * notification. Returns the fresh ones.
+ * reads it later than that, so a comment days old gets no draft.
  */
 export async function storeComments(
   ctx: MutationCtx,
   accountId: Id<'accounts'>,
-  heard: { thread: HeardComment; inReplyTo: string | null }[],
+  heard: { thread: HeardComment; inReplyTo: string }[],
   args: { now: number; mock: boolean }
-): Promise<Doc<'comments'>[]> {
-  const fresh: Doc<'comments'>[] = []
+): Promise<void> {
   for (const { thread, inReplyTo } of heard) {
     if ((await commentOf(ctx, accountId, thread.externalId)) !== null) continue
-    const isFresh = args.now - thread.postedAt <= REPLY_FRESH_MS[thread.origin]
-    const commentId = await ctx.db.insert('comments', {
+    const isFresh = args.now - thread.postedAt <= REPLY_FRESH_MS.comment
+    await ctx.db.insert('comments', {
       accountId,
       externalId: thread.externalId,
-      inReplyTo: inReplyTo ?? undefined,
+      inReplyTo,
       author: thread.author,
       text: thread.text,
       url: thread.url,
@@ -105,12 +139,7 @@ export async function storeComments(
       heardAt: args.now,
       mock: args.mock,
     })
-    if (!isFresh) continue
-    const stored = await ctx.db.get(commentId)
-    if (stored === null) throw new Error(`comment ${commentId} vanished as it was stored`)
-    fresh.push(stored)
   }
-  return fresh
 }
 
 /**
@@ -136,7 +165,7 @@ export async function commentsToAnswer(ctx: Reader, accountId: Id<'accounts'>): 
 
 function heardOf(comment: Doc<'comments'>): HeardComment {
   return {
-    origin: comment.inReplyTo === undefined ? 'mention' : 'comment',
+    origin: 'comment',
     externalId: comment.externalId,
     url: comment.url,
     title: null,
@@ -145,7 +174,6 @@ function heardOf(comment: Doc<'comments'>): HeardComment {
     author: comment.author,
     reach: null,
     community: comment.community ?? null,
-    comments: null,
   }
 }
 
@@ -179,8 +207,7 @@ export async function expireComments(ctx: MutationCtx, accountId: Id<'accounts'>
     .collect()
   let expired = 0
   for (const comment of waiting) {
-    const origin = comment.inReplyTo === undefined ? 'mention' : 'comment'
-    if (now - comment.postedAt <= REPLY_FRESH_MS[origin]) continue
+    if (now - comment.postedAt <= REPLY_FRESH_MS.comment) continue
     const answer = await ctx.db
       .query('replies')
       .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', comment.externalId))

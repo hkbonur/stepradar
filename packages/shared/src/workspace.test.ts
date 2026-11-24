@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   emptySponsorProfile,
   fitSponsorProfile,
-  isWebUrl,
   profileSearchTerms,
   sponsorProblems,
   sponsorProfileOfText,
@@ -85,10 +84,12 @@ describe("the sponsor's profile", () => {
   })
 })
 
-describe('isWebUrl', () => {
+describe("the product's website", () => {
   it('takes only http and https addresses', () => {
-    expect(isWebUrl('https://acme.example/app')).toBe(true)
-    expect(isWebUrl('mailto:hi@acme.example')).toBe(false)
+    expect(sponsorProblems({ ...FIELDS, sponsorUrl: 'https://acme.example/app' })).toEqual([])
+    expect(sponsorProblems({ ...FIELDS, sponsorUrl: 'mailto:hi@acme.example' })).toEqual([
+      { field: 'sponsorUrl', message: 'The website must be a full address, such as https://example.com.' },
+    ])
   })
 })
 

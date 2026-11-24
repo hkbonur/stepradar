@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { api } from './_generated/api'
 import type { ActionCtx } from './_generated/server'
-import { chosenModel, sessionModel } from './providers/llm/session'
+import { sessionModel } from './providers/llm/session'
 import type { ModelAsk } from './providers/llm/model'
+import { classifierProvider } from './providers/classifier'
 import { MODEL_ASK_WAIT_MS, repliesPerWrite } from './core/model'
-import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 type T = ReturnType<typeof setup>
@@ -14,11 +14,9 @@ const QUICK = { pollMs: 5, waitMs: 1_000 }
 const VERDICT = z.object({ verdict: z.enum(['good', 'bad']), why: z.string() })
 const ASK: ModelAsk<typeof VERDICT> = {
   purpose: 'judge a reply draft',
-  maxTokens: 100,
-  effort: 'low',
   schema: VERDICT,
-  system: [{ type: 'text', text: 'You are the judge.' }],
-  messages: [{ role: 'user', content: [{ type: 'text', text: 'Is this reply good?' }] }],
+  system: 'You are the judge.',
+  prompt: 'Is this reply good?',
 }
 
 /** An action's context over the test backend: the model stores its ask and reads it back through these. */
@@ -37,6 +35,10 @@ async function claimAsk(t: T) {
   }
   throw new Error('no ask came')
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('the Claude session as the model', () => {
   it('hands the session the prompt and the schema, and returns its answer once it fits', async () => {
@@ -63,6 +65,23 @@ describe('the Claude session as the model', () => {
     expect(await t.mutation(api.private.model.claim, {})).toBeNull()
   })
 
+  it('takes an answer that came after its last look, rather than giving up on it', async () => {
+    const t = setup()
+    const base = actionCtx(t)
+    // The session answers just as the action gives up: between its last look and the mutation that fails the ask.
+    const ctx: typeof base = {
+      runQuery: base.runQuery,
+      runMutation: (async (reference: Parameters<typeof base.runMutation>[0], args: Record<string, unknown>) => {
+        if (args.error === 'nobody answered in time') {
+          const claimed = await claimAsk(t)
+          await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"good","why":"late"}' })
+        }
+        return base.runMutation(reference, args)
+      }) as typeof base.runMutation,
+    }
+    expect(await sessionModel(ctx, { pollMs: 5, waitMs: 0 }).parse(ASK)).toEqual({ verdict: 'good', why: 'late' })
+  })
+
   it('fails the step with why when the session declines', async () => {
     const t = setup()
     const asked = sessionModel(actionCtx(t), QUICK).parse(ASK)
@@ -71,15 +90,15 @@ describe('the Claude session as the model', () => {
     await expect(asked).rejects.toThrow(/could not judge a reply draft: declined: the thread asks me/)
   })
 
-  it('is what the agents ask once the workspace chooses it', async () => {
+  it('is what the agents ask in real mode', async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
     const t = setup()
-    await t.run(async (ctx) => insertAccount(ctx))
-    await t.mutation(api.private.model.choose, { model: 'session' })
-    expect(await t.query(api.private.model.status, {})).toMatchObject({ model: 'session' })
-    const asked = chosenModel(actionCtx(t), {}, 'unused').parse(ASK)
+    const rules = { platform: 'reddit' as const, placeName: 'Reddit', community: 'n8n', rules: 'No self-promotion.' }
+    const asked = classifierProvider(actionCtx(t)).communityRules(rules)
     const claimed = await claimAsk(t)
-    await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"bad","why":"it repeats the thread"}' })
-    expect(await asked).toEqual({ verdict: 'bad', why: 'it repeats the thread' })
+    expect(claimed).toMatchObject({ purpose: "read a community's rules" })
+    await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"selfPromotion":"forbidden","reason":"a rule forbids it"}' })
+    expect(await asked).toEqual({ selfPromotion: 'forbidden', reason: 'a rule forbids it' })
   })
 
   it('drops an ask nobody waits on any more, so the session never answers a step that already failed', async () => {
@@ -99,8 +118,8 @@ describe('the Claude session as the model', () => {
   })
 
   it('has the writer draft one reply a run on the session, which answers each ask in its own time', () => {
-    expect(repliesPerWrite('session', 4)).toBe(1)
-    expect(repliesPerWrite('anthropic', 4)).toBe(4)
-    expect(repliesPerWrite('session', 0)).toBe(0)
+    expect(repliesPerWrite('real', 4)).toBe(1)
+    expect(repliesPerWrite('mock', 4)).toBe(4)
+    expect(repliesPerWrite('real', 0)).toBe(0)
   })
 })

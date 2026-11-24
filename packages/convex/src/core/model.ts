@@ -1,35 +1,83 @@
-import type { LanguageModel } from '@stepradar/shared'
+import { LISTEN_COMMAND } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import type { ProvidersMode } from '../lib/env'
 import { refusal } from '../lib/errors'
 
 /**
- * The operator's Claude session as the language model (ADR 0009, decision
+ * The operator's Claude session as the language model (ADR 0010, decision
  * 2): an agent's ask is stored as a model request, the session claims it
  * through Stepradar's plugin and answers, and the action that asked waits on
  * the row (providers/llm/session.ts). A claim the session never answered is
  * taken back after CLAIM_MS.
  */
 
-type Reader = { db: QueryCtx['db'] }
-
 const CLAIM_MS = 5 * 60_000
+
+/**
+ * How recently the session must have asked for an ask, or answered one, to
+ * count as listening: model_wait asks every few seconds while it waits, so a
+ * session gone this long is closed.
+ */
+export const SESSION_SEEN_MS = 2 * 60_000
+
+/** How often the session's visit is written down: often enough for SESSION_SEEN_MS, rarely enough to leave the inbox's query alone. */
+const SEEN_EVERY_MS = 30_000
+
+/** Notes that the session asked for an ask or answered one (the `session` row), at most every SEEN_EVERY_MS. */
+export async function markSessionSeen(ctx: MutationCtx, now: number): Promise<void> {
+  const session = await ctx.db.query('session').first()
+  if (session === null) {
+    await ctx.db.insert('session', { lastSeenAt: now })
+    return
+  }
+  if (now - session.lastSeenAt >= SEEN_EVERY_MS) await ctx.db.patch(session._id, { lastSeenAt: now })
+}
+
+/**
+ * Whether a session listens, and the asks that wait for one: queued, and
+ * young enough that the action that asked still waits on them
+ * (MODEL_ASK_WAIT_MS). A session seen lately listens; so does one working on
+ * an ask it claimed within CLAIM_MS, however long it thinks.
+ */
+export async function sessionStatus(
+  ctx: { db: QueryCtx['db'] },
+  now: number
+): Promise<{ listening: boolean; lastSeenAt: number | null; waiting: number }> {
+  const session = await ctx.db.query('session').first()
+  const of = (kind: 'queued' | 'claimed') =>
+    ctx.db
+      .query('modelRequests')
+      .withIndex('by_status', (q) => q.eq('status.kind', kind).gte('createdAt', now - MODEL_ASK_WAIT_MS))
+      .collect()
+  const working = (await of('claimed')).some((request) => request.status.kind === 'claimed' && now - request.status.at <= CLAIM_MS)
+  const seen = session !== null && now - session.lastSeenAt <= SESSION_SEEN_MS
+  return { listening: seen || working, lastSeenAt: session?.lastSeenAt ?? null, waiting: (await of('queued')).length }
+}
+
+const NO_SESSION = 'No Claude session answered within'
+
+/** The refusal of an ask no session answered in time (providers/llm/session.ts), with what to do. */
+export function noSessionRefusal(minutes: number): string {
+  return `${NO_SESSION} ${minutes} minutes: run ${LISTEN_COMMAND} in Claude Code with Stepradar's plugin.`
+}
+
+/** Whether a job failed for want of a session (`noSessionRefusal`): the inbox's session blocker says so, not one of the job's own. */
+export function failedForNoSession(error: string): boolean {
+  return error.startsWith(NO_SESSION)
+}
 
 /** How long an action waits on the session for one ask (providers/llm/session.ts); an ask older than that waits for nobody. */
 export const MODEL_ASK_WAIT_MS = 8 * 60_000
 
 /**
- * How many replies one writer run drafts: all it was given on the key, one on
- * the session, since a reply takes up to four asks (a draft, its judge, and
- * once more with the problems named) and an action runs ten minutes at most.
+ * How many replies one writer run drafts: all it was given on the mock, one
+ * on the session, since a reply takes up to four asks (a draft, its judge,
+ * and once more with the problems named) and an action runs ten minutes at
+ * most.
  */
-export function repliesPerWrite(model: LanguageModel, heard: number): number {
-  return model === 'session' ? Math.min(1, heard) : heard
-}
-
-/** What answers the agents in real mode: absent is the Anthropic key, as before ADR 0009. */
-export async function languageModelOf(ctx: Reader): Promise<LanguageModel> {
-  return (await ctx.db.query('workspaces').first())?.languageModel ?? 'anthropic'
+export function repliesPerWrite(mode: ProvidersMode, heard: number): number {
+  return mode === 'real' ? Math.min(1, heard) : heard
 }
 
 export async function askSession(

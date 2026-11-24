@@ -1,17 +1,18 @@
-import { MATCH_WINDOW_MS, type AccountItem, type Platform } from '@stepradar/shared'
+import { MATCH_WINDOW_MS, type AccountItem } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { instantAt } from './core/dates'
-import { postedLately } from './core/history'
-import { mockXHistory } from './providers/platforms/mock/history'
+import { postedLately } from './core/replies'
+import { mockActivity } from './providers/platforms/mock/activity'
 import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
+import { repliesOf } from '../test/replies'
 import { setup } from '../test/setup'
 
-// The mock reader lists the mock history as the account's own items; each test says which posts the operator made.
-vi.mock('./providers/platforms/mock/history', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./providers/platforms/mock/history')>()
-  return { ...actual, mockXHistory: vi.fn(actual.mockXHistory) }
+// The mock reader lists the mock activity as the account's own items; each test says which posts the operator made.
+vi.mock('./providers/platforms/mock/activity', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./providers/platforms/mock/activity')>()
+  return { ...actual, mockActivity: vi.fn(actual.mockActivity) }
 })
 
 type Test = ReturnType<typeof setup>
@@ -26,25 +27,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.mocked(mockXHistory).mockReset()
+  vi.mocked(mockActivity).mockReset()
 })
 
 /** What the operator posted, as the account's platform reader lists it. */
 function postedByOperator(items: AccountItem[]): void {
-  vi.mocked(mockXHistory).mockReturnValue(items)
+  vi.mocked(mockActivity).mockReturnValue(items)
 }
 
 function own(overrides: Partial<AccountItem> & Pick<AccountItem, 'externalId'>): AccountItem {
   return {
     parts: ['Honestly? Idempotency keys. We dedupe on the event id in Postgres.'],
     postedAt: NOW - HOUR,
-    likes: 0,
-    reposts: 0,
-    replies: 0,
     parentId: '7',
-    url: `https://news.ycombinator.com/item?id=${overrides.externalId}`,
-    community: 'Hacker News',
-    lang: null,
+    url: `https://community.n8n.io/t/webhook-retries/${overrides.externalId}`,
+    community: 'Questions',
     ...overrides,
   }
 }
@@ -57,13 +54,13 @@ async function insertDraft(t: Test, account: Doc<'accounts'>, fields: Partial<Do
       origin: 'search',
       inReplyTo: '7',
       thread: {
-        url: 'https://news.ycombinator.com/item?id=7',
+        url: 'https://community.n8n.io/t/webhook-retries/7',
         title: 'Webhooks',
         text: 'Retries?',
         postedAt: NOW - 5 * HOUR,
         author: null,
         reach: null,
-        community: 'Hacker News',
+        community: 'Questions',
       },
       fit: HEARD_FIT,
       status: 'draft',
@@ -81,21 +78,22 @@ async function match(t: Test, account: Doc<'accounts'>) {
   return t.action(internal.internal.match.match, { accountId: account._id })
 }
 
-async function hackerNews(t: Test, platform: Platform = 'hackernews'): Promise<Doc<'accounts'>> {
-  return t.run((ctx) => insertAccount(ctx, { platform, handle: platform === 'x' ? 'nora_builds' : 'nora' }))
+/** An account on the n8n Community, whose reader lists its posts. */
+async function onForum(t: Test): Promise<Doc<'accounts'>> {
+  return t.run((ctx) => insertAccount(ctx, { handle: 'nora' }))
 }
 
 describe('the match', () => {
-  it('finds the comment the operator wrote from a draft, and keeps everything read in the history, once', async () => {
+  it('finds the comment the operator wrote from a draft, and keeps every item read, once', async () => {
     const t = setup()
-    const account = await hackerNews(t)
+    const account = await onForum(t)
     const replyId = await insertDraft(t, account)
-    const comment = own({ externalId: '41' })
-    const story = own({ externalId: '40', parentId: null, parts: ['Show HN: my weekend project'], community: 'Show HN' })
-    postedByOperator([comment, story])
+    const comment = own({ externalId: '7/3' })
+    const topic = own({ externalId: '40', parentId: null, parts: ['My weekend workflow'], community: 'Built with n8n' })
+    postedByOperator([comment, topic])
 
     expect(await match(t, account)).toEqual({ replies: 1, stored: 2, answered: 0 })
-    // The operator rewrote it in their own words, as Hacker News asks: the reply keeps what went out, and no edit share.
+    // The operator rewrote it in their own words, as the forum asks: the reply keeps what went out.
     const found = await t.run((ctx) => ctx.db.get(replyId))
     expect(found).toMatchObject({
       status: 'posted',
@@ -103,70 +101,64 @@ describe('the match', () => {
       posted: {
         kind: 'found',
         at: comment.postedAt,
-        externalId: '41',
-        url: 'https://news.ycombinator.com/item?id=41',
+        externalId: '7/3',
+        url: 'https://community.n8n.io/t/webhook-retries/7/3',
       },
     })
-    expect(found?.posted?.editShare).toBeUndefined()
-    // Both items join the history; the story, which no draft points at, was posted without a draft.
-    const history = await t.run((ctx) => ctx.db.query('accountItems').collect())
-    expect(history.map((row) => [row.externalId, row.isReply, row.community]).sort()).toEqual([
-      ['40', false, 'Show HN'],
-      ['41', true, 'Hacker News'],
+    // Both items are kept; the topic, which no draft points at, was posted without a draft.
+    const items = await t.run((ctx) => ctx.db.query('accountItems').collect())
+    expect(items.map((row) => [row.externalId, row.parentId ?? null, row.community]).sort()).toEqual([
+      ['40', null, 'Built with n8n'],
+      ['7/3', '7', 'Questions'],
     ])
 
     // Run again: what was found stays found, and nothing is stored twice.
     expect(await match(t, account)).toEqual({ replies: 0, stored: 0, answered: 0 })
   })
 
-  it('says how much of a ready draft the operator changed on X', async () => {
+  it('keeps the words that went out, which the writer reads next time', async () => {
     const t = setup()
-    const account = await hackerNews(t, 'x')
-    const replyId = await insertDraft(t, account, { inReplyTo: '1840' })
-    postedByOperator([own({ externalId: '1850', parentId: '1840', parts: [DRAFT.replace('three', 'five')], url: null, community: null })])
+    const account = await onForum(t)
+    const replyId = await insertDraft(t, account, { inReplyTo: '18' })
+    postedByOperator([own({ externalId: '18/2', parentId: '18', parts: [DRAFT.replace('three', 'five')], url: null, community: null })])
     await match(t, account)
-    const reply = await t.run((ctx) => ctx.db.get(replyId))
-    expect(reply?.status).toBe('posted')
-    expect(reply?.posted?.editShare).toBeGreaterThan(0)
-    expect(reply?.posted?.editShare).toBeLessThan(0.5)
-
-    // The writer reads what went out and how much the operator changed, to write closer to it next time.
-    const posted = await t.run((ctx) => postedLately(ctx, account._id))
-    expect(posted).toEqual({ texts: [DRAFT.replace('three', 'five')], editShare: reply?.posted?.editShare })
+    expect((await t.run((ctx) => ctx.db.get(replyId)))?.status).toBe('posted')
+    expect(await t.run((ctx) => postedLately(ctx, account._id))).toEqual([DRAFT.replace('three', 'five')])
   })
 
   it('fills in a reply marked posted without a link once it sees the comment, and asks for the link of a draft opened two days ago', async () => {
     const t = setup()
-    const account = await hackerNews(t)
+    const account = await onForum(t)
     const replyId = await insertDraft(t, account)
     postedByOperator([])
     await t.mutation(api.private.replies.markPosted, { replyId, text: DRAFT })
     expect(await match(t, account)).toMatchObject({ replies: 0 })
-    postedByOperator([own({ externalId: '42', postedAt: Date.now() - HOUR })])
+    postedByOperator([own({ externalId: '7/4', postedAt: Date.now() - HOUR })])
     expect(await match(t, account)).toMatchObject({ replies: 1 })
     expect(await t.run((ctx) => ctx.db.get(replyId))).toMatchObject({
       status: 'posted',
-      posted: { kind: 'found', externalId: '42', at: Date.now() - HOUR },
+      posted: { kind: 'found', externalId: '7/4', at: Date.now() - HOUR },
     })
 
     // A draft the operator opened and the match has not found: it keeps waiting, and asks for its link after two days.
     const opened = await insertDraft(t, account, { inReplyTo: '8', openedAt: NOW })
     vi.setSystemTime(NOW + MATCH_WINDOW_MS + HOUR)
-    const page = await t.query(api.private.replies.list, { accountId: account._id })
-    expect(page?.waiting).toMatchObject([{ _id: opened, asksForLink: true }])
+    const page = await repliesOf(t, account)
+    expect(page.waiting).toMatchObject([{ _id: opened, asksForLink: true }])
   })
 
   it('looks only on accounts whose reader lists their posts and that have a reply draft waiting or something posted lately', async () => {
     const t = setup()
-    const withDraft = await hackerNews(t)
+    const withDraft = await onForum(t)
     await insertDraft(t, withDraft)
-    const withPosted = await hackerNews(t)
+    const withPosted = await onForum(t)
     await insertDraft(t, withPosted, { status: 'posted', posted: { kind: 'said', at: NOW - HOUR } })
-    const longAgo = await hackerNews(t)
+    const longAgo = await onForum(t)
     await insertDraft(t, longAgo, { status: 'posted', posted: { kind: 'said', at: NOW - MATCH_WINDOW_MS - HOUR } })
-    await hackerNews(t)
-    const linkedIn = await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'nora-builds' }))
-    await insertDraft(t, linkedIn)
+    await onForum(t)
+    // The backend's Reddit reader lists nothing: a Reddit reply is posted by Submit.
+    const reddit = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit', handle: 'nora_builds' }))
+    await insertDraft(t, reddit)
     await t.mutation(internal.internal.schedule.match, {})
     const jobs = await t.run((ctx) => ctx.db.query('jobs').collect())
     expect(jobs.map((job) => [job.kind, job.accountId])).toEqual([

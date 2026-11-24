@@ -12,7 +12,6 @@ function found(externalId: string, reach: number, topics: string[]): FoundThread
     author: { handle: 'dana', name: 'dana' },
     reach,
     community: 'n8n',
-    comments: 0,
     topics,
   }
 }

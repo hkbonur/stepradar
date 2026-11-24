@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
-import { accountBriefOf, voiceBriefOf } from '../core/accounts'
+import { accountBriefOf } from '../core/accounts'
 import { messageDisclosureProblems } from '../core/disclosure'
 import { writerMemory } from '../core/memory'
 import { workspaceOf } from '../core/workspace'
@@ -18,8 +18,7 @@ import { messageShapeProblems, writingTells } from '@stepradar/shared'
  */
 export async function draftSwitcherMessage(ctx: ActionCtx, switcherId: Id<'switchers'>): Promise<string> {
   const brief: SwitcherMessageBrief = await ctx.runQuery(internal.internal.switchers.messageBrief, { switcherId })
-  const keys = await ctx.runQuery(internal.internal.keys.stored, {})
-  const { draft, problems } = await draftChecked((next: SwitcherMessageBrief) => llmProvider(ctx, keys).writeSwitcherMessage(next), brief, {
+  const { draft, problems } = await draftChecked((next: SwitcherMessageBrief) => llmProvider(ctx).writeSwitcherMessage(next), brief, {
     problemsOf: (text) => [...messageShapeProblems(text), ...messageDisclosureProblems(text, brief)],
     tellsOf: (text) => writingTells(text, [brief.affiliationLine]),
   })
@@ -47,7 +46,6 @@ export const messageBrief = internalQuery({
       sponsorPitch: workspace.sponsorPitch,
       affiliationLine: account.affiliationLine,
       memory: await writerMemory(ctx, account._id),
-      voice: voiceBriefOf(account),
       problems: [],
     }
   },

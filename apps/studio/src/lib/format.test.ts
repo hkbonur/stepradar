@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCount, formatDateTime, formatElapsed, formatHour, languageName, plural } from './format'
+import { formatAge, formatCount, formatDateTime, formatElapsed, plural } from './format'
 
 describe('format', () => {
   it('shortens counts to a few characters', () => {
@@ -12,10 +12,6 @@ describe('format', () => {
     expect(plural(1, 'post', 'posts')).toBe('post')
     expect(plural(0, 'post', 'posts')).toBe('posts')
     expect(plural(2, 'reply', 'replies')).toBe('replies')
-  })
-  it('writes an hour with two digits and no minutes', () => {
-    expect(formatHour(9)).toBe('09:00')
-    expect(formatHour(16)).toBe('16:00')
   })
   it('reads a moment on the clock of the time zone it is given', () => {
     const at = Date.UTC(2026, 9, 14, 14, 0)
@@ -30,10 +26,10 @@ describe('format', () => {
     expect(formatElapsed(65 * 60_000)).toBe('1 h 5 min')
     expect(formatElapsed(50 * 3_600_000)).toBe('2 d')
   })
-  it('names a language tag, and knows when it cannot', () => {
-    expect(languageName('nb', 'en')).toBe('Norwegian Bokmål')
-    expect(languageName('tr', 'en')).toBe('Turkish')
-    expect(languageName('zz', 'en')).toBeNull()
-    expect(languageName('not a tag', 'en')).toBeNull()
+  it('says an age in one whole unit, rounded down', () => {
+    expect(formatAge(-5_000)).toBe('0 min')
+    expect(formatAge(59 * 60_000)).toBe('59 min')
+    expect(formatAge(5 * 3_600_000 + 59 * 60_000)).toBe('5 h')
+    expect(formatAge(49 * 3_600_000)).toBe('2 d')
   })
 })

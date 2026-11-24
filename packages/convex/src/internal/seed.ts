@@ -1,22 +1,19 @@
-import { v } from 'convex/values'
-import { REPLIES_PER_DAY_DEFAULT, voiceStats, voicedPostOf, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
+import { REPLIES_PER_DAY_DEFAULT, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
-import { insertAccountItems } from '../core/history'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
-import { ADA_VOICE_TEXT, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, adaXHistory } from './seedData'
+import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
 
 /**
- * The demo workspace: two X accounts and Ada's account on the n8n Community
- * forum, with the two categories she takes part in. Ada took over an X
- * account with its history and learned voice; her replies wait by where they
- * stand (drafts for the operator, posted, passed on), a comment under one
+ * The demo workspace: two Reddit accounts and Ada's account on the n8n
+ * Community forum, with the two categories she takes part in. Ada's replies wait by
+ * where they stand (drafts for the operator, posted, passed on), a comment under one
  * she posted waits with its drafted answer, and her rules and facts are on
  * her page. On the forum, someone stuck with a competitor waits to be
- * written to. Max has one thread the writer drafts on first run. Today, the
- * replies pages and the Posted page show something on first open. `pnpm
+ * written to. Max has one thread the writer drafts on first run. The inbox
+ * and the account pages show something on first open. `pnpm
  * seed` runs this; it is idempotent by workspace name.
  */
 
@@ -43,8 +40,8 @@ function seededFit(hoursAgo: number, reason: string): HeardFit {
 }
 
 export const run = internalMutation({
-  args: { appUrl: v.optional(v.string()) },
-  handler: async (ctx, args): Promise<{ workspaceId: Id<'workspaces'> }> => {
+  args: {},
+  handler: async (ctx): Promise<{ workspaceId: Id<'workspaces'> }> => {
     // The demo is a fictional run for Formstep, the product Stepradar was first built for. A workspace set up for another
     // product is the operator's own: the demo's accounts would land in it, so the seed leaves it alone.
     const workspaces = await ctx.db.query('workspaces').collect()
@@ -59,52 +56,34 @@ export const run = internalMutation({
       sponsorUrl: 'https://formstep.io',
       sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',
       sponsorProfile: SPONSOR_PROFILE,
-      appUrl: args.appUrl ?? 'http://localhost:3300',
+      timezone: TIMEZONE,
     })
 
     const adaId = await ctx.db.insert('accounts', {
       workspaceId,
-      name: 'Ada Automates',
       handle: 'ada_automates',
-      niche: 'n8n and workflow automation for small teams',
-      audience: 'people at small companies who automate their own busywork',
-      tone: 'calm, precise, a little dry',
-      bio: 'One n8n fix a day. No fluff, no plugins you do not need.',
-      bible:
-        'Ada speaks in short sentences and says the point first. She never says "game changer" or "insane". She admits when a tool is the wrong choice. She calls readers "you", never "guys".',
+      niche: 'n8n and workflow automation, for people at small companies who automate their own busywork',
+      tone: 'Calm, precise, a little dry. Ada speaks in short sentences and says the point first. She never says "game changer" or "insane". She admits when a tool is the wrong choice. She calls readers "you", never "guys".',
       affiliationLine: "I'm building Formstep, so take this with salt.",
-      platform: 'x',
-      sponsorDial: 0.4,
+      platform: 'reddit',
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
       paused: false,
-      timezone: TIMEZONE,
+      listensIn: ['n8n', 'automation'],
       createdAt: now - 40 * DAY_MS,
     })
     const ada = await requireAccount(ctx, adaId)
     const maxId = await ctx.db.insert('accounts', {
       workspaceId,
-      name: 'Max Builds Agents',
       handle: 'max_builds',
-      niche: 'Claude Code, MCP, and agents that do real work',
-      audience: 'developers who want agents in production, not demos',
-      tone: 'curious, fast, honest about failures',
-      bio: 'I build an AI agent a week and say where it broke.',
-      bible:
-        'Max says what the agent did, then what broke, and what he would do differently. He never promises an agent "just works". He says "the agent" not "the AI".',
+      niche: 'Claude Code, MCP, and agents that do real work, for developers who want agents in production, not demos',
+      tone: 'Curious, fast, honest about failures. Max says what the agent did, then what broke, and what he would do differently. He never promises an agent "just works". He says "the agent" not "the AI".',
       affiliationLine: 'I work on Formstep, so weigh this accordingly.',
-      platform: 'x',
-      sponsorDial: 0.3,
+      platform: 'reddit',
       repliesPerDay: 3,
       paused: false,
-      timezone: TIMEZONE,
+      listensIn: ['ClaudeAI'],
       createdAt: now - 10 * DAY_MS,
     })
-
-    // Ada took over an X account that already had a history: the hand-written posts and replies, and the voice
-    // the analyst learned from them.
-    const adaHistory = adaXHistory(now)
-    await insertAccountItems(ctx, { accountId: adaId, source: 'mock', posts: adaHistory })
-    await ctx.db.patch(adaId, { voice: { ...ADA_VOICE_TEXT, ...voiceStats(adaHistory.map(voicedPostOf)), learnedAt: now - 3 * DAY_MS } })
 
     // Ada's rules and facts, the list the writer reads before every reply.
     await addMemory(ctx, ada, { kind: 'rule', text: 'never reply to politics', now: now - 5 * DAY_MS })
@@ -115,18 +94,18 @@ export const run = internalMutation({
     // passed on, one her rule covers.
     for (const reply of SEEDED_REPLIES) {
       const heardAt = now - reply.hoursAgo * HOUR_MS
+      const where = seededThread(reply)
       await ctx.db.insert('replies', {
         accountId: adaId,
         origin: reply.origin,
-        inReplyTo: `seed-x-post-${reply.key}`,
+        inReplyTo: where.inReplyTo,
         thread: {
-          url: `https://x.com/${reply.author.handle}/status/${xId('185', reply.key)}`,
-          title: null,
+          ...where.thread,
           text: reply.post,
           postedAt: heardAt - HOUR_MS,
-          author: { handle: reply.author.handle, name: reply.author.name },
-          reach: reply.author.followers,
-          community: null,
+          author: reply.author,
+          reach: reply.score,
+          community: reply.subreddit,
         },
         fit: seededFit(reply.hoursAgo, reply.about ? `asks about ${reply.about}` : 'spoken to the account'),
         status: reply.status,
@@ -141,8 +120,8 @@ export const run = internalMutation({
               posted: {
                 kind: 'linked' as const,
                 at: heardAt + HOUR_MS,
-                url: `https://x.com/ada_automates/status/${xId('186', reply.key)}`,
-                externalId: xId('186', reply.key),
+                url: commentUrl(reply.subreddit, postId(reply.key), adaCommentId(reply.key)),
+                externalId: `t1_${adaCommentId(reply.key)}`,
               },
             }
           : {}),
@@ -156,15 +135,15 @@ export const run = internalMutation({
     await ctx.db.insert('replies', {
       accountId: maxId,
       origin: 'search',
-      inReplyTo: 'seed-x-post-max-1',
+      inReplyTo: `t3_${postId('max1')}`,
       thread: {
-        url: `https://x.com/devon_ships/status/${xId('187', '1')}`,
-        title: null,
-        text: "Which tool do you use to collect a customer's answers from inside an agent run? Email threads are killing me.",
+        url: `https://www.reddit.com/r/ClaudeAI/comments/${postId('max1')}/`,
+        title: "Which tool do you use to collect a customer's answers from inside an agent run?",
+        text: 'Email threads are killing me.',
         postedAt: heardAt - HOUR_MS,
-        author: { handle: 'devon_ships', name: 'Devon Hale' },
-        reach: 2_300,
-        community: null,
+        author: { handle: 'devon_ships', name: 'devon_ships' },
+        reach: 48,
+        community: 'ClaudeAI',
       },
       fit: { ...seededFit(1, 'asks for a tool to collect answers in an agent run'), intent: 'recommendation' },
       status: 'heard',
@@ -179,20 +158,14 @@ export const run = internalMutation({
     // stuck with a competitor.
     const forumId = await ctx.db.insert('accounts', {
       workspaceId,
-      name: 'Ada on the n8n forum',
       handle: 'ada_automates',
-      niche: 'n8n workflows for small teams',
-      audience: 'n8n users stuck on a webhook, a retry or an error workflow',
-      tone: 'calm, precise, helpful first',
-      bio: 'I answer n8n questions with the setting that fixed it for me.',
-      bible: 'Ada answers the question asked, with the node and the setting. She posts the workflow JSON only when it helps.',
+      niche: 'n8n workflows for small teams, for n8n users stuck on a webhook, a retry or an error workflow',
+      tone: 'Calm, precise, helpful first. Ada answers the question asked, with the node and the setting. She posts the workflow JSON only when it helps.',
       affiliationLine: "I'm building Formstep, so take this with salt.",
       platform: 'forum',
       forum: N8N_FORUM,
-      sponsorDial: 0.1,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
       paused: false,
-      timezone: TIMEZONE,
       createdAt: now - 5 * DAY_MS,
     })
     for (const name of ['Questions', 'Help me Build my Workflow']) {
@@ -222,9 +195,40 @@ async function requireAccount(ctx: MutationCtx, accountId: Id<'accounts'>): Prom
   return account
 }
 
-/** A fake X status id: a fixed prefix and the seed's key, digits only, as X's are. */
-function xId(prefix: string, key: string): string {
-  return `${prefix}${key.padStart(16, '0')}`
+/** A fake Reddit post id: base 36, as Reddit's are, from the seed's key. */
+function postId(key: string): string {
+  return `1gs${key.padStart(4, '0')}`
+}
+
+/** The id of the comment Ada posted as her reply in the seeded thread `key`. */
+function adaCommentId(key: string): string {
+  return `m4a${key.padStart(4, '0')}`
+}
+
+/** The id of someone's comment in the seeded thread `key`. */
+function theirCommentId(key: string): string {
+  return `m4b${key.padStart(4, '0')}`
+}
+
+function commentUrl(subreddit: string, post: string, comment: string): string {
+  return `https://www.reddit.com/r/${subreddit}/comments/${post}/comment/${comment}/`
+}
+
+/**
+ * Where a seeded reply answers on Reddit: a found post by its fullname, or a
+ * comment under one of Ada's own replies.
+ */
+function seededThread(reply: SeededReply): { inReplyTo: string; thread: { url: string; title: string | null } } {
+  if (reply.origin === 'comment') {
+    return {
+      inReplyTo: `t1_${theirCommentId(reply.key)}`,
+      thread: { url: commentUrl(reply.subreddit, postId(reply.key), theirCommentId(reply.key)), title: null },
+    }
+  }
+  return {
+    inReplyTo: `t3_${postId(reply.key)}`,
+    thread: { url: `https://www.reddit.com/r/${reply.subreddit}/comments/${postId(reply.key)}/`, title: reply.title },
+  }
 }
 
 /**
@@ -233,14 +237,16 @@ function xId(prefix: string, key: string): string {
  */
 async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number): Promise<void> {
   const postedAt = now - 2 * HOUR_MS
-  const externalId = xId('188', '1')
+  const externalId = `t1_${theirCommentId('5')}`
+  const url = commentUrl('n8n', postId('5'), theirCommentId('5'))
   await ctx.db.insert('comments', {
     accountId: ada._id,
     externalId,
-    inReplyTo: xId('186', '5'),
-    author: { handle: 'tomtries', name: 'Tom Ek' },
+    inReplyTo: `t1_${adaCommentId('5')}`,
+    author: { handle: 'tomtries', name: 'tomtries' },
     text: 'If I only have one weekend, workflow first or agents first?',
-    url: `https://x.com/tomtries/status/${externalId}`,
+    url,
+    community: 'n8n',
     postedAt,
     status: 'new',
     heardAt: now - HOUR_MS,
@@ -251,13 +257,13 @@ async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number):
     origin: 'comment',
     inReplyTo: externalId,
     thread: {
-      url: `https://x.com/tomtries/status/${externalId}`,
+      url,
       title: null,
       text: 'If I only have one weekend, workflow first or agents first?',
       postedAt,
-      author: { handle: 'tomtries', name: 'Tom Ek' },
+      author: { handle: 'tomtries', name: 'tomtries' },
       reach: null,
-      community: null,
+      community: 'n8n',
     },
     fit: seededFit(2, 'asks the account a follow-up'),
     status: 'draft',
@@ -271,37 +277,30 @@ async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number):
 }
 
 /**
- * Every table in the schema and whether `reset` wipes it, so it cannot
- * forget one: adding a table to schema.ts without adding it here is a type
- * error. The operator's provider keys are no demo data, so a reset keeps
- * them.
+ * Every table in the schema, which `reset` wipes, so it cannot forget one:
+ * adding a table to schema.ts without adding it here is a type error.
  */
 const TABLES = {
   workspaces: true,
   accounts: true,
   accountItems: true,
-  accountCounts: true,
   replies: true,
   switchers: true,
   memories: true,
-  connections: true,
   communities: true,
   comments: true,
-  notifications: true,
-  pushSubscriptions: true,
-  checklistItems: true,
   jobs: true,
   droppedThreads: true,
   requests: true,
   extension: true,
   studio: true,
   modelRequests: true,
-  providerKeys: false,
-} satisfies Record<TableNames, boolean>
+  session: true,
+} satisfies Record<TableNames, true>
 
 /**
  * Wipes the deployment so `run` seeds from nothing: every document in every
- * table but the provider keys, plus the pending scheduled functions (they would wake up to jobs
+ * table, plus the pending scheduled functions (they would wake up to jobs
  * that no longer exist). One transaction, which fits a seed-sized
  * deployment; a deployment with more than a few thousand rows needs this in
  * batches.
@@ -313,7 +312,7 @@ export const reset = internalMutation({
     for (const scheduled of await ctx.db.system.query('_scheduled_functions').collect()) {
       if (scheduled.state.kind === 'pending') await ctx.scheduler.cancel(scheduled._id)
     }
-    for (const table of (Object.keys(TABLES) as TableNames[]).filter((name) => TABLES[name])) {
+    for (const table of Object.keys(TABLES) as TableNames[]) {
       for (const row of await ctx.db.query(table).collect()) {
         await ctx.db.delete(row._id)
         deleted += 1

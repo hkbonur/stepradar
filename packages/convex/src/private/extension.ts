@@ -15,7 +15,7 @@ export const createToken = action({
   },
 })
 
-/** What the Providers page says of the extension: whether a token was made, when it last asked for work, and where it calls. */
+/** What Settings says of the extension: whether a token was made, when it last asked for work, and where it calls. */
 export const status = query({
   args: {},
   handler: async (ctx): Promise<ExtensionStatus> => extensionStatus(ctx),

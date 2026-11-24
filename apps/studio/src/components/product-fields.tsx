@@ -20,8 +20,8 @@ import { CharacterCounter } from './character-counter'
 import { Button, ErrorLine, Field, Input, Textarea } from './ui'
 
 /**
- * The product the accounts promote, as the first-run setup and the Providers
- * page edit it: what it is (`ProductFields`) and its profile, what a search
+ * The product the accounts promote, as the first-run setup and Settings
+ * edit it: what it is (`ProductFields`) and its profile, what a search
  * asks for (`ProfileFields`). The profile's lists are held as the text
  * the operator types (shared `SponsorProfileText`).
  */
@@ -136,6 +136,8 @@ export function ProfileFields(props: {
   onChange: (change: Partial<ProductDraft>) => void
   /** The fields a shown problem is about, marked invalid. */
   invalid?: readonly SponsorProblem['field'][]
+  /** Why no proposal can be asked for now (no Claude session listens), said in place of the button. */
+  cannotPropose?: string
 }) {
   const propose = useAction(api.private.workspace.proposeProfile)
   const [state, setState] = React.useState<ProposalState>({ status: 'idle' })
@@ -157,9 +159,12 @@ export function ProfileFields(props: {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button busy={state.status === 'proposing'} onClick={() => void proposeNow()}>
-          Propose from the website
-        </Button>
+        {props.cannotPropose !== undefined && <p className="text-sm text-graphite">{props.cannotPropose}</p>}
+        {props.cannotPropose === undefined && (
+          <Button busy={state.status === 'proposing'} onClick={() => void proposeNow()}>
+            Propose from the website
+          </Button>
+        )}
         <span aria-live="polite" className="text-xs text-ash">
           {state.status === 'idle' && filled && 'A proposal replaces what is here.'}
           {state.status === 'proposing' && 'Reading the website…'}

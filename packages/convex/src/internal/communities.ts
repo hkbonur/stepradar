@@ -1,4 +1,3 @@
-import type { ProviderKeys } from '../core/keys'
 import { v } from 'convex/values'
 import { placeLabel, placeOf } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
@@ -18,17 +17,17 @@ export interface UnreadCommunity {
 /**
  * Reads the rules of the communities among `names` never read, or not within
  * the week, and has the classifier say what they allow; for the listener and
- * for a pasted thread alike. A community whose rules cannot be read is
+ * for a dropped thread the operator drafts alike. A community whose rules cannot be read is
  * returned with the reason, so its threads stay out of this sweep: the
  * writer never answers where it does not know the rules (docs/plan.md, ground
  * rule 3).
  */
 export async function readCommunityRules(
   ctx: ActionCtx,
-  source: { account: Doc<'accounts'>; reader: PlatformReader; keys: ProviderKeys },
+  source: { account: Doc<'accounts'>; reader: PlatformReader },
   names: string[]
 ): Promise<{ unread: UnreadCommunity[] }> {
-  const { account, reader, keys } = source
+  const { account, reader } = source
   const rules = reader.rules
   if (!rules || names.length === 0) return { unread: [] }
   const toRead: string[] = await ctx.runQuery(internal.internal.communities.communitiesToRead, {
@@ -40,7 +39,7 @@ export async function readCommunityRules(
     try {
       const rulesText = await rules(name)
       const place = { platform: account.platform, placeName: placeLabel(placeOf(account)) }
-      const read = await classifierProvider(ctx, keys).communityRules({ ...place, community: name, rules: rulesText })
+      const read = await classifierProvider(ctx).communityRules({ ...place, community: name, rules: rulesText })
       await ctx.runMutation(internal.internal.communities.storeCommunity, { accountId: account._id, name, rulesText, ...read })
     } catch (caught) {
       unread.push({ name, error: caught instanceof Error ? caught.message : String(caught) })
