@@ -140,7 +140,7 @@ export function ReplyEditor(props: {
     forgetUrl()
   }
   // Passing on a comment's answer lets the comment go with it (shared COMMENT_STATUS_OF_ANSWER); it needs no reason.
-  const answersComment = props.reply.origin === 'comment' || props.reply.origin === 'mention'
+  const answersComment = props.reply.origin === 'comment'
   const skipped = answersComment ? `Let ${author}'s comment go.` : `Skipped ${author}'s post.`
   const skipFor = (why: SkipWhy | undefined) => {
     setAskingWhy(false)

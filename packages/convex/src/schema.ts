@@ -179,14 +179,14 @@ export default defineSchema({
     .index('by_account_dropped', ['accountId', 'droppedAt'])
     .index('by_account_keep', ['accountId', 'keepUntil']),
 
-  // Someone's answer under one of the account's posts or replies, or a mention of the account (shared comments.ts).
+  // Someone's answer under one of the account's posts or replies (shared comments.ts).
   // A fresh one gets an answer: a reply whose inReplyTo is this comment's externalId.
   comments: defineTable({
     accountId: v.id('accounts'),
     // The platform's id of the comment; one row per comment per account.
     externalId: v.string(),
-    // The account's item it answers, by the platform's id; absent on a mention.
-    inReplyTo: v.optional(v.string()),
+    // The account's item it answers, by the platform's id.
+    inReplyTo: v.string(),
     author: v.object({ handle: v.string(), name: v.string() }),
     text: v.string(),
     url: v.string(),

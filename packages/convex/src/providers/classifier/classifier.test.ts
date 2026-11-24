@@ -17,7 +17,7 @@ const BRIEF: ClassifyBrief = {
   posts: [
     { origin: 'search', text: 'My n8n webhook retries twice, why?' },
     { origin: 'search', text: 'Best pizza in Oslo tonight' },
-    { origin: 'mention', text: 'thanks!' },
+    { origin: 'comment', text: 'thanks!' },
   ],
   examples: [],
 }
@@ -33,11 +33,11 @@ describe("the mock classifier's read of a community's rules", () => {
 
 describe('the mock classifier', () => {
   it('keeps what shares the niche or was said to the account, and drops the rest as off topic', async () => {
-    const [onTopic, offTopic, mention] = await mockClassifier.classify(BRIEF)
+    const [onTopic, offTopic, comment] = await mockClassifier.classify(BRIEF)
     expect(onTopic?.fit).toMatchObject({ relevant: true, replyWorthy: true, intent: 'question' })
     expect(offTopic?.fit).toMatchObject({ relevant: false, replyWorthy: false, reason: 'nothing about the niche' })
-    expect(mention?.fit).toMatchObject({ relevant: true, reason: 'spoken to the account' })
-    expect([onTopic, offTopic, mention].map((read) => read?.stuckWith)).toEqual([null, null, null])
+    expect(comment?.fit).toMatchObject({ relevant: true, reason: 'spoken to the account' })
+    expect([onTopic, offTopic, comment].map((read) => read?.stuckWith)).toEqual([null, null, null])
   })
 
   it('reads a found post stuck with a competitor of the profile', async () => {

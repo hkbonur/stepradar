@@ -60,9 +60,9 @@ describe('what the listener keeps', () => {
     expect(heardVerdict(heard({ postedAt: NOW - FORUM_SEARCH_FRESH_MS - 1 }), forum).kind).toBe('drop')
   })
 
-  it('keeps a mention from a small account, and for longer than a found post', () => {
-    const mention = heard({ origin: 'mention', author: { handle: 'tomtries', name: 'Tom' }, reach: 410, postedAt: NOW - 20 * HOUR })
-    expect(heardVerdict(mention, CONTEXT)).toEqual({ kind: 'keep' })
+  it('keeps a comment with no reach, and for longer than a found post', () => {
+    const comment = heard({ origin: 'comment', author: { handle: 'tomtries', name: 'tomtries' }, reach: null, postedAt: NOW - 20 * HOUR })
+    expect(heardVerdict(comment, CONTEXT)).toEqual({ kind: 'keep' })
   })
 
   it("keeps a stranger's post naming the sponsor for the writer (ADR 0007)", () => {
@@ -148,11 +148,11 @@ describe('a post that offers or seeks work', () => {
     }
   })
 
-  it('keeps a customer who asks for help, and a mention whatever it says', () => {
+  it('keeps a customer who asks for help, and a comment whatever it says', () => {
     expect(heardVerdict(heard({ text: 'Looking for a Typeform alternative that chases clients for documents' }), CONTEXT)).toEqual({
       kind: 'keep',
     })
-    expect(heardVerdict(heard({ origin: 'mention', text: '[For Hire] forms expert' }), CONTEXT)).toEqual({ kind: 'keep' })
+    expect(heardVerdict(heard({ origin: 'comment', text: '[For Hire] forms expert' }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 })
 

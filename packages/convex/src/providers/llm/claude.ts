@@ -284,7 +284,6 @@ const REPLY_JUDGE_SYSTEM = [
 ].join('\n')
 
 const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
-  mention: 'It mentions you.',
   comment: 'It answers one of your items.',
   search: 'You found it where you take part; its author does not know you yet.',
 }

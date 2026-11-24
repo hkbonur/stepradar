@@ -117,14 +117,14 @@ async function moveReply(ctx: MutationCtx, reply: Doc<'replies'>, event: ReplyEv
     throw new Error(`a reply at ${reply.status} cannot take "${event.type}"`)
   }
   await ctx.db.patch(reply._id, { status: rule.to, ...replyFields(event) })
-  // An answer to a comment or a mention carries its comment along (shared COMMENT_STATUS_OF_ANSWER).
+  // An answer to a comment carries its comment along (shared COMMENT_STATUS_OF_ANSWER).
   if (answersComment(reply)) await followAnswer(ctx, reply.accountId, reply.inReplyTo, rule.to)
   return rule.to
 }
 
-/** Whether a reply answers a comment or a mention, whose status follows it. */
+/** Whether a reply answers a comment, whose status follows it. */
 function answersComment(reply: Pick<Doc<'replies'>, 'origin'>): boolean {
-  return reply.origin === 'comment' || reply.origin === 'mention'
+  return reply.origin === 'comment'
 }
 
 /** Loads a reply the operator acts on; a missing one is a bug, since the studio only names replies it read. */
@@ -219,7 +219,7 @@ async function readBefore(ctx: Reader, account: Doc<'accounts'>, externalIds: re
 /**
  * The rules' verdict on each heard post (shared `heardVerdict`): whose it is,
  * how old, and whether it was read before: a found thread by `readBefore`, a
- * comment or a mention by its own answer, since another answer in its topic
+ * comment by its own answer, since another answer in its topic
  * says nothing of it. The listener asks before the classifier reads, so the
  * classifier reads only what the rules keep, and the store asks again as it
  * stores.
@@ -244,8 +244,8 @@ export async function ruledHeard(
  * (`ruledHeard`) or by the classifier's read (shared `fitVerdict`). Every row keeps the read;
  * Today ranks drafts by it (docs/plan.md, slice 7). Of the found
  * posts the likeliest customers are kept first (ADR 0007), at most
- * REPLY_SEARCH_PER_SWEEP a sweep; a mention or a reply under the account's
- * post is always kept. Drafts nobody posted within a day go stale first.
+ * REPLY_SEARCH_PER_SWEEP a sweep; a comment under the account's item is
+ * always kept. Drafts nobody posted within a day go stale first.
  */
 export async function storeHeard(
   ctx: MutationCtx,

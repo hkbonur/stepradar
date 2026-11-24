@@ -17,8 +17,8 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 
 type Reader = { db: QueryCtx['db'] }
 
-/** A comment or a mention as the listener's path hears it: a thread to answer. */
-export type HeardComment = HeardThread & { origin: 'comment' | 'mention' }
+/** A comment as the listener's path hears it: a thread to answer. */
+export type HeardComment = HeardThread & { origin: 'comment' }
 
 /** One of the account's items to read the comments under: its id on the platform, and where it was said. */
 export interface CommentTarget {
@@ -84,16 +84,16 @@ function commentOf(ctx: Reader, accountId: Id<'accounts'>, externalId: string): 
 export async function storeComments(
   ctx: MutationCtx,
   accountId: Id<'accounts'>,
-  heard: { thread: HeardComment; inReplyTo: string | null }[],
+  heard: { thread: HeardComment; inReplyTo: string }[],
   args: { now: number; mock: boolean }
 ): Promise<void> {
   for (const { thread, inReplyTo } of heard) {
     if ((await commentOf(ctx, accountId, thread.externalId)) !== null) continue
-    const isFresh = args.now - thread.postedAt <= REPLY_FRESH_MS[thread.origin]
+    const isFresh = args.now - thread.postedAt <= REPLY_FRESH_MS.comment
     await ctx.db.insert('comments', {
       accountId,
       externalId: thread.externalId,
-      inReplyTo: inReplyTo ?? undefined,
+      inReplyTo,
       author: thread.author,
       text: thread.text,
       url: thread.url,
@@ -129,7 +129,7 @@ export async function commentsToAnswer(ctx: Reader, accountId: Id<'accounts'>): 
 
 function heardOf(comment: Doc<'comments'>): HeardComment {
   return {
-    origin: comment.inReplyTo === undefined ? 'mention' : 'comment',
+    origin: 'comment',
     externalId: comment.externalId,
     url: comment.url,
     title: null,
@@ -172,8 +172,7 @@ export async function expireComments(ctx: MutationCtx, accountId: Id<'accounts'>
     .collect()
   let expired = 0
   for (const comment of waiting) {
-    const origin = comment.inReplyTo === undefined ? 'mention' : 'comment'
-    if (now - comment.postedAt <= REPLY_FRESH_MS[origin]) continue
+    if (now - comment.postedAt <= REPLY_FRESH_MS.comment) continue
     const answer = await ctx.db
       .query('replies')
       .withIndex('by_account_target', (q) => q.eq('accountId', accountId).eq('inReplyTo', comment.externalId))

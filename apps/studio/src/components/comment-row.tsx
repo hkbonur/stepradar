@@ -58,7 +58,7 @@ export function CommentRow(props: { row: WaitingComment; isNew: boolean; onDone:
         <div className="rounded-lg bg-paper-warm px-3 py-2">
           <p className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-ash">
             <span className="font-mono text-graphite">{who}</span>
-            <span>· {comment.inReplyTo === undefined ? 'Named the account' : 'Answered its item'}</span>
+            <span>· Answered its item</span>
             <a href={comment.url} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink">
               {relativeTime(comment.postedAt)}
               <span className="sr-only">, open the comment</span>

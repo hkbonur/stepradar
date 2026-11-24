@@ -88,7 +88,7 @@ export const unanswered = internalQuery({
 export const store = internalMutation({
   args: {
     accountId: v.id('accounts'),
-    heard: v.array(v.object({ thread: heardCommentValidator, inReplyTo: v.union(v.string(), v.null()) })),
+    heard: v.array(v.object({ thread: heardCommentValidator, inReplyTo: v.string() })),
     mock: v.boolean(),
   },
   handler: async (ctx, args): Promise<void> => {

@@ -32,7 +32,7 @@ function system(brief: ClassifyBrief): string {
       : '',
     brief.searchTerms.length > 0 ? `People call what ${brief.sponsorName} does: ${brief.searchTerms.join('; ')}.` : '',
     `A post that names ${brief.sponsorName} itself is the likeliest customer of all: score it 0.9 or more unless it is an advert or its author already works on ${brief.sponsorName}.`,
-    'Each post has an origin. "search": the listener found it; nobody spoke to the account. "comment", "mention": someone spoke to the account.',
+    'Each post has an origin. "search": the listener found it; nobody spoke to the account. "comment": someone spoke to the account.',
     'For each post return, under its id:',
     `- relevant: for a "search" post, whether its author, or the people reading it, has the problem ${brief.sponsorName} solves now: asking for a tool, weighing one, stuck with a competitor or a workaround. A post that is only about the niche (a how-to on another product, news, a showcase, a discussion among practitioners) is not. For any other origin, whether it is about the niche at all.`,
     `- intent: what its author wants, one of ${HEARD_INTENTS.join(', ')}.`,

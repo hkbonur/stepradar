@@ -10,15 +10,14 @@ import { PLATFORM_IN_WORDS, type Platform } from './platforms'
  */
 
 /**
- * Where the thread a reply answers came from: a post that mentions the
- * account, a comment under one of its own items, or a thread the listener
- * found by searching its platform.
+ * Where the thread a reply answers came from: a comment under one of the
+ * account's own items, or a thread the listener found by searching its
+ * platform.
  */
-export const REPLY_ORIGINS = ['mention', 'comment', 'search'] as const
+export const REPLY_ORIGINS = ['comment', 'search'] as const
 export type ReplyOrigin = (typeof REPLY_ORIGINS)[number]
 
 export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
-  mention: 'Mentioned the account',
   comment: 'Answered its item',
   search: 'Found by the listener',
 }
@@ -102,9 +101,8 @@ export const REPLIES_PER_DAY_DEFAULT = 5
 
 const HOUR_MS = 3_600_000
 
-/** How old a thread may be to still get an answer: a found thread goes cold within the day, a mention or a comment keeps two. */
+/** How old a thread may be to still get an answer: a found thread goes cold within the day, a comment keeps two. */
 export const REPLY_FRESH_MS = {
-  mention: 48 * HOUR_MS,
   comment: 48 * HOUR_MS,
   search: 12 * HOUR_MS,
 } as const satisfies Record<ReplyOrigin, number>
@@ -141,11 +139,11 @@ export function replyFreshMs(origin: ReplyOrigin, platform: Platform): number {
 
 /**
  * Written first and outside the day's reply budget: what the operator asked
- * for, and an answer to a comment or a mention, a conversation the account
- * is already in.
+ * for, and an answer to a comment, a conversation the account is already
+ * in.
  */
 export function answersFirst(reply: { operatorAsked: boolean; origin: ReplyOrigin }): boolean {
-  return reply.operatorAsked || reply.origin === 'comment' || reply.origin === 'mention'
+  return reply.operatorAsked || reply.origin === 'comment'
 }
 
 /**
@@ -224,7 +222,7 @@ export interface HeardThread extends ReplyThread {
   origin: ReplyOrigin
   /** The platform's id of the post or comment the reply answers. */
   externalId: string
-  /** The comments under it when heard, where the search says; null for a mention or a comment. */
+  /** The comments under it when heard, where the search says; null for a comment. */
   comments: number | null
   /** The name or phrase of the sponsor's profile a search found it by (a competitor someone names, what people call what the sponsor does); absent when none did. */
   names?: string
@@ -250,9 +248,8 @@ export type HeardIntent = (typeof HEARD_INTENTS)[number]
  * The classifier's read of a heard post (docs/plan.md, slice 3; ADR 0007).
  * On a found thread, `relevant` says whether its author, or the people
  * reading it, has the problem the sponsor solves now: asking for a tool,
- * weighing one, stuck with a competitor. On a comment or a mention,
- * someone spoke to the account, so it says whether the post
- * is about the niche at all. Then what its author wants, whether the account
+ * weighing one, stuck with a competitor. On a comment, someone spoke to
+ * the account, so it says whether the post is about the niche at all. Then what its author wants, whether the account
  * has something worth saying back, how likely the author is to need the
  * sponsor (0 to 1) and how sure the classifier is (0 to 1), with its reason
  * in a few words.
@@ -269,8 +266,8 @@ export interface HeardFit {
 /**
  * The least the classifier scores a found thread for it to be kept: a draft
  * costs the operator's attention and a place in the day's budget, so a loose
- * fit gets none. What is said to the account (a comment, a mention) is
- * answered whatever it scores.
+ * fit gets none. What is said to the account (a comment) is answered
+ * whatever it scores.
  */
 export const REPLY_FIT_MIN = 0.6
 

@@ -3,7 +3,6 @@ import {
   replyRuleCovers,
   type AccountProposal,
   type ReplyOrigin,
-  type ReplyThread,
   fitSponsorProfile,
   type SponsorProfile,
 } from '@stepradar/shared'
@@ -52,10 +51,9 @@ export const mockLlm: LlmProvider = {
 }
 
 /** How a mock reply opens, by where its thread came from. */
-const REPLY_OPENINGS: Record<ReplyOrigin, (author: ReplyThread['author']) => string> = {
-  mention: (author) => (author === null ? 'Thanks for the mention!' : `Thanks for the mention, @${author.handle}!`),
-  comment: () => 'Good question.',
-  search: () => 'Been there.',
+const REPLY_OPENINGS: Record<ReplyOrigin, string> = {
+  comment: 'Good question.',
+  search: 'Been there.',
 }
 
 /** The tip the mock answers every thread with. */
@@ -75,8 +73,8 @@ function writesWeak(brief: ReplyBrief): boolean {
 /** A reply in the account's tone: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
 function replyTextFor(brief: ReplyBrief): string {
   if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
-    return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
-  return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${REPLY_TIP}`
+    return `${REPLY_OPENINGS[brief.origin]} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
+  return `${REPLY_OPENINGS[brief.origin]} ${REPLY_TIP}`
 }
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'the', 'for', 'of', 'in', 'on', 'to', 'with', 'how', 'your', 'small'])

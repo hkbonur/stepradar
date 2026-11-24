@@ -172,7 +172,7 @@ export async function judgeAndStore(
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
     .map(({ post, fit }) => ({ post, fit }))
   // Only a found thread the classifier dropped is remembered: one held back by unread rules or by the sweep's limit, a
-  // comment and a mention are read again next time.
+  // comment is read again next time.
   const dropped = judged.flatMap(({ post, fit }) => {
     const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
     return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason) : []
@@ -186,7 +186,7 @@ export async function judgeAndStore(
   return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.length, switchers }
 }
 
-/** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment or a mention, which is read again. */
+/** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment, which is read again. */
 function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
   const { origin, externalId, comments: _comments, names, ...thread } = post
   if (!foundByListener(origin)) return []
@@ -272,7 +272,7 @@ interface WritingContext {
   posted: string[]
   /**
    * The heard threads to write, at most REPLY_WRITES_PER_RUN: the ones the
-   * operator asked for (a dropped thread, or one asked for again) and the answers to comments and mentions first and
+   * operator asked for (a dropped thread, or one asked for again) and the answers to comments first and
    * outside the budget (shared `answersFirst`), then the others by rank (shared `draftRank`),
    * within what is left of today's reply budget. The rest wait for tomorrow's
    * budget, or go stale.

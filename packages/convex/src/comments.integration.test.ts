@@ -69,7 +69,7 @@ describe('the comment poll', () => {
 
     await poll(t, account)
     const comments = await t.run((ctx) => ctx.db.query('comments').collect())
-    expect(comments.map((row) => [row.externalId, row.inReplyTo ?? null, row.status]).sort()).toEqual([
+    expect(comments.map((row) => [row.externalId, row.inReplyTo, row.status]).sort()).toEqual([
       ['c-fresh', itemId, 'new'],
       ['c-old', itemId, 'let_go'],
     ])

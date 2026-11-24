@@ -100,12 +100,12 @@ export const droppedReadValidator = v.object({
   reason: v.string(),
 })
 
-/** A comment or a mention the comment poll heard (core/comments.ts `HeardComment`). */
+/** A comment the comment poll heard (core/comments.ts `HeardComment`). */
 export const heardCommentValidator = v.object({
   ...replyThreadFields,
   postedAt: v.number(),
   author: threadAuthorValidator,
-  origin: v.union(v.literal('comment'), v.literal('mention')),
+  origin: v.literal('comment'),
   externalId: v.string(),
   comments: v.union(v.number(), v.null()),
 })

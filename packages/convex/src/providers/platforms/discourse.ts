@@ -155,9 +155,8 @@ const RATE_LIMIT_WAIT_MAX_S = 60
  * by the topic and its number (shared `discourseItemId`); communities are
  * categories, whose rules are the forum's guidelines and the category's own
  * description. A search shows no views, so a found thread's reach is its
- * first post's likes; a posted item's reach is how many read it. Discourse
- * shows a visitor no one's mentions, so mentions are left out: answers under
- * the account's own items come with the comments. A forum hides the profile
+ * first post's likes; a posted item's reach is how many read it. Answers
+ * under the account's own items come with the comments. A forum hides the profile
  * of a user new to it from visitors, and a user can hide their own: that
  * account's posts are then read through the search, which lists them all
  * the same. The categories, the guidelines, a search and a found topic's
