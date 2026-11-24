@@ -104,7 +104,7 @@ function AskState(props: { ask: Reply['briefAsk']; asking: boolean; session: Ses
   return <ErrorLine>The brief failed: {props.ask.error}</ErrorLine>
 }
 
-/** The brief itself, in a `details` open by default, so a reader who knows the thread folds it away. */
+/** The brief itself, in a `details` open by default between mist rules, never a card around the variants' boxes; a reader who knows the thread folds it away. */
 function BriefDetails(props: {
   brief: DraftBrief
   headingId: string
@@ -116,8 +116,8 @@ function BriefDetails(props: {
   const { brief } = props
   const stale = briefStale(brief, props.draft)
   return (
-    <details open className="group rounded-xl border border-mist bg-paper">
-      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 rounded-xl px-4 py-3 outline-none select-none hover:bg-paper-tint focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden">
+    <details open className="group border-y border-mist py-2">
+      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 rounded-md py-1 outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden">
         <CaretRightIcon
           aria-hidden
           size={12}
@@ -131,7 +131,7 @@ function BriefDetails(props: {
           · {verdictLabel(brief.verdict, props.sponsorName)} · {relativeTime(brief.at)}
         </span>
       </summary>
-      <div className="flex flex-col gap-4 border-t border-mist px-4 py-4">
+      <div className="flex flex-col gap-4 pt-3 pb-2">
         <div className="flex flex-col gap-1">
           <p className="flex items-center gap-2 text-[0.9375rem] font-semibold">
             <span aria-hidden className={cn('size-2 shrink-0 rounded-full', VERDICT_TINT[brief.verdict])} />
