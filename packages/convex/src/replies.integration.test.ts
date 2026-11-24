@@ -378,8 +378,8 @@ describe('engagement on Reddit', () => {
       const workspace = await ctx.db.get(account.workspaceId)
       if (!workspace) throw new Error('no workspace')
       await ctx.db.patch(workspace._id, { sponsorProfile: { competitors: ['Tally'], searchTerms: ['client intake form'] } })
-      // Four replies posted this week name nobody, so the fixture's 40% dial has room for one that does.
-      for (let posted = 0; posted < 4; posted += 1) await insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000 })
+      // Nine replies posted this week name nobody, so the dial's tenth has room for one that does.
+      for (let posted = 0; posted < 9; posted += 1) await insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000 })
       await insertHeard(ctx, account, 'tally', HEARD_FIT.score, 'Just use Tally for the intake form.')
       await insertHeard(ctx, account, 'term', HEARD_FIT.score, 'Which client intake form do you send?')
       await insertHeard(ctx, account, 'unnamed')
@@ -405,8 +405,8 @@ describe('engagement on Reddit', () => {
     const t = setup()
     const account = await onReddit(t)
     await setBudget(t, account, 20)
-    // Four replies posted this week name nobody, at the fixture's 40% dial.
-    for (let posted = 0; posted < 4; posted += 1) {
+    // Nine replies posted this week name nobody, and the dial allows a tenth.
+    for (let posted = 0; posted < 9; posted += 1) {
       await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: Date.now() - 3_600_000 }))
     }
     const write = mockLlm.writeReply.bind(mockLlm)
@@ -419,15 +419,15 @@ describe('engagement on Reddit', () => {
       await t.action(internal.internal.replies.writeReplies, { accountId: account._id })
     }
 
-    // Each draft counts as posted the moment it is written, naming the sponsor or not: 1 of 5, 2 of 6, not 3 of 7, then 3 of 8.
+    // Each draft counts as posted the moment it is written, naming the sponsor or not: 1 of 10, then not 2 of 11, 12 or 13.
     await writeHeard(4)
     expect((await view(t, account)).waiting).toHaveLength(4)
-    expect(await naming()).toHaveLength(3)
-    // The next run counts the four drafts that wait: not 4 of 9, then 4 of 10.
-    await writeHeard(2)
-    expect(await naming()).toHaveLength(4)
-    // Then the dial is full: 5 of 11 would pass it.
+    expect(await naming()).toHaveLength(1)
+    // The next run counts the four drafts that wait: not 2 of 14 to 19.
+    await writeHeard(6)
+    expect(await naming()).toHaveLength(1)
+    // Then the dial has room again: 2 of 20.
     await writeHeard(1)
-    expect(await naming()).toHaveLength(4)
+    expect(await naming()).toHaveLength(2)
   })
 })

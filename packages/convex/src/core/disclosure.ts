@@ -1,4 +1,4 @@
-import { SELF_PROMOTION_LABELS, communityLabel, namesSponsor, type Platform, type SelfPromotion } from '@stepradar/shared'
+import { SELF_PROMOTION_LABELS, SPONSOR_DIAL, communityLabel, namesSponsor, type Platform, type SelfPromotion } from '@stepradar/shared'
 
 /**
  * The ground rules (docs/plan.md) a reply draft is checked against before it
@@ -6,7 +6,7 @@ import { SELF_PROMOTION_LABELS, communityLabel, namesSponsor, type Platform, typ
  * the problems named, then passed on with the reason. The code checks what
  * it can see: 1, a draft naming the sponsor says the affiliation line as
  * written; 3, never the sponsor in a community whose rules forbid
- * self-promotion; 4, the sponsor dial caps the share of the week's posted
+ * self-promotion; 4, the sponsor dial (shared `SPONSOR_DIAL`) caps the share of the week's posted
  * replies that name it. Rule 6, a full reply within the platform's length,
  * is shared `replyProblems`'s. Rule 2 (no borrowed experience) is about what
  * a draft means, so the writer's prompt carries it.
@@ -27,7 +27,6 @@ export interface DisclosureContext {
    * written, since the operator may post it.
    */
   week: { posted: number; named: number }
-  sponsorDial: number
   /** The operator asked for this reply: the dial leaves it to them, the other rules hold. */
   operatorAsked: boolean
   /** The thread names the sponsor, so its author asked about it: the dial leaves that answer alone too (ADR 0007). */
@@ -51,7 +50,7 @@ function dialSetAside(context: DisclosureContext): boolean {
 
 /** One more reply naming the sponsor keeps the week's share within the dial. */
 function dialHasRoom(context: DisclosureContext): boolean {
-  return (context.week.named + 1) / (context.week.posted + 1) <= context.sponsorDial
+  return (context.week.named + 1) / (context.week.posted + 1) <= SPONSOR_DIAL
 }
 
 /** What in a draft breaks the ground rules, in the words the writer is asked again with and the operator reads. */
@@ -63,7 +62,7 @@ export function disclosureProblems(text: string, context: DisclosureContext): st
     problems.push(`Leave ${context.sponsorName} out: ${where} says ${SELF_PROMOTION_LABELS.forbidden.toLowerCase()}.`)
   } else if (!dialSetAside(context) && !dialHasRoom(context)) {
     problems.push(
-      `Leave ${context.sponsorName} out: ${context.week.named} of the ${context.week.posted} replies this week, posted or waiting for you, named it, and the dial allows ${Math.round(context.sponsorDial * 100)}%.`
+      `Leave ${context.sponsorName} out: ${context.week.named} of the ${context.week.posted} replies this week, posted or waiting for you, named it, and the dial allows ${Math.round(SPONSOR_DIAL * 100)}%.`
     )
   }
   return problems

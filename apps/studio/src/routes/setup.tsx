@@ -8,6 +8,7 @@ import { ProductFields, ProfileFields, emptyProduct, productFields, type Product
 import { SetupSteps } from '@/components/setup-steps'
 import { Button, ErrorLine, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
+import { browserTimezone } from '@/lib/format'
 import { platformsInWords } from '@/lib/platforms'
 
 export const Route = createFileRoute('/setup')({ component: SetupPage })
@@ -65,7 +66,7 @@ function SetupPage() {
     setSaving(true)
     setError(null)
     try {
-      await create(fields)
+      await create({ ...fields, timezone: browserTimezone() })
       await navigate({ to: '/setup/accounts', search: { first: true }, replace: true })
     } catch (caught) {
       setError(errorMessage(caught))
@@ -82,7 +83,7 @@ function SetupPage() {
       <SetupSteps current={step} />
       {step === 'product' && (
         <form className="card space-y-5" onSubmit={toProfile} noValidate>
-          <StepHeading lead="The accounts build an audience around what it solves and mention it now and then, in their own words.">
+          <StepHeading lead="The accounts help the people who have the problem it solves, and mention it now and then, in their own words.">
             What do your accounts promote?
           </StepHeading>
           <ProductFields value={draft} onChange={patch} invalid={productShown.map((problem) => problem.field)} />
@@ -135,7 +136,7 @@ function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.
             ['What to search for', 'The competitors and search terms threads are found by, proposed from your website.'],
             [
               'Your accounts',
-              `One to five of your own accounts on ${platformsInWords('conjunction')}, each with a niche and an audience you pick.`,
+              `One to five of your own accounts on ${platformsInWords('conjunction')}, each with a niche and a tone proposed from your product.`,
             ],
           ].map(([title, line], index) => (
             <li key={title} className="flex items-baseline gap-4 py-3">

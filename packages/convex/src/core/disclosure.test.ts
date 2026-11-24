@@ -9,7 +9,6 @@ const CONTEXT: DisclosureContext = {
   affiliationLine: LINE,
   community: { name: 'n8n', selfPromotion: 'allowed' },
   week: { posted: 19, named: 1 },
-  sponsorDial: 0.1,
   operatorAsked: false,
   threadNamesSponsor: false,
 }

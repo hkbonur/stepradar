@@ -7,7 +7,7 @@
  */
 export const WRITING_RULES: readonly string[] = [
   'Write like a person in the thread, not a model. Make the point in the first sentence.',
-  'Never claim something happened to you, or a habit, setup, number, client or result of yours ("I got paged", "I always add", "in my setup"), unless your account bible or memory states it. Say what to do ("add a Code node"), not what you do.',
+  'Never claim something happened to you, or a habit, setup, number, client or result of yours ("I got paged", "I always add", "in my setup"), unless your tone or memory states it. Say what to do ("add a Code node"), not what you do.',
   'Keep most sentences under 25 words and vary their length. Split a sentence that chains three clauses or more, and put a list of more than two items in its own sentence.',
   'No "not X but Y", "not just X, Y" or "it\'s not X, it\'s Y": say what is true directly.',
   'No openers that announce the point ("Here\'s the thing", "Let\'s dive in", "Honestly?", "Real talk", "This post covers") and no closing line that repeats it.',

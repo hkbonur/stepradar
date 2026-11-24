@@ -3,6 +3,7 @@ import type { FunctionReturnType } from 'convex/server'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import {
   SETUP_ACCOUNTS_MAX,
+  SPONSOR_DIAL,
   PLATFORMS,
   PLATFORM_HANDLES,
   REPLIES_PER_DAY_DEFAULT,
@@ -17,6 +18,7 @@ import {
   type Forum,
   type Platform,
   type PlatformPlace,
+  accountInWords,
   handleOf,
   PLATFORM_KIND_LABELS,
 } from '@stepradar/shared'
@@ -25,7 +27,7 @@ import { useAction, useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { z } from 'zod'
 import { AccountMark, AccountName } from '@/components/account-mark'
-import { NICHE_HINT, repliesPerDayHint } from '@/components/account-profile'
+import { NICHE_HINT, TONE_HINT, repliesPerDayHint } from '@/components/account-profile'
 import { SetupSteps } from '@/components/setup-steps'
 import { Button, ErrorLine, Field, Input, LinkButton, PageHeader, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
@@ -158,19 +160,14 @@ function CountStep(props: { steps: React.ReactNode; firstRun: boolean; sponsorNa
   )
 }
 
-/** An account as the operator builds it: the niche and audience, then the proposal they edit, then how often it replies. */
+/** An account as the operator builds it: its place and handle, then the proposal they edit, then how often it replies. */
 interface Draft {
-  niche: string
-  audience: string
-  name: string
   handle: string
+  niche: string
   tone: string
-  bio: string
-  bible: string
   affiliationLine: string
   platform: Platform
   repliesPerDay: number
-  sponsorDial: number
   /** On a forum, its address as the operator typed it, and the forum the setup found there when it last proposed. */
   forumAddress: string
   forum: Forum | null
@@ -191,17 +188,12 @@ function AccountStep(props: {
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [draft, setDraft] = React.useState<Draft>(() => ({
-    niche: '',
-    audience: '',
-    name: '',
     handle: '',
+    niche: '',
     tone: '',
-    bio: '',
-    bible: '',
     affiliationLine: '',
     platform: 'reddit',
     repliesPerDay: REPLIES_PER_DAY_DEFAULT,
-    sponsorDial: 0.3,
     forumAddress: '',
     forum: null,
   }))
@@ -212,16 +204,14 @@ function AccountStep(props: {
   const identityAt = (at: PlatformPlace): AccountIdentity => ({
     ...at,
     handle: bareHandle(draft.handle, platform),
-    name: draft.name.trim(),
-    niche: draft.niche,
-    audience: draft.audience,
   })
   const proposal = (): AccountProposal => ({
+    niche: draft.niche,
     tone: draft.tone,
-    bio: draft.bio,
-    bible: draft.bible,
     affiliationLine: draft.affiliationLine,
   })
+  // The account as the operator reads it in the steps after the first: its handle as its platform writes it.
+  const handle = handleOf({ platform, handle: bareHandle(draft.handle, platform) })
   const problems = proposalProblems(proposal(), props.sponsorName)
   const askForProposal = async () => {
     setBusy(true)
@@ -255,8 +245,6 @@ function AccountStep(props: {
         ...identityAt(place),
         ...proposal(),
         repliesPerDay: draft.repliesPerDay,
-        sponsorDial: draft.sponsorDial,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       })
       props.onCreated(accountId)
     } catch (caught) {
@@ -293,9 +281,9 @@ function AccountStep(props: {
             void askForProposal()
           }}
         >
-          <StepHeading>Which of your accounts is it, and who is it for?</StepHeading>
+          <StepHeading>Which of your accounts is it?</StepHeading>
           <p className="text-ash">
-            The writer proposes a tone, a bio, a bible and an affiliation line from these. You edit all of it next.
+            The writer proposes its niche, its tone and its affiliation line from {props.sponsorName}. You edit all of it next.
           </p>
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-xs font-medium text-graphite">Platform</legend>
@@ -324,29 +312,8 @@ function AccountStep(props: {
               <Input value={draft.forumAddress} onChange={(event) => patch({ forumAddress: event.target.value })} required />
             </Field>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Handle" hint={PLATFORM_HANDLES[platform].hint}>
-              <Input value={draft.handle} onChange={(event) => patch({ handle: event.target.value })} required />
-            </Field>
-            <Field label="Name" hint="How the account is named in Stepradar.">
-              <Input value={draft.name} onChange={(event) => patch({ name: event.target.value })} required />
-            </Field>
-          </div>
-          <Field label="Niche" hint={NICHE_HINT}>
-            <Input
-              value={draft.niche}
-              onChange={(event) => patch({ niche: event.target.value })}
-              placeholder="Notion setups for freelancers"
-              required
-            />
-          </Field>
-          <Field label="Audience" hint="Who reads it, in a few words.">
-            <Input
-              value={draft.audience}
-              onChange={(event) => patch({ audience: event.target.value })}
-              placeholder="freelance designers who juggle five clients"
-              required
-            />
+          <Field label="Handle" hint={PLATFORM_HANDLES[platform].hint}>
+            <Input value={draft.handle} onChange={(event) => patch({ handle: event.target.value })} required />
           </Field>
           <StepError message={error} />
           <Button type="submit" variant="primary" busy={busy}>
@@ -363,24 +330,15 @@ function AccountStep(props: {
             if (problems.length === 0) setPart('replies')
           }}
         >
-          <StepHeading>How {draft.name.trim()} sounds</StepHeading>
-          <p className="text-ash">
-            The writer's proposal for {draft.audience.trim()}. Change anything; every reply reads the tone and the bible.
-          </p>
+          <StepHeading>What {handle} talks about, and how it sounds</StepHeading>
+          <p className="text-ash">The writer's proposal. Change anything; every reply reads the niche and the tone.</p>
           {place?.platform === 'forum' && <ForumRead forum={place.forum} />}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tone" className="sm:col-span-2">
-              <Input value={draft.tone} onChange={(event) => patch({ tone: event.target.value })} />
+            <Field label="Niche" hint={NICHE_HINT} className="sm:col-span-2">
+              <Input value={draft.niche} onChange={(event) => patch({ niche: event.target.value })} />
             </Field>
-            <Field label="Bio" hint="One sentence for its profile, which you put there yourself." className="sm:col-span-2">
-              <Input value={draft.bio} onChange={(event) => patch({ bio: event.target.value })} />
-            </Field>
-            <Field
-              label="Account bible"
-              hint="Who it is and how it speaks. What it must never say goes in a rule."
-              className="sm:col-span-2"
-            >
-              <Textarea value={draft.bible} onChange={(event) => patch({ bible: event.target.value })} rows={4} />
+            <Field label="Tone" hint={TONE_HINT} className="sm:col-span-2">
+              <Textarea value={draft.tone} onChange={(event) => patch({ tone: event.target.value })} rows={4} />
             </Field>
             <Field
               label="Affiliation line"
@@ -414,10 +372,11 @@ function AccountStep(props: {
             void createAccount()
           }}
         >
-          <StepHeading>How often {draft.name.trim()} replies</StepHeading>
+          <StepHeading>How often {handle} replies</StepHeading>
           <p className="text-ash">
-            How many reply drafts the writer prepares a day on {place === null ? PLATFORM_KIND_LABELS[platform] : placeLabel(place)}, and
-            how often {props.sponsorName} comes up. The listener looks for threads where someone may need your product. You post each draft
+            How many reply drafts the writer prepares a day on {place === null ? PLATFORM_KIND_LABELS[platform] : placeLabel(place)}. The
+            listener looks for threads where someone may need {props.sponsorName}, and at most{' '}
+            <span className="tabular">{Math.round(SPONSOR_DIAL * 100)}%</span> of the week's replies name it unasked. You post each draft
             yourself.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -434,19 +393,6 @@ function AccountStep(props: {
                   const next = event.target.valueAsNumber
                   if (!Number.isNaN(next)) patch({ repliesPerDay: next })
                 }}
-              />
-            </Field>
-            <Field
-              label="Sponsor dial"
-              hint={`At 0.3, at most about 3 in 10 of the week's replies name ${props.sponsorName} where nobody asked about it.`}
-            >
-              <Input
-                type="number"
-                min={0}
-                max={1}
-                step={0.1}
-                value={draft.sponsorDial}
-                onChange={(event) => patch({ sponsorDial: Number(event.target.value) })}
               />
             </Field>
           </div>
@@ -497,18 +443,17 @@ function DoneStep(props: { created: Id<'accounts'>[]; roster: Roster }) {
     <div className="max-w-2xl">
       <PageHeader title={only === undefined ? 'Accounts ready' : 'Account created'} />
       <div className="card space-y-4">
-        <StepHeading>{only === undefined ? 'Your accounts are set up.' : `${only.name} is set up.`}</StepHeading>
+        <StepHeading>{only === undefined ? 'Your accounts are set up.' : `${accountInWords(only)} is set up.`}</StepHeading>
         <p className="text-ash">
           The listener looks for threads every hour, and the writer drafts a reply to each one worth answering. Each draft waits for you on
           Today: post it yourself, then mark it posted.
         </p>
-        <p className="text-ash">Today also lists the steps only you can take, such as putting each bio on its profile.</p>
+        <p className="text-ash">Today also lists the steps only you can take.</p>
         <ul className="divide-y divide-mist rounded-lg border border-mist">
           {built.map((account) => (
             <li key={account._id} className="flex items-center gap-3 px-3 py-2">
               <AccountMark platform={account.platform} size={32} state="idle" />
               <AccountName account={account} className="font-medium" />
-              <span className="font-mono text-xs text-ash">{handleOf(account)}</span>
               <LinkButton to="/accounts/$accountId" params={{ accountId: account._id }} variant="ghost" className="ml-auto">
                 Open
               </LinkButton>

@@ -70,13 +70,3 @@ function forumProfileLink(forum: Forum, handle: string): string | null {
 export function profileLink(place: PlatformPlace, handle: string): string | null {
   return place.platform === 'forum' ? forumProfileLink(place.forum, handle) : `https://www.reddit.com/user/${encodeURIComponent(handle)}`
 }
-
-/** On Discourse the profile's "About me" is a preference; other software's page is not known. */
-function forumProfileEditLink(forum: Forum, handle: string): string | null {
-  return forum.software === 'discourse' ? `${forum.origin}/u/${encodeURIComponent(handle)}/preferences/profile` : null
-}
-
-/** Where the operator edits the account's profile, where its bio goes; null where Stepradar does not know the page. */
-export function profileEditLink(place: PlatformPlace, handle: string): string | null {
-  return place.platform === 'forum' ? forumProfileEditLink(place.forum, handle) : 'https://www.reddit.com/settings/profile'
-}

@@ -12,7 +12,7 @@ export function classifierProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutatio
   return providersMode() === 'real' ? claudeClassifier(sessionModel(ctx)) : mockClassifier
 }
 
-/** What the classifier reads the account's posts against: its platform, niche, audience and its workspace's sponsor. */
+/** What the classifier reads the account's posts against: its platform, its niche and its workspace's sponsor. */
 export function classifyBriefOf(
   account: Doc<'accounts'>,
   workspace: Doc<'workspaces'>,
@@ -23,7 +23,6 @@ export function classifyBriefOf(
     platform: account.platform,
     placeName: placeLabel(placeOf(account)),
     niche: account.niche,
-    audience: account.audience,
     sponsorName: workspace.sponsorName,
     sponsorPitch: workspace.sponsorPitch,
     competitors: workspace.sponsorProfile.competitors,

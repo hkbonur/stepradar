@@ -24,8 +24,8 @@ import { forumAt } from '../providers/platforms'
 /**
  * The setup's account step: the flow that adds the operator's own accounts on the first run
  * and one at a time after it. The operator names the account; the writer
- * proposes how it sounds from its niche and audience; the operator edits it
- * in place and sets its reply budget and sponsor dial.
+ * proposes its niche, its tone and its affiliation line from the product;
+ * the operator edits them in place and sets its reply budget.
  */
 
 /** The product a proposal names and the roster so far. The first-run setup made the workspace before any account. */
@@ -59,7 +59,7 @@ export const proposalContext = internalQuery({
     return {
       sponsorName,
       sponsorPitch,
-      roster: accounts.map((account) => ({ ...placeOf(account), name: account.name, handle: account.handle, niche: account.niche })),
+      roster: accounts.map((account) => ({ ...placeOf(account), handle: account.handle, niche: account.niche })),
     }
   },
 })
@@ -69,9 +69,6 @@ const identityFields = {
   platform: platformValidator,
   forum: v.optional(forumValidator),
   handle: v.string(),
-  name: v.string(),
-  niche: v.string(),
-  audience: v.string(),
 }
 
 const identityValidator = v.object(identityFields)
@@ -83,7 +80,7 @@ function identityOf(args: Infer<typeof identityValidator>): AccountIdentity {
     const address = forumAddress(args.forum.origin)
     if (address.kind === 'invalid' || address.origin !== args.forum.origin) throw refusal(`${args.forum.origin} is no forum's address.`)
   }
-  return { ...placeOf(args), handle: args.handle, name: args.name, niche: args.niche, audience: args.audience }
+  return { ...placeOf(args), handle: args.handle }
 }
 
 /**
@@ -116,9 +113,7 @@ export const propose = action({
     return llmProvider(ctx).proposeAccount({
       platform: identity.platform,
       placeName: placeLabel(identity),
-      name: args.name.trim(),
-      niche: args.niche.trim(),
-      audience: args.audience.trim(),
+      handle: identity.handle,
       ...context,
     })
   },
@@ -128,28 +123,20 @@ export const propose = action({
 export const create = mutation({
   args: {
     ...identityFields,
+    niche: v.string(),
     tone: v.string(),
-    bio: v.string(),
-    bible: v.string(),
     affiliationLine: v.string(),
-    sponsorDial: v.number(),
     repliesPerDay: v.number(),
-    timezone: v.string(),
   },
   handler: async (ctx, args): Promise<Id<'accounts'>> => {
     const workspace = await requireWorkspace(ctx)
     // A taken handle is refused where every account is created (core/accounts.ts `createAccount`).
     const problems = [...identityProblems(identityOf(args)), ...proposalProblems(args, workspace.sponsorName)]
     if (problems.length > 0) throw refusal(problems.join(' '))
-    if (!(args.sponsorDial >= 0 && args.sponsorDial <= 1)) throw refusal('The sponsor dial is between 0 and 1.')
     const account = await createAccount(ctx, workspace, {
       ...args,
-      name: args.name.trim(),
       niche: args.niche.trim(),
-      audience: args.audience.trim(),
       tone: args.tone.trim(),
-      bio: args.bio.trim(),
-      bible: args.bible.trim(),
       affiliationLine: args.affiliationLine.trim(),
     })
     return account._id

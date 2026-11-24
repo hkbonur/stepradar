@@ -2,9 +2,8 @@ import { api } from '@stepradar/convex/_generated/api'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import { AccountMark, accountState, AccountName } from '@/components/account-mark'
-import { Card, Empty, LinkButton, Mono, PageHeader, Pill, Skeleton } from '@/components/ui'
+import { Card, Empty, LinkButton, PageHeader, Pill, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
-import { handleOf } from '@stepradar/shared'
 import { platformsInWords } from '@/lib/platforms'
 
 export const Route = createFileRoute('/accounts/')({ component: AccountsPage })
@@ -40,13 +39,11 @@ function AccountsPage() {
                       </Link>
                       {/* The mark's dot is hidden from screen readers; this says it in words. */}
                       {accountState(account) === 'working' && <span className="sr-only">working</span>}
-                      <Mono className="text-ash">{handleOf(account)}</Mono>
                       {account.paused && <Pill tint="alert-amber">Paused</Pill>}
                     </div>
                     <p className="mt-0.5 line-clamp-1 text-ash">{account.niche}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ash">
                       <span className="tabular">{repliesShort(account.repliesPerDay)}</span>
-                      <span className="tabular">sponsor {Math.round(account.sponsorDial * 100)}%</span>
                     </div>
                   </div>
                 </div>

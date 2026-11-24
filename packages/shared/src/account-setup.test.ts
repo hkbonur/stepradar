@@ -6,15 +6,11 @@ const N8N = { origin: 'https://community.n8n.io', name: 'n8n Community', softwar
 const IDENTITY = {
   platform: 'reddit' as const,
   handle: 'nora_notes',
-  name: 'Nora',
-  niche: 'Notion for freelancers',
-  audience: 'freelance designers',
 }
 
 const PROPOSAL = {
-  tone: 'warm and direct',
-  bio: 'One Notion setup a day.',
-  bible: 'Nora shows before she tells.',
+  niche: 'Notion for freelancers, for freelance designers',
+  tone: 'Warm and direct. Nora shows before she tells.',
   affiliationLine: "I'm building Formstep, so take this with salt.",
 }
 
@@ -43,10 +39,6 @@ describe('identityProblems', () => {
     expect(takenHandleProblem(forumAccount, [{ ...n8n, handle: 'nora notes' }])).toBe('The n8n Community handle Nora Notes is taken.')
     expect(identityProblems({ ...forumAccount, handle: '@nora' })).toEqual(['Forum handles are 2 to 60 characters, with no @ or slash.'])
   })
-
-  it('asks for the name, the niche and the audience', () => {
-    expect(identityProblems({ ...IDENTITY, name: ' ', niche: '', audience: '' })).toHaveLength(3)
-  })
 })
 
 describe('proposalProblems', () => {
@@ -55,6 +47,6 @@ describe('proposalProblems', () => {
   })
 
   it('asks for every empty field', () => {
-    expect(proposalProblems({ tone: '', bio: '', bible: '', affiliationLine: 'I build it.' }, 'Formstep')).toHaveLength(4)
+    expect(proposalProblems({ niche: ' ', tone: '', affiliationLine: 'I build it.' }, 'Formstep')).toHaveLength(3)
   })
 })

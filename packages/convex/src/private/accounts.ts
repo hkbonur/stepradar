@@ -4,9 +4,8 @@ import { mutation, query } from '../_generated/server'
 import { assertRepliesPerDay } from '../core/budget'
 import { jobRowOf, listeningOf, workingAccountIds } from '../core/jobs'
 import { replySummary } from '../core/replies'
-import { assertAffiliation, createAccount, deleteAccountPage } from '../core/accounts'
-import { requireWorkspace, workspaceOf } from '../core/workspace'
-import { platformValidator } from '../lib/validators'
+import { assertAffiliation, deleteAccountPage } from '../core/accounts'
+import { workspaceOf } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { waitingCount, waitingOn } from '../core/waiting'
 import { capabilitiesOf, platformReader } from '../providers/platforms'
@@ -15,21 +14,12 @@ import { LISTENS_IN_MAX, placeOf, subredditName } from '@stepradar/shared'
 
 /** What an account's settings change: everything but its handle and its platform, which name it and stay as it was made. */
 const settingsFields = {
-  name: v.string(),
   niche: v.string(),
-  audience: v.optional(v.string()),
   tone: v.string(),
-  bio: v.string(),
-  bible: v.string(),
   affiliationLine: v.string(),
-  sponsorDial: v.number(),
   // The daily reply budget (core/budget.ts checks its range).
   repliesPerDay: v.number(),
-  timezone: v.string(),
 }
-
-/** An account as it is made: its settings, its handle and its platform. */
-const accountFields = { ...settingsFields, handle: v.string(), platform: platformValidator }
 
 export const list = query({
   args: {},
@@ -88,11 +78,6 @@ export const get = query({
       reads: capabilitiesOf(platformReader(placeOf(account))),
     }
   },
-})
-
-export const create = mutation({
-  args: accountFields,
-  handler: async (ctx, args) => (await createAccount(ctx, await requireWorkspace(ctx), args))._id,
 })
 
 /** Save the settings. */

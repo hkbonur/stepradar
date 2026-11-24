@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
-import { type MemoryKind, SELF_PROMOTION_LABELS, communityLabel, accountTitle } from '@stepradar/shared'
+import { type MemoryKind, SELF_PROMOTION_LABELS, communityLabel, accountInWords } from '@stepradar/shared'
 import { CaretRightIcon } from '@phosphor-icons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
@@ -48,7 +48,9 @@ function AccountPage() {
                 run(
                   'pause',
                   () => setPaused({ accountId, paused: !account.paused }),
-                  account.paused ? `${account.name} is working again.` : `${account.name} is paused: nothing runs until you resume.`
+                  account.paused
+                    ? `${accountInWords(account)} is working again.`
+                    : `${accountInWords(account)} is paused: nothing runs until you resume.`
                 )
               }
             >
@@ -63,7 +65,7 @@ function AccountPage() {
       {data !== undefined && (
         <>
           {settings && <AccountSettings account={data.account} onDone={() => setSettings(false)} />}
-          {settings && <DeleteAccount accountId={accountId} title={accountTitle(data.account)} />}
+          {settings && <DeleteAccount accountId={accountId} title={accountInWords(data.account)} />}
           <Overview data={data} />
         </>
       )}
@@ -238,9 +240,8 @@ function MemoryLine(props: { accountId: Id<'accounts'> }) {
   const memory = useQuery(api.private.memory.list, { accountId: props.accountId })
   if (memory === undefined) return <Skeleton className="ml-auto h-3 w-32" />
   if (memory === null) return null
-  const active = memory.filter((entry) => entry.status === 'active')
   const count = (kind: MemoryKind, one: string, other: string) => {
-    const n = active.filter((entry) => entry.kind === kind).length
+    const n = memory.filter((entry) => entry.kind === kind).length
     return n === 0 ? [] : [`${n} ${plural(n, one, other)}`]
   }
   const counts = [...count('rule', 'rule', 'rules'), ...count('fact', 'fact', 'facts')]
@@ -258,7 +259,7 @@ function WaitsOnYou(props: { account: Doc<'accounts'>; waiting: AccountData['wai
   if (count === 0) {
     return (
       <Alert tone="success" title="Nothing waits on you">
-        {props.account.name} is working on its own.
+        {accountInWords(props.account)} is working on its own.
       </Alert>
     )
   }

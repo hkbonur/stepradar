@@ -1,4 +1,5 @@
 import {
+  handleOf,
   namesSponsor,
   replyRuleCovers,
   type AccountProposal,
@@ -103,22 +104,20 @@ function profileFor(brief: ProfileBrief): SponsorProfile {
 }
 
 /**
- * A mock proposal, deterministic from the niche: the niche's first real word
- * is the topic, and the bio and bible are templates around the
- * topic, the audience and the account's name.
+ * A mock proposal, deterministic from the pitch: the pitch's first telling
+ * word is the topic, and the niche and the tone are templates around the
+ * topic, the place and the account's handle.
  */
 function proposalFor(brief: ProposalBrief): AccountProposal {
-  const words = brief.niche.split(/[^A-Za-z0-9]+/).filter((word) => word.length > 0)
-  const topicWord = words.find((word) => !SMALL_WORDS.has(word.toLowerCase())) ?? words[0] ?? 'Craft'
-  const topic = titleCase(topicWord)
+  const topicWord = brief.sponsorPitch.split(/[^A-Za-z0-9]+/).find((word) => word.length >= 5 && !SMALL_WORDS.has(word.toLowerCase()))
+  const topic = titleCase((topicWord ?? 'craft').toLowerCase())
   return {
-    tone: 'plain, friendly, specific',
-    bio: `${topic} for ${brief.audience}, one short answer at a time.`,
-    affiliationLine: `I'm building ${brief.sponsorName}, so take this with salt.`,
-    bible: [
-      `${brief.name} talks to ${brief.audience} as "you" and shows the fix before explaining it.`,
+    niche: `${topic} questions, for the people who ask them on ${brief.placeName}`,
+    tone: [
+      `Plain, friendly, specific. ${handleOf(brief)} talks to readers as "you" and shows the fix before explaining it.`,
       'Short sentences. One idea per reply. Admits when a tool is the wrong choice.',
       `Never says "game changer" or "insane". Mentions ${brief.sponsorName} only in its own words, never as an ad read.`,
     ].join(' '),
+    affiliationLine: `I'm building ${brief.sponsorName}, so take this with salt.`,
   }
 }

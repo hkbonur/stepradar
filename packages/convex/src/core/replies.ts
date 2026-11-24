@@ -140,9 +140,10 @@ const REPLY_SEARCH_PER_SWEEP = 3
 /** How many heard posts one write_replies job writes. */
 export const REPLY_WRITES_PER_RUN = 10
 
-/** Replies the writer drafted since the account's local midnight, passed-on posts aside: what the budget counts. */
+/** Replies the writer drafted since midnight on the operator's computer (the workspace's timezone), passed-on posts aside: what the budget counts. */
 export async function repliesDraftedToday(ctx: Reader, account: Doc<'accounts'>, now: number): Promise<number> {
-  const midnight = instantAt(dayKey(now, account.timezone), 0, account.timezone)
+  const { timezone } = await workspaceOf(ctx, account)
+  const midnight = instantAt(dayKey(now, timezone), 0, timezone)
   const rows = await ctx.db
     .query('replies')
     .withIndex('by_account_written', (q) => q.eq('accountId', account._id).gte('writtenAt', midnight))

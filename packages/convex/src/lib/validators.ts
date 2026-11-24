@@ -5,7 +5,6 @@ import {
   JOB_KIND_LIST,
   JOB_STATUSES,
   MEMORY_KINDS,
-  MEMORY_STATUSES,
   PLATFORMS,
   FORUM_SOFTWARE,
   HEARD_INTENTS,
@@ -42,7 +41,6 @@ export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
 export const checklistStatusValidator = literals(CHECKLIST_STATUSES)
 export const memoryKindValidator = literals(MEMORY_KINDS)
-export const memoryStatusValidator = literals(MEMORY_STATUSES)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
 /** Where a found thread came from (shared `FoundOrigin`). */
 export const foundOriginValidator = v.literal('search')

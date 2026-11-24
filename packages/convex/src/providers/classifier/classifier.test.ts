@@ -8,8 +8,7 @@ import type { ClassifyBrief } from './types'
 const BRIEF: ClassifyBrief = {
   platform: 'reddit',
   placeName: 'Reddit',
-  niche: 'n8n automations',
-  audience: 'ops leads',
+  niche: 'n8n automations, for ops leads',
   sponsorName: 'Formstep',
   sponsorPitch: 'Forms that workflows send to one customer.',
   competitors: [],

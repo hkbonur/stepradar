@@ -5,8 +5,8 @@ export interface ClassifyBrief {
   platform: Platform
   /** Where the account takes part: the platform's name, or a forum's (shared `placeLabel`). */
   placeName: string
+  /** What the account talks about and who it talks to. */
   niche: string
-  audience: string | undefined
   sponsorName: string
   sponsorPitch: string
   /** The products people compare the sponsor with, and what people call what it does (the sponsor's profile). */

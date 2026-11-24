@@ -1,4 +1,4 @@
-import { accountTitle, placeOf, searchFreshMs } from '@stepradar/shared'
+import { accountInWords, placeOf, searchFreshMs } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -49,12 +49,12 @@ export async function startSweep(
   account: Doc<'accounts'>,
   now: number
 ): Promise<{ kind: 'started' } | { kind: 'cannot'; why: string }> {
-  if (!listens(account)) return { kind: 'cannot', why: `${accountTitle(account)} answers nobody: give it a reply budget above 0 first.` }
+  if (!listens(account)) return { kind: 'cannot', why: `${accountInWords(account)} answers nobody: give it a reply budget above 0 first.` }
   if (readsThroughExtension(account)) {
     if ((await askToListen(ctx, account, now)) > 0) return { kind: 'started' }
     return {
       kind: 'cannot',
-      why: `Add the subreddits ${accountTitle(account)} listens in first: Stepradar reads them through its extension.`,
+      why: `Add the subreddits ${accountInWords(account)} listens in first: Stepradar reads them through its extension.`,
     }
   }
   if (!platformReader(placeOf(account)).search) return { kind: 'cannot', why: cannotRead(placeOf(account), 'search') }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Forum } from './forums'
-import { parsePostedLink, profileEditLink } from './platform-links'
+import { parsePostedLink } from './platform-links'
 
 const N8N: Forum = { origin: 'https://community.n8n.io', name: 'n8n Community', software: 'discourse' }
 const ZAPIER: Forum = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' }
@@ -55,15 +55,5 @@ describe('parsePostedLink', () => {
       kind: 'invalid',
       problem: 'That is no link to your item on Reddit.',
     })
-  })
-})
-
-describe('profileEditLink', () => {
-  it("opens where the operator edits the account's profile, and knows none on a forum Stepradar cannot read", () => {
-    expect(profileEditLink({ platform: 'reddit' }, 'ada')).toBe('https://www.reddit.com/settings/profile')
-    expect(profileEditLink({ platform: 'forum', forum: N8N }, 'Ada Lovelace')).toBe(
-      'https://community.n8n.io/u/Ada%20Lovelace/preferences/profile'
-    )
-    expect(profileEditLink({ platform: 'forum', forum: ZAPIER }, 'ada')).toBeNull()
   })
 })

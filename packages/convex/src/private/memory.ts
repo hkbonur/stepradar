@@ -1,7 +1,8 @@
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { mutation, query } from '../_generated/server'
-import { addMemory, memoryView, retireMemory } from '../core/memory'
+import { addMemory, memoryView } from '../core/memory'
+import { refusal } from '../lib/errors'
 import { memoryKindValidator } from '../lib/validators'
 
 /** What the account's page of rules and facts reads: every entry, newest first. */
@@ -10,7 +11,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const account = await ctx.db.get(args.accountId)
     if (!account) return null
-    return memoryView(ctx, account)
+    return memoryView(ctx, account._id)
   },
 })
 
@@ -24,10 +25,11 @@ export const add = mutation({
   },
 })
 
-/** Forget a rule or a fact. The entry stays on the page, retired. */
-export const retire = mutation({
+/** The operator removes a rule or a fact: it is deleted, and the writer no longer reads it. */
+export const remove = mutation({
   args: { memoryId: v.id('memories') },
   handler: async (ctx, args): Promise<void> => {
-    await retireMemory(ctx, args.memoryId, Date.now())
+    if (!(await ctx.db.get(args.memoryId))) throw refusal('This entry is already removed.')
+    await ctx.db.delete(args.memoryId)
   },
 })

@@ -56,44 +56,31 @@ export const run = internalMutation({
       sponsorUrl: 'https://formstep.io',
       sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',
       sponsorProfile: SPONSOR_PROFILE,
+      timezone: TIMEZONE,
     })
 
     const adaId = await ctx.db.insert('accounts', {
       workspaceId,
-      name: 'Ada Automates',
       handle: 'ada_automates',
-      niche: 'n8n and workflow automation for small teams',
-      audience: 'people at small companies who automate their own busywork',
-      tone: 'calm, precise, a little dry',
-      bio: 'One n8n fix a day. No fluff, no plugins you do not need.',
-      bible:
-        'Ada speaks in short sentences and says the point first. She never says "game changer" or "insane". She admits when a tool is the wrong choice. She calls readers "you", never "guys".',
+      niche: 'n8n and workflow automation, for people at small companies who automate their own busywork',
+      tone: 'Calm, precise, a little dry. Ada speaks in short sentences and says the point first. She never says "game changer" or "insane". She admits when a tool is the wrong choice. She calls readers "you", never "guys".',
       affiliationLine: "I'm building Formstep, so take this with salt.",
       platform: 'reddit',
-      sponsorDial: 0.4,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
       paused: false,
-      timezone: TIMEZONE,
       listensIn: ['n8n', 'automation'],
       createdAt: now - 40 * DAY_MS,
     })
     const ada = await requireAccount(ctx, adaId)
     const maxId = await ctx.db.insert('accounts', {
       workspaceId,
-      name: 'Max Builds Agents',
       handle: 'max_builds',
-      niche: 'Claude Code, MCP, and agents that do real work',
-      audience: 'developers who want agents in production, not demos',
-      tone: 'curious, fast, honest about failures',
-      bio: 'I build an AI agent a week and say where it broke.',
-      bible:
-        'Max says what the agent did, then what broke, and what he would do differently. He never promises an agent "just works". He says "the agent" not "the AI".',
+      niche: 'Claude Code, MCP, and agents that do real work, for developers who want agents in production, not demos',
+      tone: 'Curious, fast, honest about failures. Max says what the agent did, then what broke, and what he would do differently. He never promises an agent "just works". He says "the agent" not "the AI".',
       affiliationLine: 'I work on Formstep, so weigh this accordingly.',
       platform: 'reddit',
-      sponsorDial: 0.3,
       repliesPerDay: 3,
       paused: false,
-      timezone: TIMEZONE,
       listensIn: ['ClaudeAI'],
       createdAt: now - 10 * DAY_MS,
     })
@@ -171,20 +158,14 @@ export const run = internalMutation({
     // stuck with a competitor.
     const forumId = await ctx.db.insert('accounts', {
       workspaceId,
-      name: 'Ada on the n8n forum',
       handle: 'ada_automates',
-      niche: 'n8n workflows for small teams',
-      audience: 'n8n users stuck on a webhook, a retry or an error workflow',
-      tone: 'calm, precise, helpful first',
-      bio: 'I answer n8n questions with the setting that fixed it for me.',
-      bible: 'Ada answers the question asked, with the node and the setting. She posts the workflow JSON only when it helps.',
+      niche: 'n8n workflows for small teams, for n8n users stuck on a webhook, a retry or an error workflow',
+      tone: 'Calm, precise, helpful first. Ada answers the question asked, with the node and the setting. She posts the workflow JSON only when it helps.',
       affiliationLine: "I'm building Formstep, so take this with salt.",
       platform: 'forum',
       forum: N8N_FORUM,
-      sponsorDial: 0.1,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
       paused: false,
-      timezone: TIMEZONE,
       createdAt: now - 5 * DAY_MS,
     })
     for (const name of ['Questions', 'Help me Build my Workflow']) {

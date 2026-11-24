@@ -40,7 +40,7 @@ function placeOfFields(fields: { platform?: Platform; forum?: Forum }): { platfo
 
 export async function insertAccount(
   ctx: MutationCtx,
-  fields: { name?: string; handle?: string; platform?: Platform; forum?: Forum } = {}
+  fields: { handle?: string; platform?: Platform; forum?: Forum } = {}
 ): Promise<Doc<'accounts'>> {
   const workspaceId = await ctx.db.insert('workspaces', {
     name: 'Formstep',
@@ -48,21 +48,17 @@ export async function insertAccount(
     sponsorUrl: 'https://formstep.io',
     sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',
     sponsorProfile: emptySponsorProfile(),
+    timezone: TIMEZONE,
   })
   const accountId = await ctx.db.insert('accounts', {
     workspaceId,
-    name: fields.name ?? 'Ada Automates',
     handle: fields.handle ?? 'ada_automates',
     niche: 'n8n',
     tone: 'calm',
-    bio: '',
-    bible: '',
     affiliationLine: "I'm building Formstep, so take this with salt.",
     ...placeOfFields(fields),
-    sponsorDial: 0.4,
     repliesPerDay: REPLIES_PER_DAY_DEFAULT,
     paused: false,
-    timezone: TIMEZONE,
     createdAt: Date.now(),
   })
   const account = await ctx.db.get(accountId)

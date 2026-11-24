@@ -6,7 +6,7 @@ import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { AccountFrame } from '@/components/account-frame'
-import { Button, Card, CardList, Collapsible, ErrorLine, Field, type FormState, Input, Skeleton } from '@/components/ui'
+import { Button, Card, CardList, ErrorLine, Field, type FormState, Input, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 
@@ -14,7 +14,7 @@ import { formatDate } from '@/lib/format'
 // page renders no outlet, so a route nested under it would show the account page and never this one.
 export const Route = createFileRoute('/accounts/$accountId_/memory')({ component: RulesAndFactsPage })
 
-/** Every rule and fact of the account, active and retired, newest first (private.memory.list). */
+/** Every rule and fact of the account, newest first (private.memory.list). */
 type Entry = NonNullable<FunctionReturnType<typeof api.private.memory.list>>[number]
 
 /** The page's sections: the rules the writer never breaks, then the facts it knows. */
@@ -26,9 +26,8 @@ const SECTIONS: { kind: MemoryKind; title: string; empty: string }[] = [
 /**
  * An account's rules and facts (DESIGN.md, Memory page): the one list the
  * writer reads before every reply and every message to a switcher, written
- * by the operator, in the account's frame, one card per kind. Forgotten
- * entries stay under Earlier, so the page shows what the account once kept
- * to.
+ * by the operator, in the account's frame, one card per kind. A removed
+ * entry is gone.
  */
 function RulesAndFactsPage() {
   const params = Route.useParams()
@@ -116,7 +115,7 @@ function RememberForm(props: { accountId: Id<'accounts'> }) {
         <span className="tabular">
           {text.trim().length} / {MEMORY_TEXT_MAX}
         </span>
-        . Kept until you forget it.
+        . Kept until you remove it.
       </p>
       {state.status === 'error' && (
         <div className="mt-2">
@@ -127,28 +126,17 @@ function RememberForm(props: { accountId: Id<'accounts'> }) {
   )
 }
 
-/** One kind: the entries in force, newest first, then the forgotten ones under Earlier. */
+/** One kind: its entries, newest first. */
 function MemorySection(props: { title: string; empty: string; entries: Entry[] }) {
-  const active = props.entries.filter((entry) => entry.status === 'active')
-  const earlier = props.entries.filter((entry) => entry.status !== 'active')
   return (
-    <Card title={props.title} count={active.length} flush>
-      {active.length === 0 && <p className="card-x py-4 text-sm text-ash">{props.empty}</p>}
-      {active.length > 0 && (
+    <Card title={props.title} count={props.entries.length} flush>
+      {props.entries.length === 0 && <p className="card-x py-4 text-sm text-ash">{props.empty}</p>}
+      {props.entries.length > 0 && (
         <CardList>
-          {active.map((entry) => (
+          {props.entries.map((entry) => (
             <EntryRow key={entry._id} entry={entry} />
           ))}
         </CardList>
-      )}
-      {earlier.length > 0 && (
-        <Collapsible summary="Earlier" count={earlier.length} inset className="border-t border-mist">
-          <CardList>
-            {earlier.map((entry) => (
-              <EntryRow key={entry._id} entry={entry} />
-            ))}
-          </CardList>
-        </Collapsible>
       )}
     </Card>
   )
@@ -160,30 +148,25 @@ function EntryRow(props: { entry: Entry }) {
     <li className="flex items-start gap-3 text-sm">
       <div className="min-w-0 flex-1">
         <p>{entry.text}</p>
-        <p className="mt-0.5 text-[11px] text-ash">
-          {formatDate(entry.createdAt)}
-          {entry.retiredAt !== undefined && ` · forgotten ${formatDate(entry.retiredAt)}`}
-        </p>
+        <p className="mt-0.5 text-[11px] text-ash">{formatDate(entry.createdAt)}</p>
       </div>
-      {entry.status === 'active' && <ForgetButton memoryId={entry._id} />}
+      <RemoveButton memoryId={entry._id} />
     </li>
   )
 }
 
 /**
- * Forget a rule or a fact. The entry moves to Earlier, so the click needs no
- * confirm step: the operator can add it again. A refusal shows beside the
- * button.
+ * Remove a rule or a fact. It is deleted, with no confirm step: the operator
+ * can add it again. A refusal shows beside the button.
  */
-function ForgetButton(props: { memoryId: Id<'memories'> }) {
-  const retire = useMutation(api.private.memory.retire)
+function RemoveButton(props: { memoryId: Id<'memories'> }) {
+  const remove = useMutation(api.private.memory.remove)
   const [state, setState] = React.useState<FormState>({ status: 'idle' })
   const click = async () => {
     if (state.status === 'saving') return
     setState({ status: 'saving' })
     try {
-      await retire({ memoryId: props.memoryId })
-      setState({ status: 'idle' })
+      await remove({ memoryId: props.memoryId })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
     }
@@ -191,7 +174,7 @@ function ForgetButton(props: { memoryId: Id<'memories'> }) {
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
       <Button size="sm" variant="ghost" busy={state.status === 'saving'} onClick={() => void click()}>
-        Forget
+        Remove
       </Button>
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
     </div>

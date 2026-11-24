@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
-import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN, placeLabel, placeOf, profileEditLink } from '@stepradar/shared'
+import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import React from 'react'
 import { Button, Card, ErrorLine, Field, type FormState, Input, Textarea } from './ui'
@@ -8,60 +8,36 @@ import { errorMessage } from '@/lib/errors'
 import { plural } from '@/lib/format'
 
 /** The niche field's hint, on the setup and on the profile: the classifier judges every thread against the niche, so it names readers' topics, not the sponsor. */
-export const NICHE_HINT = 'What the account talks about, in its readers\' words ("n8n workflows for agencies"), not the sponsor\'s name.'
+export const NICHE_HINT =
+  'What the account talks about and who it talks to, in its readers\' words ("n8n workflows for agencies, for the people who run them"), not the sponsor\'s name.'
+
+/** The tone field's hint, on the setup and on the profile. */
+export const TONE_HINT = 'Who the account is and how it speaks. What it must never say goes in a rule.'
 
 /** The reply budget field's hint: zero turns the listener off for the account. */
 export function repliesPerDayHint(repliesPerDay: number): string {
-  return repliesPerDay === 0 ? 'Off: listens to nobody' : 'Drafts for you to post'
+  return repliesPerDay === 0 ? 'Off: listens to nobody' : 'Drafts for you to post, counted from midnight on your computer'
 }
 
-/**
- * The account as it was set up, as one card: who it talks to, how many
- * replies it drafts a day, the sponsor dial and its bio.
- */
+/** The account as it was set up, as one card: how it sounds, how it says it builds the product, and how many replies it drafts a day. */
 export function ProfileCard(props: { account: Doc<'accounts'> }) {
   const account = props.account
   return (
     <Card title="Profile">
       <dl className="space-y-3 text-sm">
-        {account.audience && <Row label="Audience">{account.audience}</Row>}
+        <Row label="Tone">{account.tone}</Row>
+        <Row label="Affiliation line">{account.affiliationLine}</Row>
         <Row label={`On ${placeLabel(placeOf(account))}`}>
           {account.repliesPerDay === 0 ? (
             'Replies off.'
           ) : (
             <>
-              <span className="tabular">{account.repliesPerDay}</span> {plural(account.repliesPerDay, 'reply', 'replies')} a day,{' '}
-              {account.timezone}.
+              <span className="tabular">{account.repliesPerDay}</span> {plural(account.repliesPerDay, 'reply', 'replies')} a day.
             </>
           )}
         </Row>
-        <Row label="Sponsor dial">
-          <span className="tabular">{Math.round(account.sponsorDial * 100)}%</span> of the week's replies may name your product unasked
-        </Row>
-        <Row label="Bio">
-          {account.bio}
-          <BioHint account={account} />
-        </Row>
       </dl>
     </Card>
-  )
-}
-
-/** Where the bio goes: the account's profile, which a reader of a reply opens next; once there, nothing to tick off. */
-function BioHint(props: { account: Doc<'accounts'> }) {
-  const link = profileEditLink(placeOf(props.account), props.account.handle)
-  return (
-    <span className="mt-1 block text-xs text-ash">
-      Put it on the account's profile: people who read a reply open it next.
-      {link !== null && (
-        <>
-          {' '}
-          <a href={link} target="_blank" rel="noreferrer" className="underline decoration-fog hover:text-ink hover:decoration-ink">
-            Open the profile
-          </a>
-        </>
-      )}
-    </span>
   )
 }
 
@@ -87,17 +63,10 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
     try {
       await update({
         accountId: props.account._id,
-        name: text('name'),
         niche: text('niche'),
-        // Cleared, the account has no audience: the writer then reads the niche alone.
-        audience: text('audience') || undefined,
         tone: text('tone'),
-        bio: text('bio'),
-        bible: text('bible'),
         affiliationLine: text('affiliationLine'),
-        sponsorDial: Number(form.get('sponsorDial')),
         repliesPerDay: Number(form.get('repliesPerDay')),
-        timezone: text('timezone'),
       })
       props.onDone()
     } catch (caught) {
@@ -108,23 +77,11 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
   return (
     <Card title="Settings" description="What the listener and the writer read for this account." className="mb-6">
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Name">
-          <Input name="name" defaultValue={p.name} required />
-        </Field>
-        <Field label="Niche" className="lg:col-span-2" hint={NICHE_HINT}>
+        <Field label="Niche" className="sm:col-span-2 lg:col-span-3" hint={NICHE_HINT}>
           <Input name="niche" defaultValue={p.niche} required />
         </Field>
-        <Field label="Audience" className="sm:col-span-2 lg:col-span-3" hint="Who it talks to. The writer reads it with the niche.">
-          <Input name="audience" defaultValue={p.audience ?? ''} />
-        </Field>
-        <Field label="Tone" className="sm:col-span-2 lg:col-span-3">
-          <Input name="tone" defaultValue={p.tone} required />
-        </Field>
-        <Field label="Bio" className="sm:col-span-2 lg:col-span-3">
-          <Input name="bio" defaultValue={p.bio} required />
-        </Field>
-        <Field label="Account bible" className="sm:col-span-2 lg:col-span-3">
-          <Textarea name="bible" defaultValue={p.bible} required className="min-h-28" />
+        <Field label="Tone" className="sm:col-span-2 lg:col-span-3" hint={TONE_HINT}>
+          <Textarea name="tone" defaultValue={p.tone} required className="min-h-28" />
         </Field>
         <Field
           label="Affiliation line"
@@ -147,12 +104,6 @@ export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () =>
               if (!Number.isNaN(next)) setRepliesPerDay(next)
             }}
           />
-        </Field>
-        <Field label="Sponsor dial" hint="0 to 1: the share of the week's replies that may name your product unasked.">
-          <Input name="sponsorDial" type="number" min={0} max={1} step={0.05} defaultValue={p.sponsorDial} />
-        </Field>
-        <Field label="Timezone" hint="The day's reply budget starts at its midnight.">
-          <Input name="timezone" defaultValue={p.timezone} required />
         </Field>
         {state.status === 'error' && (
           <div className="sm:col-span-2 lg:col-span-3">

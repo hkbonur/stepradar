@@ -12,16 +12,14 @@ import type { WriterMemory } from '../../core/memory'
 
 /** The account as every brief carries it. */
 export interface AccountBrief {
-  name: string
   handle: string
   platform: Platform
   /** Where it takes part, as the operator reads it: the platform's name, or a forum's (shared `placeLabel`). */
   placeName: string
+  /** What it talks about and who it talks to. */
   niche: string
-  /** Who the account talks to; none on an account created before the setup asked. */
-  audience?: string
+  /** Who it is and how it speaks. */
   tone: string
-  bible: string
 }
 
 /**
@@ -48,7 +46,7 @@ export interface SwitcherMessageBrief {
 /**
  * What the writer asks of a language model for a reply: the thread it
  * answers on the account's platform, as a full reply the operator rewrites,
- * inside the bible, the tone, the community's rules and the operator's rules and
+ * inside the tone, the community's rules and the operator's rules and
  * facts, whose rules may tell it to pass on the thread.
  */
 export interface ReplyBrief {
@@ -116,20 +114,18 @@ export interface ReplyJudgment {
   fix: string
 }
 
-/** What the writer reads to propose how one of the operator's accounts sounds and what it covers, at setup. */
+/** What the writer reads to propose what one of the operator's accounts covers and how it sounds, at setup. */
 export interface ProposalBrief {
   platform: Platform
   /** Where it takes part: the platform's name, or a forum's (shared `placeLabel`). */
   placeName: string
-  /** The account's name, as the operator gave it. */
-  name: string
-  niche: string
-  audience: string
+  /** The account's handle there, as the operator gave it. */
+  handle: string
   sponsorName: string
   /** What the sponsor does, in the operator's one sentence; the writer says it in its own words. */
   sponsorPitch: string
   /** The accounts the workspace already runs, so a new one does not repeat their angle. */
-  roster: { name: string; handle: string; platform: Platform; niche: string }[]
+  roster: { handle: string; platform: Platform; niche: string }[]
 }
 
 /** What the writer reads to propose the sponsor's profile (shared `SponsorProfile`), at setup and on the Providers page. */
@@ -145,7 +141,7 @@ export interface LlmProvider {
   writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string>
   /** Whether a written reply is worth posting, read as the thread's author and the place's regulars would. */
   judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment>
-  /** A new account for a niche and an audience, which the operator edits before it is created. */
+  /** A new account's niche, tone and affiliation line, from the product, which the operator edits before it is created. */
   proposeAccount(brief: ProposalBrief): Promise<AccountProposal>
   /** The sponsor's profile, made to fit (shared `fitSponsorProfile`), which the operator edits before it is saved. */
   proposeProfile(brief: ProfileBrief): Promise<SponsorProfile>

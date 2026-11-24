@@ -35,13 +35,23 @@ export const get = query({
   handler: async (ctx) => ctx.db.query('workspaces').first(),
 })
 
-/** The first-run setup: the product. */
+/** The first-run setup: the product, and the timezone of the operator's computer, which the reply budget counts in. */
 export const create = mutation({
-  args: sponsorArgs,
+  args: { ...sponsorArgs, timezone: v.string() },
   handler: async (ctx, args) => {
     if (await ctx.db.query('workspaces').first()) throw refusal('Your product is already set up. Change it on the Providers page.')
-    const fields = checked(args)
-    return ctx.db.insert('workspaces', { name: fields.sponsorName, ...fields })
+    const { timezone, ...sponsor } = args
+    const fields = checked(sponsor)
+    return ctx.db.insert('workspaces', { name: fields.sponsorName, ...fields, timezone: checkedTimezone(timezone) })
+  },
+})
+
+/** The studio's browser reports another timezone than the workspace's: the operator's computer moved, and the reply budget follows it. */
+export const setTimezone = mutation({
+  args: { timezone: v.string() },
+  handler: async (ctx, args) => {
+    const workspace = await requireWorkspace(ctx)
+    await ctx.db.patch(workspace._id, { timezone: checkedTimezone(args.timezone) })
   },
 })
 
@@ -80,6 +90,16 @@ function checked(args: SponsorFields): SponsorFields {
 function checkedProduct(args: SponsorProduct): SponsorProduct {
   refuseFirst(sponsorProductProblems(args))
   return { sponsorName: args.sponsorName.trim(), sponsorUrl: args.sponsorUrl.trim(), sponsorPitch: args.sponsorPitch.trim() }
+}
+
+/** An IANA timezone the runtime knows, as a browser reports it; any other is a bug in the caller. */
+function checkedTimezone(timezone: string): string {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: timezone })
+  } catch {
+    throw new Error(`${timezone} is no timezone`)
+  }
+  return timezone
 }
 
 function refuseFirst([problem]: SponsorProblem[]): void {

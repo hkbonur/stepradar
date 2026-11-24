@@ -404,7 +404,6 @@ function disclosureFor(
     affiliationLine: context.account.affiliationLine,
     community: community === null ? null : { name: community.name, selfPromotion: community.selfPromotion },
     week,
-    sponsorDial: context.account.sponsorDial,
     operatorAsked: reply.operatorAsked,
     threadNamesSponsor: asksAboutSponsor(reply.thread, context.sponsorName),
   }

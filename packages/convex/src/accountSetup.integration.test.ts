@@ -6,16 +6,8 @@ import { api } from './_generated/api'
 import { HEARD_FIT, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
-const TIMEZONE = 'Europe/Oslo'
-
 /** The operator's own Reddit account, as the setup names it. */
-const NORA: AccountIdentity = {
-  platform: 'reddit',
-  handle: 'nora_notion',
-  name: 'Nora',
-  niche: 'Notion for freelancers',
-  audience: 'freelance designers',
-}
+const NORA: AccountIdentity = { platform: 'reddit', handle: 'nora_notion' }
 
 type Test = ReturnType<typeof setup>
 type CreateArgs = FunctionArgs<typeof api.private.accountSetup.create>
@@ -27,14 +19,17 @@ const PRODUCT = {
   sponsorProfile: emptySponsorProfile(),
 }
 
+/** What the first-run setup sends: the product, and the timezone of the operator's computer. */
+const FIRST_RUN = { ...PRODUCT, timezone: 'Europe/Oslo' }
+
 function createArgs(identity: AccountIdentity, proposal: AccountProposal): CreateArgs {
-  return { ...identity, ...proposal, repliesPerDay: REPLIES_PER_DAY_DEFAULT, sponsorDial: 0.3, timezone: TIMEZONE }
+  return { ...identity, ...proposal, repliesPerDay: REPLIES_PER_DAY_DEFAULT }
 }
 
 /** A backend past the first-run setup: the product is named, no account yet. */
 async function withProduct(): Promise<Test> {
   const t = setup()
-  await t.mutation(api.private.workspace.create, PRODUCT)
+  await t.mutation(api.private.workspace.create, FIRST_RUN)
   return t
 }
 
@@ -57,24 +52,25 @@ describe('first-run setup', () => {
     expect(await t.query(api.private.accountSetup.start, {})).toBeNull()
     await expect(t.action(api.private.accountSetup.propose, NORA)).rejects.toThrow('Set up your product first')
 
-    await t.mutation(api.private.workspace.create, PRODUCT)
+    await t.mutation(api.private.workspace.create, FIRST_RUN)
     expect(await t.query(api.private.workspace.get, {})).toMatchObject({
       name: 'Ledgerly',
       sponsorName: 'Ledgerly',
       sponsorPitch: 'Bookkeeping that categorises every receipt for you.',
+      timezone: 'Europe/Oslo',
     })
     expect(await t.query(api.private.workspace.protocol, {})).toBe(STEPRADAR_PROTOCOL)
     expect(await roster(t)).toEqual([])
-    await expect(t.mutation(api.private.workspace.create, PRODUCT)).rejects.toThrow('Your product is already set up.')
+    await expect(t.mutation(api.private.workspace.create, FIRST_RUN)).rejects.toThrow('Your product is already set up.')
   })
 
   it('refuses a product without a name, a website or a pitch, with the words the studio shows', async () => {
     const t = setup()
-    await expect(t.mutation(api.private.workspace.create, { ...PRODUCT, sponsorName: ' ' })).rejects.toThrow('Name the product.')
-    await expect(t.mutation(api.private.workspace.create, { ...PRODUCT, sponsorUrl: 'ledgerly' })).rejects.toThrow(
+    await expect(t.mutation(api.private.workspace.create, { ...FIRST_RUN, sponsorName: ' ' })).rejects.toThrow('Name the product.')
+    await expect(t.mutation(api.private.workspace.create, { ...FIRST_RUN, sponsorUrl: 'ledgerly' })).rejects.toThrow(
       'The website must be a full address'
     )
-    await expect(t.mutation(api.private.workspace.create, { ...PRODUCT, sponsorPitch: 'Books.' })).rejects.toThrow(
+    await expect(t.mutation(api.private.workspace.create, { ...FIRST_RUN, sponsorPitch: 'Books.' })).rejects.toThrow(
       'Say what the product does'
     )
     expect(await t.query(api.private.workspace.get, {})).toBeNull()
@@ -84,9 +80,9 @@ describe('first-run setup', () => {
     const t = setup()
     const sponsorProfile = { competitors: [' Xero ', 'xero', ''], searchTerms: ['receipt scanner'] }
     await expect(
-      t.mutation(api.private.workspace.create, { ...PRODUCT, sponsorProfile: { ...sponsorProfile, competitors: ['ledgerly'] } })
+      t.mutation(api.private.workspace.create, { ...FIRST_RUN, sponsorProfile: { ...sponsorProfile, competitors: ['ledgerly'] } })
     ).rejects.toThrow('A competitor is another product: take Ledgerly out.')
-    await t.mutation(api.private.workspace.create, { ...PRODUCT, sponsorProfile })
+    await t.mutation(api.private.workspace.create, { ...FIRST_RUN, sponsorProfile })
     expect((await t.query(api.private.workspace.get, {}))?.sponsorProfile).toEqual({
       competitors: ['Xero'],
       searchTerms: ['receipt scanner'],
@@ -110,6 +106,13 @@ describe('first-run setup', () => {
     await t.mutation(api.private.workspace.update, { ...PRODUCT, sponsorUrl: 'https://ledgerly.example/app' })
     expect(await t.query(api.private.workspace.get, {})).toMatchObject({ sponsorUrl: 'https://ledgerly.example/app' })
   })
+
+  it("follows the timezone of the operator's computer, and refuses one no browser reports", async () => {
+    const t = await withProduct()
+    await t.mutation(api.private.workspace.setTimezone, { timezone: 'America/Los_Angeles' })
+    expect(await t.query(api.private.workspace.get, {})).toMatchObject({ timezone: 'America/Los_Angeles' })
+    await expect(t.mutation(api.private.workspace.setTimezone, { timezone: 'Mars/Olympus' })).rejects.toThrow('Mars/Olympus is no timezone')
+  })
 })
 
 afterEach(() => {
@@ -122,15 +125,15 @@ describe('account setup', () => {
     expect(await roster(t)).toEqual([])
 
     const { proposal, accountId } = await proposeAndCreate(t, NORA)
-    // The writer proposes how the account sounds; the operator named it.
-    expect(proposal.bible).toContain('Nora talks to freelance designers')
+    // The writer proposes the niche and the tone from the product; the operator named the handle.
+    expect(proposal.niche).toBe('Bookkeeping questions, for the people who ask them on Reddit')
+    expect(proposal.tone).toContain('u/nora_notion talks to readers as "you"')
 
     await t.finishAllScheduledFunctions(() => {})
     const page = await t.query(api.private.accounts.get, { accountId })
     expect(page?.account).toMatchObject({
-      name: 'Nora',
       handle: 'nora_notion',
-      audience: 'freelance designers',
+      niche: proposal.niche,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
     })
     // Nothing is queued for a new account until a cron or the operator asks.
@@ -145,7 +148,7 @@ describe('account setup', () => {
     await t.finishAllScheduledFunctions(() => {})
     await t.run(async (ctx) => {
       for (let index = 0; index < 450; index += 1) {
-        await ctx.db.insert('memories', { accountId, kind: 'fact', text: `Fact ${index}.`, status: 'active', createdAt: Date.now() })
+        await ctx.db.insert('memories', { accountId, kind: 'fact', text: `Fact ${index}.`, createdAt: Date.now() })
       }
       const thread = {
         url: 'https://www.reddit.com/r/n8n/comments/abc1/',
@@ -247,21 +250,21 @@ describe('account setup', () => {
     await expect(t.action(api.private.accountSetup.propose, { ...NORA, forum })).rejects.toThrow('a Reddit account has a forum')
   })
 
-  it('saves a new bio without asking for it on the checklist, and refuses a budget past its range', async () => {
+  it('saves a new niche, and refuses a budget past its range', async () => {
     const t = await withProduct()
     const { accountId } = await proposeAndCreate(t, NORA)
     const account = await t.run((ctx) => ctx.db.get(accountId))
     if (!account) throw new Error('the account was not made')
-    const { name, niche, audience, tone, bible, affiliationLine, sponsorDial, repliesPerDay, timezone } = account
-    const settings = { name, niche, audience, tone, bible, affiliationLine, sponsorDial, repliesPerDay, timezone }
-    await t.mutation(api.private.accounts.update, { accountId, ...settings, bio: 'Help for Notion builders with client portals.' })
-    expect((await t.run((ctx) => ctx.db.get(accountId)))?.bio).toBe('Help for Notion builders with client portals.')
-    await expect(t.mutation(api.private.accounts.update, { accountId, ...settings, bio: account.bio, repliesPerDay: 21 })).rejects.toThrow(
+    const { niche, tone, affiliationLine, repliesPerDay } = account
+    const settings = { niche, tone, affiliationLine, repliesPerDay }
+    await t.mutation(api.private.accounts.update, { accountId, ...settings, niche: 'Notion for freelancers, for designers' })
+    expect((await t.run((ctx) => ctx.db.get(accountId)))?.niche).toBe('Notion for freelancers, for designers')
+    await expect(t.mutation(api.private.accounts.update, { accountId, ...settings, repliesPerDay: 21 })).rejects.toThrow(
       'Replies per day is 0 to 20.'
     )
   })
 
-  it("opens no checklist item for a new account's bio: the bio is a hint on its profile", async () => {
+  it('opens no checklist item for a new account', async () => {
     const t = await withProduct()
     await proposeAndCreate(t, NORA)
     const openItems = async () => (await t.query(api.private.checklist.list, {})).filter((item) => item.status === 'open')
@@ -270,15 +273,15 @@ describe('account setup', () => {
     expect(await openItems()).toEqual([])
   })
 
-  it('refuses a proposal without a niche, and an account past its limits', async () => {
+  it('refuses an account without a niche or a tone', async () => {
     const t = await withProduct()
-    await expect(t.action(api.private.accountSetup.propose, { ...NORA, niche: ' ' })).rejects.toThrow(
-      'Say what the account is about: its niche.'
-    )
     const proposal = await t.action(api.private.accountSetup.propose, NORA)
     const base = createArgs(NORA, proposal)
-    await expect(t.mutation(api.private.accountSetup.create, { ...base, sponsorDial: 2 })).rejects.toThrow(
-      'The sponsor dial is between 0 and 1.'
+    await expect(t.mutation(api.private.accountSetup.create, { ...base, niche: ' ' })).rejects.toThrow(
+      'Say what the account talks about and who it talks to: its niche.'
+    )
+    await expect(t.mutation(api.private.accountSetup.create, { ...base, tone: '' })).rejects.toThrow(
+      'Say who the account is and how it speaks: its tone.'
     )
     expect(await roster(t)).toEqual([])
   })

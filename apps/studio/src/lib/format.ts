@@ -55,6 +55,11 @@ export function formatElapsed(ms: number): string {
   return `${Math.floor(hours / 24)} d`
 }
 
+/** The IANA timezone of the operator's computer, as the browser reports it: the reply budget counts from its midnight. */
+export function browserTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
 /** Today as YYYY-MM-DD in the browser's timezone. */
 export function todayKey(): string {
   const now = new Date()

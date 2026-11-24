@@ -15,24 +15,21 @@ export async function activeAccounts(ctx: Reader): Promise<Doc<'accounts'>[]> {
 /** The account as every brief to the writer names it. */
 export function accountBriefOf(account: Doc<'accounts'>): AccountBrief {
   return {
-    name: account.name,
     handle: account.handle,
     platform: account.platform,
     placeName: placeLabel(placeOf(account)),
     niche: account.niche,
-    audience: account.audience,
     tone: account.tone,
-    bible: account.bible,
   }
 }
 
 /**
  * How a row names its account (DESIGN.md, identity rule): the mark's
- * platform, the name and the handle, and on a forum the forum, which its
- * links are read against (shared `PlatformPlace`).
+ * platform and the handle, and on a forum the forum, which its links are
+ * read against (shared `PlatformPlace`).
  */
 export function accountRefOf(account: Doc<'accounts'>) {
-  return { _id: account._id, name: account.name, handle: account.handle, ...placeOf(account) }
+  return { _id: account._id, handle: account.handle, ...placeOf(account) }
 }
 
 export type AccountRef = ReturnType<typeof accountRefOf>
@@ -77,7 +74,7 @@ const ACCOUNT_ROWS = [
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('comments').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('switchers').withIndex('by_account_external', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountItems').withIndex('by_account_posted', (q) => q.eq('accountId', id)),
-  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('memories').withIndex('by_account_status', (q) => q.eq('accountId', id)),
+  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('memories').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('communities').withIndex('by_account_name', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('checklistItems').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('jobs').withIndex('by_account', (q) => q.eq('accountId', id)),

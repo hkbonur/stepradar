@@ -1,9 +1,7 @@
-import { REPLIES_PER_DAY_DEFAULT } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
+import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
-
-const TIMEZONE = 'Europe/Oslo'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -39,7 +37,7 @@ describe('the demo seed', () => {
     const t = setup()
     await t.mutation(internal.internal.seed.run, {})
     await t.finishAllScheduledFunctions(() => {})
-    const accountId = await t.mutation(api.private.accounts.create, newAccount)
+    const accountId = (await t.run((ctx) => insertAccount(ctx, { handle: 'iris_ships', platform: 'reddit' })))._id
     expect((await t.query(api.private.accounts.list, {})).find((account) => account._id === accountId)?.working).toBe(false)
     await t.mutation(api.private.replies.listenNow, { accountId })
     const queued = await t.query(api.private.accounts.list, {})
@@ -49,21 +47,6 @@ describe('the demo seed', () => {
     expect(idle.find((account) => account._id === accountId)?.working).toBe(false)
   })
 })
-
-/** An account the tests create, on Reddit. */
-const newAccount = {
-  name: 'Iris Ships',
-  handle: 'iris_ships',
-  niche: 'shipping small SaaS products',
-  tone: 'plain',
-  bio: 'One shipped feature a week.',
-  bible: 'Iris shows the change before she names it.',
-  affiliationLine: "I'm building Formstep, so take this with salt.",
-  platform: 'reddit' as const,
-  sponsorDial: 0.3,
-  repliesPerDay: REPLIES_PER_DAY_DEFAULT,
-  timezone: TIMEZONE,
-}
 
 async function seededAda(t: ReturnType<typeof setup>) {
   const ada = (await t.query(api.private.accounts.list, {})).find(

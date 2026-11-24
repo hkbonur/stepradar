@@ -9,6 +9,7 @@ import { studioKey } from '@/lib/studio-key'
 import { AccountMark, accountState } from '@/components/account-mark'
 import { Alert, Mono, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
+import { browserTimezone } from '@/lib/format'
 
 // `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
 // the sidebar never shows two selections at once.
@@ -280,7 +281,7 @@ function waitingMark(account: AccountRow): WaitingMark {
  * when there is no mark and the account mark shows its working dot.
  */
 function rowSummary(account: AccountRow, mark: WaitingMark): string {
-  const parts = [`${account.name}, ${handleOf(account)} on ${placeLabel(placeOf(account))}`]
+  const parts = [`${handleOf(account)} on ${placeLabel(placeOf(account))}`]
   if (account.paused) parts.push('paused')
   if (mark.kind === 'waiting') parts.push(`${mark.count} waiting on you`)
   if (mark.kind === 'none' && accountState(account) === 'working') parts.push('working')
@@ -324,6 +325,7 @@ function RootComponent() {
   const narrow = useNarrow()
   const [drawer, setDrawer] = React.useState(false)
   const workspace = useQuery(api.private.workspace.get, {})
+  useFollowTimezone(workspace?.timezone)
   const location = useLocation()
   // The first run's last step builds the accounts on /setup/accounts, still in the setup's layout (setup.tsx hands over with `first`).
   const onSetup =
@@ -409,6 +411,19 @@ function ProtocolAlert() {
       same.
     </Alert>
   )
+}
+
+/**
+ * Keeps the workspace's timezone the one of the operator's computer, with
+ * nothing to edit: when the browser reports another, the workspace takes it,
+ * and the reply budget counts from its midnight.
+ */
+function useFollowTimezone(timezone: string | undefined): void {
+  const setTimezone = useMutation(api.private.workspace.setTimezone)
+  React.useEffect(() => {
+    if (timezone === undefined || timezone === browserTimezone()) return
+    void setTimezone({ timezone: browserTimezone() })
+  }, [timezone, setTimezone])
 }
 
 /** Claims the studio key as the studio opens, so no other page can claim it first (lib/studio-key.ts). */

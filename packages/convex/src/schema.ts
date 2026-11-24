@@ -13,7 +13,6 @@ import {
   jobKindValidator,
   jobStatusValidator,
   memoryKindValidator,
-  memoryStatusValidator,
   forumValidator,
   platformValidator,
   replyOriginValidator,
@@ -37,6 +36,8 @@ export default defineSchema({
     sponsorPitch: v.string(),
     // What people call what the product does and what they compare it with (CONTEXT.md, "Product profile").
     sponsorProfile: sponsorProfileValidator,
+    // The IANA timezone of the operator's computer, as the studio's browser reports it: the reply budget counts from its midnight.
+    timezone: v.string(),
   }),
 
   // What the agents ask of a language model and the operator's Claude session answers (ADR 0010, decision 2): the
@@ -57,28 +58,20 @@ export default defineSchema({
 
   accounts: defineTable({
     workspaceId: v.id('workspaces'),
-    name: v.string(),
     handle: v.string(),
+    // What the account talks about and who it talks to (CONTEXT.md, "Niche").
     niche: v.string(),
-    // Who the account talks to, asked for at setup (docs/plan.md, slice 13) and read by the writer.
-    // Absent on an account created before the setup asked for it.
-    audience: v.optional(v.string()),
+    // Who the account is and how it speaks (CONTEXT.md, "Tone"). Read by the writer.
     tone: v.string(),
-    bio: v.string(),
-    // The account's bible (CONTEXT.md): who it is and how it speaks. Read by the writer.
-    bible: v.string(),
     // How the account says it builds the sponsor (CONTEXT.md, "Affiliation line"); a draft naming the sponsor says it as written.
     affiliationLine: v.string(),
     // The one platform the account takes part on (CONTEXT.md, "Account").
     platform: platformValidator,
     // The forum a forum account takes part on, present on a forum account only: read through shared `placeOf`.
     forum: v.optional(forumValidator),
-    // 0..1 share of the week's replies that may name the sponsor unasked (CONTEXT.md, "Sponsor dial").
-    sponsorDial: v.number(),
     // The daily reply budget (CONTEXT.md, "Reply budget"), REPLIES_PER_DAY_MIN to REPLIES_PER_DAY_MAX; zero turns listening off.
     repliesPerDay: v.number(),
     paused: v.boolean(),
-    timezone: v.string(),
     // The subreddits a Reddit account listens in, as the operator listed them (ADR 0009, decision 4): the extension
     // reads each on every sweep. Absent until the operator lists one.
     listensIn: v.optional(v.array(v.string())),
@@ -105,18 +98,13 @@ export default defineSchema({
     .index('by_account_external', ['accountId', 'externalId']),
 
   // The account's rules and facts (shared memory.ts), the one list the writer reads, written by the operator on the
-  // account's page. The operator can retire one; the row stays, so the page can show what the account once kept to.
+  // account's page. One the operator removes is deleted.
   memories: defineTable({
     accountId: v.id('accounts'),
     kind: memoryKindValidator,
     text: v.string(),
-    status: memoryStatusValidator,
-    // When the operator retired it.
-    retiredAt: v.optional(v.number()),
     createdAt: v.number(),
-  })
-    .index('by_account_status', ['accountId', 'status'])
-    .index('by_account_kind_status', ['accountId', 'kind', 'status']),
+  }).index('by_account', ['accountId']),
 
   // Replies (shared replies.ts): one row per thread the listener heard, answered or passed
   // on. A written reply waits as a draft until the operator posts it by hand and says so, or presses Submit on Reddit. Never deleted.

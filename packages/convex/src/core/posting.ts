@@ -94,7 +94,6 @@ export async function submitReply(
       affiliationLine: account.affiliationLine,
       community: rules === undefined ? null : { name: rules.name, selfPromotion: rules.selfPromotion },
       week: { posted: 0, named: 0 },
-      sponsorDial: account.sponsorDial,
       operatorAsked: true,
       threadNamesSponsor: false,
     }),

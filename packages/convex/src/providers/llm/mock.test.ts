@@ -7,13 +7,11 @@ const SPONSOR = 'Formstep'
 const PITCH = 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.'
 
 const ACCOUNT = {
-  name: 'Ada Automates',
   handle: 'ada_automates',
   platform: 'reddit' as const,
   placeName: 'Reddit',
   niche: 'automation for small teams',
-  tone: 'plain',
-  bible: 'Ada says the point first.',
+  tone: 'Plain. Ada says the point first.',
 }
 
 describe('the mock reply writer', () => {
@@ -32,7 +30,7 @@ describe('the mock reply writer', () => {
 
   function replyBrief(overrides: Partial<ReplyBrief> = {}): ReplyBrief {
     return {
-      account: { ...ACCOUNT, bible: '' },
+      account: ACCOUNT,
       platform: 'reddit',
       origin: 'search',
       thread: thread('Politics aside, the new AI bill could change n8n for small shops.', 'kai', 258),

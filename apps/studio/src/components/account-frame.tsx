@@ -1,11 +1,11 @@
 import { AccountName } from '@/components/account-mark'
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { handleOf, accountTitle } from '@stepradar/shared'
+import { accountInWords } from '@stepradar/shared'
 import { useQuery } from 'convex/react'
 import React from 'react'
 import { AccountMark, accountState } from './account-mark'
-import { Mono, Pill, Skeleton, TabNav, filled, type TabItem } from './ui'
+import { Pill, Skeleton, TabNav, filled, type TabItem } from './ui'
 
 /** An account's pages, each a tab of its frame, in the order the operator works through them. */
 export type AccountTab = 'overview' | 'replies' | 'posted' | 'memory'
@@ -50,8 +50,6 @@ export function AccountFrame(props: {
               <AccountName account={account} />
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ash">
-              <Mono className="text-graphite">{handleOf(account)}</Mono>
-              <span aria-hidden>·</span>
               <span>{account.niche}</span>
               {account.paused && <Pill tint="alert-amber">Paused</Pill>}
             </p>
@@ -60,7 +58,7 @@ export function AccountFrame(props: {
         </div>
         {filled(props.actions) && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
       </header>
-      <TabNav label={`${accountTitle(account)}: its pages`} items={tabsOf(account._id, props.tab)} className="mb-6" />
+      <TabNav label={`${accountInWords(account)}: its pages`} items={tabsOf(account._id, props.tab)} className="mb-6" />
       {props.children}
     </>
   )

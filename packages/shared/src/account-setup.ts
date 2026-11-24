@@ -4,25 +4,22 @@ import { namesSponsor, sameHandle } from './replies'
 /**
  * The setup's account step: the flow that adds the operator's own accounts, one step per
  * account, on the first run and one at a time later. The operator names the
- * account (its platform, its handle there and its name) with its niche and
- * audience; the writer proposes how it sounds, and the
- * operator edits the proposal in place before it is created.
+ * account (its platform and its handle there); the writer proposes its niche,
+ * its tone and its affiliation line from the product, and the operator edits
+ * the proposal in place before it is created.
  */
 
 /** How many accounts the first run adds at most; more are added one at a time. */
 export const SETUP_ACCOUNTS_MAX = 5
 
 /**
- * Which of the operator's accounts it is, and who it talks to: what the
- * operator gives before the writer proposes. Its place is its platform, and
- * on a forum the forum the setup found at the address the operator gave.
+ * Which of the operator's accounts it is: what the operator gives before the
+ * writer proposes. Its place is its platform, and on a forum the forum the
+ * setup found at the address the operator gave.
  */
 export type AccountIdentity = PlatformPlace & {
   /** The account's handle on its platform, as the platform spells it (shared `PLATFORM_HANDLES`). */
   handle: string
-  name: string
-  niche: string
-  audience: string
 }
 
 /** An account as its handle is compared: where it takes part, and its handle there. */
@@ -30,9 +27,10 @@ type PlacedHandle = PlatformPlace & { handle: string }
 
 /** What the writer proposes for a new account, and what the operator edits before creating it. */
 export interface AccountProposal {
+  /** What the account talks about and who it talks to (CONTEXT.md, "Niche"). */
+  niche: string
+  /** Who the account is and how it speaks (CONTEXT.md, "Tone"). */
   tone: string
-  bio: string
-  bible: string
   /** How the account says it builds the sponsor, said as written in every draft that names it (CONTEXT.md, "Affiliation line"). */
   affiliationLine: string
 }
@@ -63,18 +61,14 @@ export function identityProblems(identity: AccountIdentity): string[] {
   const problems: string[] = []
   const handles = PLATFORM_HANDLES[identity.platform]
   if (!handles.pattern.test(identity.handle)) problems.push(`${PLATFORM_KIND_LABELS[identity.platform]} handles are ${handles.rule}.`)
-  if (identity.name.trim().length === 0) problems.push('The account needs a name.')
-  if (identity.niche.trim().length === 0) problems.push('Say what the account is about: its niche.')
-  if (identity.audience.trim().length === 0) problems.push('Say who the account talks to: its audience.')
   return problems
 }
 
 /** Everything wrong with the proposal as the operator edited it; none when the account can be created. */
 export function proposalProblems(proposal: AccountProposal, sponsorName: string): string[] {
   const problems: string[] = []
-  if (proposal.tone.trim().length === 0) problems.push('Describe the tone in a few words.')
-  if (proposal.bio.trim().length === 0) problems.push('The account needs a bio.')
-  if (proposal.bible.trim().length === 0) problems.push('The bible says how the account speaks and what it never says.')
+  if (proposal.niche.trim().length === 0) problems.push('Say what the account talks about and who it talks to: its niche.')
+  if (proposal.tone.trim().length === 0) problems.push('Say who the account is and how it speaks: its tone.')
   problems.push(...affiliationProblems(proposal.affiliationLine, sponsorName))
   return problems
 }

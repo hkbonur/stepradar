@@ -99,6 +99,9 @@ export const REPLIES_PER_DAY_MIN = 0
 export const REPLIES_PER_DAY_MAX = 20
 export const REPLIES_PER_DAY_DEFAULT = 5
 
+/** The sponsor dial (CONTEXT.md): the share of an account's replies over seven days that may name the sponsor unasked, the same for every account. */
+export const SPONSOR_DIAL = 0.1
+
 const HOUR_MS = 3_600_000
 
 /** How old a thread may be to still get an answer: a found thread goes cold within the day, a comment keeps two. */

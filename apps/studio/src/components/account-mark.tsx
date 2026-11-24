@@ -1,8 +1,8 @@
 import { ChatsCircleIcon, RedditLogoIcon } from '@phosphor-icons/react'
-import { placeOf, type Forum, type Platform } from '@stepradar/shared'
+import { handleOf, placeOf, type Forum, type Platform } from '@stepradar/shared'
 
-/** An account as a row names it: a forum account carries its forum (shared `placeOf`). */
-type AccountNamed = { platform: Platform; forum?: Forum; name: string }
+/** An account as a row names it: its handle, and a forum account its forum (shared `placeOf`). */
+type AccountNamed = { platform: Platform; forum?: Forum; handle: string }
 import { cn } from '@/lib/cn'
 
 /** What an account's agents are doing, as its mark shows it. */
@@ -22,9 +22,9 @@ const LOGOS: Record<Platform, (props: { size: number }) => React.ReactNode> = {
 
 /**
  * Whose a row is: the platform's logo in monochrome graphite on a round
- * paper-warm chip, beside the handle or the name (DESIGN.md, identity rule).
- * A working account carries a note-blue dot; a paused one is fog. Hidden
- * from screen readers: the name or handle beside it says whose it is.
+ * paper-warm chip, beside the handle (DESIGN.md, identity rule). A working
+ * account carries a note-blue dot; a paused one is fog. Hidden from screen
+ * readers: the handle beside it says whose it is.
  */
 export function AccountMark(props: { platform: Platform; size: number; state: AccountState; className?: string }) {
   const Logo = LOGOS[props.platform]
@@ -47,21 +47,21 @@ export function AccountMark(props: { platform: Platform; size: number; state: Ac
 }
 
 /**
- * An account's name where it is read among others, and on a forum the
- * forum's, quieter (shared `accountTitle`): one name can sit on several
- * forums under the same mark.
+ * An account's handle where it is read among others, and on a forum the
+ * forum's name, quieter (shared `accountInWords`): one handle can sit on
+ * several forums under the same mark.
  */
 export function AccountName(props: { account: AccountNamed; className?: string }) {
   const place = placeOf(props.account)
   return (
     <span className={props.className}>
-      {props.account.name}
+      {handleOf(props.account)}
       {place.platform === 'forum' && <span className="font-normal text-ash"> on {place.forum.name}</span>}
     </span>
   )
 }
 
-/** Whose an item is, at the top of its card: the account's mark beside its name. */
+/** Whose an item is, at the top of its card: the account's mark beside its handle. */
 export function AccountLabel(props: { account: AccountNamed; className?: string }) {
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1.5 font-medium text-graphite', props.className)}>

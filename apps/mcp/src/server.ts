@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { SKIP_WHYS, STEPRADAR_PROTOCOL } from '@stepradar/shared'
+import { SKIP_WHYS, STEPRADAR_PROTOCOL, accountInWords } from '@stepradar/shared'
 import { ConvexHttpClient } from 'convex/browser'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
@@ -86,11 +86,7 @@ server.registerTool(
   () =>
     answer(async () => {
       const accounts = await stepradar.query(api.private.accounts.list, {})
-      return accounts
-        .map(
-          (account) => `- ${account._id} · ${account.name} (${account.handle} on ${account.platform}), ${account.counts.replyDrafts} drafts`
-        )
-        .join('\n')
+      return accounts.map((account) => `- ${account._id} · ${accountInWords(account)}, ${account.counts.replyDrafts} drafts`).join('\n')
     })
 )
 

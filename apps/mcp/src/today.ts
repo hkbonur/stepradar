@@ -1,5 +1,5 @@
 import type { api } from '@stepradar/convex/_generated/api'
-import { accountTitle, communityLabel } from '@stepradar/shared'
+import { accountInWords, communityLabel } from '@stepradar/shared'
 import type { FunctionReturnType } from 'convex/server'
 
 /** Today as the backend serves the studio (core/today.ts `todayView`). */
@@ -28,7 +28,7 @@ const quote = (text: string, length = 140): string => {
 export function waitingOf(view: TodayView): WaitingToday {
   const thread = (row: TodayView['drafts']['shown'][number]['reply'], account: TodayView['drafts']['shown'][number]['account']) => {
     const where = row.thread.community === null ? '' : ` in ${communityLabel(account.platform, row.thread.community)}`
-    return `${accountTitle(account)}${where}: ${quote(row.thread.title ?? row.thread.text)}`
+    return `${accountInWords(account)}${where}: ${quote(row.thread.title ?? row.thread.text)}`
   }
   return {
     drafts: {
@@ -42,14 +42,14 @@ export function waitingOf(view: TodayView): WaitingToday {
       total: view.comments.total,
       shown: view.comments.shown.map(({ comment, account }) => ({
         id: comment._id,
-        line: `${accountTitle(account)}: ${comment.author.handle} wrote ${quote(comment.text)}`,
+        line: `${accountInWords(account)}: ${comment.author.handle} wrote ${quote(comment.text)}`,
       })),
     },
     switchers: {
       total: view.switchers.total,
       shown: view.switchers.shown.map(({ switcher, account, who }) => ({
         id: switcher._id,
-        line: `${accountTitle(account)}: ${who} is stuck with ${switcher.stuckWith.competitor}: ${switcher.stuckWith.problem}`,
+        line: `${accountInWords(account)}: ${who} is stuck with ${switcher.stuckWith.competitor}: ${switcher.stuckWith.problem}`,
       })),
     },
     checklist: view.checklist,

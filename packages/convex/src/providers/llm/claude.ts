@@ -46,10 +46,9 @@ const replyJudgmentSchema = z.object({
 })
 
 const accountProposalSchema = z.object({
-  affiliationLine: z.string(),
+  niche: z.string(),
   tone: z.string(),
-  bio: z.string(),
-  bible: z.string(),
+  affiliationLine: z.string(),
 })
 
 // The counts are said in the prompt too, and a proposal is made to fit after it is read (shared `fitSponsorProfile`).
@@ -68,7 +67,7 @@ export function claudeLlm(model: Model): LlmProvider {
         schema: replyJudgmentSchema,
         system: REPLY_JUDGE_SYSTEM,
         prompt: [
-          `The reply goes out on ${brief.account.placeName}, from an account in the niche "${brief.account.niche}".`,
+          `The reply goes out on ${brief.account.placeName}, from an account whose niche, what it talks about and who it talks to, is: ${brief.account.niche}`,
           threadBlock(brief.thread),
           brief.discussion === null
             ? 'What others answered in the thread was not read, so judge what the draft adds against the thread alone.'
@@ -98,7 +97,6 @@ export function claudeLlm(model: Model): LlmProvider {
             ? ''
             : `The rules of ${communityLabel(brief.platform, brief.community.name)}, which win over anything else here:\n${brief.community.rules}`,
           toneInstruction(brief.account),
-          `Account bible:\n${brief.account.bible}`,
           postedInstruction(brief.posted),
           memoryInstruction(brief.memory),
           replySponsorInstruction(brief),
@@ -106,7 +104,7 @@ export function claudeLlm(model: Model): LlmProvider {
           brief.operatorAsked
             ? 'Your operator asked you to answer this thread, so answer it: skip is false.'
             : 'Pass on the thread (skip true, with a one-sentence reason in your own words) when one of your rules says not to answer it, or when you have nothing worth adding. Otherwise skip is false and the reason is empty.',
-          'Choose how to answer from what the thread needs: name the fix, when the thread gives enough to name it; ask one question back, when the answer turns on a detail it leaves out. Never claim an experience, a client or a result that your bible and memory do not give you.',
+          'Choose how to answer from what the thread needs: name the fix, when the thread gives enough to name it; ask one question back, when the answer turns on a detail it leaves out. Never claim an experience, a client or a result that your tone and memory do not give you.',
           'Make it as long as the answer needs and no longer: usually two to five sentences.',
           // Many subreddits and forums remove machine-written text, so a draft is a full reply the operator rewrites (docs/plan.md, ground rule 6).
           `Write the full reply, at most ${REPLY_LIMITS[brief.platform]} characters, in plain words with no formatting. Your operator rewrites it in their own words before posting, since many communities remove machine-written text.`,
@@ -145,37 +143,30 @@ export function claudeLlm(model: Model): LlmProvider {
       return parsed.message.trim()
     },
     async proposeAccount(brief: ProposalBrief): Promise<AccountProposal> {
-      const roster = brief.roster.map((account) => `- ${account.name} (${handleOf(account)}): ${account.niche}`).join('\n')
+      const roster = brief.roster.map((account) => `- ${handleOf(account)}: ${account.niche}`).join('\n')
       const parsed = await model.parse({
         purpose: 'propose an account',
         schema: accountProposalSchema,
         system: [
           'You help the operator of Stepradar set up one of their own accounts. Stepradar drafts replies for it, which the operator posts by hand, so the people there discover the sponsor.',
           `The sponsor is ${brief.sponsorName}: ${brief.sponsorPitch} The account helps people first: the sponsor comes up only sometimes, in its own words.`,
-          // The bio goes on a public profile as written, so it is held to the rules every draft is.
-          `How the bio, the bible and the affiliation line are written:\n- ${WRITING_RULES.join('\n- ')}`,
+          // The writer writes in the tone, and every draft that names the sponsor says the affiliation line, so both keep the rules every draft does.
+          `How the niche, the tone and the affiliation line are written:\n- ${WRITING_RULES.join('\n- ')}`,
         ].join('\n'),
         prompt: [
-          `Propose how ${brief.name} sounds on ${brief.placeName}. Niche: ${brief.niche}. Audience: ${brief.audience}.`,
+          `Propose what ${handleOf(brief)} talks about on ${brief.placeName}, to the people who may need ${brief.sponsorName}, and how it sounds.`,
           roster ? `The workspace already runs these; do not repeat their angle:\n${roster}` : '',
           [
             'Return:',
-            '- tone: three to six words on how it sounds.',
-            '- bio: one sentence for its profile on what it helps with and for whom. It claims no clients, years, fixes, tests or results.',
-            '- bible: three to five sentences on who it is and how it speaks. Give it no backstory or experiences to claim: it explains from what it knows.',
+            `- niche: one short sentence on what it talks about and who it talks to, in its readers' words ("n8n workflows for agencies, for the people who run them"). Never the name ${brief.sponsorName}.`,
+            '- tone: who it is and how it speaks: three to six words on how it sounds, then two to four sentences. Give it no backstory or experiences to claim: it explains from what it knows.',
             `- affiliationLine: one short sentence, in its tone, that says the operator builds ${brief.sponsorName} and names it ("I'm building ${brief.sponsorName}, so take this with salt"). Every draft that names the sponsor says it.`,
           ].join('\n'),
         ]
           .filter(Boolean)
           .join('\n\n'),
       })
-      const proposal = parsed
-      return {
-        tone: proposal.tone.trim(),
-        bio: proposal.bio.trim(),
-        bible: proposal.bible.trim(),
-        affiliationLine: proposal.affiliationLine.trim(),
-      }
+      return { niche: parsed.niche.trim(), tone: parsed.tone.trim(), affiliationLine: parsed.affiliationLine.trim() }
     },
     async proposeProfile(brief: ProfileBrief): Promise<SponsorProfile> {
       const { competitors, searchTerms } = SPONSOR_PROFILE_LIMITS
@@ -209,7 +200,7 @@ export function claudeLlm(model: Model): LlmProvider {
 function memoryInstruction(memory: WriterMemory): string {
   return [
     memory.rules.length > 0 ? `Rules you keep, from your operator; never break one:\n- ${memory.rules.join('\n- ')}` : '',
-    memory.facts.length > 0 ? `What you know about your audience and your niche:\n- ${memory.facts.join('\n- ')}` : '',
+    memory.facts.length > 0 ? `What you know about your readers and your niche:\n- ${memory.facts.join('\n- ')}` : '',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -220,17 +211,17 @@ function pitchWords(pitch: string): string {
   return pitch.trim().replace(/[.!]+$/, '')
 }
 
-/** Who writes a reply or a message, and how it writes (shared `WRITING_RULES`). The tone and the bible follow in the request. */
+/** Who writes a reply or a message, and how it writes (shared `WRITING_RULES`). The tone follows in the request. */
 function writerSystem(account: AccountBrief): string {
   return [
-    `You are ${account.name} (${handleOf(account)}), who takes part on ${account.placeName} in the niche "${account.niche}".`,
+    `You are ${handleOf(account)}, who takes part on ${account.placeName}. What you talk about and who you talk to: ${account.niche}`,
     `How you write:\n- ${WRITING_RULES.join('\n- ')}`,
   ].join('\n')
 }
 
-/** The account's tone, in English. */
+/** The account's tone, in English: who it is and how it speaks, in the operator's words. */
 function toneInstruction(account: AccountBrief): string {
-  return `Write in English. Tone: ${account.tone}.`
+  return `Write in English. Who you are and how you speak:\n${account.tone}`
 }
 
 /** The replies the operator posted lately, for the writer to move toward. */
