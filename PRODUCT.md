@@ -34,8 +34,8 @@ Stepradar posts nothing on its own. It hands the operator a few judged replies a
 ## Capabilities and Constraints
 
 - The unit is an account: one of the operator's own accounts on one platform. The sponsor (the operator's product) is stored on the workspace, never written into copy or prompts.
-- Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat.
-- Each reply is judged before the operator reads it; a weak one is passed on with the reason. A posted reply is final: what counts after it went out is whether someone answered it.
+- Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat beyond the one on a draft (ADR 0012).
+- Each reply is judged before the operator reads it; a weak one is passed on with the reason. Each draft to a found thread comes with a brief: what the post asks, what the comments say, what the rules allow, Claude's call and a few alternatives; the operator can talk with Claude about the draft before posting (ADR 0012). A posted reply is final: what counts after it went out is whether someone answered it.
 - Two platforms: Reddit, read and posted through Stepradar's extension in the operator's signed-in Chrome, and forums on Discourse, read the way any visitor reads them (ADR 0010).
 - Competitor communities: a competitor's own help forum (Jotform's answers, the Typeform Community), read every four hours as any visitor reads it, only for switchers, whom the operator writes to by hand; nothing is ever answered there (ADR 0011).
 - Undecided: user accounts, billing and several workspaces per install.
@@ -57,7 +57,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 3. **Affiliation is said out loud.** A draft that names the product says the operator builds it. A draft never speaks as a customer, and a community whose rules forbid self-promotion never hears the product's name.
 4. **Where customers ask, nowhere else.** A found thread is kept only when someone there may need the product: asking for a tool, weighing one, stuck with a competitor (ADR 0007). Reach decides nothing. Most drafts still help without naming the product; the sponsor dial caps the ones that name it unasked.
 5. **A reply worth posting, or none.** The writer reads the whole thread and what was already answered; a judge reads every reply before the operator does, and a weak one is passed on with the reason.
-6. **Signals and drafts, nothing else.** What does not find a customer or write a better reply is not built: no posts, no reach, no strategy, no chat (ADR 0008).
+6. **Signals and drafts, nothing else.** What does not find a customer or write a better reply is not built: no posts, no reach, no strategy, and no chat but the one on a draft, which only improves or questions that draft (ADR 0008, ADR 0012).
 7. **Nothing silent.** A session not listening, an extension not seen and a failed job surface as blockers, never as mock data pretending to be real; every save says it saved.
 
 ## Anti-references
@@ -69,6 +69,6 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 ## Surfaces
 
 - **Setup** (first run), one step at a time, each checked: the product (name, website, pitch, proposed competitors and search terms), Claude Code (the plugin and a listening session), the Chrome extension, the first account, where it listens, a first listen.
-- **Inbox** (home): blockers, reply drafts, comments with their drafted answers and switchers, in one list beside the open item, with the extension, the session and the last sweep in a status strip.
+- **Inbox** (home): blockers, reply drafts, comments with their drafted answers and switchers, in one list beside the open item, with the extension, the session and the last sweep in a status strip. An open reply shows Claude's brief over the draft and the draft chat under it.
 - **Account**: one page: its profile, where it listens with each community's rules, its rules and facts, what it posted in the last 14 days, the threads read and not kept, pause and delete.
 - **Settings**: the product, the session, the extension and its token.

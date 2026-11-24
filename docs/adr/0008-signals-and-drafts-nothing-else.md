@@ -1,6 +1,6 @@
 # ADR 0008: Signals and drafts, nothing else
 
-**Status**: accepted, 2026-11-17. Narrows ADR 0006 and ADR 0007.
+**Status**: accepted, 2026-11-17. Narrows ADR 0006 and ADR 0007. Decision 4's "the chat goes" is amended by ADR 0012: a chat comes back on one draft at a time, to improve or question it.
 
 ## Context
 
