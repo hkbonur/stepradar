@@ -63,7 +63,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
             <h1 className="truncate font-mono text-metric">{handleOf(account)}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ash">
               <span>on {placeLabel(placeOf(account))}</span>
-              {account.paused && <Pill tint="alert-amber">Paused</Pill>}
+              {account.paused && <Pill>Paused</Pill>}
               <span aria-hidden>·</span>
               <WaitingLink account={account} />
             </p>

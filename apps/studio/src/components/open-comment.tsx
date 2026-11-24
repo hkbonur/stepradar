@@ -34,7 +34,7 @@ export function OpenComment(props: { open: OpenCommentData; titleId: string; act
         <OpenTitle id={props.titleId}>{who} answered you</OpenTitle>
       </div>
       <blockquote className="rounded-xl bg-paper-warm px-4 py-3">
-        <ClampedText text={comment.text} lines={6} more="Show the whole comment" className="text-sm text-graphite" />
+        <ClampedText text={comment.text} more="Show the whole comment" className="text-sm text-graphite" />
       </blockquote>
       {answer.kind === 'draft' ? (
         <DraftEditor draft={answer} account={account} author={who} answersComment actions={props.actions} />

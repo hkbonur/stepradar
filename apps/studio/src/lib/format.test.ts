@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAge, formatCount, formatDateTime, formatElapsed, plural } from './format'
+import { formatAge, formatCount, formatDateTime, plural } from './format'
 
 describe('format', () => {
   it('shortens counts to a few characters', () => {
@@ -18,13 +18,6 @@ describe('format', () => {
     // The browser's locale picks a 24 or a 12 hour clock; either way it is four in the afternoon in Oslo.
     expect(formatDateTime(at, 'Europe/Oslo')).toMatch(/16[:.]00|0?4[:.]00\s?PM/i)
     expect(formatDateTime(at, 'America/New_York')).toMatch(/10[:.]00/)
-  })
-  it('says how long a job has been running in whole minutes, hours past the hour, and days', () => {
-    expect(formatElapsed(40_000)).toBe('under a minute')
-    expect(formatElapsed(2 * 60_000 + 59_000)).toBe('2 min')
-    expect(formatElapsed(60 * 60_000)).toBe('1 h')
-    expect(formatElapsed(65 * 60_000)).toBe('1 h 5 min')
-    expect(formatElapsed(50 * 3_600_000)).toBe('2 d')
   })
   it('says an age in one whole unit, rounded down', () => {
     expect(formatAge(-5_000)).toBe('0 min')

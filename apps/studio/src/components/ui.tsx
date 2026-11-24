@@ -1,4 +1,4 @@
-import { CaretRightIcon, CheckCircleIcon, CheckIcon, InfoIcon, WarningCircleIcon, WarningIcon, type Icon } from '@phosphor-icons/react'
+import { CaretRightIcon, CheckIcon, WarningCircleIcon, WarningIcon, type Icon } from '@phosphor-icons/react'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import React from 'react'
 import { cn } from '@/lib/cn'
@@ -72,12 +72,10 @@ export function Button(props: React.ComponentProps<'button'> & { variant?: Butto
   )
 }
 
-export function LinkButton(
-  props: LinkProps & { className?: string; variant?: ButtonVariant; size?: ButtonSize; children: React.ReactNode }
-) {
-  const { className, variant = 'outline', size = 'md', children, ...rest } = props
+export function LinkButton(props: LinkProps & { size?: ButtonSize; children: React.ReactNode }) {
+  const { size = 'md', children, ...rest } = props
   return (
-    <Link {...rest} className={buttonClass(variant, size, className)}>
+    <Link {...rest} className={buttonClass('outline', size, undefined)}>
       {children}
     </Link>
   )
@@ -88,22 +86,9 @@ export function LinkButton(
  * so the operator keeps the studio where they left it; a router Link would try
  * to route the address inside the app.
  */
-export function ExternalLinkButton(props: {
-  href: string
-  className?: string
-  variant?: ButtonVariant
-  size?: ButtonSize
-  onClick?: () => void
-  children: React.ReactNode
-}) {
+export function ExternalLinkButton(props: { href: string; children: React.ReactNode }) {
   return (
-    <a
-      href={props.href}
-      target="_blank"
-      rel="noreferrer"
-      onClick={props.onClick}
-      className={buttonClass(props.variant ?? 'outline', props.size ?? 'md', props.className)}
-    >
+    <a href={props.href} target="_blank" rel="noreferrer" className={buttonClass('outline', 'md', undefined)}>
       {props.children}
     </a>
   )
@@ -114,14 +99,10 @@ function Spinner() {
   return <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />
 }
 
-export function PageHeader(props: { title: string; lead?: React.ReactNode; actions?: React.ReactNode }) {
+export function PageHeader(props: { title: string }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
-        <h1 className="text-metric">{props.title}</h1>
-        {props.lead && <p className="mt-1 max-w-[65ch] text-ash">{props.lead}</p>}
-      </div>
-      {props.actions && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
+    <header className="mb-6">
+      <h1 className="text-metric">{props.title}</h1>
     </header>
   )
 }
@@ -139,27 +120,10 @@ export function Mono(props: { children: React.ReactNode; className?: string }) {
   return <span className={cn('font-mono text-[0.8125rem] tabular', props.className)}>{props.children}</span>
 }
 
-/** The DESIGN.md status tint scale, as the semantic token a pill is tinted with. */
-type StatusTint = 'fog' | 'alert-amber' | 'field-green' | 'signal-red'
-
-/** Literal class names, so Tailwind sees every tint utility (a template string would hide them). */
-const TINT_CLASS: Record<StatusTint, string> = {
-  fog: 'tint-fog',
-  'alert-amber': 'tint-alert-amber',
-  'field-green': 'tint-field-green',
-  'signal-red': 'tint-signal-red',
-}
-
-export function Pill(props: { tint: StatusTint; children: React.ReactNode; className?: string }) {
+/** A state that waits on the operator, such as Paused, in alert-amber (DESIGN.md, Pill). */
+export function Pill(props: { children: React.ReactNode }) {
   return (
-    <span
-      className={cn(
-        'inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap',
-        TINT_CLASS[props.tint],
-        'bg-[color-mix(in_oklch,var(--tint)_18%,transparent)] text-[var(--tint-deep)]',
-        props.className
-      )}
-    >
+    <span className="inline-flex h-5 items-center gap-1.5 rounded-full tint-alert-amber bg-[color-mix(in_oklch,var(--tint)_18%,transparent)] px-2 text-xs font-medium whitespace-nowrap text-[var(--tint-deep)]">
       <span aria-hidden className="size-1.5 rounded-full bg-[var(--tint)]" />
       {props.children}
     </span>
@@ -212,11 +176,11 @@ export function Textarea(props: React.ComponentProps<'textarea'>) {
 }
 
 /**
- * Someone else's words, clamped to a few lines with a control that shows
+ * Someone else's words, clamped to six lines with a control that shows
  * them whole, so a long thread never pushes the operator's own draft off the
  * screen. The control shows only when the clamp hides something.
  */
-export function ClampedText(props: { text: string; lines: 4 | 6; more: string; className?: string }) {
+export function ClampedText(props: { text: string; more: string; className?: string }) {
   const [whole, setWhole] = React.useState(false)
   const [clipped, setClipped] = React.useState(false)
   const node = React.useRef<HTMLParagraphElement>(null)
@@ -232,15 +196,7 @@ export function ClampedText(props: { text: string; lines: 4 | 6; more: string; c
   }, [props.text, whole])
   return (
     <>
-      <p
-        ref={node}
-        id={id}
-        className={cn(
-          'whitespace-pre-line',
-          { 'line-clamp-4': !whole && props.lines === 4, 'line-clamp-6': !whole && props.lines === 6 },
-          props.className
-        )}
-      >
+      <p ref={node} id={id} className={cn('whitespace-pre-line', { 'line-clamp-6': !whole }, props.className)}>
         {props.text}
       </p>
       {(clipped || whole) && (
@@ -267,14 +223,14 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
  * A labelled control. The hint sits outside the label, so it is not read as
  * part of the control's name; a single control is described by it instead.
  */
-export function Field(props: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+export function Field(props: { label: string; hint?: string; children: React.ReactNode }) {
   const hintId = React.useId()
   const described =
     props.hint && React.isValidElement<{ 'aria-describedby'?: string }>(props.children)
       ? React.cloneElement(props.children, { 'aria-describedby': hintId })
       : props.children
   return (
-    <div className={cn('flex flex-col gap-1.5', props.className)}>
+    <div className="flex flex-col gap-1.5">
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-graphite">{props.label}</span>
         {described}
@@ -325,9 +281,7 @@ export function Card(props: {
   description?: React.ReactNode
   count?: number
   actions?: React.ReactNode
-  footer?: React.ReactNode
   flush?: boolean
-  className?: string
   children?: React.ReactNode
 }) {
   const titleId = React.useId()
@@ -335,7 +289,7 @@ export function Card(props: {
   return (
     <section
       aria-labelledby={props.title === undefined ? undefined : titleId}
-      className={cn('surface min-w-0', { 'overflow-hidden': props.flush }, props.className)}
+      className={cn('surface min-w-0', { 'overflow-hidden': props.flush })}
     >
       {hasHeader && (
         <header
@@ -359,33 +313,23 @@ export function Card(props: {
       {filled(props.children) && (
         <div className={cn({ 'card-x pb-4 sm:pb-5': !props.flush, 'pt-4': !props.flush && !hasHeader })}>{props.children}</div>
       )}
-      {filled(props.footer) && <footer className="border-t border-mist card-x py-3 text-xs text-ash">{props.footer}</footer>}
     </section>
   )
 }
 
-type AlertTone = 'info' | 'warning' | 'danger' | 'success'
+type AlertTone = 'warning' | 'danger'
 
 const ALERT_TONES: Record<AlertTone, { tint: string; icon: Icon }> = {
-  info: { tint: 'tint-note-blue', icon: InfoIcon },
   warning: { tint: 'tint-alert-amber', icon: WarningIcon },
   danger: { tint: 'tint-signal-red', icon: WarningCircleIcon },
-  success: { tint: 'tint-field-green', icon: CheckCircleIcon },
 }
 
 /**
  * Something the operator should see before the rest of the page: a full
- * border and a wash in the tone's tint, its icon, a title and a line, and at
- * most one action at the right. Never a side stripe. Red is a failure, amber
- * waits on the operator, blue informs, green says it worked.
+ * border and a wash in the tone's tint, its icon, a title and a line. Never
+ * a side stripe. Red is a failure, amber waits on the operator.
  */
-export function Alert(props: {
-  tone: AlertTone
-  title: React.ReactNode
-  children?: React.ReactNode
-  action?: React.ReactNode
-  className?: string
-}) {
+export function Alert(props: { tone: AlertTone; title: React.ReactNode; children?: React.ReactNode; className?: string }) {
   const tone = ALERT_TONES[props.tone]
   const ToneIcon = tone.icon
   return (
@@ -397,12 +341,10 @@ export function Alert(props: {
       )}
     >
       <ToneIcon aria-hidden size={18} weight="fill" className="mt-px shrink-0 text-[var(--tint-deep)]" />
-      {/* On a narrow screen the action wraps under the words instead of squeezing them. */}
       <div className="min-w-0 flex-1 basis-48">
         <p className="font-medium text-ink">{props.title}</p>
         {filled(props.children) && <div className="mt-0.5 text-sm text-graphite">{props.children}</div>}
       </div>
-      {props.action !== undefined && <div className="ml-[30px] flex shrink-0 items-center gap-2 sm:ml-0">{props.action}</div>}
     </div>
   )
 }
@@ -416,14 +358,12 @@ export function Collapsible(props: {
   summary: React.ReactNode
   count?: number
   meta?: React.ReactNode
-  defaultOpen?: boolean
   /** In a flush card: the summary pads itself like a row, and the body is the card's full width. */
   inset?: boolean
-  className?: string
   children: React.ReactNode
 }) {
   return (
-    <details open={props.defaultOpen} className={cn('group', props.className)}>
+    <details className="group">
       <summary
         className={cn(
           'flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden',

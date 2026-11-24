@@ -56,7 +56,7 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
       </div>
       <div className="rounded-xl bg-paper-warm px-4 py-3">
         {switcher.title !== null && <h3 className="mb-1 text-sm font-medium">{switcher.title}</h3>}
-        <ClampedText text={switcher.text} lines={6} more="Show the whole post" className="text-sm text-graphite" />
+        <ClampedText text={switcher.text} more="Show the whole post" className="text-sm text-graphite" />
       </div>
       {switcher.message !== undefined && (
         // A new draft replaces what the operator typed into the last one.
