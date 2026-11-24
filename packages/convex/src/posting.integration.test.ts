@@ -151,6 +151,24 @@ describe('Submit', () => {
     await t.mutation(api.private.posting.submit, { replyId, text: TEXT, key: KEY })
   })
 
+  it('says a post waiting past half an hour for a closed Chrome will not go out, and takes Submit again', async () => {
+    const t = setup()
+    const { account, replyId } = await redditWithDraft(t)
+    await t.mutation(api.private.posting.submit, { replyId, text: TEXT, key: KEY })
+    // Chrome stayed closed: nothing claimed the post.
+    await t.run(async (ctx) => {
+      const request = await ctx.db.query('requests').first()
+      if (request) await ctx.db.patch(request._id, { createdAt: Date.now() - 31 * 60_000 })
+    })
+    expect((await t.query(api.private.posting.states, { accountId: account._id })).posting).toEqual({
+      [replyId]: { kind: 'failed', error: expect.stringContaining('not posted within 30 minutes') },
+    })
+    await t.mutation(api.private.posting.submit, { replyId, text: TEXT, key: KEY })
+    const statuses = (await t.run((ctx) => ctx.db.query('requests').collect())).map((request) => request.status.kind)
+    expect(statuses).toEqual(['failed', 'queued'])
+    expect((await t.query(api.private.posting.states, { accountId: account._id })).posting).toEqual({ [replyId]: { kind: 'posting' } })
+  })
+
   it('is offered only where the extension posts: Reddit, in real mode', async () => {
     const t = setup()
     const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'forum' }))

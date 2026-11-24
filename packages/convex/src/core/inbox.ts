@@ -66,7 +66,7 @@ export type InboxItem =
 export async function inboxView(ctx: Reader, now: number) {
   const accounts = await ctx.db.query('accounts').collect()
   const items: InboxItem[] = []
-  for (const account of accounts) items.push(...(await accountItems(ctx, account)))
+  for (const account of accounts) items.push(...(await accountItems(ctx, account, now)))
   items.push(...(await switcherItems(ctx, accounts)))
   // Soonest stale first, then the oldest; what never goes stale after everything that does.
   items.sort((a, b) => (a.staleAt ?? Infinity) - (b.staleAt ?? Infinity) || a.createdAt - b.createdAt)
@@ -95,10 +95,10 @@ export async function inboxView(ctx: Reader, now: number) {
 }
 
 /** The account's reply drafts and waiting comments as rows; a comment's drafted answer shows with its comment, not on its own. */
-async function accountItems(ctx: Reader, account: Doc<'accounts'>): Promise<InboxItem[]> {
+async function accountItems(ctx: Reader, account: Doc<'accounts'>, now: number): Promise<InboxItem[]> {
   const ref = accountRefOf(account)
   const drafts = await repliesWithStatus(ctx, account._id, 'draft')
-  const posting = await postingByReply(ctx, account._id)
+  const posting = await postingByReply(ctx, account._id, now)
   const comments = await ctx.db
     .query('comments')
     .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'new'))
@@ -313,7 +313,7 @@ async function draftOf(ctx: Reader, account: Doc<'accounts'>, reply: Doc<'replie
   if (row === undefined) throw new Error(`reply ${reply._id} has no row`)
   const post: PostWay =
     whyNoSubmit(account, reply) === null
-      ? { kind: 'submit', state: (await postingByReply(ctx, account._id))[reply._id] ?? null }
+      ? { kind: 'submit', state: (await postingByReply(ctx, account._id, now))[reply._id] ?? null }
       : { kind: 'by_hand' }
   return { reply: row, post }
 }

@@ -6,7 +6,7 @@ import { communitiesOf, sameCommunity } from './communities'
 import { disclosureProblems } from './disclosure'
 import { tokenHash } from './extension'
 import { markPostedByExtension } from './replies'
-import { askExtension, readsThroughExtension } from './requests'
+import { POST_TOO_LATE, askExtension, postTooLate, readsThroughExtension } from './requests'
 import { workspaceOf } from './workspace'
 
 /**
@@ -55,7 +55,7 @@ async function postedToday(ctx: Reader, accountId: Id<'accounts'>, community: st
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('posted.at', now - DAY_MS))
     .collect()
   const open = (await postRequestsOf(ctx, accountId)).filter(
-    (request) => request.status.kind === 'queued' || request.status.kind === 'claimed'
+    (request) => (request.status.kind === 'queued' || request.status.kind === 'claimed') && !postTooLate(request, now)
   )
   return (
     posted.filter((reply) => reply.thread.community !== null && sameCommunity(reply.thread.community, community)).length +
@@ -94,7 +94,12 @@ export async function submitReply(
   const community = reply.thread.community
   if (community === null) throw new Error(`reply ${reply._id} has no subreddit past whyNoSubmit`)
   const latest = (await postRequestsOf(ctx, account._id)).find((request) => request.ask.replyId === reply._id)
-  if (latest?.status.kind === 'queued' || latest?.status.kind === 'claimed') throw refusal('Stepradar is posting it already.')
+  // A post that waited too long for the extension goes no further, so this Submit asks anew rather than finding it open.
+  if (latest !== undefined && postTooLate(latest, now)) {
+    await ctx.db.patch(latest._id, { status: { kind: 'failed', at: now, error: POST_TOO_LATE } })
+  } else if (latest?.status.kind === 'queued' || latest?.status.kind === 'claimed') {
+    throw refusal('Stepradar is posting it already.')
+  }
   const text = args.text.trim()
   const workspace = await workspaceOf(ctx, account)
   const rules = (await communitiesOf(ctx, account._id)).find((known) => sameCommunity(known.name, community))
@@ -130,27 +135,30 @@ export type PostingState = { kind: 'posting' } | { kind: 'failed'; error: string
 
 export async function postingStates(
   ctx: Reader,
-  account: Doc<'accounts'>
+  account: Doc<'accounts'>,
+  now: number
 ): Promise<{ submits: boolean; posting: Record<string, PostingState> }> {
-  return { submits: readsThroughExtension(account), posting: await postingByReply(ctx, account._id) }
+  return { submits: readsThroughExtension(account), posting: await postingByReply(ctx, account._id, now) }
 }
 
 /** Where each reply the account submitted stands, by the reply's id, from its latest request to post. */
-export async function postingByReply(ctx: Reader, accountId: Id<'accounts'>): Promise<Record<string, PostingState>> {
+export async function postingByReply(ctx: Reader, accountId: Id<'accounts'>, now: number): Promise<Record<string, PostingState>> {
   const posting: Record<string, PostingState> = {}
   const seen = new Set<string>()
   for (const request of await postRequestsOf(ctx, accountId)) {
     const replyId = request.ask.replyId
     if (seen.has(replyId)) continue
     seen.add(replyId)
-    const state = stateOf(request)
+    const state = stateOf(request, now)
     if (state !== null) posting[replyId] = state
   }
   return posting
 }
 
 /** What the studio says of the latest request to post a reply; nothing once it went out as approved. */
-function stateOf(request: PostRequest): PostingState | null {
+function stateOf(request: PostRequest, now: number): PostingState | null {
+  // Chrome closed since Submit: nothing claims it to fail it, so it says so past its time rather than "Posting…" for good.
+  if (postTooLate(request, now)) return { kind: 'failed', error: POST_TOO_LATE }
   switch (request.status.kind) {
     case 'queued':
     case 'claimed':

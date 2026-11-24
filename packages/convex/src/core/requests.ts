@@ -67,6 +67,16 @@ export async function askExtension(ctx: MutationCtx, accountId: Id<'accounts'>, 
 /** How long a post may wait for the extension after Submit: past it, the operator presses Submit again rather than it going out late. */
 const POST_WAITS_MS = 30 * 60_000
 
+/** Why a post that waited past POST_WAITS_MS does not go out, as the studio shows it. */
+export const POST_TOO_LATE =
+  'It was not posted within 30 minutes of Submit, since Chrome or the extension was not running: press Post to Reddit again.'
+
+/** Whether a post still waiting for the extension waited past POST_WAITS_MS: claimed or not, it no longer goes out. */
+export function postTooLate(request: Pick<Doc<'requests'>, 'status' | 'createdAt'>, now: number): boolean {
+  const open = request.status.kind === 'queued' || request.status.kind === 'claimed'
+  return open && now - request.createdAt > POST_WAITS_MS
+}
+
 /**
  * Why a waiting post must not go out any more: its draft no longer waits
  * (skipped, gone stale, posted by hand), or it waited too long for the
@@ -74,9 +84,7 @@ const POST_WAITS_MS = 30 * 60_000
  */
 async function postNoLonger(ctx: Reader, request: Doc<'requests'>, now: number): Promise<string | null> {
   if (request.ask.kind !== 'post_reply') return null
-  if (now - request.createdAt > POST_WAITS_MS) {
-    return 'It was not posted within 30 minutes of Submit, since Chrome or the extension was not running: press Post to Reddit again.'
-  }
+  if (postTooLate(request, now)) return POST_TOO_LATE
   const replyId = ctx.db.normalizeId('replies', request.ask.replyId)
   const reply = replyId && (await ctx.db.get(replyId))
   return reply?.status === 'draft' ? null : 'The draft no longer waits, so nothing was posted.'
