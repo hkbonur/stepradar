@@ -16,8 +16,12 @@ export const letGo = mutation({
   handler: async (ctx, args) => decideSwitcher(ctx, args.switcherId, 'let_go', Date.now()),
 })
 
-/** The operator asks the writer for a message to someone stuck with a competitor; they send it by hand (ADR 0004). */
+/**
+ * The operator asks the writer for a message to someone stuck with a
+ * competitor; they send it by hand (ADR 0004). One found in a competitor
+ * community takes the account whose tone it is in (`voiceId`).
+ */
 export const draftMessage = action({
-  args: { switcherId: v.id('switchers') },
-  handler: async (ctx, args): Promise<string> => draftSwitcherMessage(ctx, args.switcherId, asksDeadline(Date.now())),
+  args: { switcherId: v.id('switchers'), voiceId: v.optional(v.id('accounts')) },
+  handler: async (ctx, args): Promise<string> => draftSwitcherMessage(ctx, args, asksDeadline(Date.now())),
 })

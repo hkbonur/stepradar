@@ -1,10 +1,9 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { SWITCHER_MESSAGE_LIMIT, placeLabel } from '@stepradar/shared'
+import { SWITCHER_MESSAGE_LIMIT, accountInWords } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import React from 'react'
 import { CopyButton } from './copy-button'
-import { placeOfItem } from './inbox-list'
 import { MetaLine, OpenTitle, Said, type ItemActions, type Open } from './open-item-parts'
 import { Button, ClampedText, ErrorLine, ExternalLinkButton, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
@@ -20,10 +19,12 @@ type SwitcherState = { status: 'idle' } | { status: 'saving'; action: 'contacted
  * Someone stuck with a competitor (ADR 0007): what they are stuck on, their
  * post, and their page, where the operator writes to them by hand. The writer
  * drafts a message only when asked; Contacted and Let go take them off the
- * list.
+ * list. One found in a competitor community (ADR 0011) has no account of the
+ * operator's beside them, so the operator picks whose tone the message is in.
  */
 export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; actions: ItemActions }) {
-  const { switcher, account, who, profileUrl } = props.open
+  const { switcher, account, who, profileUrl, place, site, voices } = props.open
+  const [voiceId, setVoiceId] = React.useState(voices[0]?._id)
   const contacted = useMutation(api.private.switchers.contacted)
   const letGo = useMutation(api.private.switchers.letGo)
   const draftMessage = useAction(api.private.switchers.draftMessage)
@@ -43,16 +44,15 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <MetaLine
-          parts={[placeOfItem({ account, community: switcher.community }), relativeTime(switcher.postedAt)]}
-          href={switcher.url}
-          site={placeLabel(account)}
-        />
+        <MetaLine parts={[place, relativeTime(switcher.postedAt)]} href={switcher.url} site={site} />
         <OpenTitle id={props.titleId}>
-          {switcher.author.name} <span className="font-mono text-[0.8125rem] font-normal text-ash">{who}</span> is stuck with{' '}
-          {switcher.stuckWith.competitor}
+          {switcher.author.name}{' '}
+          {/* A competitor community shows one name; a platform's handle is shown beside the name only where it differs. */}
+          {who !== switcher.author.name && <span className="font-mono text-[0.8125rem] font-normal text-ash">{who} </span>}
+          is stuck with {switcher.stuckWith.competitor}
         </OpenTitle>
         <Said who="Stuck on:">{switcher.stuckWith.problem}</Said>
+        {switcher.quote !== undefined && <Said who="In their words:">“{switcher.quote}”</Said>}
       </div>
       <div className="rounded-xl bg-paper-warm px-4 py-3">
         {switcher.title !== null && <h3 className="mb-1 text-sm font-medium">{switcher.title}</h3>}
@@ -77,9 +77,10 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
             <ArrowSquareOutIcon aria-hidden size={12} />
           </ExternalLinkButton>
         )}
+        {account === null && voices.length > 0 && <VoicePicker voices={voices} value={voiceId} onChange={setVoiceId} />}
         <Button
           busy={busy('draft')}
-          onClick={() => run('draft', () => draftMessage({ switcherId: switcher._id }), `Drafted a message to ${who}.`, false)}
+          onClick={() => run('draft', () => draftMessage({ switcherId: switcher._id, voiceId }), `Drafted a message to ${who}.`, false)}
         >
           {switcher.message === undefined ? 'Draft a message' : 'Draft again'}
         </Button>
@@ -88,9 +89,45 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
           <span className="sr-only"> of {who}</span>
         </Button>
       </div>
-      {profileUrl === null && <p className="text-xs text-ash">Write to them from their post.</p>}
+      {account === null && (
+        <p className="text-xs text-ash">
+          {site} is {switcher.stuckWith.competitor}'s own forum, where you cannot answer: find {who} by their name to write to them.
+        </p>
+      )}
+      {account !== null && profileUrl === null && <p className="text-xs text-ash">Write to them from their post.</p>}
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
     </>
+  )
+}
+
+/** Whose tone, rules and affiliation line a message to someone found with no account is in: one of the operator's accounts. */
+function VoicePicker(props: {
+  voices: OpenSwitcherData['voices']
+  value: OpenSwitcherData['voices'][number]['_id'] | undefined
+  onChange: (id: OpenSwitcherData['voices'][number]['_id']) => void
+}) {
+  const id = React.useId()
+  return (
+    <span className="flex items-center gap-2 text-[13px]">
+      <label htmlFor={id} className="text-ash">
+        In the tone of
+      </label>
+      <select
+        id={id}
+        value={props.value}
+        onChange={(event) => {
+          const voice = props.voices.find((candidate) => candidate._id === event.target.value)
+          if (voice !== undefined) props.onChange(voice._id)
+        }}
+        className="h-9 rounded-lg border border-fog bg-paper px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ash"
+      >
+        {props.voices.map((voice) => (
+          <option key={voice._id} value={voice._id}>
+            {accountInWords(voice)}
+          </option>
+        ))}
+      </select>
+    </span>
   )
 }
 

@@ -29,8 +29,14 @@ export interface AccountBrief {
  * sponsor, and the account's tone and its rules and facts.
  */
 export interface SwitcherMessageBrief {
+  /** The account whose tone it is in: the one whose listener found them, or one the operator picked. */
   account: AccountBrief
-  platform: Platform
+  /**
+   * Where they wrote it: the account's own place, where the operator writes
+   * to them from the account; or a competitor community (ADR 0011), where the
+   * operator has no account and reaches them by hand elsewhere.
+   */
+  wroteOn: { kind: 'account' } | { kind: 'competitor_community'; name: string }
   /** The post that says so, and who wrote it. */
   thread: { title: string | null; text: string; authorName: string }
   stuckWith: StuckWith

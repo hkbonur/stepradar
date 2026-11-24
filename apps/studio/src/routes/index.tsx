@@ -62,7 +62,7 @@ function InboxPage() {
 
   const accountId = accounts?.find((account) => account._id === search.account)?._id ?? null
   const ofAccount = (inbox?.items ?? []).filter(
-    (item) => (accountId === null || item.account._id === accountId) && !hidden.includes(item.id)
+    (item) => (accountId === null || item.account?._id === accountId) && !hidden.includes(item.id)
   )
   const visible = ofAccount.filter((item) => search.kind === undefined || item.kind === search.kind)
   const chosen = visible.find((item) => item.id === search.item)
@@ -325,10 +325,11 @@ function InboxList(props: {
   )
 }
 
-/** One key per blocker: a job's, an account's, or the one session or extension blocker. */
+/** One key per blocker: a job's, an account's, a competitor community's, or the one session or extension blocker. */
 function blockerKey(blocker: Inbox['blockers'][number]): string {
   if (blocker.kind === 'job') return blocker.jobId
   if (blocker.kind === 'subreddits') return `subreddits-${blocker.accountId}`
+  if (blocker.kind === 'community') return `community-${blocker.site}`
   return blocker.kind
 }
 

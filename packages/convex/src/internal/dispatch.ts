@@ -1,10 +1,10 @@
-import { ConvexError, v } from 'convex/values'
+import { v } from 'convex/values'
 import type { JobKind } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
 import { enqueueJob, markDone, markFailed, markRunning } from '../jobs/queue'
-import { refusal } from '../lib/errors'
+import { failureOf, refusal } from '../lib/errors'
 
 /**
  * Runs one job. Every agent action is reached from here, so a job's row
@@ -43,17 +43,6 @@ export const runJob = internalAction({
     }
   },
 })
-
-/**
- * What a failed job says: a refusal's own words (lib/errors.ts), which an
- * action called from here wraps in "Uncaught ConvexError" and its stack, and
- * that it is one, so the inbox shows it as a blocker; any other error's
- * message as it is, since that is a bug the operator reads raw.
- */
-function failureOf(error: unknown): { error: string; refused: boolean } {
-  if (error instanceof ConvexError && typeof error.data === 'string') return { error: error.data, refused: true }
-  return { error: error instanceof Error ? error.message : String(error), refused: false }
-}
 
 export const getJob = internalQuery({
   args: { jobId: v.id('jobs') },

@@ -21,6 +21,9 @@ import {
   requestAskValidator,
   requestStatusValidator,
   listenPlaceValidator,
+  competitorSiteValidator,
+  competitorQuestionOutcomeValidator,
+  competitorPassValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -187,10 +190,14 @@ export default defineSchema({
     // The comments under one of the account's items: the account page's Posted list.
     .index('by_account_parent', ['accountId', 'inReplyTo']),
 
-  // Someone the listener found stuck with one of the sponsor's competitors, for the operator to write to by hand
-  // (shared switchers.ts, ADR 0007); one row per account and thread.
+  // Someone found stuck with one of the sponsor's competitors, for the operator to write to by hand (shared
+  // switchers.ts, ADR 0007): by an account's listener, one row per account and thread, or in a competitor community,
+  // with no account, one row per community and question (ADR 0011). Exactly one of the two is set.
   switchers: defineTable({
-    accountId: v.id('accounts'),
+    // The account whose listener found them; absent on one found in a competitor community.
+    accountId: v.optional(v.id('accounts')),
+    // The competitor community they asked in; absent on one an account's listener found.
+    competitorCommunityId: v.optional(v.id('competitorCommunities')),
     // The platform's id of the post that says so.
     externalId: v.string(),
     url: v.string(),
@@ -199,6 +206,10 @@ export default defineSchema({
     author: v.object({ handle: v.string(), name: v.string() }),
     community: v.union(v.string(), v.null()),
     stuckWith: stuckWithValidator,
+    // Their own words that show it, as the classifier quoted them; absent on one found before slice 64.
+    quote: v.optional(v.string()),
+    // Their page on the site, where it has one and the account's platform does not say (a competitor community's).
+    profileUrl: v.optional(v.string()),
     postedAt: v.number(),
     foundAt: v.number(),
     status: switcherStatusValidator,
@@ -209,7 +220,30 @@ export default defineSchema({
     mock: v.boolean(),
   })
     .index('by_account_external', ['accountId', 'externalId'])
+    .index('by_competitor_external', ['competitorCommunityId', 'externalId'])
     .index('by_status', ['status', 'foundAt']),
+
+  // A competitor's own help forum the workspace reads for switchers only (CONTEXT.md, "Competitor community", ADR
+  // 0011): one row per site the operator turned on or off in Settings; a site with no row is off.
+  competitorCommunities: defineTable({
+    workspaceId: v.id('workspaces'),
+    site: competitorSiteValidator,
+    enabled: v.boolean(),
+    // How its last pass ended; absent until the first.
+    lastPass: v.optional(competitorPassValidator),
+  }).index('by_site', ['site']),
+
+  // A question a competitor community's pass read, once (core/competitors.ts): what became of it, so no pass reads it
+  // again and Settings counts what was read and kept. Forgotten after COMPETITOR_QUESTIONS_KEPT_MS.
+  competitorQuestions: defineTable({
+    communityId: v.id('competitorCommunities'),
+    // The site's id of the question.
+    externalId: v.string(),
+    outcome: competitorQuestionOutcomeValidator,
+    readAt: v.number(),
+  })
+    .index('by_community_external', ['communityId', 'externalId'])
+    .index('by_community_read', ['communityId', 'readAt']),
 
   // A subreddit or a forum's category where an account takes part: met by the listener, with its rules
   // as last read.

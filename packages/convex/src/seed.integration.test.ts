@@ -8,7 +8,7 @@ afterEach(() => {
 })
 
 describe('the demo seed', () => {
-  it('fills the inbox with drafts, a comment with its answer and a switcher, writes the thread it heard, and resets to nothing', async () => {
+  it('fills the inbox with drafts, a comment with its answer and two switchers, writes the thread it heard, and resets to nothing', async () => {
     const t = setup()
     await t.mutation(internal.internal.seed.run, {})
     // Run again on a seeded backend: the demo is there already, so nothing is added.
@@ -17,7 +17,11 @@ describe('the demo seed', () => {
     const inbox = await t.query(api.private.inbox.view, { now: Date.now() })
     const of = (kind: string) => inbox.items.filter((item) => item.kind === kind)
     expect(of('comment').map((item) => item.kind === 'comment' && item.answer)).toEqual(['draft'])
-    expect(of('switcher')).toHaveLength(1)
+    // Lena on the n8n Community, found by Ada's listener, and Priya on Jotform's answers, found with no account.
+    expect(of('switcher').map((item) => [item.place, item.account?.handle ?? null])).toEqual([
+      ['Questions', 'ada_automates'],
+      ['Jotform answers', null],
+    ])
     // Ada's four drafts, and the thread Max heard, which the writer drafted on first run; the comment's answer shows with it.
     expect(of('reply')).toHaveLength(5)
     // The demo runs in mock mode, where nothing waits on a session or the extension.

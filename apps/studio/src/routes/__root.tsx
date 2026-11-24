@@ -186,7 +186,7 @@ function RosterBody(props: {
         <li key={account._id} className={cn({ 'w-full': !props.collapsed })}>
           <AccountLink
             account={account}
-            waiting={props.inbox?.items.filter((item) => item.account._id === account._id).length ?? 0}
+            waiting={props.inbox?.items.filter((item) => item.account?._id === account._id).length ?? 0}
             selected={account._id === props.selectedAccountId}
             collapsed={props.collapsed}
           />

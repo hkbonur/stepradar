@@ -38,12 +38,34 @@ export interface ClassifiedPost {
 }
 
 /**
+ * The questions of one competitor community (CONTEXT.md, "Competitor
+ * community"), read only for who is stuck with that competitor in a way the
+ * sponsor solves (ADR 0011).
+ */
+export interface CommunityClassifyBrief {
+  sponsorName: string
+  sponsorPitch: string
+  /** The competitor whose own help forum it is, as the product profile names it. */
+  competitor: string
+  communityName: string
+  questions: { title: string; text: string }[]
+}
+
+/** An asker stuck with the community's competitor: on what, in a few words, and their own words that show it. */
+export interface CommunityStuck {
+  problem: string
+  quote: string
+}
+
+/**
  * Sorts what the listener heard (docs/plan.md, slice 3): a read per post, in
  * the posts' order. It reads every heard post, so one ask reads them all.
  */
 export interface ClassifierProvider {
   readonly name: string
   classify(brief: ClassifyBrief): Promise<ClassifiedPost[]>
+  /** Each question of a competitor community, in order: its asker stuck with that competitor, or null (ADR 0011). */
+  readCommunity(brief: CommunityClassifyBrief): Promise<(CommunityStuck | null)[]>
   /** Whether a community's rules let an account name its own product, and why (docs/plan.md, ground rule 3). */
   communityRules(args: {
     platform: Platform

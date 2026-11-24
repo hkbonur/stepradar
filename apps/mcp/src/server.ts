@@ -98,7 +98,7 @@ server.registerTool(
       const { items } = await stepradar.query(api.private.inbox.view, { now: Date.now() })
       return accounts
         .map((account) => {
-          const waiting = items.filter((item) => item.account._id === account._id).length
+          const waiting = items.filter((item) => item.account?._id === account._id).length
           return `- ${account._id} · ${accountInWords(account)}${account.paused ? ', paused' : ''}, ${waiting} waiting in the inbox`
         })
         .join('\n')
