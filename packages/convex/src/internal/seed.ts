@@ -12,8 +12,8 @@ import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } fr
  * where they stand (drafts for the operator, posted, passed on), a comment under one
  * she posted waits with its drafted answer, and her rules and facts are on
  * her page. On the forum, someone stuck with a competitor waits to be
- * written to. Max has one thread the writer drafts on first run. Today, the
- * replies pages and the Posted page show something on first open. `pnpm
+ * written to. Max has one thread the writer drafts on first run. The inbox
+ * and the account pages show something on first open. `pnpm
  * seed` runs this; it is idempotent by workspace name.
  */
 

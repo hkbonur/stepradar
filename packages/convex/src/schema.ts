@@ -79,8 +79,8 @@ export default defineSchema({
     .index('by_platform', ['platform']),
 
   // The account's own items as its platform reader listed them (CONTEXT.md, "Item"), stored by the match
-  // (core/match.ts): what the operator posted without a draft is kept here, so the Posted page lists it and the
-  // comment poll reads the comments under it. A reply that came from one points at it by its id. Read only.
+  // (core/match.ts): what the operator posted without a draft is kept here, so the account page's Posted list
+  // shows it and the comment poll reads the comments under it. A reply that came from one points at it by its id. Read only.
   accountItems: defineTable({
     accountId: v.id('accounts'),
     // The platform's id of the item; unique per account.
@@ -114,7 +114,7 @@ export default defineSchema({
     thread: replyThreadValidator,
     // The name or phrase of the sponsor's profile the search found the thread by (a competitor, a search term); absent when none did.
     names: v.optional(v.string()),
-    // The classifier's read of the post when the listener heard it; Today ranks drafts by it (docs/plan.md, slice 7).
+    // The classifier's read of the post when the listener heard it; the writer spends the reply budget by it (shared `draftRank`).
     fit: heardFitValidator,
     status: replyStatusValidator,
     // The reply as written, then as the operator edited it; empty until the writer writes it, and on a post passed on.
@@ -144,7 +144,7 @@ export default defineSchema({
     .index('by_status_heard', ['status', 'heardAt']),
 
   // A found thread the classifier read and kept no reply for (CONTEXT.md, "Dropped thread"): remembered so the listener
-  // reads it once, listed on the replies page with why, where the operator can draft a reply anyway (core/dropped.ts).
+  // reads it once, listed on the account page with why, where the operator can draft a reply anyway (core/dropped.ts).
   droppedThreads: defineTable({
     accountId: v.id('accounts'),
     // The platform's id of the post read: a forum reply as its topic and number, read once per account.
@@ -186,7 +186,7 @@ export default defineSchema({
     .index('by_account_external', ['accountId', 'externalId'])
     .index('by_account_status', ['accountId', 'status'])
     .index('by_account_posted', ['accountId', 'postedAt'])
-    // The comments under one of the account's items: the Posted page's threads.
+    // The comments under one of the account's items: the account page's Posted list.
     .index('by_account_parent', ['accountId', 'inReplyTo']),
 
   // Someone the listener found stuck with one of the sponsor's competitors, for the operator to write to by hand
@@ -234,7 +234,7 @@ export default defineSchema({
     result: v.optional(v.any()),
     error: v.optional(v.string()),
     // The error is a refusal (lib/errors.ts): its words say what the operator can do, so the inbox shows it as a blocker.
-    // Absent on a job that failed with a bug, and on every job failed before slice 60.
+    // Absent on a job that failed with a bug, and on every job failed before the inbox (docs/plan.md, slice 60).
     refused: v.optional(v.boolean()),
     attempts: v.number(),
     createdAt: v.number(),
@@ -260,8 +260,6 @@ export default defineSchema({
     .index('by_status', ['status.kind', 'createdAt'])
     .index('by_account_status', ['accountId', 'status.kind']),
 
-  // The extension the operator connected (ADR 0009, decision 4): one row, holding the hash of the token the studio
-  // showed once, and when the extension last asked for work.
   // The studio that may press Submit (ADR 0009, decision 5): one row, holding the hash of the key the first studio
   // claimed and keeps in its own browser storage. A page on another site cannot read that key, so it cannot post.
   studio: defineTable({
@@ -269,6 +267,8 @@ export default defineSchema({
     createdAt: v.number(),
   }),
 
+  // The extension the operator connected (ADR 0009, decision 4): one row, holding the hash of the token the studio
+  // showed once, and when the extension last asked for work.
   extension: defineTable({
     tokenHash: v.string(),
     createdAt: v.number(),

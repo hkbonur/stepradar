@@ -235,7 +235,7 @@ export async function ruledHeard(
  * What the listener heard becomes rows: a post worth answering is heard and
  * waits for the writer, everything else is dropped unseen, by the rules
  * (`ruledHeard`) or by the classifier's read (shared `fitVerdict`). Every row keeps the read;
- * Today ranks drafts by it (docs/plan.md, slice 7). Of the found
+ * the writer spends the reply budget by it (shared `draftRank`). Of the found
  * posts the likeliest customers are kept first (ADR 0007), at most
  * REPLY_SEARCH_PER_SWEEP a sweep; a comment under the account's item is
  * always kept. Drafts nobody posted within a day go stale first.

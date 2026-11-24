@@ -15,13 +15,6 @@ import type { ReplyStatus } from './replies'
 export const COMMENT_STATUSES = ['new', 'answered', 'let_go'] as const
 export type CommentStatus = (typeof COMMENT_STATUSES)[number]
 
-/** What a comment's status says on the Posted page. */
-export const COMMENT_STATUS_LABELS: Record<CommentStatus, string> = {
-  new: 'Waits for your answer',
-  answered: 'Answered',
-  let_go: 'Let go',
-}
-
 /**
  * What a comment becomes as its answer moves: an answer waiting or being
  * written keeps it waiting, one that went out answers it, one passed on or

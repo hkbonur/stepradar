@@ -17,11 +17,6 @@ import { PLATFORM_IN_WORDS, type Platform } from './platforms'
 export const REPLY_ORIGINS = ['comment', 'search'] as const
 export type ReplyOrigin = (typeof REPLY_ORIGINS)[number]
 
-export const REPLY_ORIGIN_LABELS: Record<ReplyOrigin, string> = {
-  comment: 'Answered its item',
-  search: 'Found by the listener',
-}
-
 /** Whether the listener found the thread itself: nobody spoke to the account, and only a customer's thread is kept (ADR 0007). */
 export function foundByListener(origin: ReplyOrigin): origin is FoundOrigin {
   return origin === 'search'
@@ -229,7 +224,7 @@ export interface HeardThread extends ReplyThread {
   names?: string
 }
 
-/** What a thread's reach counts on each platform, as the replies page names it. */
+/** What a thread's reach counts on each platform, as the open item names it. */
 export const REACH_LABELS: Record<Platform, string> = {
   reddit: 'points',
   forum: 'likes',

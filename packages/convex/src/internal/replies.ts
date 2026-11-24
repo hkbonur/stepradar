@@ -94,7 +94,7 @@ async function sweepSearch(
  * What one pass of the listener's path did: the rows it kept or passed on,
  * the communities whose rules it could not read, how many threads the
  * classifier read and how many of them it dropped; the dropped threads
- * themselves, with why, are on the replies page (core/dropped.ts).
+ * themselves, with why, are on the account page (core/dropped.ts).
  */
 export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: number; switchers: number }
 
