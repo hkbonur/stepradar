@@ -25,7 +25,6 @@ function heard(overrides: Partial<HeardThread> = {}): HeardThread {
   return {
     origin: 'search',
     externalId: 't3_1840',
-    comments: null,
     title: 'n8n tutorials',
     text: 'What is your go-to setup for n8n tutorials?',
     url: 'https://www.reddit.com/r/n8n/comments/1840/n8n_tutorials/',

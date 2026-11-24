@@ -190,7 +190,6 @@ describe('the inbox', () => {
             author: { handle: 'dana_ops', name: 'Dana' },
             reach: null,
             community: null,
-            comments: null,
           },
           fit: HEARD_FIT,
         },

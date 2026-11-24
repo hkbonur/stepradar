@@ -82,7 +82,6 @@ export const heardThreadValidator = v.object({
   author: threadAuthorValidator,
   origin: replyOriginValidator,
   externalId: v.string(),
-  comments: v.union(v.number(), v.null()),
   names: v.optional(v.string()),
 })
 
@@ -103,7 +102,6 @@ export const heardCommentValidator = v.object({
   author: threadAuthorValidator,
   origin: v.literal('comment'),
   externalId: v.string(),
-  comments: v.union(v.number(), v.null()),
 })
 
 /** What the writer made of a heard post (core/replies.ts `WrittenReply`). */

@@ -65,7 +65,6 @@ function redditPost(seed: number, index: number, text: string, at: { hoursAgo: n
     author: { handle: at.author.handle, name: at.author.handle },
     reach: at.author.score,
     community: null,
-    comments: 0,
     topics: [at.term],
   }
 }

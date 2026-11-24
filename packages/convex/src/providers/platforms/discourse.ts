@@ -287,7 +287,6 @@ export function discourseReader(forum: Forum): PlatformReader {
             author: { handle: post.username, name: post.name || post.username },
             reach: post.like_count,
             community,
-            comments: topic.posts_count - 1,
             topics: term === null ? [] : [term],
           })
         }

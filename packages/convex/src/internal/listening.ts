@@ -36,7 +36,7 @@ export const answeredRequest = internalQuery({
 
 /** A post the extension read, as the listener hears it: found by its sweep. */
 function heardFromReddit(post: RedditPost): HeardThread {
-  const { score, ...thread } = post
+  const { score, comments: _comments, ...thread } = post
   return { ...thread, reach: score, origin: 'search' }
 }
 

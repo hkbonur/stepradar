@@ -188,7 +188,7 @@ export async function judgeAndStore(
 
 /** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment, which is read again. */
 function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
-  const { origin, externalId, comments: _comments, names, ...thread } = post
+  const { origin, externalId, names, ...thread } = post
   if (!foundByListener(origin)) return []
   return [{ externalId, origin, thread, ...(names === undefined ? {} : { names }), fit, reason }]
 }

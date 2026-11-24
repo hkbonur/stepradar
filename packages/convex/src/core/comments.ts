@@ -174,7 +174,6 @@ function heardOf(comment: Doc<'comments'>): HeardComment {
     author: comment.author,
     reach: null,
     community: comment.community ?? null,
-    comments: null,
   }
 }
 

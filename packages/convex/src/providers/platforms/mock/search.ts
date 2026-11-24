@@ -5,12 +5,6 @@ const HOUR_MS = 3_600_000
 
 type Story = { title: string; summary: string; topics: string[] }
 
-/**
- * How many answered each story, by its place in the list: the first drew a
- * crowd, and the order the stories move in stays their order.
- */
-const COMMENTS = [140, 30, 9]
-
 /** Where a mock forum's threads are, when the search is not kept to the account's categories. */
 const FORUM_CATEGORIES = ['Questions', 'Help me Build my Workflow', 'Tips & Tricks']
 
@@ -65,7 +59,6 @@ export function mockSearch(source: Platform): (query: SearchQuery) => Promise<Fo
       author: { handle: 'mock_author', name: 'mock_author' },
       reach: 100 - index * 17 + termBonus(terms, story.topics),
       community: communityOf(source, kept, index, story),
-      comments: COMMENTS[index] ?? 0,
       topics: story.topics,
     }))
   }

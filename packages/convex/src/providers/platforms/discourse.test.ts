@@ -189,7 +189,6 @@ describe('the Discourse search', () => {
         author: { handle: 'dana', name: 'Dana Ruiz' },
         reach: 4,
         community: 'Nodes',
-        comments: 4,
         topics: [],
       },
       expect.objectContaining({ externalId: '42', community: 'Built with n8n', author: { handle: 'mira', name: 'mira' } }),

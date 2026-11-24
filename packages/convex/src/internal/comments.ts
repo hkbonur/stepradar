@@ -116,7 +116,6 @@ function heardOf(comment: PlatformComment, itemCommunity: string | null): HeardC
     author: comment.author,
     reach: null,
     community: comment.community ?? itemCommunity,
-    comments: null,
   }
 }
 

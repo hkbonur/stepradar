@@ -225,8 +225,6 @@ export interface HeardThread extends ReplyThread {
   origin: ReplyOrigin
   /** The platform's id of the post or comment the reply answers. */
   externalId: string
-  /** The comments under it when heard, where the search says; null for a comment. */
-  comments: number | null
   /** The name or phrase of the sponsor's profile a search found it by (a competitor someone names, what people call what the sponsor does); absent when none did. */
   names?: string
 }

@@ -279,8 +279,7 @@ async function storeJudged(
   for (const { post, fit, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
-    // The reply keeps the thread as it was said, without its comment count.
-    const { origin, externalId, comments: _comments, names, ...thread } = post
+    const { origin, externalId, names, ...thread } = post
     await ctx.db.insert('replies', {
       accountId: account._id,
       origin,

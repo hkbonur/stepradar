@@ -23,7 +23,7 @@ export interface SearchQuery {
   known?: ReadonlySet<string>
 }
 
-/** A thread a search found: what it said and where, how many answered it, and what it is about. */
+/** A thread a search found: what it said and where, and what it is about. */
 export interface FoundThread extends ReplyThread {
   postedAt: number
   author: { handle: string; name: string }
@@ -31,7 +31,6 @@ export interface FoundThread extends ReplyThread {
   reach: number
   /** The platform's id of the post: a fullname (t3_…) on Reddit, a topic and post number on a Discourse forum. */
   externalId: string
-  comments: number
   /** What it is about: the query's terms that found it. */
   topics: string[]
 }

@@ -204,7 +204,6 @@ describe('dropped threads', () => {
       community: 'Questions',
       origin,
       externalId,
-      comments: null,
     })
     const kept = await t.query(internal.internal.replies.ruledIn, {
       accountId: account._id,
