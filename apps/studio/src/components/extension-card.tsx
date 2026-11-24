@@ -1,32 +1,25 @@
 import { api } from '@stepradar/convex/_generated/api'
 import { useAction, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { CopyButton } from '@/components/copy-button'
 import { Button, Card, ErrorLine, Mono, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
 
+/** The extension as the backend reports it: whether a token was made, when it last asked for work, and where it calls. */
+type ExtensionStatus = FunctionReturnType<typeof api.private.extension.status>
+
 /** The token is in exactly one of these: none made in this visit, being made, made and shown once, or refused. */
 type TokenState = { status: 'idle' } | { status: 'making' } | { status: 'made'; token: string } | { status: 'error'; message: string }
 
 /**
- * Stepradar's Chrome extension (ADR 0009): where it calls, the token to paste
- * into it, shown once since the backend keeps only its hash, and when it last
+ * Stepradar's Chrome extension (ADR 0009), as Settings shows it: how to load
+ * it, where it calls and its token (`ExtensionPairing`), and when it last
  * asked for work, so a Reddit account that hears nothing says why.
  */
 export function ExtensionCard() {
   const status = useQuery(api.private.extension.status, {})
-  const createToken = useAction(api.private.extension.createToken)
-  const [state, setState] = React.useState<TokenState>({ status: 'idle' })
-  if (status === undefined) return <Skeleton className="h-32" />
-  const make = async () => {
-    setState({ status: 'making' })
-    try {
-      setState({ status: 'made', token: await createToken({}) })
-    } catch (caught) {
-      setState({ status: 'error', message: errorMessage(caught) })
-    }
-  }
   return (
     <Card
       title="Chrome extension"
@@ -36,6 +29,40 @@ export function ExtensionCard() {
         Load <Mono>apps/extension/dist</Mono> unpacked in <Mono>chrome://extensions</Mono> (Developer mode on), then paste this address and
         a token into its options.
       </p>
+      {status === undefined && <Skeleton className="h-24" />}
+      {status !== undefined && (
+        <ExtensionPairing status={status}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <dt className="text-ash">Last asked for work</dt>
+            <dd className={status.lastClaimAt === null ? 'text-alert-amber-deep' : undefined}>
+              {status.lastClaimAt === null ? 'Never' : relativeTime(status.lastClaimAt)}
+            </dd>
+          </div>
+        </ExtensionPairing>
+      )}
+    </Card>
+  )
+}
+
+/**
+ * What the operator pastes into the extension's options: the address it
+ * calls, with Copy, and a token, shown once since the backend keeps only its
+ * hash. `children` are more rows of the list under the address.
+ */
+export function ExtensionPairing(props: { status: ExtensionStatus; children?: React.ReactNode }) {
+  const createToken = useAction(api.private.extension.createToken)
+  const [state, setState] = React.useState<TokenState>({ status: 'idle' })
+  const { status } = props
+  const make = async () => {
+    setState({ status: 'making' })
+    try {
+      setState({ status: 'made', token: await createToken({}) })
+    } catch (caught) {
+      setState({ status: 'error', message: errorMessage(caught) })
+    }
+  }
+  return (
+    <div>
       <dl className="space-y-2.5 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <dt className="text-ash">Address</dt>
@@ -50,12 +77,7 @@ export function ExtensionCard() {
             )}
           </dd>
         </div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <dt className="text-ash">Last asked for work</dt>
-          <dd className={status.lastClaimAt === null ? 'text-alert-amber-deep' : undefined}>
-            {status.lastClaimAt === null ? 'Never' : relativeTime(status.lastClaimAt)}
-          </dd>
-        </div>
+        {props.children}
       </dl>
       {state.status === 'made' && (
         <div className="mt-4 space-y-2">
@@ -83,6 +105,6 @@ export function ExtensionCard() {
           A new token replaces the one made {relativeTime(status.tokenMadeAt)}: paste it into the extension again.
         </p>
       )}
-    </Card>
+    </div>
   )
 }

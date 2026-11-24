@@ -25,45 +25,51 @@ export function repliesPerDayHint(repliesPerDay: number): string {
  * carries a stale copy of another.
  */
 export function ProfileCard(props: { account: Doc<'accounts'> }) {
+  return (
+    <Card title="Profile" description="What the listener and the writer read for this account.">
+      <AccountProfileFields account={props.account} />
+    </Card>
+  )
+}
+
+/** The profile's fields, each saved on its own: the account page's Profile, and the setup's account step once the account exists. */
+export function AccountProfileFields(props: { account: Doc<'accounts'> }) {
   const update = useMutation(api.private.accounts.update)
   const accountId = props.account._id
   return (
-    <Card title="Profile" description="What the listener and the writer read for this account.">
-      <div className="space-y-5">
-        <ProfileField
-          label="Niche"
-          kind="line"
-          saved={props.account.niche}
-          hint={() => NICHE_HINT}
-          save={(text) => update({ accountId, niche: text })}
-        />
-        <ProfileField
-          label="Tone"
-          kind="text"
-          saved={props.account.tone}
-          hint={() => TONE_HINT}
-          save={(text) => update({ accountId, tone: text })}
-        />
-        <ProfileField
-          label="Affiliation line"
-          kind="line"
-          saved={props.account.affiliationLine}
-          hint={() => 'Said as written in every draft that names your product.'}
-          save={(text) => update({ accountId, affiliationLine: text })}
-        />
-        <ProfileField
-          label="Replies a day"
-          kind="number"
-          saved={String(props.account.repliesPerDay)}
-          hint={(text) => repliesPerDayHint(Number(text))}
-          save={(text) => {
-            if (text.trim() === '')
-              throw new Error(`Say how many replies it drafts a day, ${REPLIES_PER_DAY_MIN} to ${REPLIES_PER_DAY_MAX}.`)
-            return update({ accountId, repliesPerDay: Number(text) })
-          }}
-        />
-      </div>
-    </Card>
+    <div className="space-y-5">
+      <ProfileField
+        label="Niche"
+        kind="line"
+        saved={props.account.niche}
+        hint={() => NICHE_HINT}
+        save={(text) => update({ accountId, niche: text })}
+      />
+      <ProfileField
+        label="Tone"
+        kind="text"
+        saved={props.account.tone}
+        hint={() => TONE_HINT}
+        save={(text) => update({ accountId, tone: text })}
+      />
+      <ProfileField
+        label="Affiliation line"
+        kind="line"
+        saved={props.account.affiliationLine}
+        hint={() => 'Said as written in every draft that names your product.'}
+        save={(text) => update({ accountId, affiliationLine: text })}
+      />
+      <ProfileField
+        label="Replies a day"
+        kind="number"
+        saved={String(props.account.repliesPerDay)}
+        hint={(text) => repliesPerDayHint(Number(text))}
+        save={(text) => {
+          if (text.trim() === '') throw new Error(`Say how many replies it drafts a day, ${REPLIES_PER_DAY_MIN} to ${REPLIES_PER_DAY_MAX}.`)
+          return update({ accountId, repliesPerDay: Number(text) })
+        }}
+      />
+    </div>
   )
 }
 

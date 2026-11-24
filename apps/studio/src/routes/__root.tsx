@@ -143,9 +143,9 @@ function AccountRoster(props: { collapsed: boolean; inbox: Inbox | undefined }) 
         <RosterBody accounts={accounts} inbox={props.inbox} selectedAccountId={selectedAccountId} collapsed={props.collapsed} />
         {accounts !== undefined && accounts.length > 0 && (
           <Link
-            to="/setup/accounts"
-            // One account through the setup's account step.
-            search={{ count: 1 }}
+            to="/setup"
+            // One more account through the setup's account steps.
+            search={{ add: true }}
             aria-label={props.collapsed ? 'Add account' : undefined}
             title={props.collapsed ? 'Add account' : undefined}
             className={cn('mt-0.5 flex items-center rounded-lg text-sm text-ash hover:bg-paper-warm hover:text-ink', {
@@ -175,7 +175,7 @@ function RosterBody(props: {
     // The rail has no room for the sentence; its + button already leads to the flow.
     if (props.collapsed) return null
     return (
-      <Link to="/setup/accounts" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
+      <Link to="/setup" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
         No account yet.
       </Link>
     )
@@ -312,17 +312,16 @@ function RootComponent() {
   const narrow = useNarrow()
   const [drawer, setDrawer] = React.useState(false)
   const workspace = useQuery(api.private.workspace.get, {})
+  const accounts = useQuery(api.private.accounts.list, {})
   useFollowTimezone(workspace?.timezone)
   const location = useLocation()
-  // The first run's last step builds the accounts on /setup/accounts, still in the setup's layout (setup.tsx hands over with `first`).
-  const onSetup =
-    location.pathname === '/setup' ||
-    (location.pathname === '/setup/accounts' && 'first' in location.search && location.search.first === true)
+  const onSetup = location.pathname === '/setup'
   // On a narrow screen the rail stays in the page's flow and the open sidebar lies over it; the wide preference is untouched.
   const open = narrow && drawer
-  // Every page reads the product, so nothing renders until it is known, and the first run goes to the setup.
-  if (workspace === undefined) return <div className="min-h-dvh bg-canvas" />
-  if (workspace === null && !onSetup) return <Navigate to="/setup" replace />
+  // Every page reads the product and the accounts, so nothing renders until they are known, and the first run goes to the
+  // setup until it has both.
+  if (workspace === undefined || accounts === undefined) return <div className="min-h-dvh bg-canvas" />
+  if ((workspace === null || accounts.length === 0) && !onSetup) return <Navigate to="/setup" replace />
   if (onSetup) return <SetupLayout />
   return (
     <div className="flex min-h-dvh bg-canvas">
@@ -365,22 +364,14 @@ function RootComponent() {
   )
 }
 
-/** The first run: the setup alone, no sidebar, since every page it would lead to needs the product first. */
+/** The setup alone, no sidebar: the first run's pages need the product and an account, and Add account goes back to the inbox. */
 function SetupLayout() {
   return (
     <div className="min-h-dvh bg-canvas">
-      <div className="mx-auto max-w-[40rem] px-5 py-10 sm:py-16">
-        <div className="mb-10 flex items-center gap-2">
-          <span aria-hidden className="flex size-5 items-center justify-center rounded-[6px] bg-ink">
-            <span className="size-2 rounded-full bg-field-green" />
-          </span>
-          <span className="font-semibold tracking-tight">Stepradar</span>
-        </div>
-        <main>
-          <ProtocolAlert className="mb-6" />
-          <Outlet />
-        </main>
-      </div>
+      <main className="mx-auto max-w-[65rem] px-4 py-8 sm:px-6 md:py-12">
+        <ProtocolAlert className="mb-6" />
+        <Outlet />
+      </main>
     </div>
   )
 }

@@ -2,15 +2,12 @@ import { PLATFORM_HANDLES, PLATFORM_KIND_LABELS, placeLabel, samePlace, type Pla
 import { namesSponsor, sameHandle } from './replies'
 
 /**
- * The setup's account step: the flow that adds the operator's own accounts, one step per
- * account, on the first run and one at a time later. The operator names the
- * account (its platform and its handle there); the writer proposes its niche,
- * its tone and its affiliation line from the product, and the operator edits
- * the proposal in place before it is created.
+ * The setup's account step (CONTEXT.md, Setup), on the first run and from
+ * the sidebar's Add account. The operator names the account (its platform
+ * and its handle there); the writer proposes its niche, its tone and its
+ * affiliation line from the product, and the operator edits the proposal in
+ * place before it is created.
  */
-
-/** How many accounts the first run adds at most; more are added one at a time. */
-export const SETUP_ACCOUNTS_MAX = 5
 
 /**
  * Which of the operator's accounts it is: what the operator gives before the

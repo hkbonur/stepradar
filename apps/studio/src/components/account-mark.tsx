@@ -1,8 +1,5 @@
 import { ChatsCircleIcon, RedditLogoIcon } from '@phosphor-icons/react'
-import { handleOf, placeOf, type Forum, type Platform } from '@stepradar/shared'
-
-/** An account as a row names it: its handle, and a forum account its forum (shared `placeOf`). */
-type AccountNamed = { platform: Platform; forum?: Forum; handle: string }
+import type { Platform } from '@stepradar/shared'
 import { cn } from '@/lib/cn'
 
 /** What an account's agents are doing, as its mark shows it. */
@@ -42,21 +39,6 @@ export function AccountMark(props: { platform: Platform; size: number; state: Ac
       {props.state === 'working' && (
         <span className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full border border-paper bg-note-blue" />
       )}
-    </span>
-  )
-}
-
-/**
- * An account's handle where it is read among others, and on a forum the
- * forum's name, quieter (shared `accountInWords`): one handle can sit on
- * several forums under the same mark.
- */
-export function AccountName(props: { account: AccountNamed; className?: string }) {
-  const place = placeOf(props.account)
-  return (
-    <span className={props.className}>
-      {handleOf(props.account)}
-      {place.platform === 'forum' && <span className="font-normal text-ash"> on {place.forum.name}</span>}
     </span>
   )
 }

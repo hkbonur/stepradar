@@ -1,7 +1,7 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import { accountInWords } from '@stepradar/shared'
-import { Link, Navigate, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
@@ -60,9 +60,6 @@ function InboxPage() {
   const [shown, setShown] = React.useState<{ id: string; after: string[] } | null>(null)
   const undoWindow = useUndoWindow()
   useInboxTitle(inbox?.count)
-
-  // The first run has no roster: the inbox has nothing to show, so the operator adds an account first.
-  if (accounts !== undefined && accounts.length === 0) return <Navigate to="/setup/accounts" search={{ first: true }} replace />
 
   const accountId = accounts?.find((account) => account._id === search.account)?._id ?? null
   const ofAccount = (inbox?.items ?? []).filter((item) => (accountId === null || item.account._id === accountId) && item.id !== pending?.id)

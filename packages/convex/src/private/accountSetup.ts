@@ -13,8 +13,8 @@ import {
 import type { Infer } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
-import { action, internalQuery, mutation, query, type QueryCtx } from '../_generated/server'
-import { createAccount, accountRefOf } from '../core/accounts'
+import { action, internalQuery, mutation, type QueryCtx } from '../_generated/server'
+import { createAccount } from '../core/accounts'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { forumValidator, platformValidator } from '../lib/validators'
@@ -22,8 +22,8 @@ import { llmProvider } from '../providers/llm'
 import { forumAt } from '../providers/platforms'
 
 /**
- * The setup's account step: the flow that adds the operator's own accounts on the first run
- * and one at a time after it. The operator names the account; the writer
+ * The setup's account step (CONTEXT.md, Setup), on the first run and from
+ * the sidebar's Add account: the operator names the account; the writer
  * proposes its niche, its tone and its affiliation line from the product;
  * the operator edits them in place and sets its reply budget.
  */
@@ -33,23 +33,6 @@ async function rosterOf(ctx: QueryCtx): Promise<{ sponsorName: string; sponsorPi
   const workspace = await requireWorkspace(ctx)
   return { sponsorName: workspace.sponsorName, sponsorPitch: workspace.sponsorPitch, accounts: await ctx.db.query('accounts').collect() }
 }
-
-/**
- * What the flow starts from: the roster so far, its handles and places, and
- * the product a proposal names; null before the first-run setup, which the
- * studio sends the operator to.
- */
-export const start = query({
-  args: {},
-  handler: async (ctx) => {
-    if (!(await ctx.db.query('workspaces').first())) return null
-    const { sponsorName, accounts } = await rosterOf(ctx)
-    return {
-      sponsorName,
-      roster: accounts.map(accountRefOf),
-    }
-  },
-})
 
 /** What the writer reads before it proposes: the product, and the roster it must not repeat. */
 export const proposalContext = internalQuery({

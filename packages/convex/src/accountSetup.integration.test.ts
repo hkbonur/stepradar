@@ -35,9 +35,7 @@ async function withProduct(): Promise<Test> {
 }
 
 async function roster(t: Test) {
-  const start = await t.query(api.private.accountSetup.start, {})
-  if (start === null) throw new Error('no workspace')
-  return start.roster
+  return (await t.query(api.private.setup.progress, { now: Date.now() })).roster
 }
 
 async function proposeAndCreate(t: Test, identity: AccountIdentity) {
@@ -50,7 +48,7 @@ describe('first-run setup', () => {
   it('has no workspace until the operator names the product, then keeps it with the studio origin for links', async () => {
     const t = setup()
     expect(await t.query(api.private.workspace.get, {})).toBeNull()
-    expect(await t.query(api.private.accountSetup.start, {})).toBeNull()
+    expect(await t.query(api.private.setup.progress, { now: Date.now() })).toMatchObject({ product: false, account: null })
     await expect(t.action(api.private.accountSetup.propose, NORA)).rejects.toThrow('Set up your product first')
 
     await t.mutation(api.private.workspace.create, FIRST_RUN)

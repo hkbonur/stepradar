@@ -1,9 +1,8 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { LISTEN_COMMAND } from '@stepradar/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
-import { CopyCommand } from '@/components/copy-button'
+import { ClaudeCodeCommands } from '@/components/claude-code'
 import { ExtensionCard } from '@/components/extension-card'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
 import { Button, Card, ErrorLine, PageHeader, SavedNote, type SaveState, Skeleton } from '@/components/ui'
@@ -13,9 +12,6 @@ import { relativeTime } from '@/lib/format'
 import { useInbox } from '@/lib/use-inbox'
 
 export const Route = createFileRoute('/settings')({ component: SettingsPage })
-
-/** What installs Stepradar's plugin in Claude Code, run once from the folder Stepradar is in (CLAUDE.md). */
-const PLUGIN_INSTALL = ['claude plugin marketplace add ./', 'claude plugin install stepradar@stepradar'] as const
 
 /**
  * Settings (DESIGN.md, Settings): the product every account promotes, the
@@ -130,24 +126,9 @@ function ClaudeCodeCard() {
           )}
         </p>
       )}
-      <ol className="mt-4 space-y-4 border-t border-mist pt-4 text-sm">
-        <li className="space-y-2">
-          <p>
-            <span className="font-medium">Install the plugin, once,</span>{' '}
-            <span className="text-graphite">from the folder Stepradar is in:</span>
-          </p>
-          {PLUGIN_INSTALL.map((command) => (
-            <CopyCommand key={command} command={command} />
-          ))}
-        </li>
-        <li className="space-y-2">
-          <p>
-            <span className="font-medium">Then, in Claude Code,</span>{' '}
-            <span className="text-graphite">run this and keep it running: it answers for Stepradar's agents.</span>
-          </p>
-          <CopyCommand command={LISTEN_COMMAND} />
-        </li>
-      </ol>
+      <div className="mt-4 border-t border-mist pt-4">
+        <ClaudeCodeCommands />
+      </div>
     </Card>
   )
 }

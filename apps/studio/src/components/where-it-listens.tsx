@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
 
 /** Where the account listens, each community with its rules as read (core/communities.ts `listensWhere`). */
-type Communities = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>['communities']
+export type Communities = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>['communities']
 
 type ListenState = { status: 'idle' } | { status: 'sending' } | { status: 'done'; message: string } | { status: 'error'; message: string }
 
@@ -64,7 +64,7 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
  * Stepradar kept, until the next edit, and the field takes the names as
  * kept (r/name, each once).
  */
-function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string[] }) {
+export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string[] }) {
   const setListensIn = useMutation(api.private.accounts.setListensIn)
   const savedText = props.saved.map((name) => `r/${name}`).join(', ')
   const [text, setText] = React.useState(savedText)
@@ -127,7 +127,7 @@ function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string[] }) {
 }
 
 /** Each community and what the listener knows of its rules; a forum with none met yet says so. */
-function CommunityList(props: { account: Doc<'accounts'>; communities: Communities }) {
+export function CommunityList(props: { account: Doc<'accounts'>; communities: Communities }) {
   if (props.communities.length === 0) {
     if (props.account.platform === 'reddit') return null
     return <p className="text-sm text-ash">No category yet. The listener lists each one it meets, with what its rules say.</p>
