@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
-import { communityLabel, handleOf, placeLabel } from '@stepradar/shared'
+import { communityLabel, handleOf, placeLabel, type CompetitorSite, type PlatformPlace } from '@stepradar/shared'
 import { Link } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
 import React from 'react'
@@ -24,13 +24,13 @@ export const KIND_LABELS: Record<InboxItem['kind'], string> = { reply: 'Reply', 
 
 type Blocker = Inbox['blockers'][number]
 
-/** Something only the operator can do, in amber, or in red for a job that failed, with its one action. */
+/** Something only the operator can do, in amber, or in red for a job or a competitor community's read that failed, with its one action. */
 export function BlockerRow(props: { blocker: Blocker }) {
   const { blocker } = props
   return (
     <li>
       {/* The action sits under the words: the list pane is narrow, and a command reads best on its own line. */}
-      <Alert tone={blocker.kind === 'job' ? 'danger' : 'warning'} title={blocker.title}>
+      <Alert tone={blocker.kind === 'job' || blocker.kind === 'community' ? 'danger' : 'warning'} title={blocker.title}>
         <p>{blocker.text}</p>
         <div className="mt-2">
           <BlockerAction blocker={blocker} />
@@ -59,6 +59,8 @@ function BlockerAction(props: { blocker: Blocker }) {
       )
     case 'job':
       return <RetryJob jobId={blocker.jobId} />
+    case 'community':
+      return <ReadAgain site={blocker.site} />
   }
 }
 
@@ -67,10 +69,20 @@ type RetryState = { status: 'idle' } | { status: 'sending' } | { status: 'queued
 /** Retry queues the job again; the blocker closes by itself once it is done. */
 function RetryJob(props: { jobId: Id<'jobs'> }) {
   const retry = useMutation(api.private.jobs.retry)
+  return <RetryButton send={() => retry({ jobId: props.jobId })} />
+}
+
+/** Retry reads a competitor community again; the blocker closes once a pass reads it. */
+function ReadAgain(props: { site: CompetitorSite }) {
+  const readNow = useMutation(api.private.competitors.readNow)
+  return <RetryButton send={() => readNow({ site: props.site })} />
+}
+
+function RetryButton(props: { send: () => Promise<unknown> }) {
   const [state, setState] = React.useState<RetryState>({ status: 'idle' })
   const send = () => {
     setState({ status: 'sending' })
-    retry({ jobId: props.jobId }).then(
+    props.send().then(
       () => setState({ status: 'queued' }),
       (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) })
     )
@@ -85,8 +97,8 @@ function RetryJob(props: { jobId: Id<'jobs'> }) {
   )
 }
 
-/** Where an item is: its community as its platform writes it, else its place. */
-export function placeOfItem(item: Pick<InboxItem, 'account' | 'community'>): string {
+/** Where an open item of an account is: its community as its platform writes it, else the account's place. */
+export function placeOfItem(item: { account: PlatformPlace; community: string | null }): string {
   return item.community === null ? placeLabel(item.account) : communityLabel(item.account.platform, item.community)
 }
 
@@ -136,7 +148,8 @@ export function ItemRow(props: { item: InboxItem; open: 'chosen' | 'default' | n
       >
         <span className="flex items-baseline justify-between gap-3 text-xs text-ash">
           <span className="min-w-0 truncate">
-            <span className="font-semibold text-graphite">{KIND_LABELS[item.kind]}</span> · {placeOfItem(item)} · {handleOf(item.account)}
+            <span className="font-semibold text-graphite">{KIND_LABELS[item.kind]}</span> · {item.place}
+            {item.account !== null && ` · ${handleOf(item.account)}`}
           </span>
           <span className="shrink-0">
             <RowTime item={item} now={props.now} />

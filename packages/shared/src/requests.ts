@@ -6,8 +6,13 @@ import { z } from 'zod'
  * Reddit in the operator's signed-in Chrome, since the backend cannot.
  */
 
-/** The protocol Stepradar's pieces speak: the backend, the studio, the extension and the plugin; each refuses a peer that speaks another (ADR 0009, decision 7). */
-export const STEPRADAR_PROTOCOL = 4
+/**
+ * The protocol Stepradar's pieces speak: the backend, the studio, the
+ * extension and the plugin; each refuses a peer that speaks another (ADR
+ * 0009, decision 7). 5 since an inbox item may have no account (a competitor
+ * community's switcher, ADR 0011), which an older plugin cannot list.
+ */
+export const STEPRADAR_PROTOCOL = 5
 
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'

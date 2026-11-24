@@ -4,7 +4,7 @@ import { internalMutation, type MutationCtx } from '../_generated/server'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
-import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
+import { SEEDED_COMMUNITY_SWITCHER, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
 
 /**
  * The demo workspace: two Reddit accounts and Ada's account on the n8n
@@ -185,6 +185,7 @@ export const run = internalMutation({
       status: 'new',
       mock: true,
     })
+    await seedCompetitorCommunity(ctx, workspaceId, now)
     return { workspaceId }
   },
 })
@@ -208,6 +209,41 @@ async function seedListenCounts(ctx: MutationCtx, accountId: Id<'accounts'>, now
   for (const { daysAgo, place, read, kept } of counted) {
     await ctx.db.insert('listenCounts', { accountId, day: today - daysAgo * DAY_MS, place, read, kept })
   }
+}
+
+/**
+ * Jotform's answers, read for switchers (ADR 0011): on, last read two hours
+ * ago, 23 questions read over the weeks and one kept, the switcher who waits
+ * with no account. Typeform's community stays off.
+ */
+async function seedCompetitorCommunity(ctx: MutationCtx, workspaceId: Id<'workspaces'>, now: number): Promise<void> {
+  const readAt = now - 2 * HOUR_MS
+  const communityId = await ctx.db.insert('competitorCommunities', {
+    workspaceId,
+    site: 'jotform_answers',
+    enabled: true,
+    lastPass: { kind: 'read', at: readAt, read: 6, kept: 1 },
+  })
+  for (let index = 0; index < 22; index += 1) {
+    await ctx.db.insert('competitorQuestions', {
+      communityId,
+      externalId: String(43_499_000 + index),
+      outcome: 'not_stuck',
+      readAt: readAt - (index % 9) * DAY_MS,
+    })
+  }
+  const { quote, ...switcher } = SEEDED_COMMUNITY_SWITCHER
+  await ctx.db.insert('competitorQuestions', { communityId, externalId: switcher.externalId, outcome: 'kept', readAt })
+  await ctx.db.insert('switchers', {
+    competitorCommunityId: communityId,
+    ...switcher,
+    community: null,
+    quote,
+    postedAt: readAt - 5 * HOUR_MS,
+    foundAt: readAt,
+    status: 'new',
+    mock: true,
+  })
 }
 
 async function requireAccount(ctx: MutationCtx, accountId: Id<'accounts'>): Promise<Doc<'accounts'>> {
@@ -318,6 +354,8 @@ const TABLES = {
   modelRequests: true,
   session: true,
   listenCounts: true,
+  competitorCommunities: true,
+  competitorQuestions: true,
 } satisfies Record<TableNames, true>
 
 /**

@@ -60,7 +60,7 @@ describe('switchers', () => {
       expect(row.switcher.stuckWith.competitor).toBe('Typeform')
       expect(row.switcher.text.toLowerCase()).toContain('typeform')
       expect(row.profileUrl).toBe(`https://www.reddit.com/user/${row.switcher.author.handle}`)
-      expect(row.account._id).toBe(account._id)
+      expect(row.account?._id).toBe(account._id)
     }
 
     // The same window heard again keeps nobody twice.

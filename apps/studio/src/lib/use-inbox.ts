@@ -24,13 +24,14 @@ export function useInbox(): Inbox | undefined {
 /**
  * What waits in the inbox for one account: its items, and the blockers that
  * name it (a job of its that failed, no subreddit to listen in). A blocker
- * about everything, the session's or the extension's, is no one account's.
+ * about everything, the session's or the extension's, and a switcher found
+ * in a competitor community, are no one account's.
  */
 export function waitingFor(
-  inbox: { items: readonly { account: { _id: Id<'accounts'> } }[]; blockers: Inbox['blockers'] },
+  inbox: { items: readonly { account: { _id: Id<'accounts'> } | null }[]; blockers: Inbox['blockers'] },
   accountId: Id<'accounts'>
 ): number {
-  const items = inbox.items.filter((item) => item.account._id === accountId).length
+  const items = inbox.items.filter((item) => item.account?._id === accountId).length
   const blockers = inbox.blockers.filter((blocker) => 'accountId' in blocker && blocker.accountId === accountId).length
   return items + blockers
 }

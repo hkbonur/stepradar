@@ -7,4 +7,8 @@ describe('htmlText', () => {
       'Use the @kai fix & log\n\nonce\n\nA\nB …'
     )
   })
+
+  it('decodes a character a page writes by its number', () => {
+    expect(htmlText('<p>I&#039;m stuck &#8212; it&#x2019;s slow</p>')).toBe("I'm stuck — it’s slow")
+  })
 })

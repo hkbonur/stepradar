@@ -13,6 +13,8 @@ import {
   REPLY_STATUSES,
   COMMENT_STATUSES,
   SWITCHER_STATUSES,
+  COMPETITOR_SITES,
+  COMPETITOR_QUESTION_OUTCOMES,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -63,6 +65,16 @@ export const listenPlaceValidator = v.union(
 /** The competitor someone is stuck with, and on what (shared `StuckWith`). */
 export const stuckWithValidator = v.object({ competitor: v.string(), problem: v.string() })
 export const switcherStatusValidator = literals(SWITCHER_STATUSES)
+
+/** A competitor community Stepradar can read (shared `COMPETITOR_COMMUNITIES`). */
+export const competitorSiteValidator = literals(COMPETITOR_SITES)
+export const competitorQuestionOutcomeValidator = literals(COMPETITOR_QUESTION_OUTCOMES)
+
+/** How a competitor community's last pass ended: what it read and kept, or why it failed (core/competitors.ts). */
+export const competitorPassValidator = v.union(
+  v.object({ kind: v.literal('read'), at: v.number(), read: v.number(), kept: v.number() }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string(), refused: v.boolean() })
+)
 
 const threadAuthorValidator = v.object({ handle: v.string(), name: v.string() })
 
@@ -209,4 +221,21 @@ export const requestStatusValidator = v.union(
   v.object({ kind: v.literal('claimed'), at: v.number() }),
   v.object({ kind: v.literal('answered'), at: v.number(), answer: requestAnswerValidator }),
   v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+)
+
+/** A question a competitor community's reader read whole (providers/competitors `CommunityQuestion`). */
+const communityQuestionValidator = v.object({
+  externalId: v.string(),
+  url: v.string(),
+  title: v.string(),
+  text: v.string(),
+  author: threadAuthorValidator,
+  profileUrl: v.union(v.string(), v.null()),
+  postedAt: v.number(),
+})
+
+/** What a pass made of one question (core/competitors.ts `QuestionRead`), as the action hands it to the store. */
+export const questionReadValidator = v.union(
+  v.object({ outcome: v.literal('kept'), question: communityQuestionValidator, problem: v.string(), quote: v.string() }),
+  v.object({ outcome: v.union(v.literal('not_stuck'), v.literal('too_old'), v.literal('passed_over')), externalId: v.string() })
 )

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { LISTEN_COMMAND } from '@stepradar/shared'
 import { ClaudeCodeCommands } from '@/components/claude-code'
+import { CompetitorCommunitiesCard } from '@/components/competitor-communities'
 import { ExtensionCard } from '@/components/extension-card'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
 import { Button, Card, ErrorLine, PageHeader, SavedNote, type SaveState, Skeleton } from '@/components/ui'
@@ -16,8 +17,8 @@ export const Route = createFileRoute('/settings')({ component: SettingsPage })
 
 /**
  * Settings (DESIGN.md, Settings): the product every account promotes, the
- * Claude Code session that drafts for Stepradar, and the Chrome extension
- * that reads Reddit.
+ * competitor communities read for switchers, the Claude Code session that
+ * drafts for Stepradar, and the Chrome extension that reads Reddit.
  */
 function SettingsPage() {
   return (
@@ -27,6 +28,7 @@ function SettingsPage() {
         <Card title="Your product" description="What every account promotes.">
           <WorkspaceForm />
         </Card>
+        <CompetitorCommunitiesCard />
         <ClaudeCodeCard />
         <ExtensionCard />
       </div>

@@ -17,6 +17,9 @@ crons.interval('read comments', { minutes: 10 }, internal.internal.schedule.poll
 // On Reddit the extension reads them in the operator's Chrome, a page per reply, so every three hours; a comment stays
 // worth answering for two days (shared REPLY_FRESH_MS).
 crons.interval('read comments on Reddit', { hours: 3 }, internal.internal.schedule.redditComments, {})
+// A competitor's own forum, read for switchers only (ADR 0011): a few new questions an hour there, and a pass reads twenty,
+// a few seconds apart, so every four hours keeps up without reading like a crawler.
+crons.interval('read competitor communities', { hours: 4 }, internal.internal.competitors.readAll, {})
 // A job whose action Convex stopped at its time limit stays running for good unless something fails it.
 crons.interval('fail jobs stopped at the time limit', { minutes: 15 }, internal.internal.upkeep.failStuckJobs, {})
 // The extension's requests and the session's asks pile up by the hour; once done, nothing reads them after two weeks.

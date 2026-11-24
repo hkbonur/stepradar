@@ -10,3 +10,14 @@ import { ConvexError } from 'convex/values'
 export function refusal(message: string): ConvexError<string> {
   return new ConvexError(message)
 }
+
+/**
+ * What a failed run says: a refusal's own words, which an action called
+ * from another wraps in "Uncaught ConvexError" and its stack, and that it is
+ * one, so the inbox shows it as a blocker; any other error's message as it
+ * is, since that is a bug the operator reads raw.
+ */
+export function failureOf(error: unknown): { error: string; refused: boolean } {
+  if (error instanceof ConvexError && typeof error.data === 'string') return { error: error.data, refused: true }
+  return { error: error instanceof Error ? error.message : String(error), refused: false }
+}

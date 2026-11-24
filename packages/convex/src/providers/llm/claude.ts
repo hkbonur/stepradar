@@ -126,7 +126,9 @@ export function claudeLlm(model: Model): LlmProvider {
         schema: messageSchema,
         system: writerSystem(brief.account),
         prompt: [
-          `Your operator asked you to draft a private message to ${brief.thread.authorName} on ${brief.account.placeName}, which they will read, change and send by hand.`,
+          brief.wroteOn.kind === 'account'
+            ? `Your operator asked you to draft a private message to ${brief.thread.authorName} on ${brief.account.placeName}, which they will read, change and send by hand.`
+            : `Your operator asked you to draft a message to ${brief.thread.authorName}, who asked for help on ${brief.wroteOn.name}, ${brief.stuckWith.competitor}'s own forum, where your operator has no account. They will read it, change it and send it by hand wherever they reach ${brief.thread.authorName}: say where you saw their question.`,
           `${brief.thread.authorName} wrote this post, and it says they use ${brief.stuckWith.competitor} and are stuck: ${brief.stuckWith.problem}.`,
           `<post>\n${brief.thread.title === null ? '' : `${brief.thread.title}\n\n`}${brief.thread.text}\n</post>`,
           `Your operator builds ${brief.sponsorName}: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written, and say in a sentence or two how ${brief.sponsorName} could help with what they are stuck on, from this alone. If it would not, say only what you would try in their place.`,

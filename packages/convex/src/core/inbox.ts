@@ -1,15 +1,19 @@
 import {
+  COMPETITOR_COMMUNITIES,
   EXTENSION_SEEN_MS,
   JOB_KIND_LABELS,
   JOB_KIND_LIST,
   LISTEN_COMMAND,
   REPLY_FRESH_MS,
   accountInWords,
+  communityLabel,
   extensionSeen,
   handleOf,
+  placeLabel,
   placeOf,
   profileLink,
   staleAt,
+  type CompetitorSite,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
@@ -44,13 +48,19 @@ export type Blocker =
   | { kind: 'extension'; title: string; text: string }
   | { kind: 'subreddits'; title: string; text: string; accountId: Id<'accounts'> }
   | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
+  | { kind: 'community'; title: string; text: string; site: CompetitorSite }
 
 /** Where a waiting comment's answer stands: drafted, being drafted, or not coming, since the account's replies are off or it is paused. */
 export type CommentAnswerKind = 'draft' | 'drafting' | 'replies_off' | 'paused'
 
-/** What every row of the list shows: whose, where, what, and when it was found and goes stale (null where nothing goes stale). */
+/**
+ * What every row of the list shows: whose (no account's for a switcher found
+ * in a competitor community), where in words, what, and when it was found
+ * and goes stale (null where nothing goes stale).
+ */
 interface Row {
-  account: AccountRef
+  account: AccountRef | null
+  place: string
   community: string | null
   title: string
   summary: string | null
@@ -75,11 +85,16 @@ export async function inboxView(ctx: Reader, now: number) {
   // The accounts whose Reddit reads wait on the extension: the ones it reads for and that are not paused.
   const onExtension = accounts.filter((account) => !account.paused && readsThroughExtension(account))
   const failed = await failedJobs(ctx, accounts)
+  const passes = await failedPasses(ctx)
   const blockers = [
-    ...sessionBlocker(session, failed),
+    ...sessionBlocker(session, [
+      ...failed.map(({ job }) => ({ error: job.error ?? '', at: job.finishedAt ?? job.createdAt })),
+      ...passes.map(({ failure }) => ({ error: failure.error, at: failure.at })),
+    ]),
     ...extensionBlocker(extension.lastClaimAt, extension.tokenMadeAt, onExtension, now),
     ...subredditBlockers(onExtension),
     ...jobBlockers(failed),
+    ...passBlockers(passes),
   ]
   return {
     blockers,
@@ -112,6 +127,7 @@ async function accountItems(ctx: Reader, account: Doc<'accounts'>, now: number):
       kind: 'comment',
       id: comment._id,
       account: ref,
+      place: placeWords(account, comment.community ?? null),
       community: comment.community ?? null,
       title: comment.text,
       summary: null,
@@ -127,6 +143,7 @@ async function accountItems(ctx: Reader, account: Doc<'accounts'>, now: number):
       kind: 'reply',
       id: reply._id,
       account: ref,
+      place: placeWords(account, reply.thread.community),
       community: reply.thread.community,
       title: reply.thread.title ?? reply.thread.text,
       summary: reply.judgeNote ?? null,
@@ -136,6 +153,11 @@ async function accountItems(ctx: Reader, account: Doc<'accounts'>, now: number):
     })
   }
   return rows
+}
+
+/** Where an item of an account is, in words: its community as its platform writes it, else the account's place. */
+function placeWords(account: Doc<'accounts'>, community: string | null): string {
+  return community === null ? placeLabel(placeOf(account)) : communityLabel(account.platform, community)
 }
 
 /** The reply answering a comment, if one was heard for it. */
@@ -161,20 +183,50 @@ async function switcherItems(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<
     .query('switchers')
     .withIndex('by_status', (q) => q.eq('status', 'new'))
     .collect()
-  return waiting.map((switcher) => {
-    const account = byId.get(switcher.accountId)
-    if (account === undefined) throw new Error(`switcher ${switcher._id} has no account`)
-    return {
+  const rows: InboxItem[] = []
+  for (const switcher of waiting) {
+    const found = await foundBy(ctx, switcher, byId)
+    rows.push({
       kind: 'switcher',
       id: switcher._id,
-      account: accountRefOf(account),
+      account: found.account === null ? null : accountRefOf(found.account),
+      place: found.place,
       community: switcher.community,
-      title: `${handleOf({ platform: account.platform, handle: switcher.author.handle })} is stuck with ${switcher.stuckWith.competitor}`,
+      title: `${found.who} is stuck with ${switcher.stuckWith.competitor}`,
       summary: switcher.stuckWith.problem,
       createdAt: switcher.foundAt,
       staleAt: null,
+    })
+  }
+  return rows
+}
+
+/**
+ * Where a switcher was found and how they are named there: by an account's
+ * listener, under its platform's handle and on its place, or in a competitor
+ * community, by the name the site shows, with their page where it has one.
+ */
+async function foundBy(
+  ctx: Reader,
+  switcher: Doc<'switchers'>,
+  accounts: ReadonlyMap<Id<'accounts'>, Doc<'accounts'>>
+): Promise<{ account: Doc<'accounts'> | null; place: string; site: string; who: string; profileUrl: string | null }> {
+  if (switcher.accountId !== undefined) {
+    const account = accounts.get(switcher.accountId) ?? (await ctx.db.get(switcher.accountId))
+    if (account === null) throw new Error(`switcher ${switcher._id} has no account`)
+    return {
+      account,
+      place: placeWords(account, switcher.community),
+      site: placeLabel(placeOf(account)),
+      who: handleOf({ platform: account.platform, handle: switcher.author.handle }),
+      profileUrl: profileLink(placeOf(account), switcher.author.handle),
     }
-  })
+  }
+  if (switcher.competitorCommunityId === undefined) throw new Error(`switcher ${switcher._id} was found nowhere`)
+  const community = await ctx.db.get(switcher.competitorCommunityId)
+  if (community === null) throw new Error(`switcher ${switcher._id} has no competitor community`)
+  const { name } = COMPETITOR_COMMUNITIES[community.site]
+  return { account: null, place: name, site: name, who: switcher.author.handle, profileUrl: switcher.profileUrl ?? null }
 }
 
 /**
@@ -201,17 +253,16 @@ async function failedJobs(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<{ j
 
 /**
  * No session listens while the agents need one: asks wait for it, or a job
- * failed since nobody answered in time. Closes once a session listens.
+ * or a competitor community's pass failed since nobody answered in time.
+ * Closes once a session listens.
  */
 function sessionBlocker(
   session: { listening: boolean; lastSeenAt: number | null; waiting: number },
-  failed: { job: Doc<'jobs'> }[]
+  failed: { error: string; at: number }[]
 ): Blocker[] {
   if (session.listening) return []
   // Only what failed since a session was last seen: one seen after it closed this.
-  const gaveUp = failed.filter(
-    ({ job }) => failedForNoSession(job.error ?? '') && (job.finishedAt ?? job.createdAt) > (session.lastSeenAt ?? 0)
-  ).length
+  const gaveUp = failed.filter((failure) => failedForNoSession(failure.error) && failure.at > (session.lastSeenAt ?? 0)).length
   if (session.waiting === 0 && gaveUp === 0) return []
   const what =
     session.waiting > 0
@@ -281,6 +332,26 @@ function jobBlockers(failed: { job: Doc<'jobs'>; account: Doc<'accounts'> }[]): 
       text: job.error ?? 'It failed without saying why.',
       jobId: job._id,
       accountId: account._id,
+    }))
+}
+
+/** The competitor communities that are on and whose last pass failed (core/competitors.ts). */
+async function failedPasses(ctx: Reader) {
+  const communities = await ctx.db.query('competitorCommunities').collect()
+  return communities.flatMap((community) =>
+    community.enabled && community.lastPass?.kind === 'failed' ? [{ site: community.site, failure: community.lastPass }] : []
+  )
+}
+
+/** A competitor community's pass that failed, with why, until a pass reads again; a failure for want of a session is the session's blocker. */
+function passBlockers(passes: { site: CompetitorSite; failure: { error: string } }[]): Blocker[] {
+  return passes
+    .filter(({ failure }) => !failedForNoSession(failure.error))
+    .map(({ site, failure }) => ({
+      kind: 'community',
+      title: `Reading ${COMPETITOR_COMMUNITIES[site].name} failed`,
+      text: failure.error,
+      site,
     }))
 }
 
@@ -365,13 +436,14 @@ export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
     case 'switcher': {
       const switcher = await ctx.db.get(ref.id)
       if (switcher === null || switcher.status !== 'new') return null
-      const account = await accountOf(ctx, switcher.accountId)
+      const { account, ...found } = await foundBy(ctx, switcher, new Map())
       return {
         kind: 'switcher' as const,
-        account: accountRefOf(account),
+        account: account === null ? null : accountRefOf(account),
         switcher,
-        who: handleOf({ platform: account.platform, handle: switcher.author.handle }),
-        profileUrl: profileLink(placeOf(account), switcher.author.handle),
+        ...found,
+        // A switcher found with no account is written to in the tone of an account the operator picks.
+        voices: account === null ? (await ctx.db.query('accounts').collect()).map(accountRefOf) : [],
       }
     }
   }

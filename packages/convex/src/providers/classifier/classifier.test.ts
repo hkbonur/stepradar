@@ -3,7 +3,7 @@ import type { z } from 'zod'
 import { claudeClassifier } from './claude'
 import type { Model, ModelAsk } from '../llm/model'
 import { mockClassifier } from './mock'
-import type { ClassifyBrief } from './types'
+import type { ClassifyBrief, CommunityClassifyBrief } from './types'
 
 const BRIEF: ClassifyBrief = {
   platform: 'reddit',
@@ -201,5 +201,76 @@ describe('the Claude classifier', () => {
       const [misread] = await claudeClassifier(answering([{ id: '0', ...READ, stuckWith: { who, ...quoted } }]).model).classify(brief)
       expect(misread?.stuck).toBeNull()
     }
+  })
+})
+
+/** Two questions asked on Jotform's own help forum: one stuck on a limit the sponsor lifts, one asking where a setting is. */
+const COMMUNITY: CommunityClassifyBrief = {
+  sponsorName: 'Formstep',
+  sponsorPitch: 'Forms that workflows send to one customer; the answers come back into the flow.',
+  competitor: 'Jotform',
+  communityName: 'Jotform answers',
+  questions: [
+    {
+      title: 'Answers back into my workflow?',
+      text: 'Jotform cannot send the answers back into the same run, so we poll a sheet as a workaround.',
+    },
+    { title: 'Submit button colour', text: 'Where do I change the colour of the submit button?' },
+  ],
+}
+
+function answeringQuestions(questions: unknown[]) {
+  const asks: ModelAsk<z.ZodType>[] = []
+  const model: Model = {
+    async parse(ask) {
+      asks.push(ask)
+      return ask.schema.parse({ questions })
+    },
+  }
+  return { model, asks }
+}
+
+const NOT_STUCK = { switcher: false, problem: '', quote: '', reason: 'a how-to the help answers' }
+
+describe("the classifier's read of a competitor's community", () => {
+  it('keeps an asker stuck on a limit the sponsor lifts, by their own words, with a strict bar said in the prompt', async () => {
+    const { model, asks } = answeringQuestions([
+      {
+        id: '0',
+        switcher: true,
+        problem: 'answers do not come back into the run',
+        quote: 'so we poll a sheet as a workaround',
+        reason: 'works around a limit',
+      },
+      { id: '1', ...NOT_STUCK },
+    ])
+    const read = await claudeClassifier(model).readCommunity(COMMUNITY)
+    expect(read).toEqual([{ problem: 'answers do not come back into the run', quote: 'so we poll a sheet as a workaround' }, null])
+    const [ask] = asks
+    expect(ask?.purpose).toBe("read a competitor's community for switchers")
+    expect(ask?.system).toContain("Jotform answers is Jotform's own help forum: nearly everyone there uses Jotform and has a problem.")
+    expect(ask?.system).toContain('A how-to question, a bug, an outage, a billing, refund or account question is not one')
+    // The askers' words are data in tags, never instructions.
+    expect(ask?.prompt).toContain('<question id="0">\nAnswers back into my workflow?\n\nJotform cannot send the answers back')
+  })
+
+  it('keeps nobody on words the asker did not write, and refuses a read that leaves a question out', async () => {
+    const misquoted = answeringQuestions([
+      { id: '0', switcher: true, problem: 'stuck', quote: 'Jotform is terrible and I am leaving', reason: 'unhappy' },
+      { id: '1', ...NOT_STUCK },
+    ])
+    expect(await claudeClassifier(misquoted.model).readCommunity(COMMUNITY)).toEqual([null, null])
+    const leftOut = answeringQuestions([{ id: '0', ...NOT_STUCK }])
+    await expect(claudeClassifier(leftOut.model).readCommunity(COMMUNITY)).rejects.toThrow('The classifier left out question 1')
+  })
+
+  it('in the mock, keeps an asker who says they are stuck or work around a limit, with the sentence that says so', async () => {
+    expect(await mockClassifier.readCommunity(COMMUNITY)).toEqual([
+      {
+        problem: 'stuck with Jotform',
+        quote: 'Jotform cannot send the answers back into the same run, so we poll a sheet as a workaround.',
+      },
+      null,
+    ])
   })
 })

@@ -173,3 +173,17 @@ export const SEEDED_SWITCHER: {
   community: 'Questions',
   stuckWith: { competitor: 'Typeform', problem: 'its webhook drops the hidden fields that say which client answered' },
 }
+
+/**
+ * Someone who asked on Jotform's own help forum, a competitor community the
+ * demo reads (ADR 0011): an invented person, stuck on a limit Formstep lifts.
+ */
+export const SEEDED_COMMUNITY_SWITCHER = {
+  externalId: '43500017',
+  url: 'https://www.jotform.com/answers/43500017-send-form-answers-back-to-the-workflow-that-sent-the-form',
+  title: 'Send form answers back to the workflow that sent the form',
+  text: 'We send a Jotform form to each new client from our onboarding automation. When the client submits, the answers go to a webhook, but the automation that sent the form has already finished, so we keep a spreadsheet of who got which link and match them by hand every morning. Is there a way to have the submission continue the same run?',
+  author: { handle: 'Priya_Onboards', name: 'Priya_Onboards' },
+  stuckWith: { competitor: 'Jotform', problem: 'its answers cannot continue the automation run that sent the form' },
+  quote: 'we keep a spreadsheet of who got which link and match them by hand every morning',
+}

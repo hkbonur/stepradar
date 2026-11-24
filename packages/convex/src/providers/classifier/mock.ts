@@ -1,5 +1,5 @@
 import { foundByListener, namesSponsor, type HeardFit, type HeardIntent, type StuckWith } from '@stepradar/shared'
-import type { ClassifierProvider, ClassifyBrief, Stuck } from './types'
+import type { ClassifierProvider, ClassifyBrief, CommunityStuck, Stuck } from './types'
 
 /** Words too common to say what a post is about. */
 const COMMON_WORDS = new Set(['and', 'are', 'for', 'from', 'how', 'into', 'that', 'the', 'this', 'what', 'with', 'you', 'your'])
@@ -69,6 +69,16 @@ function stuckOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): St
   return null
 }
 
+/**
+ * An asker on a competitor's own forum who says they are stuck or work
+ * around a limit, with the first sentence of theirs that says so; a question
+ * with no such words (a how-to, a refund) keeps nobody.
+ */
+function stuckInCommunity(question: { text: string }, competitor: string): CommunityStuck | null {
+  const sentence = question.text.split(/(?<=[.!?])\s+/).find((candidate) => STUCK.test(candidate))
+  return sentence === undefined ? null : { problem: `stuck with ${competitor}`, quote: sentence }
+}
+
 /** A rule that forbids it ("no self-promotion", "don't advertise"), one that allows it, or neither. */
 const FORBIDS = /\b(no|not|don't|do not|never)\b[^.\n]*\b(self[- ]?promotion|advertis\w*|promot\w*)/i
 const ALLOWS = /\bself[- ]?promotion\b[^.\n]*\b(allowed|welcome|ok|okay)\b/i
@@ -77,6 +87,9 @@ export const mockClassifier: ClassifierProvider = {
   name: 'mock',
   async classify(brief) {
     return brief.posts.map((post) => ({ fit: fitOf(post, brief), stuck: stuckOf(post, brief) }))
+  },
+  async readCommunity(brief) {
+    return brief.questions.map((question) => stuckInCommunity(question, brief.competitor))
   },
   async communityRules(args) {
     if (FORBIDS.test(args.rules)) return { selfPromotion: 'forbidden', reason: 'a rule forbids promotion' }
