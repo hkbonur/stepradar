@@ -3,6 +3,8 @@ import { v } from 'convex/values'
 import {
   postedValidator,
   discussionPostValidator,
+  draftBriefValidator,
+  draftAskStatusValidator,
   agentRoleValidator,
   heardFitValidator,
   stuckWithValidator,
@@ -128,6 +130,11 @@ export default defineSchema({
     // with a Reddit post as it was heard, or what a forum's reader read just before writing. Absent where nothing read
     // it, and on a reply heard before slice 65; empty where it was read and nobody had answered.
     discussion: v.optional(v.array(discussionPostValidator)),
+    // Claude's brief on the draft (CONTEXT.md, "Brief", ADR 0012): made as the draft was written, or when the operator
+    // asked; absent until one was made, and on every draft written before slice 65.
+    brief: v.optional(draftBriefValidator),
+    // Where the next brief stands while it is asked, or why it failed; absent once it is kept, and before it was asked.
+    briefAsk: v.optional(draftAskStatusValidator),
     // Why it was passed on: the writer's reason, the rule it broke, the judge's read, the sponsor filter, a stale draft or the operator.
     skipReason: v.optional(v.string()),
     // Why the operator passed on it, when they did and said (shared SKIP_WHYS); the classifier learns from it (ADR 0008).

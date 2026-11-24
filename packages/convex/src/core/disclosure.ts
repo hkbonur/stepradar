@@ -53,6 +53,28 @@ function dialHasRoom(context: DisclosureContext): boolean {
   return (context.week.named + 1) / (context.week.posted + 1) <= SPONSOR_DIAL
 }
 
+/**
+ * Whether a draft may name the sponsor here, and why, in words the brief and
+ * the draft chat read and say to the operator (`mayNameSponsor`).
+ */
+export function sponsorPolicy(context: DisclosureContext): { allowed: boolean; why: string } {
+  const { sponsorName, community } = context
+  const where = community === null ? null : communityLabel(context.platform, community.name)
+  if (community?.selfPromotion === 'forbidden')
+    return { allowed: false, why: `${where} says no self-promotion, so a reply here never names ${sponsorName}.` }
+  if (!mayNameSponsor(context)) {
+    const { named, posted } = context.week
+    return {
+      allowed: false,
+      why: `${named} of the ${posted} replies this week named ${sponsorName}, and the dial allows ${Math.round(SPONSOR_DIAL * 100)}% unasked.`,
+    }
+  }
+  const said = `a reply that names ${sponsorName} says "${context.affiliationLine}" as written.`
+  if (community === null || where === null) return { allowed: true, why: `No rules were read for this thread's community; ${said}` }
+  const rules = community.selfPromotion === 'allowed' ? 'allow self-promotion' : 'say nothing on self-promotion'
+  return { allowed: true, why: `${where}'s rules ${rules}; ${said}` }
+}
+
 /** What in a draft breaks the ground rules, in the words the writer is asked again with and the operator reads. */
 export function disclosureProblems(text: string, context: DisclosureContext): string[] {
   if (!namesSponsor(text, context.sponsorName)) return []

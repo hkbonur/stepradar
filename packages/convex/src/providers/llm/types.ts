@@ -1,5 +1,6 @@
 import type {
   AccountProposal,
+  BriefVerdict,
   DiscussionPost,
   Platform,
   ReplyOrigin,
@@ -120,6 +121,66 @@ export interface ReplyJudgment {
   fix: string
 }
 
+/**
+ * What Claude reads of a reply draft that waits for the operator, to brief
+ * them on it or to answer them about it in the draft chat (ADR 0012): the
+ * thread and its discussion as the writer was shown them, the community's
+ * rules, whether the sponsor may be named here, the account, and the draft
+ * as the editor holds it. Not to be confused with `ReplyBrief`, the writer's
+ * own prompt input.
+ */
+export interface DraftAsk {
+  account: AccountBrief
+  platform: Platform
+  thread: ReplyThread
+  /** What the writer was shown of the discussion; null where nothing read it. */
+  discussion: DiscussionPost[] | null
+  /** The thread's community, by its name on the platform, and its rules as the listener read them; null where none were read. */
+  community: { name: string; rules: string } | null
+  sponsorName: string
+  sponsorPitch: string
+  affiliationLine: string
+  /** Whether a reply here may name the sponsor, and why (core/disclosure.ts `sponsorPolicy`). */
+  sponsor: { allowed: boolean; why: string }
+  memory: WriterMemory
+  /** The draft as the editor holds it, which may differ from the one the writer wrote. */
+  draft: string
+}
+
+/** A brief's ask (CONTEXT.md, "Brief"), and on a retry what was wrong with the last answer. */
+export interface BriefAsk extends DraftAsk {
+  problems: string[]
+}
+
+/** A brief as Claude answers it, before it is checked: the recommendation names "draft" or a variant's label. */
+export interface BriefAnswer {
+  summary: string
+  discussion: string
+  rules: string
+  verdict: BriefVerdict
+  why: string
+  variants: { label: string; text: string }[]
+  recommended: string
+  recommendedWhy: string
+  guidance: string[]
+}
+
+/** A draft chat's ask (CONTEXT.md, "Draft chat"): the draft's ask, its brief where one was made, the turns before, and the operator's message. */
+export interface DraftChatAsk extends DraftAsk {
+  brief: BriefAnswer | null
+  /** The turns before this one, oldest first, at most DRAFT_CHAT_LIMITS.turnsRead. */
+  turns: { operator: string; claude: string }[]
+  message: string
+  problems: string[]
+}
+
+/** Claude's answer in a draft chat: what it says, the questions it asks back, and a revised draft when it proposes one. */
+export interface DraftChatAnswer {
+  message: string
+  questions: string[]
+  draft: string | null
+}
+
 /** What the writer reads to propose what one of the operator's accounts covers and how it sounds, at setup. */
 export interface ProposalBrief {
   platform: Platform
@@ -147,6 +208,10 @@ export interface LlmProvider {
   writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string>
   /** Whether a written reply is worth posting, read as the thread's author and the place's regulars would. */
   judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment>
+  /** A brief on a draft that waits for the operator: the thread, its comments and rules read, a call, alternatives and guidance. */
+  briefDraft(ask: BriefAsk): Promise<BriefAnswer>
+  /** An answer to the operator about a draft: what Claude says, its questions back, and a revised draft when it has one. */
+  chatAboutDraft(ask: DraftChatAsk): Promise<DraftChatAnswer>
   /** A new account's niche, tone and affiliation line, from the product, which the operator edits before it is created. */
   proposeAccount(brief: ProposalBrief): Promise<AccountProposal>
   /** The sponsor's profile, made to fit (shared `fitSponsorProfile`), which the operator edits before it is saved. */

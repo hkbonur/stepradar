@@ -1,5 +1,6 @@
 import { v, type Validator } from 'convex/values'
 import {
+  BRIEF_VERDICTS,
   AGENT_ROLES,
   JOB_KIND_LIST,
   JOB_STATUSES,
@@ -242,4 +243,25 @@ const communityQuestionValidator = v.object({
 export const questionReadValidator = v.union(
   v.object({ outcome: v.literal('kept'), question: communityQuestionValidator, problem: v.string(), quote: v.string() }),
   v.object({ outcome: v.union(v.literal('not_stuck'), v.literal('too_old'), v.literal('passed_over')), externalId: v.string() })
+)
+
+/** A brief on a reply draft (shared `DraftBrief`, CONTEXT.md "Brief"). */
+export const draftBriefValidator = v.object({
+  summary: v.string(),
+  discussion: v.string(),
+  rules: v.string(),
+  verdict: literals(BRIEF_VERDICTS),
+  why: v.string(),
+  variants: v.array(v.object({ label: v.string(), text: v.string(), problems: v.array(v.string()) })),
+  recommended: v.union(v.object({ kind: v.literal('draft') }), v.object({ kind: v.literal('variant'), index: v.number() })),
+  recommendedWhy: v.string(),
+  guidance: v.array(v.string()),
+  draft: v.string(),
+  at: v.number(),
+})
+
+/** Where an ask of the session about a draft stands while no answer is kept: asked, or failed with why (core/brief.ts). */
+export const draftAskStatusValidator = v.union(
+  v.object({ kind: v.literal('asking'), at: v.number() }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
 )
