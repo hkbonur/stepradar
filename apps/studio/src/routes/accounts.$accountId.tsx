@@ -61,7 +61,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
         <div className="flex min-w-0 items-center gap-3.5">
           <AccountMark platform={account.platform} size={40} state={accountState({ working: props.working, paused: account.paused })} />
           <div className="min-w-0">
-            <h1 className="truncate font-mono text-[1.375rem] leading-tight font-semibold tracking-[-0.01em]">{handleOf(account)}</h1>
+            <h1 className="truncate font-mono text-metric">{handleOf(account)}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ash">
               <span>on {placeLabel(placeOf(account))}</span>
               {account.paused && <Pill tint="alert-amber">Paused</Pill>}
