@@ -95,6 +95,8 @@ function RowTime(props: { item: InboxItem; now: number }) {
   const { item } = props
   if (item.kind === 'reply' && item.posting === 'posting') return <span>Posting…</span>
   if (item.kind === 'reply' && item.posting === 'failed') return <span className="font-medium text-signal-red-deep">Post failed</span>
+  // Past its time, a draft is passed on by its account's next sweep, which a paused account does not run.
+  if (item.staleAt !== null && item.staleAt <= props.now) return <span className="font-medium text-alert-amber-deep">stale</span>
   if (item.staleAt !== null && item.staleAt - props.now <= STALE_SOON_MS) {
     return <span className="font-medium text-alert-amber-deep">stale in {formatAge(item.staleAt - props.now)}</span>
   }

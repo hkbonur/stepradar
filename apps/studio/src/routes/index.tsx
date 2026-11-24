@@ -33,9 +33,6 @@ const CHIPS: { kind: Kind | undefined; label: string }[] = [
   { kind: 'switcher', label: 'Switchers' },
 ]
 
-/** An item waiting for Undo: hidden from the list until it is sent, or put back. */
-type Pending = { id: string; message: string }
-
 /** What the page says of the last action, in a polite line that stays mounted. */
 type Said = { kind: 'none' } | { kind: 'said'; message: string; failed: boolean } | { kind: 'undo'; message: string; id: string }
 
@@ -53,7 +50,8 @@ function InboxPage() {
   const accounts = useQuery(api.private.accounts.list, {})
   const inbox = useInbox()
   const now = useNow(60_000)
-  const [pending, setPending] = React.useState<Pending | null>(null)
+  // The items waiting for Undo, or sent and not yet gone from the list: hidden until then, or put back.
+  const [hidden, setHidden] = React.useState<readonly string[]>([])
   const [said, setSaid] = React.useState<Said>({ kind: 'none' })
   const [arrived, setArrived] = React.useState<string | null>(null)
   // The item open, and the ones that followed it in the list when it opened, nearest first: what opens after it.
@@ -62,7 +60,9 @@ function InboxPage() {
   useInboxTitle(inbox?.count)
 
   const accountId = accounts?.find((account) => account._id === search.account)?._id ?? null
-  const ofAccount = (inbox?.items ?? []).filter((item) => (accountId === null || item.account._id === accountId) && item.id !== pending?.id)
+  const ofAccount = (inbox?.items ?? []).filter(
+    (item) => (accountId === null || item.account._id === accountId) && !hidden.includes(item.id)
+  )
   const visible = ofAccount.filter((item) => search.kind === undefined || item.kind === search.kind)
   const chosen = visible.find((item) => item.id === search.item)
   // On a wide screen the first item opens by default, and stays open while the list moves under it (a copied draft waits a
@@ -92,23 +92,21 @@ function InboxPage() {
     },
     later: (message, send) => {
       openNext(item.id)
-      setPending({ id: item.id, message })
+      const show = () => setHidden((current) => current.filter((id) => id !== item.id))
+      setHidden((current) => [...current, item.id])
       setSaid({ kind: 'undo', message, id: item.id })
       undoWindow.start(() => {
-        send().then(
-          () => setPending((current) => (current?.id === item.id ? null : current)),
-          (caught: unknown) => {
-            setPending((current) => (current?.id === item.id ? null : current))
-            setSaid({ kind: 'said', message: errorMessage(caught), failed: true })
-          }
-        )
+        send().then(show, (caught: unknown) => {
+          show()
+          setSaid({ kind: 'said', message: errorMessage(caught), failed: true })
+        })
         setSaid((current) => (current.kind === 'undo' && current.id === item.id ? { kind: 'said', message, failed: false } : current))
       })
     },
   })
   const undo = (id: string) => {
     undoWindow.undo()
-    setPending(null)
+    setHidden((current) => current.filter((hiddenId) => hiddenId !== id))
     setSaid({ kind: 'none' })
     setArrived(id)
     void navigate({ search: (prev: Search) => ({ ...prev, item: id }), resetScroll: false })
@@ -141,7 +139,8 @@ function InboxPage() {
               inbox={inbox}
               visible={visible}
               open={open === undefined ? null : { id: open.id, chosen: chosen !== undefined }}
-              search={search}
+              kind={search.kind}
+              filtered={search.kind !== undefined || accountId !== null}
               now={now}
             />
           </section>
@@ -280,17 +279,18 @@ function InboxList(props: {
   inbox: Inbox
   visible: InboxItem[]
   open: { id: string; chosen: boolean } | null
-  search: Search
+  kind: Kind | undefined
+  filtered: boolean
   now: number
 }) {
   const { blockers } = props.inbox
-  const filtered = props.search.kind !== undefined || props.search.account !== undefined
+  const { filtered } = props
   return (
     <>
       {blockers.length > 0 && (
         <ul aria-label="Only you can do these" className="flex flex-col gap-2 p-3">
           {blockers.map((blocker) => (
-            <BlockerRow key={blocker.kind === 'job' ? blocker.jobId : blocker.kind} blocker={blocker} />
+            <BlockerRow key={blockerKey(blocker)} blocker={blocker} />
           ))}
         </ul>
       )}
@@ -316,14 +316,26 @@ function InboxList(props: {
               )
             }
           >
-            {filtered
-              ? `No ${props.search.kind === undefined ? 'item' : KIND_LABELS[props.search.kind].toLowerCase()} waits here.`
-              : 'Nothing waits on you. The listener looks for threads every hour; what it finds shows here.'}
+            {emptyLine(props.kind, filtered, blockers.length > 0)}
           </Empty>
         </div>
       )}
     </>
   )
+}
+
+/** One key per blocker: a job's, an account's, or the one session or extension blocker. */
+function blockerKey(blocker: Inbox['blockers'][number]): string {
+  if (blocker.kind === 'job') return blocker.jobId
+  if (blocker.kind === 'subreddits') return `subreddits-${blocker.accountId}`
+  return blocker.kind
+}
+
+/** What the list says when no item shows: under a filter, under blockers, or with nothing at all. */
+function emptyLine(kind: Kind | undefined, filtered: boolean, blocked: boolean): string {
+  if (filtered) return `No ${kind === undefined ? 'item' : KIND_LABELS[kind].toLowerCase()} waits here.`
+  if (blocked) return 'Nothing else waits on you. Once the blockers above are cleared, what the listener finds shows here.'
+  return 'Nothing waits on you. The listener looks for threads every hour; what it finds shows here.'
 }
 
 /** Whether a row is the open item: the one the operator opened, or the one open by default beside the list. */
