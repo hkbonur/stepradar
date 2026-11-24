@@ -97,7 +97,7 @@ Left to do by hand, once:
                   claude plugin install stepradar@stepradar
      (After an update: claude plugin update stepradar@stepradar, so it takes the new build and address.)
      Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's proposals
-     first. /stepradar:today goes through what waits.
+     first. /stepradar:inbox goes through what waits.
 `)
 }
 

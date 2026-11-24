@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { inboxText, type InboxText } from '../src/inbox'
+
+const ONUR = { platform: 'reddit', handle: 'onur' } as const
+
+describe('inboxText', () => {
+  it('lists the blockers first, then what waits with the ids a tool acts on', () => {
+    const inbox: InboxText = {
+      blockers: [{ title: 'Claude Code is not listening', text: 'Run this in Claude Code:', command: '/stepradar:listen' }],
+      items: [
+        { kind: 'reply', id: 'r1', account: ONUR, community: 'n8n', title: 'Which form tool?', summary: 'It names a free path first.' },
+        { kind: 'comment', id: 'c1', account: ONUR, community: null, title: 'Which queue?', summary: null, answer: 'draft' },
+        { kind: 'switcher', id: 's1', account: ONUR, community: 'n8n', title: 'u/dana is stuck with Typeform', summary: 'the limits' },
+      ],
+    }
+    expect(inboxText(inbox)).toBe(
+      [
+        'Blockers, only the operator can clear them:',
+        '- Claude Code is not listening: Run this in Claude Code: /stepradar:listen',
+        '',
+        'Waiting for the operator: 3',
+        '- r1 · Reply draft · u/onur in r/n8n: "Which form tool?"; It names a free path first.',
+        '- c1 · Comment · u/onur: "Which queue?"; answer drafted',
+        '- s1 · Switcher · u/onur in r/n8n: u/dana is stuck with Typeform; the limits',
+      ].join('\n')
+    )
+  })
+
+  it('says when nothing waits', () => {
+    expect(inboxText({ blockers: [], items: [] })).toBe('Nothing waits on the operator.')
+  })
+})
