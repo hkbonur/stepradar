@@ -2,6 +2,7 @@ import { v } from 'convex/values'
 import { action, mutation } from '../_generated/server'
 import { decideSwitcher } from '../core/switchers'
 import { draftSwitcherMessage } from '../internal/switchers'
+import { asksDeadline } from '../core/model'
 
 /** The operator wrote to someone stuck with a competitor, by hand (ADR 0004). */
 export const contacted = mutation({
@@ -18,5 +19,5 @@ export const letGo = mutation({
 /** The operator asks the writer for a message to someone stuck with a competitor; they send it by hand (ADR 0004). */
 export const draftMessage = action({
   args: { switcherId: v.id('switchers') },
-  handler: async (ctx, args): Promise<string> => draftSwitcherMessage(ctx, args.switcherId),
+  handler: async (ctx, args): Promise<string> => draftSwitcherMessage(ctx, args.switcherId, asksDeadline(Date.now())),
 })

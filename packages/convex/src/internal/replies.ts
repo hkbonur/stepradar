@@ -55,7 +55,7 @@ import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type Disclosu
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
 import { LISTEN_SEARCH_LIMIT } from '../core/listening'
-import { repliesPerWrite } from '../core/model'
+import { asksDeadline, repliesPerWrite } from '../core/model'
 
 /**
  * Replies: the listener's sweep (the researcher), and the writer's replies,
@@ -102,6 +102,7 @@ export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read:
 export const listen = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
+    const asksBy = asksDeadline(Date.now())
     const accountId = args.accountId
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
@@ -122,7 +123,8 @@ export const listen = internalAction({
     return judgeAndStore(
       ctx,
       { account, workspace, reader },
-      found.filter((thread) => !known.has(thread.externalId)).map((thread) => heardOf(thread, profile))
+      found.filter((thread) => !known.has(thread.externalId)).map((thread) => heardOf(thread, profile)),
+      asksBy
     )
   },
 })
@@ -132,18 +134,20 @@ export const listen = internalAction({
  * poll alike: the rules first (`ruledIn`), the classifier on what they keep,
  * then the rules of each community met. A thread in a community whose rules
  * cannot be read stays out until a later pass reads them (docs/plan.md,
- * ground rule 3). Storing queues the writer.
+ * ground rule 3). Storing queues the writer. Its asks of the session end by
+ * `asksBy`, its action's deadline (core/model.ts `asksDeadline`).
  */
 export async function judgeAndStore(
   ctx: ActionCtx,
   source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader },
-  heard: HeardThread[]
+  heard: HeardThread[],
+  asksBy: number
 ): Promise<HeardResult> {
   const { account, workspace, reader } = source
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
   const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
-  const reads = await classifierProvider(ctx).classify(
+  const reads = await classifierProvider(ctx, asksBy).classify(
     // A thread's title is half of what it asks, so the classifier reads both.
     classifyBriefOf(
       account,
@@ -167,7 +171,7 @@ export async function judgeAndStore(
   const met = judged
     .filter(({ post, fit }) => fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)).kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
-  const { unread } = await readCommunityRules(ctx, { account, reader }, met)
+  const { unread } = await readCommunityRules(ctx, { account, reader }, met, asksBy)
   const kept = judged
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
     .map(({ post, fit }) => ({ post, fit }))
@@ -190,7 +194,7 @@ export async function judgeAndStore(
 function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
   const { origin, externalId, names, ...thread } = post
   if (!foundByListener(origin)) return []
-  return [{ externalId, origin, thread, ...(names === undefined ? {} : { names }), fit, reason }]
+  return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason }]
 }
 
 /** A dropped thread the operator wants a reply to (core/dropped.ts `droppedOf`). */
@@ -339,18 +343,21 @@ export const writingContext = internalQuery({
  * draft that breaks its platform's rules or a ground rule (core/disclosure.ts)
  * is written once more with the problems named; a second miss passes on the
  * thread with the reason, so the operator sees it rather than a thread that
- * waits forever.
+ * waits forever. One writer runs for an account at a time (jobs/queue.ts), so
+ * as it ends it queues the next run itself when anything still waits.
  */
 export const writeReplies = internalAction({
-  args: { accountId: v.id('accounts') },
+  // The job it runs as; absent when it is run by hand.
+  args: { accountId: v.id('accounts'), jobId: v.optional(v.id('jobs')) },
   handler: async (ctx, args): Promise<{ drafts: number; skipped: number }> => {
+    const since = Date.now()
+    const llm = llmProvider(ctx, asksDeadline(since))
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
-    const llm = llmProvider(ctx)
     const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const readDiscussion = platformReader(placeOf(account)).discussion
     const outcome = { drafts: 0, skipped: 0 }
-    // On the session, one reply a run, so every ask fits in the action's ten minutes (core/model.ts `repliesPerWrite`).
+    // On the session, one reply a run, so its asks fit in the action's time (core/model.ts `repliesPerWrite`).
     const heard = context.heard.slice(0, repliesPerWrite(providersMode(), context.heard.length))
     // The week grows with each draft this run writes, so a run of drafts cannot pass the dial together.
     let week = context.week
@@ -372,16 +379,29 @@ export const writeReplies = internalAction({
         week = { posted: week.posted + 1, named: week.named + (namedUnasked ? 1 : 0) }
       }
     }
-    if (context.more || heard.length < context.heard.length) await ctx.runMutation(internal.internal.replies.writeAgain, { accountId })
+    const more = context.more || heard.length < context.heard.length
+    await ctx.runMutation(internal.internal.replies.writeAgain, { accountId, jobId: args.jobId, more, since })
     return outcome
   },
 })
 
-/** Another writer run, for what came first and did not fit in this one. */
+/**
+ * Another writer run as one ends: for what came first and did not fit in it
+ * (`more`), or for a thread heard `since` it started, whose own enqueue found
+ * it at work.
+ */
 export const writeAgain = internalMutation({
-  args: { accountId: v.id('accounts') },
+  args: { accountId: v.id('accounts'), jobId: v.optional(v.id('jobs')), more: v.boolean(), since: v.number() },
   handler: async (ctx, args) => {
-    await enqueueJob(ctx, { kind: 'write_replies', accountId: args.accountId })
+    const heardSince = async () =>
+      (
+        await ctx.db
+          .query('replies')
+          .withIndex('by_account_status', (q) => q.eq('accountId', args.accountId).eq('status', 'heard'))
+          .collect()
+      ).some((reply) => reply.heardAt >= args.since)
+    if (!args.more && !(await heardSince())) return
+    await enqueueJob(ctx, { kind: 'write_replies', accountId: args.accountId, followUpOf: args.jobId })
   },
 })
 

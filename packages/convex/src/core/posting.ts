@@ -39,13 +39,14 @@ async function requireStudioKey(ctx: Reader, key: string): Promise<void> {
 
 type PostRequest = Doc<'requests'> & { ask: Extract<Doc<'requests'>['ask'], { kind: 'post_reply' }> }
 
-/** The account's requests to post, newest first. */
+/** The account's requests to post, newest first: those of the last two weeks, and older ones whose draft still waits (core/requests.ts `forgetRequests`). */
 async function postRequestsOf(ctx: Reader, accountId: Id<'accounts'>): Promise<PostRequest[]> {
   const requests = await ctx.db
     .query('requests')
-    .withIndex('by_account_status', (q) => q.eq('accountId', accountId))
+    .withIndex('by_account_ask', (q) => q.eq('accountId', accountId).eq('ask.kind', 'post_reply'))
+    .order('desc')
     .collect()
-  return requests.filter((request): request is PostRequest => request.ask.kind === 'post_reply').sort((a, b) => b.createdAt - a.createdAt)
+  return requests.filter((request): request is PostRequest => request.ask.kind === 'post_reply')
 }
 
 /** How many replies the account posted, or is posting, in a community within the last day. */

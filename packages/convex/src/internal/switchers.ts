@@ -15,13 +15,18 @@ import { messageShapeProblems, writingTells } from '@stepradar/shared'
  * A message to a switcher (core/switchers.ts), drafted only when the
  * operator asks (ADR 0007): written once, and once more with the problems
  * named; a second miss is refused with them, since nothing waits on it.
+ * Its asks of the session end by `asksBy`, its action's deadline.
  */
-export async function draftSwitcherMessage(ctx: ActionCtx, switcherId: Id<'switchers'>): Promise<string> {
+export async function draftSwitcherMessage(ctx: ActionCtx, switcherId: Id<'switchers'>, asksBy: number): Promise<string> {
   const brief: SwitcherMessageBrief = await ctx.runQuery(internal.internal.switchers.messageBrief, { switcherId })
-  const { draft, problems } = await draftChecked((next: SwitcherMessageBrief) => llmProvider(ctx).writeSwitcherMessage(next), brief, {
-    problemsOf: (text) => [...messageShapeProblems(text), ...messageDisclosureProblems(text, brief)],
-    tellsOf: (text) => writingTells(text, [brief.affiliationLine]),
-  })
+  const { draft, problems } = await draftChecked(
+    (next: SwitcherMessageBrief) => llmProvider(ctx, asksBy).writeSwitcherMessage(next),
+    brief,
+    {
+      problemsOf: (text) => [...messageShapeProblems(text), ...messageDisclosureProblems(text, brief)],
+      tellsOf: (text) => writingTells(text, [brief.affiliationLine]),
+    }
+  )
   if (problems.length > 0) throw refusal(`The writer could not draft a message that keeps the rules: ${problems.join(' ')}`)
   await ctx.runMutation(internal.internal.switchers.storeMessage, { switcherId, text: draft })
   return draft

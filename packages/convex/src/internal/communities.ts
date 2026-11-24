@@ -20,12 +20,14 @@ export interface UnreadCommunity {
  * for a dropped thread the operator drafts alike. A community whose rules cannot be read is
  * returned with the reason, so its threads stay out of this sweep: the
  * writer never answers where it does not know the rules (docs/plan.md, ground
- * rule 3).
+ * rule 3). So is one whose rules the session did not read by `asksBy`, the
+ * action's deadline: the next pass that meets it reads them.
  */
 export async function readCommunityRules(
-  ctx: ActionCtx,
+  ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>,
   source: { account: Doc<'accounts'>; reader: PlatformReader },
-  names: string[]
+  names: string[],
+  asksBy: number
 ): Promise<{ unread: UnreadCommunity[] }> {
   const { account, reader } = source
   const rules = reader.rules
@@ -39,7 +41,7 @@ export async function readCommunityRules(
     try {
       const rulesText = await rules(name)
       const place = { platform: account.platform, placeName: placeLabel(placeOf(account)) }
-      const read = await classifierProvider(ctx).communityRules({ ...place, community: name, rules: rulesText })
+      const read = await classifierProvider(ctx, asksBy).communityRules({ ...place, community: name, rules: rulesText })
       await ctx.runMutation(internal.internal.communities.storeCommunity, { accountId: account._id, name, rulesText, ...read })
     } catch (caught) {
       unread.push({ name, error: caught instanceof Error ? caught.message : String(caught) })

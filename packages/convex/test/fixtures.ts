@@ -43,7 +43,6 @@ export async function insertAccount(
   fields: { handle?: string; platform?: Platform; forum?: Forum } = {}
 ): Promise<Doc<'accounts'>> {
   const workspaceId = await ctx.db.insert('workspaces', {
-    name: 'Formstep',
     sponsorName: 'Formstep',
     sponsorUrl: 'https://formstep.io',
     sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',

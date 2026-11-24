@@ -43,7 +43,8 @@ export function AccountStep(props: {
   /** The operator said they only use forums: the platform starts on a forum. */
   forumsOnly: boolean
   onBack?: () => void
-  onCreated: (accountId: Id<'accounts'>) => void
+  /** The account was created, on `platform`: the step after it depends on where it takes part. */
+  onCreated: (accountId: Id<'accounts'>, platform: Platform) => void
   onDone: () => void
 }) {
   if (props.accountId !== null) return <AccountMade accountId={props.accountId} onBack={props.onBack} onDone={props.onDone} />
@@ -96,7 +97,7 @@ function NewAccount(props: {
   cannotPropose: boolean
   forumsOnly: boolean
   onBack?: () => void
-  onCreated: (accountId: Id<'accounts'>) => void
+  onCreated: (accountId: Id<'accounts'>, platform: Platform) => void
 }) {
   const propose = useAction(api.private.accountSetup.propose)
   const checkForum = useAction(api.private.accountSetup.checkForum)
@@ -173,7 +174,7 @@ function NewAccount(props: {
         affiliationLine: draft.affiliationLine,
         repliesPerDay: draft.repliesPerDay,
       })
-      props.onCreated(accountId)
+      props.onCreated(accountId, place.platform)
     } catch (caught) {
       setError(errorMessage(caught))
       setBusy('idle')

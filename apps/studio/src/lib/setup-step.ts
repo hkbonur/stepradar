@@ -9,8 +9,12 @@ import type { Platform } from '@stepradar/shared'
 export const SETUP_STEPS = ['product', 'session', 'extension', 'account', 'listensWhere', 'firstListen'] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
-/** The steps the sidebar's Add account runs: one more account, where it listens, its first listen. */
-export const ADD_ACCOUNT_STEPS = ['account', 'listensWhere', 'firstListen'] as const satisfies readonly SetupStep[]
+/**
+ * The steps the sidebar's Add account runs: one more account, the extension
+ * for a Reddit account while it was never seen (`stepAfter`), where it
+ * listens, its first listen.
+ */
+export const ADD_ACCOUNT_STEPS = ['account', 'extension', 'listensWhere', 'firstListen'] as const satisfies readonly SetupStep[]
 
 /** A step the operator can leave for later: Claude Code ("Skip for now") and the extension ("I only use forums"). */
 export type Skippable = 'session' | 'extension'
@@ -56,6 +60,36 @@ export function currentStep(steps: readonly SetupStep[], facts: SetupFacts, skip
   const last = steps.at(-1)
   if (last === undefined) throw new Error('the setup has no steps')
   return open ?? last
+}
+
+/**
+ * Whether Continue and Back pass over a step: the extension, where it comes
+ * after the account (Add account), is for that account's sake only, so it is
+ * passed over once it needs nothing: connected already, or the account is on
+ * a forum.
+ */
+function passedOver(steps: readonly SetupStep[], candidate: SetupStep, facts: SetupFacts, skipped: readonly Skippable[]): boolean {
+  if (candidate !== 'extension' || steps.indexOf('extension') < steps.indexOf('account')) return false
+  return stepState(candidate, facts, skipped) !== 'todo'
+}
+
+/** The step Continue opens after `step`: the next of `steps` not passed over. `facts` already name an account just created. */
+export function stepAfter(steps: readonly SetupStep[], step: SetupStep, facts: SetupFacts, skipped: readonly Skippable[]): SetupStep {
+  const next = steps.slice(steps.indexOf(step) + 1).find((candidate) => !passedOver(steps, candidate, facts, skipped))
+  return next ?? step
+}
+
+/** The step Back opens from `step`: the one before it not passed over; none from the first. */
+export function stepBefore(
+  steps: readonly SetupStep[],
+  step: SetupStep,
+  facts: SetupFacts,
+  skipped: readonly Skippable[]
+): SetupStep | undefined {
+  return steps
+    .slice(0, steps.indexOf(step))
+    .reverse()
+    .find((candidate) => !passedOver(steps, candidate, facts, skipped))
 }
 
 const SKIPPED_KEY = 'setup-skipped'

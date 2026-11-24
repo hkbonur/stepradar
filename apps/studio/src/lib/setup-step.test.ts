@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADD_ACCOUNT_STEPS, SETUP_STEPS, currentStep, stepState, type SetupFacts } from './setup-step'
+import { ADD_ACCOUNT_STEPS, SETUP_STEPS, currentStep, stepAfter, stepBefore, stepState, type SetupFacts } from './setup-step'
 
 const NOTHING: SetupFacts = { product: false, sessionSeen: false, extensionSeen: false, account: null }
 const CONNECTED: SetupFacts = { ...NOTHING, product: true, sessionSeen: true, extensionSeen: true }
@@ -39,8 +39,28 @@ describe('the setup step', () => {
     expect(currentStep(SETUP_STEPS, done, [])).toBe('firstListen')
   })
 
-  it('runs only the account steps for Add account, whatever the first run skipped', () => {
+  it('runs only the account steps for Add account', () => {
     expect(currentStep(ADD_ACCOUNT_STEPS, { ...NOTHING, product: true }, [])).toBe('account')
-    expect(currentStep(ADD_ACCOUNT_STEPS, { ...NOTHING, product: true, account: REDDIT }, [])).toBe('listensWhere')
+    expect(currentStep(ADD_ACCOUNT_STEPS, { ...CONNECTED, account: REDDIT }, [])).toBe('listensWhere')
+  })
+
+  it('has Add account ask for the extension before a Reddit account’s subreddits while it was never seen', () => {
+    const product = { ...NOTHING, product: true, sessionSeen: true }
+    expect(currentStep(ADD_ACCOUNT_STEPS, { ...product, account: REDDIT }, [])).toBe('extension')
+    expect(stepAfter(ADD_ACCOUNT_STEPS, 'account', { ...product, account: REDDIT }, [])).toBe('extension')
+    // Connected already, or a forum account: straight on to where it listens.
+    expect(stepAfter(ADD_ACCOUNT_STEPS, 'account', { ...CONNECTED, account: REDDIT }, [])).toBe('listensWhere')
+    expect(stepAfter(ADD_ACCOUNT_STEPS, 'account', { ...product, account: { ...REDDIT, platform: 'forum' } }, [])).toBe('listensWhere')
+    expect(stepAfter(ADD_ACCOUNT_STEPS, 'extension', { ...product, account: REDDIT }, ['extension'])).toBe('listensWhere')
+    // Back passes over it the same way.
+    expect(stepBefore(ADD_ACCOUNT_STEPS, 'listensWhere', { ...product, account: REDDIT }, [])).toBe('extension')
+    expect(stepBefore(ADD_ACCOUNT_STEPS, 'listensWhere', { ...product, account: { ...REDDIT, platform: 'forum' } }, [])).toBe('account')
+    expect(stepBefore(ADD_ACCOUNT_STEPS, 'account', { ...product, account: REDDIT }, [])).toBeUndefined()
+  })
+
+  it('opens every step of the first run in turn, the extension too once it is connected', () => {
+    expect(stepAfter(SETUP_STEPS, 'session', CONNECTED, [])).toBe('extension')
+    expect(stepAfter(SETUP_STEPS, 'firstListen', CONNECTED, [])).toBe('firstListen')
+    expect(stepBefore(SETUP_STEPS, 'account', CONNECTED, [])).toBe('extension')
   })
 })

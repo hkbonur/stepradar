@@ -40,8 +40,6 @@ export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
 export const memoryKindValidator = literals(MEMORY_KINDS)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
-/** Where a found thread came from (shared `FoundOrigin`). */
-export const foundOriginValidator = v.literal('search')
 export const skipWhyValidator = literals(SKIP_WHYS)
 export const selfPromotionValidator = literals(SELF_PROMOTION)
 
@@ -88,7 +86,6 @@ export const heardThreadValidator = v.object({
 /** A found thread the classifier dropped, as a pass hands it to the store (core/dropped.ts `DroppedRead`). */
 export const droppedReadValidator = v.object({
   externalId: v.string(),
-  origin: foundOriginValidator,
   thread: replyThreadValidator,
   names: v.optional(v.string()),
   fit: heardFitValidator,

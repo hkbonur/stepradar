@@ -10,6 +10,7 @@ import { HEARD_FIT, TIMEZONE, insertAccount, insertPostedReply } from '../test/f
 import { LISTENER_WINDOW_MS as WINDOW_MS } from '../test/listener'
 import { repliesOf } from '../test/replies'
 import { setup } from '../test/setup'
+import { enqueueJob } from './jobs/queue'
 
 // The listener hears a fresh set every three hours, naming the sponsor in even windows and politics in odd ones (test/listener.ts).
 vi.mock('./providers/platforms/mock/search', async () => {
@@ -342,7 +343,6 @@ describe('engagement on Reddit', () => {
       ctx.db.insert('droppedThreads', {
         accountId: account._id,
         externalId: 't3_retries',
-        origin: 'search',
         thread: {
           url: 'https://www.reddit.com/r/test/comments/retries/',
           title: null,
@@ -426,5 +426,84 @@ describe('engagement on Reddit', () => {
     // Then the dial has room again: 2 of 20.
     await writeHeard(1)
     expect(await naming()).toHaveLength(2)
+  })
+})
+
+describe('one writer at a time', () => {
+  /** A write_replies job of the account's, queued or running. */
+  function insertWrite(ctx: MutationCtx, account: Doc<'accounts'>, status: 'queued' | 'running') {
+    return ctx.db.insert('jobs', {
+      kind: 'write_replies',
+      role: 'writer',
+      status,
+      accountId: account._id,
+      attempts: status === 'running' ? 1 : 0,
+      createdAt: Date.now(),
+      ...(status === 'running' ? { startedAt: Date.now() } : {}),
+    })
+  }
+
+  const writesOf = (t: Test, account: Doc<'accounts'>) =>
+    t.run(async (ctx) =>
+      (await ctx.db.query('jobs').collect()).filter((job) => job.accountId === account._id && job.kind === 'write_replies')
+    )
+
+  it('queues no second writer while one is queued or running for the account', async () => {
+    const t = setup()
+    const account = await onReddit(t)
+    const other = await t.run((ctx) => insertAccount(ctx, { handle: 'bea_builds', platform: 'reddit' }))
+    for (const status of ['queued', 'running'] as const) {
+      const writer = await t.run((ctx) => insertWrite(ctx, account, status))
+      // The operator asks for a dropped thread's reply while it works: the writer at work answers it.
+      expect(await t.run((ctx) => enqueueJob(ctx, { kind: 'write_replies', accountId: account._id }))).toBe(writer)
+      expect((await writesOf(t, account)).filter((job) => job.status !== 'done')).toHaveLength(1)
+      await t.run((ctx) => ctx.db.patch(writer, { status: 'done' }))
+    }
+    // Another account's writer is its own.
+    await t.run((ctx) => insertWrite(ctx, account, 'running'))
+    await t.run((ctx) => enqueueJob(ctx, { kind: 'write_replies', accountId: other._id }))
+    expect(await writesOf(t, other)).toHaveLength(1)
+  })
+
+  it('has the writer at work queue the next run as it ends, for what it left and for what was heard while it ran', async () => {
+    const t = setup()
+    const account = await onReddit(t)
+    const writer = await t.run((ctx) => insertWrite(ctx, account, 'running'))
+    const since = Date.now()
+    const queued = async () => (await writesOf(t, account)).filter((job) => job.status === 'queued')
+
+    // Nothing left and nothing new: it stops there.
+    await t.mutation(internal.internal.replies.writeAgain, { accountId: account._id, jobId: writer, more: false, since })
+    expect(await queued()).toHaveLength(0)
+
+    // A thread heard while it ran, whose own enqueue found it at work.
+    await t.run((ctx) => insertHeard(ctx, account, 'heard-meanwhile'))
+    await t.mutation(internal.internal.replies.writeAgain, { accountId: account._id, jobId: writer, more: false, since })
+    expect(await queued()).toHaveLength(1)
+
+    // Only one follow-up, however often it is asked for.
+    await t.mutation(internal.internal.replies.writeAgain, { accountId: account._id, jobId: writer, more: true, since })
+    expect(await queued()).toHaveLength(1)
+  })
+
+  it('writes every heard thread on the session, one run after another', async () => {
+    const t = setup()
+    const account = await onReddit(t)
+    await t.run(async (ctx) => {
+      await insertHeard(ctx, account, 'first')
+      await insertHeard(ctx, account, 'second')
+    })
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    try {
+      // The session drafts each reply: stand in for it with the mock, one reply a run as on the session.
+      const llm = await import('./providers/llm')
+      vi.spyOn(llm, 'llmProvider').mockReturnValue(mockLlm)
+      await t.run((ctx) => enqueueJob(ctx, { kind: 'write_replies', accountId: account._id }))
+      await t.finishAllScheduledFunctions(() => {})
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect((await view(t, account)).waiting.map((reply) => reply.inReplyTo).sort()).toEqual(['first', 'second'])
+    expect((await writesOf(t, account)).map((job) => job.status)).toEqual(['done', 'done'])
   })
 })

@@ -3,7 +3,7 @@ import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { instantAt } from './core/dates'
-import { noSessionRefusal } from './core/model'
+import { NO_SESSION_REFUSAL } from './core/model'
 import { enqueueJob } from './jobs/queue'
 import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
@@ -230,7 +230,7 @@ describe('the inbox blockers', () => {
     const t = setup()
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum' }))
     await t.run((ctx) =>
-      insertJob(ctx, account, { kind: 'listen', minutesAgo: 1, status: 'failed', error: noSessionRefusal(8), refused: true })
+      insertJob(ctx, account, { kind: 'listen', minutesAgo: 1, status: 'failed', error: NO_SESSION_REFUSAL, refused: true })
     )
     expect((await t.query(api.private.inbox.view, { now: Date.now() })).blockers.map((row) => row.kind)).toEqual(['session'])
     await t.mutation(api.private.model.claim, {})

@@ -12,6 +12,7 @@ import { platformReader } from '../providers/platforms'
 import { readsThroughExtension } from '../core/requests'
 import { rulesFromSweeps } from '../internal/listening'
 import { startSweep } from '../core/listening'
+import { asksDeadline } from '../core/model'
 
 /** How far back an account's page lists the threads the listener read and did not keep. */
 const DROPPED_SHOWN_MS = 7 * 86_400_000
@@ -63,12 +64,13 @@ export const listenNow = mutation({
 export const draftDropped = action({
   args: { droppedId: v.id('droppedThreads') },
   handler: async (ctx, args): Promise<Id<'replies'>> => {
+    const asksBy = asksDeadline(Date.now())
     const row = await ctx.runQuery(internal.internal.replies.droppedRow, { droppedId: args.droppedId })
     const community = row.thread.community
     if (community !== null) {
       const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: row.accountId })
       const reader = readsThroughExtension(account) ? rulesFromSweeps(account) : platformReader(placeOf(account))
-      const [failed] = (await readCommunityRules(ctx, { account, reader }, [community])).unread
+      const [failed] = (await readCommunityRules(ctx, { account, reader }, [community], asksBy)).unread
       if (failed) {
         const label = communityLabel(account.platform, failed.name)
         throw refusal(`Stepradar could not read the rules of ${label}: ${failed.error} Try again once they can be read.`)

@@ -1,5 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
+import type { Platform } from '@stepradar/shared'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import React from 'react'
@@ -19,6 +20,8 @@ import {
   SETUP_STEPS,
   currentStep,
   readSkipped,
+  stepAfter,
+  stepBefore,
   stepState,
   writeSkipped,
   type SetupFacts,
@@ -43,7 +46,8 @@ const SETUP_CLOCK_MS = 15_000
  * before the next, opened on the first one still to do as worked out from
  * what Stepradar sees (lib/setup-step.ts), so the operator resumes where
  * they stopped. What they skipped is kept in this browser. Add account runs
- * the last three for one more account, then goes back to the inbox.
+ * the account steps for one more account, the extension's among them for a
+ * Reddit account (lib/setup-step.ts `stepAfter`), then goes back to the inbox.
  */
 function SetupPage() {
   const search = Route.useSearch()
@@ -63,7 +67,9 @@ function SetupPage() {
 function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; progress: SetupProgress; now: number }) {
   const navigate = useNavigate({ from: '/setup' })
   const { progress } = props
-  const [skipped, setSkipped] = React.useState<Skippable[]>(readSkipped)
+  // What the first run skipped; Add account keeps its own skips, so it asks for the extension again for a Reddit account.
+  const [firstRunSkipped] = React.useState<Skippable[]>(readSkipped)
+  const [skipped, setSkipped] = React.useState<Skippable[]>(props.add ? [] : firstRunSkipped)
   // The step the operator opened; until they open one, the first still to do.
   const [opened, setOpened] = React.useState<SetupStep | null>(null)
   const steps: readonly SetupStep[] = props.add ? ADD_ACCOUNT_STEPS : SETUP_STEPS
@@ -87,14 +93,14 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
     const state = stepState(candidate, facts, skipped)
     return { step: candidate, state, reachable: index <= reachUpTo || state !== 'todo' }
   })
-  const previous = steps[at - 1]
+  const previous = stepBefore(steps, step, facts, skipped)
   const onBack = previous === undefined ? undefined : () => setOpened(previous)
-  const next = () => setOpened(steps[at + 1] ?? step)
+  const next = () => setOpened(stepAfter(steps, step, facts, skipped))
   const skip = (what: Skippable) => {
     const kept = [...new Set([...skipped, what])]
     setSkipped(kept)
-    writeSkipped(kept)
-    next()
+    if (!props.add) writeSkipped(kept)
+    setOpened(stepAfter(steps, step, facts, kept))
   }
   const finish = () => void navigate({ to: '/', search: props.add && progress.account !== null ? { account: progress.account._id } : {} })
 
@@ -114,13 +120,15 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
         progress={progress}
         now={props.now}
         done={stepState(step, facts, skipped) === 'done'}
-        forumsOnly={skipped.includes('extension')}
+        forumsOnly={(props.add ? firstRunSkipped : skipped).includes('extension')}
+        add={props.add}
         onBack={onBack}
         onDone={next}
         onSkip={skip}
-        onCreated={(accountId) => {
+        onCreated={(accountId, platform) => {
           void navigate({ search: (current) => ({ ...current, account: accountId }), replace: true })
-          next()
+          // The answer is not about the new account yet: the next step is worked out from where it takes part.
+          setOpened(stepAfter(steps, step, { ...facts, account: { platform, listensIn: 0, listened: false } }, skipped))
         }}
         onFinish={finish}
       />
@@ -136,10 +144,12 @@ function CurrentStep(props: {
   /** Whether Stepradar sees the step taken: Continue goes on from it, though the session or Chrome is closed now. */
   done: boolean
   forumsOnly: boolean
+  /** Add account, not the first run. */
+  add: boolean
   onBack: (() => void) | undefined
   onDone: () => void
   onSkip: (what: Skippable) => void
-  onCreated: (accountId: Id<'accounts'>) => void
+  onCreated: (accountId: Id<'accounts'>, platform: Platform) => void
   onFinish: () => void
 }) {
   const { progress } = props
@@ -166,6 +176,7 @@ function CurrentStep(props: {
         <ExtensionStep
           done={props.done}
           now={props.now}
+          skipLabel={props.add ? 'Set it up later' : 'I only use forums'}
           onBack={props.onBack}
           onDone={props.onDone}
           onSkip={() => props.onSkip('extension')}

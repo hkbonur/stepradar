@@ -7,9 +7,9 @@ import { mockClassifier } from './mock'
 import type { ClassifierProvider, ClassifyBrief } from './types'
 import type { Doc } from '../../_generated/dataModel'
 
-/** Claude on the operator's Claude session in real mode (providers/llm/session.ts), else the mock. */
-export function classifierProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>): ClassifierProvider {
-  return providersMode() === 'real' ? claudeClassifier(sessionModel(ctx)) : mockClassifier
+/** Claude on the operator's Claude session in real mode, each ask answered by `asksBy` (providers/llm/session.ts), else the mock. */
+export function classifierProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>, asksBy: number): ClassifierProvider {
+  return providersMode() === 'real' ? claudeClassifier(sessionModel(ctx, asksBy)) : mockClassifier
 }
 
 /** What the classifier reads the account's posts against: its platform, its niche and its workspace's sponsor. */

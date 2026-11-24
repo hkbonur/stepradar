@@ -14,7 +14,7 @@ import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } fr
  * her page. On the forum, someone stuck with a competitor waits to be
  * written to. Max has one thread the writer drafts on first run. The inbox
  * and the account pages show something on first open. `pnpm
- * seed` runs this; it is idempotent by workspace name.
+ * seed` runs this; it is idempotent by the workspace's sponsor.
  */
 
 const TIMEZONE = 'Europe/Oslo'
@@ -45,13 +45,12 @@ export const run = internalMutation({
     // The demo is a fictional run for Formstep, the product Stepradar was first built for. A workspace set up for another
     // product is the operator's own: the demo's accounts would land in it, so the seed leaves it alone.
     const workspaces = await ctx.db.query('workspaces').collect()
-    const existing = workspaces.find((workspace) => workspace.name === 'Formstep')
+    const existing = workspaces.find((workspace) => workspace.sponsorName === 'Formstep')
     if (existing) return { workspaceId: existing._id }
     if (workspaces.length > 0)
       throw new Error('This backend is set up for your own product; the demo seed runs only on an empty one (pnpm seed:fresh wipes it).')
     const now = Date.now()
     const workspaceId = await ctx.db.insert('workspaces', {
-      name: 'Formstep',
       sponsorName: 'Formstep',
       sponsorUrl: 'https://formstep.io',
       sponsorPitch: 'Forms that workflows and AI agents send to one customer; the answers come back into the flow.',

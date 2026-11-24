@@ -16,7 +16,7 @@ import { Button, Card, Collapsible, ErrorLine, type FormState, Pill, SavedNote, 
 import { WhereItListens } from '@/components/where-it-listens'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
-import { useInbox } from '@/lib/use-inbox'
+import { useInbox, waitingFor } from '@/lib/use-inbox'
 
 export const Route = createFileRoute('/accounts/$accountId')({ component: AccountPage })
 
@@ -63,7 +63,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
             <h1 className="truncate font-mono text-metric">{handleOf(account)}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ash">
               <span>on {placeLabel(placeOf(account))}</span>
-              {account.paused && <Pill tint="alert-amber">Paused</Pill>}
+              {account.paused && <Pill>Paused</Pill>}
               <span aria-hidden>·</span>
               <WaitingLink account={account} />
             </p>
@@ -94,11 +94,11 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
   )
 }
 
-/** What waits in the inbox for the account, as the inbox counts it, a link to the inbox filtered to it. */
+/** What waits in the inbox for the account, its blockers too (lib/use-inbox.ts `waitingFor`), a link to the inbox filtered to it. */
 function WaitingLink(props: { account: Doc<'accounts'> }) {
   const inbox = useInbox()
   if (inbox === undefined) return <Skeleton className="h-3 w-28" />
-  const count = inbox.items.filter((item) => item.account._id === props.account._id).length
+  const count = waitingFor(inbox, props.account._id)
   if (count === 0) return <span>Nothing waits in the inbox</span>
   return (
     <Link
