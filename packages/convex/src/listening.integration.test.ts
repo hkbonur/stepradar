@@ -131,4 +131,49 @@ describe('listening on Reddit through the extension', () => {
     expect(heard).toBe(2)
     expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
   })
+
+  it('keeps the subreddit’s rules whenever a sweep brings them, so a thread it dropped there can be drafted', async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => {
+      const inserted = await insertAccount(ctx, { platform: 'reddit' })
+      await ctx.db.patch(inserted._id, { listensIn: ['n8n'] })
+      return inserted
+    })
+    await t.run(async (ctx) => {
+      const fresh = await ctx.db.get(account._id)
+      if (fresh) await askToListen(ctx, fresh, Date.now())
+    })
+    const token = await t.action(api.private.extension.createToken, {})
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
+      Authorization: `Bearer ${token}`,
+    }
+    const { request } = await (await t.fetch('/extension/claim', { method: 'POST', headers, body: '{}' })).json()
+    // Nothing about the niche: the classifier drops it.
+    const post = {
+      externalId: 't3_food1',
+      url: 'https://old.reddit.com/r/n8n/comments/food1/',
+      title: 'Best pizza in Oslo?',
+      text: 'Looking for a good pizza place near the office.',
+      author: { handle: 'someone', name: 'someone' },
+      postedAt: Date.now() - 3_600_000,
+      comments: 0,
+      score: 1,
+      community: 'n8n',
+    }
+    const body = JSON.stringify({ requestId: request.id, answer: { posts: [post], rules: '1. No spam.' } })
+    expect((await t.fetch('/extension/answer', { method: 'POST', headers, body })).status).toBe(200)
+    await t.finishAllScheduledFunctions(() => {})
+
+    const { community, dropped } = await t.run(async (ctx) => ({
+      community: await ctx.db.query('communities').first(),
+      dropped: await ctx.db.query('droppedThreads').first(),
+    }))
+    expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
+    if (dropped === null) throw new Error('the sweep dropped nothing')
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    await t.action(api.private.replies.draftDropped, { droppedId: dropped._id })
+    expect(await t.run(async (ctx) => ctx.db.query('replies').first())).toMatchObject({ inReplyTo: 't3_food1', operatorAsked: true })
+  })
 })

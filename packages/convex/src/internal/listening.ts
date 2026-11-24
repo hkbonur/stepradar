@@ -2,10 +2,11 @@ import type { HeardThread, RedditPost, RequestAnswer } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
-import { internalAction, internalQuery } from '../_generated/server'
+import { internalAction, internalQuery, type ActionCtx } from '../_generated/server'
 import { listens } from '../core/budget'
 import { sameCommunity } from '../core/communities'
 import type { PlatformReader } from '../providers/platforms'
+import { readCommunityRules } from './communities'
 import { judgeAndStore, type HeardResult } from './replies'
 
 /**
@@ -14,10 +15,10 @@ import { judgeAndStore, type HeardResult } from './replies'
  * what a reader found (internal/replies.ts `judgeAndStore`).
  */
 
-/** A request to read, answered: a post is heard where it is answered (core/posting.ts), never by a listen job. */
+/** A subreddit's sweep the extension answered, with what it read; nothing hears a thread read whole (ADR 0010). */
 type Answered = {
-  ask: Exclude<Doc<'requests'>['ask'], { kind: 'post_reply' }>
-  answer: Exclude<RequestAnswer, { kind: 'post_reply' }>
+  ask: Extract<Doc<'requests'>['ask'], { kind: 'read_subreddit' }>
+  answer: Extract<RequestAnswer, { kind: 'read_subreddit' }>
 }
 
 /** A request the extension answered, with what it read. */
@@ -28,7 +29,7 @@ export const answeredRequest = internalQuery({
     if (request?.status.kind !== 'answered') throw new Error(`request ${args.requestId} is not answered`)
     const { ask } = request
     const answer = request.status.answer
-    if (ask.kind === 'post_reply' || answer.kind === 'post_reply') throw new Error(`request ${args.requestId} is a post, not a read`)
+    if (ask.kind !== 'read_subreddit' || answer.kind !== 'read_subreddit') throw new Error(`request ${args.requestId} is no sweep`)
     return { ask, answer }
   },
 })
@@ -39,28 +40,47 @@ function heardFromReddit(post: RedditPost): HeardThread {
   return { ...thread, reach: score, origin: 'search' }
 }
 
+/** A subreddit the extension read, and its rules when the request asked for them and Reddit showed them. */
+interface SubredditRead {
+  subreddit: string
+  rules: string | null
+}
+
 /**
  * What stands in for Reddit's reader: the subreddit's rules, when the
  * request asked for them and the extension could read them. Any other
  * community's rules are unread, so its posts wait for a sweep that reads them.
  */
-function extensionReader(account: Doc<'accounts'>, request: Answered): PlatformReader {
+function extensionReader(account: Doc<'accounts'>, read: SubredditRead): PlatformReader {
   return {
     platform: account.platform,
     name: 'extension',
     rules: async (community) => {
-      if (!sameCommunity(community, request.ask.subreddit) || request.answer.rules === null) {
+      if (!sameCommunity(community, read.subreddit) || read.rules === null) {
         throw new Error(`The extension did not read the rules of r/${community}.`)
       }
-      return request.answer.rules
+      return read.rules
     },
   }
 }
 
 /**
- * Reddit's reader outside a sweep: the extension reads a subreddit's rules
- * only with its new posts, so rules not read this week wait for a sweep of
- * the subreddit, and the writer never answers there without them.
+ * Reddit's reader for what the extension read, once the rules it brought are
+ * kept: every answer that brings them stores them, whatever is kept of its
+ * posts or replies, so a thread dropped there can be drafted all the same.
+ */
+async function readByExtension(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead): Promise<PlatformReader> {
+  const reader = extensionReader(account, read)
+  // Rules that cannot be classified now are read again by the pass that keeps a post there (internal/replies.ts).
+  if (read.rules !== null) await readCommunityRules(ctx, { account, reader }, [read.subreddit])
+  return reader
+}
+
+/**
+ * Reddit's reader outside what the extension read: the extension reads a
+ * subreddit's rules only with a sweep of it, so rules not read this week (a
+ * subreddit never swept) wait for one, and the writer never answers there
+ * without them.
  */
 export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
   return {
@@ -79,11 +99,9 @@ export const hear = internalAction({
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
     const request = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
-    // No pass asks for a thread read whole since the web search went (ADR 0010); a later slice reads the comments under
-    // posted replies this way.
-    if (request.answer.kind === 'read_thread') throw new Error(`request ${args.requestId} read a thread whole, which no pass hears`)
+    const reader = await readByExtension(ctx, account, { subreddit: request.ask.subreddit, rules: request.answer.rules })
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
     const heard = request.answer.posts.filter((post) => !known.has(post.externalId)).map(heardFromReddit)
-    return judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, request) }, heard)
+    return judgeAndStore(ctx, { account, workspace, reader }, heard)
   },
 })
