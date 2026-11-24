@@ -43,7 +43,9 @@ export async function readSubreddit(
  * The replies right under each of the operator's comments in one thread
  * (ADR 0010, decision 3), read on old.reddit from the comment's own page
  * whatever host its link names, and the subreddit's rules when asked. The
- * backend keeps what is new; a page that shows no thread fails the request.
+ * backend keeps what is new. A comment whose page shows no thread (deleted,
+ * removed, behind a gate) is left out, as a sweep leaves out a post; only a
+ * thread none of whose comments could be read fails the request.
  */
 export async function readComments(
   ask: ReadCommentsAsk,
@@ -51,11 +53,19 @@ export async function readComments(
   pause: () => Promise<void>
 ): Promise<{ replies: RedditReply[]; rules: string | null }> {
   const replies: RedditReply[] = []
+  const unread: RedditPage[] = []
   for (const item of ask.items) {
     await pause()
     const page = await read(`https://old.reddit.com${new URL(item.url).pathname}`)
-    if (page.kind !== 'thread') throw new Error(`Reddit showed "${unreadableTitle(page)}" instead of your comment in r/${ask.subreddit}.`)
+    if (page.kind !== 'thread') {
+      unread.push(page)
+      continue
+    }
     replies.push(...page.comments.filter((comment) => comment.parentId === item.externalId))
+  }
+  const [first] = unread
+  if (first !== undefined && unread.length === ask.items.length) {
+    throw new Error(`Reddit showed "${unreadableTitle(first)}" instead of your comment in r/${ask.subreddit}.`)
   }
   return { replies, rules: ask.rules ? await readRules(ask.subreddit, read, pause) : null }
 }

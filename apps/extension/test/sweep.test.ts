@@ -109,7 +109,14 @@ describe('readComments', () => {
     expect(answer).toEqual({ replies: [comment('r1', 't1_c1'), comment('r3', 't1_c2')], rules: '1. Be kind.' })
   })
 
-  it('fails with what Reddit showed when it shows no thread', async () => {
+  it('leaves out a comment whose page shows no thread, and reads the others', async () => {
+    const chrome = browser({
+      'https://old.reddit.com/r/n8n/comments/a/a_post/c2/': page(comment('c2', 't3_a'), comment('r3', 't1_c2')),
+    })
+    expect(await readComments(ASK, chrome.read, async () => {})).toEqual({ replies: [comment('r3', 't1_c2')], rules: null })
+  })
+
+  it('fails with what Reddit showed when no comment’s page shows the thread', async () => {
     const chrome = browser({})
     await expect(readComments(ASK, chrome.read, async () => {})).rejects.toThrow(
       'Reddit showed "Page not found" instead of your comment in r/n8n.'
