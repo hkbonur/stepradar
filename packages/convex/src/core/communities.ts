@@ -72,7 +72,7 @@ export async function storeCommunityRules(
 /** How many of the account's communities its search keeps to at most. */
 const SEARCHED_COMMUNITIES_MAX = 10
 
-/** The communities the account's Reddit or forum search keeps to: the first it met, by name, at most SEARCHED_COMMUNITIES_MAX. */
+/** The communities the account's search keeps to (a forum's; Reddit's only in mock mode, where the mock reader stands in for the extension): the first it met, by name, at most SEARCHED_COMMUNITIES_MAX. */
 export function searchedCommunities(communities: readonly Doc<'communities'>[]): string[] {
   return communities.slice(0, SEARCHED_COMMUNITIES_MAX).map((community) => community.name)
 }

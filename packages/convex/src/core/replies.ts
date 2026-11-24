@@ -374,7 +374,7 @@ export async function markReplyPosted(
 
 /**
  * The extension posted a draft the operator approved (ADR 0009, decision 5):
- * it is posted in the words Reddit shows, with the comment's link and id.
+ * it keeps the words the operator approved, with the comment's link and id.
  * A reply the operator marked posted by hand meanwhile stays as it is.
  */
 export async function markPostedByExtension(

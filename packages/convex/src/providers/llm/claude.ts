@@ -148,7 +148,7 @@ export function claudeLlm(model: Model): LlmProvider {
         purpose: 'propose an account',
         schema: accountProposalSchema,
         system: [
-          'You help the operator of Stepradar set up one of their own accounts. Stepradar drafts replies for it, which the operator posts by hand, so the people there discover the sponsor.',
+          'You help the operator of Stepradar set up one of their own accounts. Stepradar drafts replies for it, which the operator approves and posts as themselves, so the people there discover the sponsor.',
           `The sponsor is ${brief.sponsorName}: ${brief.sponsorPitch} The account helps people first: the sponsor comes up only sometimes, in its own words.`,
           // The writer writes in the tone, and every draft that names the sponsor says the affiliation line, so both keep the rules every draft does.
           `How the niche, the tone and the affiliation line are written:\n- ${WRITING_RULES.join('\n- ')}`,

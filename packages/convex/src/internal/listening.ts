@@ -15,7 +15,7 @@ import { judgeAndStore, type HeardResult } from './replies'
  * what a reader found (internal/replies.ts `judgeAndStore`).
  */
 
-/** A subreddit's sweep the extension answered, with what it read; nothing hears a thread read whole (ADR 0010). */
+/** A subreddit's sweep the extension answered, with what it read. */
 type Answered = {
   ask: Extract<Doc<'requests'>['ask'], { kind: 'read_subreddit' }>
   answer: Extract<RequestAnswer, { kind: 'read_subreddit' }>

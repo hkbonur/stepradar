@@ -98,8 +98,8 @@ Left to do by hand, once:
   2. Claude Code: claude plugin marketplace add ${/^[\w./~-]+$/.test(repoRoot) ? repoRoot : `'${repoRoot}'`}
                   claude plugin install stepradar@stepradar
      (After an update: claude plugin update stepradar@stepradar, so it takes the new build and address.)
-     Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's proposals
-     first. /stepradar:inbox goes through what waits.
+     Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's
+     proposals among them. /stepradar:inbox goes through what waits.
 `)
 }
 

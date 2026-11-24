@@ -29,7 +29,7 @@ export interface ClassifiedPost {
 
 /**
  * Sorts what the listener heard (docs/plan.md, slice 3): a read per post, in
- * the posts' order. Fast and cheap, since it reads every heard post.
+ * the posts' order. It reads every heard post, so one ask reads them all.
  */
 export interface ClassifierProvider {
   readonly name: string
