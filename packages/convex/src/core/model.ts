@@ -1,3 +1,4 @@
+import { LISTEN_COMMAND } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { ProvidersMode } from '../lib/env'
@@ -53,9 +54,6 @@ export async function sessionStatus(
   const seen = session !== null && now - session.lastSeenAt <= SESSION_SEEN_MS
   return { listening: seen || working, lastSeenAt: session?.lastSeenAt ?? null, waiting: (await of('queued')).length }
 }
-
-/** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
-export const LISTEN_COMMAND = '/stepradar:listen'
 
 const NO_SESSION = 'No Claude session answered within'
 

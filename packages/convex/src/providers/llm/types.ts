@@ -128,7 +128,7 @@ export interface ProposalBrief {
   roster: { handle: string; platform: Platform; niche: string }[]
 }
 
-/** What the writer reads to propose the sponsor's profile (shared `SponsorProfile`), at setup and on the Providers page. */
+/** What the writer reads to propose the sponsor's profile (shared `SponsorProfile`), at setup and in Settings. */
 export interface ProfileBrief extends SponsorProduct {
   /** The words of the sponsor's website (providers/site), or null when it could not be read: the proposal then rests on the name and the pitch. */
   page: string | null

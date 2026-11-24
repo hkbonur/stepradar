@@ -46,7 +46,7 @@ export async function markClaimed(ctx: MutationCtx, now: number): Promise<void> 
   if (existing) await ctx.db.patch(existing._id, { lastClaimAt: now })
 }
 
-/** The extension as the Providers page shows it; the token itself never leaves the backend. */
+/** The extension as Settings shows it; the token itself never leaves the backend. */
 export interface ExtensionStatus {
   tokenMadeAt: number | null
   lastClaimAt: number | null

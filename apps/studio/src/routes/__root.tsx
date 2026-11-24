@@ -15,7 +15,7 @@ import { useInbox, type Inbox } from '@/lib/use-inbox'
 // `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
 // the sidebar never shows two selections at once.
 const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
-const SETTINGS = { to: '/providers', label: 'Settings', icon: GearSixIcon, exact: false } as const
+const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
 
 type AccountRow = FunctionReturnType<typeof api.private.accounts.list>[number]
 
@@ -46,7 +46,6 @@ function Sidebar(props: {
   overlay?: { onClose: () => void }
 }) {
   const inbox = useInbox()
-  const providers = useQuery(api.private.providers.status, {})
   return (
     // Sticky rather than a scroll container of its own: the page keeps window scroll, which the router resets on navigation.
     <aside
@@ -84,15 +83,14 @@ function Sidebar(props: {
       </nav>
       <AccountRoster collapsed={props.collapsed} inbox={inbox} />
       <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
-        {/* Whether the drafts are real or generated sits beside Settings, where it is set; the rail keeps the icon alone. */}
-        <NavItem item={SETTINGS} count={0} collapsed={props.collapsed} meta={providers?.mode} />
+        <NavItem item={SETTINGS} count={0} collapsed={props.collapsed} />
       </nav>
     </aside>
   )
 }
 
 /** A nav entry: icon and name when open, the icon alone on the rail, where a count of what waits shrinks to an amber dot. */
-function NavItem(props: { item: typeof INBOX | typeof SETTINGS; count: number; collapsed: boolean; meta?: string }) {
+function NavItem(props: { item: typeof INBOX | typeof SETTINGS; count: number; collapsed: boolean }) {
   const ItemIcon = props.item.icon
   const name = props.count > 0 ? `${props.item.label}, ${props.count} waiting` : props.item.label
   return (
@@ -118,7 +116,6 @@ function NavItem(props: { item: typeof INBOX | typeof SETTINGS; count: number; c
           {!props.collapsed && props.count > 0 && (
             <span className="tabular ml-auto rounded-full bg-alert-amber/20 px-1.5 font-mono text-[11px] text-graphite">{props.count}</span>
           )}
-          {!props.collapsed && props.meta !== undefined && <span className="ml-auto font-mono text-[11px] text-ash">{props.meta}</span>}
         </>
       )}
     </Link>

@@ -4,7 +4,8 @@ import { communityLabel, handleOf, placeLabel } from '@stepradar/shared'
 import { Link } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
 import React from 'react'
-import { Alert, Button, ErrorLine, LinkButton, Mono } from './ui'
+import { CopyCommand } from './copy-button'
+import { Alert, Button, ErrorLine, LinkButton } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { formatAge } from '@/lib/format'
@@ -46,32 +47,13 @@ function BlockerAction(props: { blocker: Blocker }) {
       return <CopyCommand command={blocker.command} />
     case 'extension':
       return (
-        <LinkButton to="/providers" size="sm">
+        <LinkButton to="/settings" size="sm">
           Open Settings
         </LinkButton>
       )
     case 'job':
       return <RetryJob jobId={blocker.jobId} />
   }
-}
-
-/** The command to run, in mono, with Copy beside it; "Copied" once it is on the clipboard. */
-function CopyCommand(props: { command: string }) {
-  const [copied, setCopied] = React.useState(false)
-  return (
-    <span className="flex items-center gap-2">
-      <Mono className="rounded-md bg-paper px-1.5 py-0.5">{props.command}</Mono>
-      <Button
-        size="sm"
-        onClick={() => {
-          void navigator.clipboard.writeText(props.command).then(() => setCopied(true))
-        }}
-      >
-        {copied ? 'Copied' : 'Copy'}
-        <span className="sr-only"> the command</span>
-      </Button>
-    </span>
-  )
 }
 
 type RetryState = { status: 'idle' } | { status: 'sending' } | { status: 'queued' } | { status: 'error'; message: string }

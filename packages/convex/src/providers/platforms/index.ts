@@ -15,7 +15,7 @@ export function platformReader(place: PlatformPlace): PlatformReader {
   return providersMode() === 'mock' ? mockReader(place) : realReader(place)
 }
 
-/** The place's real reader whatever the mode, for the Providers page. */
+/** The place's real reader whatever the mode. */
 export function realReader(place: PlatformPlace): PlatformReader {
   if (place.platform === 'reddit') return { platform: 'reddit', name: 'extension' }
   return place.forum.software === 'discourse' ? discourseReader(place.forum) : { platform: 'forum', name: 'none' }

@@ -39,7 +39,7 @@ export const get = query({
 export const create = mutation({
   args: { ...sponsorArgs, timezone: v.string() },
   handler: async (ctx, args) => {
-    if (await ctx.db.query('workspaces').first()) throw refusal('Your product is already set up. Change it on the Providers page.')
+    if (await ctx.db.query('workspaces').first()) throw refusal('Your product is already set up. Change it in Settings.')
     const { timezone, ...sponsor } = args
     const fields = checked(sponsor)
     return ctx.db.insert('workspaces', { name: fields.sponsorName, ...fields, timezone: checkedTimezone(timezone) })

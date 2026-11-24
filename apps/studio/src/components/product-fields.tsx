@@ -20,8 +20,8 @@ import { CharacterCounter } from './character-counter'
 import { Button, ErrorLine, Field, Input, Textarea } from './ui'
 
 /**
- * The product the accounts promote, as the first-run setup and the Providers
- * page edit it: what it is (`ProductFields`) and its profile, what a search
+ * The product the accounts promote, as the first-run setup and Settings
+ * edit it: what it is (`ProductFields`) and its profile, what a search
  * asks for (`ProfileFields`). The profile's lists are held as the text
  * the operator types (shared `SponsorProfileText`).
  */

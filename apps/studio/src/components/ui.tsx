@@ -1,4 +1,4 @@
-import { CaretRightIcon, CheckCircleIcon, InfoIcon, WarningCircleIcon, WarningIcon, type Icon } from '@phosphor-icons/react'
+import { CaretRightIcon, CheckCircleIcon, CheckIcon, InfoIcon, WarningCircleIcon, WarningIcon, type Icon } from '@phosphor-icons/react'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import React from 'react'
 import { cn } from '@/lib/cn'
@@ -7,6 +7,20 @@ import { cn } from '@/lib/cn'
 
 /** One form is idle, saving, or showing why the save failed; never two of those at once. */
 export type FormState = { status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }
+
+/** A form whose save says it went through: "Saved" stays until the next edit, so no save is ever silent. */
+export type SaveState = FormState | { status: 'saved'; message: string }
+
+/** What a save that went through says, with a check, in field-green-deep: "Saved", or what it kept. */
+export function SavedNote(props: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-field-green-deep">
+      <CheckIcon aria-hidden size={12} weight="bold" />
+      {props.children}
+    </span>
+  )
+}
+
 
 type ButtonVariant = 'primary' | 'ghost' | 'destructive' | 'outline'
 

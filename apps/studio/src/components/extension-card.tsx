@@ -1,6 +1,7 @@
 import { api } from '@stepradar/convex/_generated/api'
 import { useAction, useQuery } from 'convex/react'
 import React from 'react'
+import { CopyButton } from '@/components/copy-button'
 import { Button, Card, ErrorLine, Mono, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
@@ -27,13 +28,29 @@ export function ExtensionCard() {
     }
   }
   return (
-    <Card title="Extension" description="Reads the subreddits your Reddit accounts listen in, in your own Chrome.">
-      <dl className="space-y-2 text-sm">
-        <div className="flex items-baseline justify-between gap-3">
+    <Card
+      title="Chrome extension"
+      description="Reads the subreddits your Reddit accounts listen in, and posts the replies you approve, in your own Chrome."
+    >
+      <p className="mb-4 text-sm text-graphite">
+        Load <Mono>apps/extension/dist</Mono> unpacked in <Mono>chrome://extensions</Mono> (Developer mode on), then paste this address and
+        a token into its options.
+      </p>
+      <dl className="space-y-2.5 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <dt className="text-ash">Address</dt>
-          <dd>{status.address === null ? 'Unknown' : <Mono>{status.address}</Mono>}</dd>
+          <dd className="flex min-w-0 flex-wrap items-center gap-2">
+            {status.address === null ? (
+              <span className="text-alert-amber-deep">Unknown</span>
+            ) : (
+              <>
+                <Mono className="break-all">{status.address}</Mono>
+                <CopyButton text={status.address} what="the address" />
+              </>
+            )}
+          </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <dt className="text-ash">Last asked for work</dt>
           <dd className={status.lastClaimAt === null ? 'text-alert-amber-deep' : undefined}>
             {status.lastClaimAt === null ? 'Never' : relativeTime(status.lastClaimAt)}
@@ -42,16 +59,20 @@ export function ExtensionCard() {
       </dl>
       {state.status === 'made' && (
         <div className="mt-4 space-y-2">
-          <Mono className="block rounded-md bg-paper-tint p-2 break-all">{state.token}</Mono>
+          <div className="flex flex-wrap items-center gap-2">
+            <Mono className="block min-w-0 flex-1 basis-64 rounded-md bg-paper-tint p-2 break-all">{state.token}</Mono>
+            <CopyButton text={state.token} what="the token" />
+          </div>
           <p className="text-xs text-ash">
             Paste it into the extension’s options now: Stepradar keeps only its hash and cannot show it again.
           </p>
-          <Button size="sm" onClick={() => void navigator.clipboard.writeText(state.token)}>
-            Copy
-          </Button>
         </div>
       )}
-      {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+      {state.status === 'error' && (
+        <div className="mt-4">
+          <ErrorLine>{state.message}</ErrorLine>
+        </div>
+      )}
       {state.status !== 'made' && (
         <Button className="mt-4" busy={state.status === 'making'} onClick={() => void make()}>
           {status.tokenMadeAt === null ? 'Make a token' : 'Make a new token'}

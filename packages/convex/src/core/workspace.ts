@@ -11,7 +11,7 @@ import { refusal } from '../lib/errors'
 
 type Reader = { db: QueryCtx['db'] }
 
-/** The single workspace, for handlers that start from nothing (the Providers page, creating an account). */
+/** The single workspace, for handlers that start from nothing (Settings, creating an account). */
 export async function requireWorkspace(ctx: Reader): Promise<Doc<'workspaces'>> {
   const workspace = await ctx.db.query('workspaces').first()
   if (!workspace) throw refusal('Set up your product first: the studio asks for it on the first run.')

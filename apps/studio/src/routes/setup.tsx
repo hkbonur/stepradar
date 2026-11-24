@@ -2,7 +2,6 @@ import { api } from '@stepradar/convex/_generated/api'
 import { sponsorProductProblems, sponsorProfileProblems } from '@stepradar/shared'
 import { Navigate, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
-import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { ProductFields, ProfileFields, emptyProduct, productFields, type ProductDraft } from '@/components/product-fields'
 import { SetupSteps } from '@/components/setup-steps'
@@ -19,8 +18,8 @@ export const Route = createFileRoute('/setup')({ component: SetupPage })
  * A welcome that says what Stepradar does, then the product the accounts
  * promote, then the product's profile the writer proposes from it: what a
  * search asks for. Saving makes the workspace and hands over to the account
- * step, the setup's last. The profile can stay empty: the Providers page
- * takes it later.
+ * step, the setup's last. The profile can stay empty: Settings takes it
+ * later.
  */
 type Step = 'welcome' | 'product' | 'profile'
 
@@ -29,7 +28,6 @@ type Tried = 'product' | 'profile' | null
 
 function SetupPage() {
   const workspace = useQuery(api.private.workspace.get, {})
-  const providers = useQuery(api.private.providers.status, {})
   const create = useMutation(api.private.workspace.create)
   const navigate = useNavigate()
   const [step, setStep] = React.useState<Step>('welcome')
@@ -38,7 +36,7 @@ function SetupPage() {
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  if (workspace === undefined || providers === undefined) return <Skeleton className="h-96" />
+  if (workspace === undefined) return <Skeleton className="h-96" />
   // Set up already, from another tab or a seed; while this tab saves, the save itself moves on.
   if (workspace !== null && !saving) return <Navigate to="/" replace />
 
@@ -74,7 +72,7 @@ function SetupPage() {
     }
   }
 
-  if (step === 'welcome') return <Welcome mode={providers.mode} onStart={() => setStep('product')} />
+  if (step === 'welcome') return <Welcome onStart={() => setStep('product')} />
 
   const productShown = tried === 'product' ? productStepProblems : []
   const profileShown = tried === 'profile' ? profileStepProblems : []
@@ -96,7 +94,7 @@ function SetupPage() {
       {step === 'profile' && (
         <form className="card space-y-5" onSubmit={save} noValidate>
           <StepHeading
-            lead={`Threads rarely say a product's pitch. They name what people use today, or call the thing by a plain word. The writer proposes both for ${draft.sponsorName.trim()} from its website, and a search asks for them with its name; change anything, or leave it empty and fill it in later on the Providers page.`}
+            lead={`Threads rarely say a product's pitch. They name what people use today, or call the thing by a plain word. The writer proposes both for ${draft.sponsorName.trim()} from its website, and a search asks for them with its name; change anything, or leave it empty and fill it in later in Settings.`}
           >
             What should Stepradar search for?
           </StepHeading>
@@ -117,7 +115,7 @@ function SetupPage() {
   )
 }
 
-function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.status>['mode']; onStart: () => void }) {
+function Welcome(props: { onStart: () => void }) {
   return (
     <div className="space-y-8">
       <div>
@@ -153,11 +151,7 @@ function Welcome(props: { mode: FunctionReturnType<typeof api.private.providers.
         <Button variant="primary" onClick={props.onStart}>
           Get started
         </Button>
-        <p className="max-w-[60ch] text-xs text-ash">
-          Nothing goes out unless you post it.
-          {props.mode === 'mock' &&
-            ' Providers run in mock mode: threads and drafts are made up until PROVIDERS_MODE=real is set on the Convex deployment.'}
-        </p>
+        <p className="max-w-[60ch] text-xs text-ash">Nothing goes out unless you post it.</p>
       </div>
     </div>
   )

@@ -92,7 +92,7 @@ Stepradar runs at http://localhost:${STUDIO_PORT}. Ctrl+C stops it; your data st
 
 Left to do by hand, once:
   1. Chrome: chrome://extensions, Developer mode, Load unpacked: ${path.join(repoRoot, 'apps', 'extension', 'dist')}
-     In its options, Stepradar's address is ${site} already; the token comes from the studio's Providers page.
+     In its options, Stepradar's address is ${site} already; the token comes from the studio's Settings.
   2. Claude Code: claude plugin marketplace add ${repoRoot}
                   claude plugin install stepradar@stepradar
      (After an update: claude plugin update stepradar@stepradar, so it takes the new build and address.)

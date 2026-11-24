@@ -9,6 +9,9 @@ import { z } from 'zod'
 /** The protocol Stepradar's pieces speak: the backend, the studio, the extension and the plugin; each refuses a peer that speaks another (ADR 0009, decision 7). */
 export const STEPRADAR_PROTOCOL = 3
 
+/** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
+export const LISTEN_COMMAND = '/stepradar:listen'
+
 /** A request waits until the extension claims it, then is answered or failed; a claim the extension never answered is taken back. */
 export const REQUEST_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
