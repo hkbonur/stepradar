@@ -445,10 +445,10 @@ function DoneStep(props: { created: Id<'accounts'>[]; roster: Roster }) {
       <div className="card space-y-4">
         <StepHeading>{only === undefined ? 'Your accounts are set up.' : `${accountInWords(only)} is set up.`}</StepHeading>
         <p className="text-ash">
-          The listener looks for threads every hour, and the writer drafts a reply to each one worth answering. Each draft waits for you on
-          Today: post it yourself, then mark it posted.
+          The listener looks for threads every hour, and the writer drafts a reply to each one worth answering. Each draft waits for you in
+          the inbox: post it, or skip it.
         </p>
-        <p className="text-ash">Today also lists the steps only you can take.</p>
+        <p className="text-ash">The inbox also says when something only you can do holds Stepradar up.</p>
         <ul className="divide-y divide-mist rounded-lg border border-mist">
           {built.map((account) => (
             <li key={account._id} className="flex items-center gap-3 px-3 py-2">
@@ -461,7 +461,7 @@ function DoneStep(props: { created: Id<'accounts'>[]; roster: Roster }) {
           ))}
         </ul>
         <LinkButton to="/" variant="primary">
-          Open Today
+          Open the inbox
         </LinkButton>
       </div>
     </div>

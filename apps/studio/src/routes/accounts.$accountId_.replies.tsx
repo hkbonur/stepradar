@@ -99,7 +99,7 @@ function Replies(props: { data: RepliesData; view: RepliesView }) {
           <div hidden={props.view !== 'waiting'} className="space-y-3">
             {data.waiting.length === 0 && <Empty>Nothing waits for you. The listener looks for threads to answer every hour.</Empty>}
             {data.waiting.map((reply) => (
-              <ReplyEditor key={reply._id} reply={reply} place={data.account} isNew={false} onDone={onDone} />
+              <ReplyEditor key={reply._id} reply={reply} place={data.account} onDone={onDone} />
             ))}
           </div>
           {/* What the writer has not drafted yet: it drafts within the day's budget, so the rest waits for tomorrow's. */}

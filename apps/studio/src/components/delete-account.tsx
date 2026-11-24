@@ -11,7 +11,7 @@ type DeleteState = { status: 'idle' } | { status: 'saving' } | { status: 'error'
 /**
  * Delete an account behind an inline confirm step, not a modal: the button
  * opens the question under it and focus moves to Cancel, the safe answer.
- * Once deleted the page it stood on is gone, so the studio goes to Today.
+ * Once deleted the page it stood on is gone, so the studio goes to the inbox.
  */
 export function DeleteAccount(props: { accountId: Id<'accounts'>; title: string }) {
   const remove = useMutation(api.private.accounts.remove)

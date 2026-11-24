@@ -6,15 +6,15 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { ChecklistAction, ChecklistCheckbox } from '@/components/checklist-item'
 import { AccountFrame } from '@/components/account-frame'
 import { AccountSettings, ProfileCard } from '@/components/account-profile'
 import { DeleteAccount } from '@/components/delete-account'
 import { SubredditsCard } from '@/components/subreddits-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { JobList, failedJobs } from '@/components/job-list'
-import { Alert, Button, Card, CardList, Collapsible, Skeleton } from '@/components/ui'
+import { Alert, Button, Card, CardList, Collapsible, LinkButton, Skeleton } from '@/components/ui'
 import { plural, relativeTime } from '@/lib/format'
+import { useInbox } from '@/lib/use-inbox'
 
 export const Route = createFileRoute('/accounts/$accountId')({ component: AccountPage })
 
@@ -84,7 +84,7 @@ function Overview(props: { data: AccountData }) {
   return (
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0 space-y-6">
-        <WaitsOnYou account={account} waiting={data.waiting} />
+        <WaitsOnYou account={account} />
         <SubredditsCard account={account} />
         <CommunitiesCard account={account} communities={data.communities} />
       </div>
@@ -248,14 +248,11 @@ function MemoryLine(props: { accountId: Id<'accounts'> }) {
   return <>{counts.length === 0 ? 'Nothing kept yet' : counts.join(', ')}</>
 }
 
-/**
- * What waits on the operator for this account (core `waitingOn`): the
- * replies to post, the comments no draft is coming for, and the open
- * checklist items.
- */
-function WaitsOnYou(props: { account: Doc<'accounts'>; waiting: AccountData['waiting'] }) {
-  const { replyDrafts, unansweredComments, checklist } = props.waiting
-  const count = replyDrafts + unansweredComments + checklist.length
+/** What waits on the operator for this account, as the inbox counts it, a link away from the inbox opened on it. */
+function WaitsOnYou(props: { account: Doc<'accounts'> }) {
+  const inbox = useInbox()
+  if (inbox === undefined) return <Skeleton className="h-16 rounded-xl" />
+  const count = inbox.items.filter((item) => item.account._id === props.account._id).length
   if (count === 0) {
     return (
       <Alert tone="success" title="Nothing waits on you">
@@ -264,47 +261,16 @@ function WaitsOnYou(props: { account: Doc<'accounts'>; waiting: AccountData['wai
     )
   }
   return (
-    <Card title="Waits on you" count={count} flush>
-      <CardList>
-        {replyDrafts > 0 && (
-          <li>
-            <Link to="/accounts/$accountId/replies" params={{ accountId: props.account._id }} className="font-medium hover:underline">
-              <span className="tabular">{replyDrafts}</span> {plural(replyDrafts, 'reply', 'replies')} to post
-            </Link>
-          </li>
-        )}
-        {unansweredComments > 0 && (
-          <li>
-            {/* Replies are off for the account, so no draft is coming: the operator answers on Today in their own words. */}
-            <Link to="/" search={{ tab: 'comments' }} className="font-medium hover:underline">
-              <span className="tabular">{unansweredComments}</span> {plural(unansweredComments, 'comment', 'comments')} to answer yourself
-            </Link>
-          </li>
-        )}
-        {checklist.map((item) => (
-          <ChecklistRow key={item._id} item={item} />
-        ))}
-      </CardList>
-    </Card>
-  )
-}
-
-function ChecklistRow(props: { item: Pick<Doc<'checklistItems'>, '_id' | 'accountId' | 'title' | 'why' | 'action' | 'createdAt'> }) {
-  return (
-    <li className="flex items-start gap-2.5">
-      <ChecklistCheckbox item={props.item} className="mt-1 size-3.5" />
-      <div className="min-w-0 flex-1">
-        <p className="leading-snug font-medium">{props.item.title}</p>
-        {/* Two lines are enough to know what to do; the Checklist page has the rest. */}
-        <p className="mt-0.5 line-clamp-2 text-xs text-ash" title={props.item.why}>
-          {props.item.why}
-        </p>
-        {props.item.action && (
-          <div className="mt-2 flex gap-2">
-            <ChecklistAction item={props.item} />
-          </div>
-        )}
-      </div>
-    </li>
+    <Alert
+      tone="warning"
+      title={`${count} ${plural(count, 'thing waits', 'things wait')} on you`}
+      action={
+        <LinkButton to="/" search={{ account: props.account._id }} size="sm">
+          Open the inbox
+        </LinkButton>
+      }
+    >
+      Reply drafts, comments and switchers of {accountInWords(props.account)}.
+    </Alert>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCount, formatDateTime, formatElapsed, plural } from './format'
+import { formatAge, formatCount, formatDateTime, formatElapsed, plural } from './format'
 
 describe('format', () => {
   it('shortens counts to a few characters', () => {
@@ -25,5 +25,11 @@ describe('format', () => {
     expect(formatElapsed(60 * 60_000)).toBe('1 h')
     expect(formatElapsed(65 * 60_000)).toBe('1 h 5 min')
     expect(formatElapsed(50 * 3_600_000)).toBe('2 d')
+  })
+  it('says an age in one whole unit, rounded down', () => {
+    expect(formatAge(-5_000)).toBe('0 min')
+    expect(formatAge(59 * 60_000)).toBe('59 min')
+    expect(formatAge(5 * 3_600_000 + 59 * 60_000)).toBe('5 h')
+    expect(formatAge(49 * 3_600_000)).toBe('2 d')
   })
 })

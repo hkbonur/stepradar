@@ -26,7 +26,8 @@ export function useUndoWindow(): { start: (send: () => void) => void; undo: () =
   React.useEffect(() => () => sendNow(pending), [])
   return {
     start: (send) => {
-      if (pending.current !== null) return
+      // One action waits at a time: a second one sends the first at once, since the operator moved on from it.
+      sendNow(pending)
       pending.current = { send, timer: window.setTimeout(() => sendNow(pending), UNDO_MS) }
     },
     undo: () => {

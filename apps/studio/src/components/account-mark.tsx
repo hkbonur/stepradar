@@ -60,13 +60,3 @@ export function AccountName(props: { account: AccountNamed; className?: string }
     </span>
   )
 }
-
-/** Whose an item is, at the top of its card: the account's mark beside its handle. */
-export function AccountLabel(props: { account: AccountNamed; className?: string }) {
-  return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5 font-medium text-graphite', props.className)}>
-      <AccountMark platform={props.account.platform} size={18} state="idle" />
-      <AccountName account={props.account} className="truncate" />
-    </span>
-  )
-}

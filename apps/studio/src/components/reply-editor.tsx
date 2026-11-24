@@ -20,7 +20,7 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { CharacterCounter } from './character-counter'
 import { PostedLinkField } from './posted-link-field'
-import { LIST_CARD, NewMark, UndoRow } from './list-card'
+import { LIST_CARD, UndoRow } from './list-card'
 import { Button, ClampedText, ErrorLine, ExternalLinkButton, Textarea } from './ui'
 import { formatCount, relativeTime } from '@/lib/format'
 import { useKeptText } from '@/lib/use-kept-text'
@@ -29,9 +29,10 @@ import { errorMessage } from '@/lib/errors'
 import { studioKey } from '@/lib/studio-key'
 
 /**
- * A reply draft as the replies page and Today show it: the thread it
- * answers, quoted, and the editor the operator posts it from (ADR 0004), or
- * submits it from on Reddit (ADR 0009).
+ * A reply draft as the replies page shows it: the thread it answers, quoted,
+ * and the editor the operator posts it from (ADR 0004), or submits it from on
+ * Reddit (ADR 0009). The inbox's open item (components/open-draft.tsx)
+ * shares its Post to Reddit and its reasons to skip.
  */
 
 /** A waiting reply as the backend lists it (core/replies.ts `replyRowsOf`): the row, and whether it asks for its link. */
@@ -94,15 +95,7 @@ const COUNTER_NEAR = 0.8
  * it (`onDone`'s second argument asks the page's status line to take it when
  * none is left).
  */
-export function ReplyEditor(props: {
-  reply: ReplyRow
-  place: PlatformPlace
-  /** One line above the thread: whose it is, or who answered whom. */
-  heading?: React.ReactNode
-  /** Written since the operator last left Today; never on the replies page, which keeps no visit. */
-  isNew: boolean
-  onDone: (message: string, focusStatus: boolean) => void
-}) {
+export function ReplyEditor(props: { reply: ReplyRow; place: PlatformPlace; onDone: (message: string, focusStatus: boolean) => void }) {
   const platform = props.place.platform
   const markPosted = useMutation(api.private.replies.markPosted)
   const skip = useMutation(api.private.replies.skip)
@@ -153,7 +146,7 @@ export function ReplyEditor(props: {
   return (
     <article ref={card} tabIndex={-1} aria-labelledby={labelId} className={LIST_CARD}>
       <div className="card-pad space-y-3">
-        <ReplyMeta heading={props.heading} isNew={props.isNew} openedAt={props.reply.openedAt} />
+        {props.reply.openedAt !== undefined && <p className="text-right text-xs text-ash">Opened {relativeTime(props.reply.openedAt)}</p>}
         <ThreadQuote reply={props.reply} platform={platform} />
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-3">
@@ -265,7 +258,7 @@ export function ReplyEditor(props: {
   )
 }
 
-type PostingState = NonNullable<FunctionReturnType<typeof api.private.posting.states>>['posting'][string]
+export type PostingState = NonNullable<FunctionReturnType<typeof api.private.posting.states>>['posting'][string]
 
 /** Why Submit did not post, if it did not: this click's refusal first, else the extension's last failure. */
 function failureOf(state: SubmitState, posting: PostingState | undefined): string | null {
@@ -282,7 +275,9 @@ type SubmitState = { status: 'idle' } | { status: 'sending' } | { status: 'error
  * It shows Posting… until the extension answers, when the draft leaves the
  * list as posted, and why when Reddit refused it, so it can be pressed again.
  */
-function PostToReddit(props: {
+export function PostToReddit(props: {
+  /** Small in a card's band; full size in the inbox's open item. */
+  size?: 'sm' | 'md'
   replyId: ReplyRow['_id']
   text: string
   author: string
@@ -317,7 +312,7 @@ function PostToReddit(props: {
   return (
     <>
       <Button
-        size="sm"
+        size={props.size ?? 'sm'}
         variant="primary"
         busy={state.status === 'sending' || posting}
         disabled={props.disabled}
@@ -340,7 +335,7 @@ function PostToReddit(props: {
  * first focused, and Keep it to close the question. Not a customer teaches
  * the classifier; the others only say why.
  */
-function SkipWhyPicker(props: { question: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
+export function SkipWhyPicker(props: { question: string; onPick: (why: SkipWhy) => void; onCancel: () => void }) {
   const id = React.useId()
   return (
     <div role="group" aria-labelledby={id} className="flex flex-wrap items-center gap-2">
@@ -357,25 +352,6 @@ function SkipWhyPicker(props: { question: string; onPick: (why: SkipWhy) => void
       <Button size="sm" variant="ghost" onClick={props.onCancel}>
         Keep it
       </Button>
-    </div>
-  )
-}
-
-/**
- * The line above the thread: whose card it is (the heading), and at the
- * right whether it is new since the operator last left Today and when its
- * thread was opened or its draft copied, so a second look knows what it
- * already read.
- */
-function ReplyMeta(props: { heading: React.ReactNode; isNew: boolean; openedAt: number | undefined }) {
-  if (props.heading === undefined && !props.isNew && props.openedAt === undefined) return null
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
-      {props.heading ?? <span />}
-      <span className="flex items-center gap-2 text-ash">
-        {props.isNew && <NewMark />}
-        {props.openedAt !== undefined && <span>Opened {relativeTime(props.openedAt)}</span>}
-      </span>
     </div>
   )
 }

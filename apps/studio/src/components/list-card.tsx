@@ -2,16 +2,11 @@ import React from 'react'
 import { Button } from './ui'
 
 /**
- * The cards of Today's lists and the replies page (a reply, a comment, a
- * switcher) share their frame: an `article` that can take focus when the card
- * before it leaves (lib/hand-off-focus.ts), ringed like any control.
+ * The cards of the replies page share their frame: an `article` that can
+ * take focus when the card before it leaves (lib/hand-off-focus.ts), ringed
+ * like any control.
  */
 export const LIST_CARD = 'surface outline-none focus-visible:ring-2 focus-visible:ring-ash'
-
-/** What arrived since the operator last left Today. */
-export function NewMark() {
-  return <span className="font-medium text-note-blue-deep">New</span>
-}
 
 /**
  * A card in its undo window (lib/use-undo-window.ts): one row in its place

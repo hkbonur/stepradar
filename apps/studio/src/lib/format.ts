@@ -26,11 +26,6 @@ export function formatDateTime(at: number, timeZone?: string): string {
   )
 }
 
-export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric' }): string {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Intl.DateTimeFormat(undefined, options).format(new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1))
-}
-
 export function relativeTime(at: number, now = Date.now()): string {
   const seconds = Math.round((at - now) / 1000)
   const abs = Math.abs(seconds)
@@ -55,13 +50,16 @@ export function formatElapsed(ms: number): string {
   return `${Math.floor(hours / 24)} d`
 }
 
+/** An age or a time left at a glance, for a list row: "12 min", "4 h", "2 d", whole units rounded down. */
+export function formatAge(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} h`
+  return `${Math.floor(hours / 24)} d`
+}
+
 /** The IANA timezone of the operator's computer, as the browser reports it: the reply budget counts from its midnight. */
 export function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
-}
-
-/** Today as YYYY-MM-DD in the browser's timezone. */
-export function todayKey(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }

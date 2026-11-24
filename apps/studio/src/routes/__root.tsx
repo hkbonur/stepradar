@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { ListChecksIcon, PlugsIcon, PlusIcon, SunIcon, UsersThreeIcon } from '@phosphor-icons/react'
+import { GearSixIcon, PlusIcon, TrayIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
@@ -10,15 +10,12 @@ import { AccountMark, accountState } from '@/components/account-mark'
 import { Alert, Mono, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { browserTimezone } from '@/lib/format'
+import { useInbox, type Inbox } from '@/lib/use-inbox'
 
 // `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
 // the sidebar never shows two selections at once.
-const NAV = [
-  { to: '/', label: 'Today', icon: SunIcon, exact: true },
-  { to: '/accounts', label: 'Accounts', icon: UsersThreeIcon, exact: true },
-  { to: '/checklist', label: 'Checklist', icon: ListChecksIcon, exact: false },
-  { to: '/providers', label: 'Providers', icon: PlugsIcon, exact: false },
-] as const
+const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
+const SETTINGS = { to: '/providers', label: 'Settings', icon: GearSixIcon, exact: false } as const
 
 type AccountRow = FunctionReturnType<typeof api.private.accounts.list>[number]
 
@@ -48,9 +45,8 @@ function Sidebar(props: {
   /** On a narrow screen, the open sidebar lies over the page instead of beside it, and a link followed or Escape closes it. */
   overlay?: { onClose: () => void }
 }) {
-  const checklist = useQuery(api.private.checklist.list, {})
+  const inbox = useInbox()
   const providers = useQuery(api.private.providers.status, {})
-  const open = checklist?.filter((item) => item.status === 'open').length ?? 0
   return (
     // Sticky rather than a scroll container of its own: the page keeps window scroll, which the router resets on navigation.
     <aside
@@ -83,29 +79,22 @@ function Sidebar(props: {
         </button>
         {!props.collapsed && <span className="font-semibold tracking-tight">Stepradar</span>}
       </div>
-      <nav className="flex shrink-0 flex-col gap-0.5 px-2">
-        {NAV.map((item) => (
-          <NavItem key={item.to} item={item} count={item.to === '/checklist' ? open : 0} collapsed={props.collapsed} />
-        ))}
+      <nav aria-label="Inbox" className="flex shrink-0 flex-col gap-0.5 px-2">
+        <NavItem item={INBOX} count={inbox?.count ?? 0} collapsed={props.collapsed} />
       </nav>
-      <AccountRoster collapsed={props.collapsed} />
-      <div className="shrink-0 px-4 py-4 text-xs text-ash">
-        {/* Whether the drafts are real or generated; the rail keeps the mode alone. */}
-        {providers && (
-          <p className={cn('flex items-center gap-2', { 'justify-center': props.collapsed })}>
-            {!props.collapsed && 'Providers'}
-            <span className={cn('font-mono', { 'ml-auto': !props.collapsed })}>{providers.mode}</span>
-          </p>
-        )}
-      </div>
+      <AccountRoster collapsed={props.collapsed} inbox={inbox} />
+      <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
+        {/* Whether the drafts are real or generated sits beside Settings, where it is set; the rail keeps the icon alone. */}
+        <NavItem item={SETTINGS} count={0} collapsed={props.collapsed} meta={providers?.mode} />
+      </nav>
     </aside>
   )
 }
 
-/** A nav entry: icon and name when open, the icon alone on the rail, where an open count shrinks to an amber dot. */
-function NavItem(props: { item: (typeof NAV)[number]; count: number; collapsed: boolean }) {
+/** A nav entry: icon and name when open, the icon alone on the rail, where a count of what waits shrinks to an amber dot. */
+function NavItem(props: { item: typeof INBOX | typeof SETTINGS; count: number; collapsed: boolean; meta?: string }) {
   const ItemIcon = props.item.icon
-  const name = props.count > 0 ? `${props.item.label}, ${props.count} open` : props.item.label
+  const name = props.count > 0 ? `${props.item.label}, ${props.count} waiting` : props.item.label
   return (
     <Link
       to={props.item.to}
@@ -129,14 +118,15 @@ function NavItem(props: { item: (typeof NAV)[number]; count: number; collapsed: 
           {!props.collapsed && props.count > 0 && (
             <span className="tabular ml-auto rounded-full bg-alert-amber/20 px-1.5 font-mono text-[11px] text-graphite">{props.count}</span>
           )}
+          {!props.collapsed && props.meta !== undefined && <span className="ml-auto font-mono text-[11px] text-ash">{props.meta}</span>}
         </>
       )}
     </Link>
   )
 }
 
-/** Every account as a row, oldest first, so the one the operator talks to is one click from any page. */
-function AccountRoster(props: { collapsed: boolean }) {
+/** Every account as a row, oldest first, so the one the operator talks to is one click from any page; then Add account. */
+function AccountRoster(props: { collapsed: boolean; inbox: Inbox | undefined }) {
   const accounts = useQuery(api.private.accounts.list, {})
   const selectedAccountId = useSelectedAccountId()
   const headingId = React.useId()
@@ -151,25 +141,38 @@ function AccountRoster(props: { collapsed: boolean }) {
         <h2 id={headingId} className={cn('eyebrow', { 'sr-only': props.collapsed })}>
           Accounts
         </h2>
-        <Link
-          to="/setup/accounts"
-          // One account through the setup's account step; with no account yet, the flow asks how many to build.
-          search={accounts !== undefined && accounts.length > 0 ? { count: 1 } : {}}
-          aria-label="New account"
-          title="New account"
-          className="flex size-6 items-center justify-center rounded-md text-ash hover:bg-hairline-strong hover:text-ink"
-        >
-          <PlusIcon size={14} aria-hidden />
-        </Link>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2">
-        <RosterBody accounts={accounts} selectedAccountId={selectedAccountId} collapsed={props.collapsed} />
+        <RosterBody accounts={accounts} inbox={props.inbox} selectedAccountId={selectedAccountId} collapsed={props.collapsed} />
+        {accounts !== undefined && accounts.length > 0 && (
+          <Link
+            to="/setup/accounts"
+            // One account through the setup's account step.
+            search={{ count: 1 }}
+            aria-label={props.collapsed ? 'Add account' : undefined}
+            title={props.collapsed ? 'Add account' : undefined}
+            className={cn('mt-0.5 flex items-center rounded-lg text-sm text-ash hover:bg-paper-warm hover:text-ink', {
+              'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
+              'mx-auto size-9 justify-center': props.collapsed,
+            })}
+          >
+            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center">
+              <PlusIcon size={14} />
+            </span>
+            {!props.collapsed && 'Add account'}
+          </Link>
+        )}
       </div>
     </section>
   )
 }
 
-function RosterBody(props: { accounts: AccountRow[] | undefined; selectedAccountId: string | null; collapsed: boolean }) {
+function RosterBody(props: {
+  accounts: AccountRow[] | undefined
+  inbox: Inbox | undefined
+  selectedAccountId: string | null
+  collapsed: boolean
+}) {
   if (props.accounts === undefined) return <RosterSkeleton collapsed={props.collapsed} />
   if (props.accounts.length === 0) {
     // The rail has no room for the sentence; its + button already leads to the flow.
@@ -184,15 +187,20 @@ function RosterBody(props: { accounts: AccountRow[] | undefined; selectedAccount
     <ul className={cn('flex flex-col gap-0.5', { 'items-center': props.collapsed })}>
       {props.accounts.map((account) => (
         <li key={account._id} className={cn({ 'w-full': !props.collapsed })}>
-          <AccountLink account={account} selected={account._id === props.selectedAccountId} collapsed={props.collapsed} />
+          <AccountLink
+            account={account}
+            waiting={props.inbox?.items.filter((item) => item.account._id === account._id).length ?? 0}
+            selected={account._id === props.selectedAccountId}
+            collapsed={props.collapsed}
+          />
         </li>
       ))}
     </ul>
   )
 }
 
-function AccountLink(props: { account: AccountRow; selected: boolean; collapsed: boolean }) {
-  const mark = waitingMark(props.account)
+function AccountLink(props: { account: AccountRow; waiting: number; selected: boolean; collapsed: boolean }) {
+  const mark: WaitingMark = props.waiting > 0 ? { kind: 'waiting', count: props.waiting } : { kind: 'none' }
   const summary = rowSummary(props.account, mark)
   return (
     <Link
@@ -263,15 +271,6 @@ function RosterSkeleton(props: { collapsed: boolean }) {
       ))}
     </ul>
   )
-}
-
-/**
- * What waits on the operator, each thing once: open checklist items, the
- * drafts to post, and comments with no draft coming (core `waitingOn`).
- */
-function waitingMark(account: AccountRow): WaitingMark {
-  const waiting = account.counts.waitingTotal
-  return waiting > 0 ? { kind: 'waiting', count: waiting } : { kind: 'none' }
 }
 
 /**
@@ -361,10 +360,18 @@ function RootComponent() {
         <button type="button" aria-label="Close the menu" className="fixed inset-0 z-20 bg-ink/20" onClick={() => setDrawer(false)} />
       )}
       <main id="page" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-        <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6">
-          <ProtocolAlert />
-          <Outlet />
-        </div>
+        {/* The inbox runs edge to edge, its panes scrolling on their own; every other page sits in the content column. */}
+        {location.pathname === '/' ? (
+          <>
+            <ProtocolAlert className="m-4" />
+            <Outlet />
+          </>
+        ) : (
+          <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6">
+            <ProtocolAlert className="mb-6" />
+            <Outlet />
+          </div>
+        )}
       </main>
     </div>
   )
@@ -382,7 +389,7 @@ function SetupLayout() {
           <span className="font-semibold tracking-tight">Stepradar</span>
         </div>
         <main>
-          <ProtocolAlert />
+          <ProtocolAlert className="mb-6" />
           <Outlet />
         </main>
       </div>
@@ -395,18 +402,18 @@ function NotFound() {
     <div className="py-20 text-center text-ash">
       <p>There is nothing at this address.</p>
       <Link to="/" className="mt-2 inline-block underline">
-        Back to Today
+        Back to the inbox
       </Link>
     </div>
   )
 }
 
 /** Says so when the backend speaks another protocol than this studio (shared `STEPRADAR_PROTOCOL`): one of them is older. */
-function ProtocolAlert() {
+function ProtocolAlert(props: { className: string }) {
   const protocol = useQuery(api.private.workspace.protocol, {})
   if (protocol === undefined || protocol === STEPRADAR_PROTOCOL) return null
   return (
-    <Alert tone="danger" title="The studio and the backend are different versions" className="mb-6">
+    <Alert tone="danger" title="The studio and the backend are different versions" className={props.className}>
       The backend speaks protocol {protocol} and this studio {STEPRADAR_PROTOCOL}. Run <Mono>pnpm stepradar</Mono> again so both are the
       same.
     </Alert>
