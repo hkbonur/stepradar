@@ -10,9 +10,10 @@ import { LiveCheck, QuietButton, StepCard } from './setup-frame'
  * Step 3, the Chrome extension, which reads Reddit and posts what the
  * operator approves there: load it unpacked, then paste the address and a
  * token into its options, with a live check that waits until it asks for
- * work. An operator who only uses forums goes on without it.
+ * work. An operator who only uses forums goes on without it. Once the
+ * extension checked in, Continue goes on even while Chrome is closed.
  */
-export function ExtensionStep(props: { now: number; onBack?: () => void; onDone: () => void; onSkip: () => void }) {
+export function ExtensionStep(props: { done: boolean; now: number; onBack?: () => void; onDone: () => void; onSkip: () => void }) {
   const status = useQuery(api.private.extension.status, {})
   const lastClaimAt = status?.lastClaimAt ?? null
   const connected = extensionSeen(lastClaimAt, props.now)
@@ -23,8 +24,8 @@ export function ExtensionStep(props: { now: number; onBack?: () => void; onDone:
       onBack={props.onBack}
       actions={
         <>
-          {!connected && <QuietButton onClick={props.onSkip}>I only use forums</QuietButton>}
-          <Button variant="primary" disabled={!connected} onClick={props.onDone}>
+          {!props.done && <QuietButton onClick={props.onSkip}>I only use forums</QuietButton>}
+          <Button variant="primary" disabled={!props.done} onClick={props.onDone}>
             Continue
           </Button>
         </>

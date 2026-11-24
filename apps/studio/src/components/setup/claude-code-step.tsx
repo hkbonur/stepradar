@@ -7,9 +7,11 @@ import { LiveCheck, QuietButton, StepCard } from './setup-frame'
  * Step 2, Claude Code (CONTEXT.md, Session): the plugin and
  * `/stepradar:listen`, with a live check that waits until a session asked
  * Stepradar for work. Skip for now goes on without one; the inbox's blocker
- * says so while asks wait.
+ * says so while asks wait. Once a session was seen, Continue goes on even
+ * while none listens: the inbox says so from then on.
  */
 export function ClaudeCodeStep(props: {
+  done: boolean
   listening: boolean
   lastSeenAt: number | null
   onBack?: () => void
@@ -23,8 +25,8 @@ export function ClaudeCodeStep(props: {
       onBack={props.onBack}
       actions={
         <>
-          {!props.listening && <QuietButton onClick={props.onSkip}>Skip for now</QuietButton>}
-          <Button variant="primary" disabled={!props.listening} onClick={props.onDone}>
+          {!props.done && <QuietButton onClick={props.onSkip}>Skip for now</QuietButton>}
+          <Button variant="primary" disabled={!props.done} onClick={props.onDone}>
             Continue
           </Button>
         </>

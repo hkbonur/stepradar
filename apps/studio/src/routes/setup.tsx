@@ -69,7 +69,8 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
   const steps: readonly SetupStep[] = props.add ? ADD_ACCOUNT_STEPS : SETUP_STEPS
   const facts: SetupFacts = {
     product: progress.product,
-    sessionSeen: progress.session.lastSeenAt !== null,
+    // In mock mode nothing asks the session, so the step needs none.
+    sessionSeen: progress.session.lastSeenAt !== null || !progress.session.needed,
     extensionSeen: progress.extension.lastClaimAt !== null,
     account:
       progress.account === null
@@ -112,6 +113,7 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
         workspace={props.workspace}
         progress={progress}
         now={props.now}
+        done={stepState(step, facts, skipped) === 'done'}
         forumsOnly={skipped.includes('extension')}
         onBack={onBack}
         onDone={next}
@@ -131,6 +133,8 @@ function CurrentStep(props: {
   workspace: Doc<'workspaces'> | null
   progress: SetupProgress
   now: number
+  /** Whether Stepradar sees the step taken: Continue goes on from it, though the session or Chrome is closed now. */
+  done: boolean
   forumsOnly: boolean
   onBack: (() => void) | undefined
   onDone: () => void
@@ -149,6 +153,7 @@ function CurrentStep(props: {
     case 'session':
       return (
         <ClaudeCodeStep
+          done={props.done}
           listening={progress.session.listening}
           lastSeenAt={progress.session.lastSeenAt}
           onBack={props.onBack}
@@ -157,7 +162,15 @@ function CurrentStep(props: {
         />
       )
     case 'extension':
-      return <ExtensionStep now={props.now} onBack={props.onBack} onDone={props.onDone} onSkip={() => props.onSkip('extension')} />
+      return (
+        <ExtensionStep
+          done={props.done}
+          now={props.now}
+          onBack={props.onBack}
+          onDone={props.onDone}
+          onSkip={() => props.onSkip('extension')}
+        />
+      )
     case 'account':
       return (
         <AccountStep
