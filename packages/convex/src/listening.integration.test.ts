@@ -130,6 +130,15 @@ describe('listening on Reddit through the extension', () => {
     expect(listen?.result).toMatchObject({ read: 2 })
     expect(heard).toBe(2)
     expect(community).toMatchObject({ name: 'n8n', rulesText: '1. No spam.' })
+
+    // Retried, the job hears the same answer again, and keeps nothing twice.
+    if (listen === undefined) throw new Error('no listen job')
+    const retried = await t.mutation(api.private.jobs.retry, { jobId: listen._id })
+    await t.finishAllScheduledFunctions(() => {})
+    expect(await t.run((ctx) => ctx.db.get(retried))).toMatchObject({ status: 'done', requestId: request.id })
+    expect(
+      await t.run(async (ctx) => (await ctx.db.query('replies').collect()).length + (await ctx.db.query('droppedThreads').collect()).length)
+    ).toBe(2)
   })
 
   it('keeps the subreddit’s rules whenever a sweep brings them, so a thread it dropped there can be drafted', async () => {

@@ -74,12 +74,16 @@ export const setFailed = internalMutation({
   handler: async (ctx, args) => markFailed(ctx, args.jobId, { error: args.error, refused: args.refused }),
 })
 
-/** Retry a failed job: a fresh row of the same kind for the same account, so the audit trail keeps the failure. */
+/**
+ * Retry a failed job: a fresh row of the same kind for the same account, so
+ * the audit trail keeps the failure, hearing the same request when it heard
+ * one, since the extension answered it already.
+ */
 export const retryJob = internalMutation({
   args: { jobId: v.id('jobs') },
   handler: async (ctx, args): Promise<Id<'jobs'>> => {
     const job = await ctx.db.get(args.jobId)
     if (!job) throw new Error(`job ${args.jobId} not found`)
-    return enqueueJob(ctx, { kind: job.kind, accountId: job.accountId })
+    return enqueueJob(ctx, { kind: job.kind, accountId: job.accountId, requestId: job.requestId })
   },
 })
