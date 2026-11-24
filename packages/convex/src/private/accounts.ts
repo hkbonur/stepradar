@@ -2,22 +2,23 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { mutation, query } from '../_generated/server'
 import { assertRepliesPerDay } from '../core/budget'
-import { jobRowOf, listeningOf, workingAccountIds } from '../core/jobs'
-import { replySummary } from '../core/replies'
-import { assertAffiliation, deleteAccountPage } from '../core/accounts'
+import { workingAccountIds } from '../core/jobs'
+import { deleteAccountPage } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { capabilitiesOf, platformReader } from '../providers/platforms'
-import { communitiesOf, sameCommunity } from '../core/communities'
-import { LISTENS_IN_MAX, placeOf, subredditName } from '@stepradar/shared'
+import { communitiesOf, listensWhere, sameCommunity } from '../core/communities'
+import { LISTENS_IN_MAX, PROFILE_TEXT_FIELDS, profileFieldProblem, subredditName, type ProfileTextField } from '@stepradar/shared'
 
-/** What an account's settings change: everything but its handle and its platform, which name it and stay as it was made. */
-const settingsFields = {
-  niche: v.string(),
-  tone: v.string(),
-  affiliationLine: v.string(),
+/**
+ * What an account's profile changes, each saved on its own: everything but its handle and its platform, which name it and
+ * stay as it was made.
+ */
+const profileFields = {
+  niche: v.optional(v.string()),
+  tone: v.optional(v.string()),
+  affiliationLine: v.optional(v.string()),
   // The daily reply budget (core/budget.ts checks its range).
-  repliesPerDay: v.number(),
+  repliesPerDay: v.optional(v.number()),
 }
 
 export const list = query({
@@ -30,57 +31,45 @@ export const list = query({
   },
 })
 
+/**
+ * One account's page: the account, whether its agents work, and where it
+ * listens, each community with its rules as read (`listensWhere`).
+ */
 export const get = query({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args) => {
     const account = await ctx.db.get(args.accountId)
     if (!account) return null
-    const jobs = await ctx.db
-      .query('jobs')
-      .withIndex('by_account', (q) => q.eq('accountId', account._id))
-      .order('desc')
-      .take(12)
-    // Not from `jobs` above: those are only the newest few, and a job queued for hours can sit behind them.
     const working = (await workingAccountIds(ctx)).has(account._id)
-    const communities = await communitiesOf(ctx, account._id)
-    return {
-      account,
-      jobs: jobs.map(jobRowOf),
-      // The last sweep, what it did, and how many threads the classifier dropped this week (core/dropped.ts).
-      listening: await listeningOf(ctx, account._id, Date.now()),
-      working,
-      // Replies (core/replies.ts): the reply budget and what waits.
-      replies: await replySummary(ctx, account, Date.now()),
-      // The communities the listener met, and what their rules say of self-promotion.
-      communities: communities.map(({ name, selfPromotion, reason, rulesReadAt }) => ({
-        name,
-        selfPromotion,
-        reason,
-        rulesReadAt,
-      })),
-      // What the account's reader reads, so the studio offers only the steps it can take.
-      reads: capabilitiesOf(platformReader(placeOf(account))),
-    }
+    return { account, working, communities: listensWhere(account, await communitiesOf(ctx, account._id)) }
   },
 })
 
-/** Save the settings. */
+/** Save the fields of the profile given, checked as the setup checks them (shared `profileFieldProblem`); the others stay. */
 export const update = mutation({
-  args: { accountId: v.id('accounts'), ...settingsFields },
-  handler: async (ctx, args) => {
-    const { accountId, ...fields } = args
+  args: { accountId: v.id('accounts'), ...profileFields },
+  handler: async (ctx, args): Promise<void> => {
+    const { accountId, repliesPerDay, ...written } = args
     const account = await ctx.db.get(accountId)
     if (!account) throw new Error('account not found')
-    assertRepliesPerDay(fields.repliesPerDay)
-    assertAffiliation(fields.affiliationLine, (await workspaceOf(ctx, account)).sponsorName)
-    await ctx.db.patch(accountId, fields)
+    const { sponsorName } = await workspaceOf(ctx, account)
+    const fields: Partial<Record<ProfileTextField, string>> = {}
+    for (const field of PROFILE_TEXT_FIELDS) {
+      const text = written[field]
+      if (text === undefined) continue
+      const problem = profileFieldProblem(field, text, sponsorName)
+      if (problem !== null) throw refusal(problem)
+      fields[field] = text.trim()
+    }
+    if (repliesPerDay !== undefined) assertRepliesPerDay(repliesPerDay)
+    await ctx.db.patch(accountId, { ...fields, ...(repliesPerDay === undefined ? {} : { repliesPerDay }) })
   },
 })
 
-/** The subreddits a Reddit account listens in, as the operator typed them: each kept once, by its name. */
+/** The subreddits a Reddit account listens in, as the operator typed them: each kept once, by its name. Returns how many it kept. */
 export const setListensIn = mutation({
   args: { accountId: v.id('accounts'), communities: v.array(v.string()) },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<number> => {
     const account = await ctx.db.get(args.accountId)
     if (!account) throw new Error('account not found')
     if (account.platform !== 'reddit') throw refusal('Only a Reddit account listens in subreddits.')
@@ -92,6 +81,7 @@ export const setListensIn = mutation({
     }
     if (listensIn.length > LISTENS_IN_MAX) throw refusal(`An account listens in ${LISTENS_IN_MAX} subreddits at most.`)
     await ctx.db.patch(account._id, { listensIn })
+    return listensIn.length
   },
 })
 

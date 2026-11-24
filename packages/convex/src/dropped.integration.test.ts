@@ -7,6 +7,7 @@ import { droppedIds, storeDropped } from './core/dropped'
 import { mockClassifier } from './providers/classifier/mock'
 import type { ClassifyBrief } from './providers/classifier/types'
 import { HEARD_FIT, N8N_FORUM, TIMEZONE, insertAccount } from '../test/fixtures'
+import { repliesOf } from '../test/replies'
 import { setup } from '../test/setup'
 
 // A Reddit account hears the test listener's fuller sweeps (test/listener.ts); a forum account the mock forum's stories.
@@ -59,25 +60,23 @@ describe('dropped threads', () => {
     const namesSponsor = (post: { text: string }) => /formstep/i.test(post.text)
     const dropped = reads.flat().filter((post) => !namesSponsor(post))
     expect(dropped.length).toBeGreaterThan(0)
-    const page = await t.query(api.private.replies.list, { accountId: account._id })
-    expect(page?.dropped).toHaveLength(dropped.length)
-    for (const row of page?.dropped ?? []) {
-      expect(row.origin).toBe('search')
-      expect(row.reason).toBe('no customer: a beginner learning the basics')
-    }
+    const page = await t.query(api.private.replies.dropped, { accountId: account._id })
+    expect(page).toHaveLength(dropped.length)
+    for (const row of page ?? []) expect(row.reason).toBe('no customer: a beginner learning the basics')
+    expect((await repliesOf(t, account)).dropped.map((row) => row.origin)).toEqual(dropped.map(() => 'search'))
 
     // The same window heard again reads none of the dropped ones.
     reads.length = 0
     await listenNow(t, account)
     expect(reads.flat().filter((post) => !namesSponsor(post))).toEqual([])
 
-    const [row] = page?.dropped ?? []
+    const [row] = page ?? []
     if (row === undefined) throw new Error('nothing was dropped')
     await t.action(api.private.replies.draftDropped, { droppedId: row._id })
     await t.finishAllScheduledFunctions(() => {})
-    const after = await t.query(api.private.replies.list, { accountId: account._id })
-    expect(after?.dropped.map((dropped) => dropped._id)).not.toContain(row._id)
-    const drafted = after?.waiting.find((reply) => reply.inReplyTo === row.externalId)
+    const after = await repliesOf(t, account)
+    expect(after.dropped.map((dropped) => dropped._id)).not.toContain(row._id)
+    const drafted = after.waiting.find((reply) => reply.thread.url === row.thread.url)
     expect(drafted).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft' })
   })
 

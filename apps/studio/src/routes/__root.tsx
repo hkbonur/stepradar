@@ -12,8 +12,8 @@ import { cn } from '@/lib/cn'
 import { browserTimezone } from '@/lib/format'
 import { useInbox, type Inbox } from '@/lib/use-inbox'
 
-// `exact`: an account's own page and its subpages light up the account's row instead, so the section stays dark there and
-// the sidebar never shows two selections at once.
+// `exact`: an account's page lights up the account's row instead, so the section stays dark there and the sidebar never
+// shows two selections at once.
 const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
 const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
 
@@ -205,7 +205,6 @@ function AccountLink(props: { account: AccountRow; waiting: number; selected: bo
       params={{ accountId: props.account._id }}
       title={summary}
       aria-label={summary}
-      // Its replies, its rules and facts and what it posted select the row too; the router marks the account page itself as "page".
       aria-current={props.selected ? 'true' : undefined}
       className={cn('flex items-center rounded-lg hover:bg-paper-warm', {
         'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
@@ -284,19 +283,11 @@ function rowSummary(account: AccountRow, mark: WaitingMark): string {
   return parts.join(', ')
 }
 
-/** The account the current page belongs to: its own page, its rules and facts, its replies, or what it posted. */
+/** The account the current page belongs to: its own page. */
 function useSelectedAccountId(): string | null {
   const matchRoute = useMatchRoute()
   const accountPage = matchRoute({ to: '/accounts/$accountId' })
-  // Their own matches: route matching is exact by default, so the account page's match never covers /memory or /replies.
-  const memoryPage = matchRoute({ to: '/accounts/$accountId/memory' })
-  const repliesPage = matchRoute({ to: '/accounts/$accountId/replies' })
-  const postedPage = matchRoute({ to: '/accounts/$accountId/posted' })
-  if (accountPage) return accountPage.accountId
-  if (memoryPage) return memoryPage.accountId
-  if (repliesPage) return repliesPage.accountId
-  if (postedPage) return postedPage.accountId
-  return null
+  return accountPage ? accountPage.accountId : null
 }
 
 function RootComponent() {

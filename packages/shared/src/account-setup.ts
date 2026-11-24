@@ -64,13 +64,25 @@ export function identityProblems(identity: AccountIdentity): string[] {
   return problems
 }
 
+/** The fields of an account's profile written in words, each saved on its own on the account's page. */
+export const PROFILE_TEXT_FIELDS = ['niche', 'tone', 'affiliationLine'] as const
+export type ProfileTextField = (typeof PROFILE_TEXT_FIELDS)[number]
+
+/** What is wrong with one written field of the profile as the operator typed it; null when it can be saved. */
+export function profileFieldProblem(field: ProfileTextField, text: string, sponsorName: string): string | null {
+  switch (field) {
+    case 'niche':
+      return text.trim().length === 0 ? 'Say what the account talks about and who it talks to: its niche.' : null
+    case 'tone':
+      return text.trim().length === 0 ? 'Say who the account is and how it speaks: its tone.' : null
+    case 'affiliationLine':
+      return affiliationProblems(text, sponsorName)[0] ?? null
+  }
+}
+
 /** Everything wrong with the proposal as the operator edited it; none when the account can be created. */
 export function proposalProblems(proposal: AccountProposal, sponsorName: string): string[] {
-  const problems: string[] = []
-  if (proposal.niche.trim().length === 0) problems.push('Say what the account talks about and who it talks to: its niche.')
-  if (proposal.tone.trim().length === 0) problems.push('Say who the account is and how it speaks: its tone.')
-  problems.push(...affiliationProblems(proposal.affiliationLine, sponsorName))
-  return problems
+  return PROFILE_TEXT_FIELDS.flatMap((field) => profileFieldProblem(field, proposal[field], sponsorName) ?? [])
 }
 
 /** What is wrong with an affiliation line: it must say, in a sentence that names it, that the operator builds the sponsor. */

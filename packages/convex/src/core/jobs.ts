@@ -1,8 +1,7 @@
-import { plural, type JobStatus } from '@stepradar/shared'
+import type { JobStatus } from '@stepradar/shared'
 import { z } from 'zod'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
-import { droppedSince } from './dropped'
 
 type Reader = { db: QueryCtx['db'] }
 
@@ -30,36 +29,7 @@ export async function workingAccountIds(ctx: Reader): Promise<Set<Id<'accounts'>
   return ids
 }
 
-/** What a finished job did, in one line the job lists show (`jobOutcome`), or why it did nothing. */
-export type JobOutcome = { kind: 'did'; line: string } | { kind: 'skipped'; why: string } | { kind: 'none' }
-
-const skippedSchema = z.object({ skipped: z.string() })
 const heardSchema = z.object({ read: z.number(), kept: z.number(), switchers: z.number().optional() })
-const writtenSchema = z.object({ drafts: z.number(), skipped: z.number() })
-
-/**
- * A finished job's result, read for the operator: what a sweep read and kept,
- * what the writer drafted, or why the job
- * did nothing at all (a missing key, replies off), which is not a success.
- */
-export function jobOutcome(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>): JobOutcome {
-  if (job.status !== 'done') return { kind: 'none' }
-  const skipped = skippedSchema.safeParse(job.result)
-  if (skipped.success) return { kind: 'skipped', why: skipped.data.skipped }
-  if (job.kind === 'listen') {
-    const heard = sweepOf(job)
-    if (heard === null) return { kind: 'none' }
-    const { read, kept, switchers } = heard
-    const stuck = switchers > 0 ? `, ${switchers} stuck with a competitor` : ''
-    return { kind: 'did', line: `read ${read} new ${plural(read, 'thread', 'threads')}, kept ${kept}${stuck}` }
-  }
-  if (job.kind === 'write_replies') {
-    const written = writtenSchema.safeParse(job.result)
-    if (!written.success) return { kind: 'none' }
-    return { kind: 'did', line: `${written.data.drafts} drafted, ${written.data.skipped} passed on` }
-  }
-  return { kind: 'none' }
-}
 
 /** What a finished sweep read and kept; null for any other job, and for a sweep that read nothing itself (it asked the extension). */
 export function sweepOf(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>): { read: number; kept: number; switchers: number } | null {
@@ -67,27 +37,4 @@ export function sweepOf(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>): {
   const heard = heardSchema.safeParse(job.result)
   if (!heard.success) return null
   return { read: heard.data.read, kept: heard.data.kept, switchers: heard.data.switchers ?? 0 }
-}
-
-/** A job as the job lists show it: the row and what it did (`jobOutcome`). */
-export function jobRowOf(job: Doc<'jobs'>): Doc<'jobs'> & { outcome: JobOutcome } {
-  return { ...job, outcome: jobOutcome(job) }
-}
-
-const WEEK_MS = 7 * 86_400_000
-
-/** The account's newest finished sweep, with what it did; null before its first. */
-async function lastSweep(ctx: Reader, accountId: Id<'accounts'>) {
-  const jobs = await ctx.db
-    .query('jobs')
-    .withIndex('by_account_kind', (q) => q.eq('accountId', accountId).eq('kind', 'listen'))
-    .order('desc')
-    .take(5)
-  const job = jobs.find((row) => row.status === 'done' || row.status === 'failed')
-  return job === undefined ? null : { at: job.finishedAt ?? job.createdAt, status: job.status, outcome: jobOutcome(job) }
-}
-
-/** What the account page says of listening: the last sweep, and how many threads were dropped this week. */
-export async function listeningOf(ctx: Reader, accountId: Id<'accounts'>, now: number) {
-  return { listen: await lastSweep(ctx, accountId), droppedThisWeek: await droppedSince(ctx, accountId, now - WEEK_MS) }
 }

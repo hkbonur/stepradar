@@ -6,6 +6,7 @@ import { instantAt } from './core/dates'
 import { postedLately } from './core/replies'
 import { mockActivity } from './providers/platforms/mock/activity'
 import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
+import { repliesOf } from '../test/replies'
 import { setup } from '../test/setup'
 
 // The mock reader lists the mock activity as the account's own items; each test says which posts the operator made.
@@ -142,8 +143,8 @@ describe('the match', () => {
     // A draft the operator opened and the match has not found: it keeps waiting, and asks for its link after two days.
     const opened = await insertDraft(t, account, { inReplyTo: '8', openedAt: NOW })
     vi.setSystemTime(NOW + MATCH_WINDOW_MS + HOUR)
-    const page = await t.query(api.private.replies.list, { accountId: account._id })
-    expect(page?.waiting).toMatchObject([{ _id: opened, asksForLink: true }])
+    const page = await repliesOf(t, account)
+    expect(page.waiting).toMatchObject([{ _id: opened, asksForLink: true }])
   })
 
   it('looks only on accounts whose reader lists their posts and that have a reply draft waiting or something posted lately', async () => {

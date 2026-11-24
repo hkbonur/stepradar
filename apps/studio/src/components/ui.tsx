@@ -21,7 +21,6 @@ export function SavedNote(props: { children: React.ReactNode }) {
   )
 }
 
-
 type ButtonVariant = 'primary' | 'ghost' | 'destructive' | 'outline'
 
 const BUTTON: Record<ButtonVariant, string> = {
@@ -289,12 +288,6 @@ export function Field(props: { label: string; hint?: string; children: React.Rea
   )
 }
 
-/** A short line that names mock data as mock, on every screen that shows generated data. */
-export function MockNote(props: { when: boolean; children: React.ReactNode }) {
-  if (!props.when) return null
-  return <p className="text-xs text-ash">{props.children}</p>
-}
-
 export function Skeleton(props: { className?: string }) {
   return <div className={cn('animate-pulse rounded-md bg-hairline-strong', props.className)} />
 }
@@ -308,7 +301,7 @@ export function ErrorLine(props: { children: React.ReactNode }) {
  * `cond && <X />`, which hands a slot `false` (or `null`) when there is
  * nothing, and a slot that rendered its wrapper anyway would leave a gap.
  */
-export function filled(node: React.ReactNode): boolean {
+function filled(node: React.ReactNode): boolean {
   return node !== undefined && node !== null && node !== false && node !== ''
 }
 
@@ -369,11 +362,6 @@ export function Card(props: {
       {filled(props.footer) && <footer className="border-t border-mist card-x py-3 text-xs text-ash">{props.footer}</footer>}
     </section>
   )
-}
-
-/** A row of a flush card's list: the card's padding, a hairline between rows. */
-export function CardList(props: { children: React.ReactNode; className?: string }) {
-  return <ul className={cn('divide-y divide-mist [&>li]:card-x [&>li]:py-3', props.className)}>{props.children}</ul>
 }
 
 type AlertTone = 'info' | 'warning' | 'danger' | 'success'
@@ -454,112 +442,5 @@ export function Collapsible(props: {
       </summary>
       <div className={cn({ 'pt-2': !props.inset, 'border-t border-mist': props.inset })}>{props.children}</div>
     </details>
-  )
-}
-
-/** A tab of a TabNav: a link to its view, current when the page shows it. */
-export interface TabItem {
-  key: string
-  label: string
-  /** A shorter label for a phone, where the whole row should fit without scrolling; the label from 640px. */
-  short?: string
-  count?: number
-  current: boolean
-  link: LinkProps
-}
-
-/**
- * Views of one thing, as links (an account's pages, Today's lists): the
- * current one in ink over a 2px ink rule, the rest ash. Links, not a tablist,
- * so each view has its address and the back button walks them. `segmented`
- * is the second level, for views inside a page that already has tabs: a
- * hairline track with the current view raised on paper. `fit` lays the tabs
- * out two by two on a phone instead of scrolling them.
- */
-export function TabNav(props: { label: string; items: TabItem[]; segmented?: boolean; fit?: boolean; className?: string }) {
-  const nav = React.useRef<HTMLElement>(null)
-  const current = props.items.find((item) => item.current)?.key
-  // On a phone the row is wider than the screen: the current tab is scrolled into it, so a view opened by its address shows which it is.
-  React.useLayoutEffect(() => {
-    const row = nav.current
-    const tab = row?.querySelector('[aria-current="page"]')
-    if (!row || !tab) return
-    const edge = 16
-    const box = row.getBoundingClientRect()
-    const at = tab.getBoundingClientRect()
-    if (at.right > box.right) row.scrollLeft += at.right - box.right + edge
-    else if (at.left < box.left) row.scrollLeft -= box.left - at.left + edge
-  }, [current])
-  if (props.segmented) {
-    return (
-      <nav ref={nav} aria-label={props.label} className={cn('max-w-full overflow-x-auto', props.className)}>
-        <ul className="flex w-max gap-0.5 rounded-lg bg-hairline-strong p-0.5">
-          {props.items.map((item) => (
-            <li key={item.key}>
-              <Link
-                {...item.link}
-                aria-current={item.current ? 'page' : undefined}
-                className={cn(
-                  'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ash',
-                  { 'bg-paper text-ink shadow-[0_1px_2px_0_oklch(0%_0_0/0.08)]': item.current, 'text-ash hover:text-ink': !item.current }
-                )}
-              >
-                {item.label}
-                {item.count !== undefined && <Count value={item.count} />}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    )
-  }
-  return (
-    // Clipped vertically, so the current rule's -1px overlap never adds a scrollbar; on a phone the row scrolls sideways and fades at the edge while more of it waits.
-    <nav
-      ref={nav}
-      aria-label={props.label}
-      className={cn('-mx-1 scroll-fade-x overflow-x-auto overflow-y-hidden border-b border-mist [scrollbar-width:none]', props.className)}
-    >
-      {/* `fit`: on a phone the tabs sit two by two, so every one shows without scrolling (Today's lists). */}
-      <ul className={cn('gap-1 px-1', props.fit ? 'grid grid-cols-2 sm:flex sm:min-w-max' : 'flex min-w-max')}>
-        {props.items.map((item) => (
-          <li key={item.key}>
-            <Link
-              {...item.link}
-              aria-current={item.current ? 'page' : undefined}
-              className={cn(
-                '-mb-px flex h-10 items-center gap-1.5 border-b-2 px-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset sm:gap-2 sm:px-2.5',
-                { 'border-ink text-ink': item.current, 'border-transparent text-ash hover:text-ink': !item.current }
-              )}
-            >
-              <TabLabel item={item} />
-              {item.count !== undefined && <Count value={item.count} />}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
-/** A tab's label, its short one on a phone where it has one. */
-function TabLabel(props: { item: TabItem }) {
-  const { label, short } = props.item
-  if (short === undefined) return <>{label}</>
-  return (
-    <>
-      <span className="sm:hidden">{short}</span>
-      <span className="hidden sm:inline">{label}</span>
-    </>
-  )
-}
-
-/** How far a count has come toward its whole: a 4px mist track filled in graphite. Hidden from assistive tech, since the words beside it say the same. */
-export function Meter(props: { value: number; max: number; className?: string }) {
-  const share = props.max <= 0 ? 0 : Math.min(1, props.value / props.max)
-  return (
-    <div aria-hidden className={cn('h-1 overflow-hidden rounded-full bg-mist', props.className)}>
-      <div className="h-full rounded-full bg-graphite" style={{ width: `${share * 100}%` }} />
-    </div>
   )
 }

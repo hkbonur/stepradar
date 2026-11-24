@@ -5,7 +5,7 @@ const UNDO_MS = 6_000
 
 type Pending = { timer: number; send: () => void }
 
-/** Sends what waits, once: the timer ran out, or the card is leaving the page. */
+/** Sends what waits, once: the timer ran out, or the page is leaving. */
 function sendNow(pending: React.RefObject<Pending | null>) {
   const current = pending.current
   if (current === null) return
@@ -19,7 +19,7 @@ function sendNow(pending: React.RefObject<Pending | null>) {
  * go sit beside the action that matters, so a slip of the finger must cost
  * nothing. Leaving the page sends it at once, since the operator already
  * chose it; a closed tab sends nothing, which leaves the item where it was.
- * What the card says meanwhile is the caller's (lib/use-card-actions.ts).
+ * What the page says meanwhile is the caller's (the inbox's status line).
  */
 export function useUndoWindow(): { start: (send: () => void) => void; undo: () => void } {
   const pending = React.useRef<Pending | null>(null)

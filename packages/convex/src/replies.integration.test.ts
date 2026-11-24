@@ -8,6 +8,7 @@ import { mockClassifier } from './providers/classifier/mock'
 import { MOCK_WEAK_REPLY, MOCK_WEAK_THREADS, mockLlm } from './providers/llm/mock'
 import { HEARD_FIT, TIMEZONE, insertAccount, insertPostedReply } from '../test/fixtures'
 import { LISTENER_WINDOW_MS as WINDOW_MS } from '../test/listener'
+import { repliesOf } from '../test/replies'
 import { setup } from '../test/setup'
 
 // The listener hears a fresh set every three hours, naming the sponsor in even windows and politics in odd ones (test/listener.ts).
@@ -34,11 +35,7 @@ async function listenNow(t: Test, account: Doc<'accounts'>): Promise<void> {
   await t.finishAllScheduledFunctions(() => {})
 }
 
-async function view(t: Test, account: Doc<'accounts'>) {
-  const page = await t.query(api.private.replies.list, { accountId: account._id })
-  if (!page) throw new Error('the account is gone')
-  return page
-}
+const view = repliesOf
 
 async function setBudget(t: Test, account: Doc<'accounts'>, repliesPerDay: number): Promise<void> {
   await t.run(async (ctx) => {
@@ -365,9 +362,9 @@ describe('engagement on Reddit', () => {
     await t.action(api.private.replies.draftDropped, { droppedId })
     await t.finishAllScheduledFunctions(() => {})
     const page = await view(t, account)
-    // It waits first, ahead of the drafts the budget allowed.
+    // It is drafted beside the one the budget allowed.
     expect(page.waiting).toHaveLength(2)
-    expect(page.waiting[0]).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft', inReplyTo: 't3_retries' })
+    expect(page.waiting.find((reply) => reply.operatorAsked)).toMatchObject({ origin: 'search', status: 'draft', inReplyTo: 't3_retries' })
   })
 
   it("tells the writer the name a thread was found by, a competitor's as one, and lets it name the sponsor only where the dial has room", async () => {

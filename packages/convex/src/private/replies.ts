@@ -2,10 +2,10 @@ import { communityLabel, placeOf } from '@stepradar/shared'
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { mutation, query, action } from '../_generated/server'
-import { askForReply, markReplyPosted, openReply, repliesView, skipReply } from '../core/replies'
+import { markReplyPosted, openReply, skipReply } from '../core/replies'
+import { droppedSince } from '../core/dropped'
 import { refusal } from '../lib/errors'
 import { skipWhyValidator } from '../lib/validators'
-import { accountRefOf } from '../core/accounts'
 import { internal } from '../_generated/api'
 import { readCommunityRules } from '../internal/communities'
 import { platformReader } from '../providers/platforms'
@@ -13,16 +13,17 @@ import { readsThroughExtension } from '../core/requests'
 import { rulesFromSweeps } from '../internal/listening'
 import { startSweep } from '../core/listening'
 
-/** The replies page: the account's replies by where they stand, and today's budget. */
-export const list = query({
+/** How far back an account's page lists the threads the listener read and did not keep. */
+const DROPPED_SHOWN_MS = 7 * 86_400_000
+
+/** The threads the classifier read and kept no reply for in the last DROPPED_SHOWN_MS, newest first, with why (core/dropped.ts). */
+export const dropped = query({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args) => {
     const account = await ctx.db.get(args.accountId)
     if (!account) return null
-    return {
-      account: { ...accountRefOf(account), paused: account.paused },
-      ...(await repliesView(ctx, account, Date.now())),
-    }
+    const rows = await droppedSince(ctx, account._id, Date.now() - DROPPED_SHOWN_MS)
+    return rows.map((row) => ({ _id: row._id, thread: row.thread, reason: row.reason, droppedAt: row.droppedAt }))
   },
 })
 
@@ -40,14 +41,6 @@ export const skip = mutation({
   args: { replyId: v.id('replies'), why: v.optional(skipWhyValidator) },
   handler: async (ctx, args): Promise<void> => {
     await skipReply(ctx, args.replyId, args.why)
-  },
-})
-
-/** The operator asks for a reply to a post the account passed on; the writer drafts one for them. */
-export const ask = mutation({
-  args: { replyId: v.id('replies') },
-  handler: async (ctx, args): Promise<void> => {
-    await askForReply(ctx, args.replyId)
   },
 })
 

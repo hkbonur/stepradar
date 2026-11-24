@@ -1,11 +1,11 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
-import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN, placeLabel, placeOf } from '@stepradar/shared'
+import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import React from 'react'
-import { Button, Card, ErrorLine, Field, type FormState, Input, Textarea } from './ui'
+import { Button, Card, ErrorLine, Input, SavedNote, type SaveState, Textarea } from './ui'
+import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
-import { plural } from '@/lib/format'
 
 /** The niche field's hint, on the setup and on the profile: the classifier judges every thread against the niche, so it names readers' topics, not the sponsor. */
 export const NICHE_HINT =
@@ -19,106 +19,136 @@ export function repliesPerDayHint(repliesPerDay: number): string {
   return repliesPerDay === 0 ? 'Off: listens to nobody' : 'Drafts for you to post, counted from midnight on your computer'
 }
 
-/** The account as it was set up, as one card: how it sounds, how it says it builds the product, and how many replies it drafts a day. */
+/**
+ * The account's profile (CONTEXT.md, Account): its niche, tone, affiliation
+ * line and replies a day, each saved on its own, so an edit to one never
+ * carries a stale copy of another.
+ */
 export function ProfileCard(props: { account: Doc<'accounts'> }) {
-  const account = props.account
+  const update = useMutation(api.private.accounts.update)
+  const accountId = props.account._id
   return (
-    <Card title="Profile">
-      <dl className="space-y-3 text-sm">
-        <Row label="Tone">{account.tone}</Row>
-        <Row label="Affiliation line">{account.affiliationLine}</Row>
-        <Row label={`On ${placeLabel(placeOf(account))}`}>
-          {account.repliesPerDay === 0 ? (
-            'Replies off.'
-          ) : (
-            <>
-              <span className="tabular">{account.repliesPerDay}</span> {plural(account.repliesPerDay, 'reply', 'replies')} a day.
-            </>
-          )}
-        </Row>
-      </dl>
+    <Card title="Profile" description="What the listener and the writer read for this account.">
+      <div className="space-y-5">
+        <ProfileField
+          label="Niche"
+          kind="line"
+          saved={props.account.niche}
+          hint={() => NICHE_HINT}
+          save={(text) => update({ accountId, niche: text })}
+        />
+        <ProfileField
+          label="Tone"
+          kind="text"
+          saved={props.account.tone}
+          hint={() => TONE_HINT}
+          save={(text) => update({ accountId, tone: text })}
+        />
+        <ProfileField
+          label="Affiliation line"
+          kind="line"
+          saved={props.account.affiliationLine}
+          hint={() => 'Said as written in every draft that names your product.'}
+          save={(text) => update({ accountId, affiliationLine: text })}
+        />
+        <ProfileField
+          label="Replies a day"
+          kind="number"
+          saved={String(props.account.repliesPerDay)}
+          hint={(text) => repliesPerDayHint(Number(text))}
+          save={(text) => {
+            if (text.trim() === '')
+              throw new Error(`Say how many replies it drafts a day, ${REPLIES_PER_DAY_MIN} to ${REPLIES_PER_DAY_MAX}.`)
+            return update({ accountId, repliesPerDay: Number(text) })
+          }}
+        />
+      </div>
     </Card>
   )
 }
 
-/** One fact of the profile: its label in 12px ash over it, so a long value never squeezes into a narrow column. */
-function Row(props: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs text-ash">{props.label}</dt>
-      <dd className="mt-0.5">{props.children}</dd>
-    </div>
-  )
-}
-
-export function AccountSettings(props: { account: Doc<'accounts'>; onDone: () => void }) {
-  const update = useMutation(api.private.accounts.update)
-  const [state, setState] = React.useState<FormState>({ status: 'idle' })
-  const [repliesPerDay, setRepliesPerDay] = React.useState(props.account.repliesPerDay)
+/**
+ * One field of the profile, saved on its own: Save shows at the right of its
+ * label once the text differs from what is saved, and "Saved" with a check
+ * after the save, until the next edit. A refusal shows under the field, in
+ * the backend's words. What Stepradar kept (trimmed) refills the field.
+ */
+function ProfileField(props: {
+  label: string
+  kind: 'line' | 'text' | 'number'
+  saved: string
+  hint: (text: string) => string
+  save: (text: string) => Promise<unknown>
+}) {
+  const id = React.useId()
+  const [text, setText] = React.useState(props.saved)
+  const [shown, setShown] = React.useState(props.saved)
+  const [state, setState] = React.useState<SaveState>({ status: 'idle' })
+  // What is saved changed (this save, or another tab's): the field shows it, and this field's "Saved" stays.
+  if (shown !== props.saved) {
+    setShown(props.saved)
+    setText(props.saved)
+  }
+  const changed = text !== props.saved
+  const edit = (next: string) => {
+    setText(next)
+    if (state.status !== 'saving') setState({ status: 'idle' })
+  }
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const text = (name: string) => String(form.get(name) ?? '').trim()
+    if (state.status === 'saving' || !changed) return
     setState({ status: 'saving' })
     try {
-      await update({
-        accountId: props.account._id,
-        niche: text('niche'),
-        tone: text('tone'),
-        affiliationLine: text('affiliationLine'),
-        repliesPerDay: Number(form.get('repliesPerDay')),
-      })
-      props.onDone()
+      await props.save(text)
+      setState({ status: 'saved', message: 'Saved' })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
     }
   }
-  const p = props.account
+  const control = {
+    id,
+    name: props.label,
+    value: text,
+    'aria-describedby': cn(`${id}-hint`, { [`${id}-error`]: state.status === 'error' }),
+    'aria-invalid': state.status === 'error' || undefined,
+  }
   return (
-    <Card title="Settings" description="What the listener and the writer read for this account." className="mb-6">
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Niche" className="sm:col-span-2 lg:col-span-3" hint={NICHE_HINT}>
-          <Input name="niche" defaultValue={p.niche} required />
-        </Field>
-        <Field label="Tone" className="sm:col-span-2 lg:col-span-3" hint={TONE_HINT}>
-          <Textarea name="tone" defaultValue={p.tone} required className="min-h-28" />
-        </Field>
-        <Field
-          label="Affiliation line"
-          hint="Said as written in every draft that names your product."
-          className="sm:col-span-2 lg:col-span-3"
-        >
-          <Input name="affiliationLine" defaultValue={p.affiliationLine} required />
-        </Field>
-        <Field label="Replies a day" hint={repliesPerDayHint(repliesPerDay)}>
-          <Input
-            name="repliesPerDay"
-            type="number"
-            required
-            min={REPLIES_PER_DAY_MIN}
-            max={REPLIES_PER_DAY_MAX}
-            step={1}
-            defaultValue={p.repliesPerDay}
-            onChange={(event) => {
-              const next = event.target.valueAsNumber
-              if (!Number.isNaN(next)) setRepliesPerDay(next)
-            }}
-          />
-        </Field>
-        {state.status === 'error' && (
-          <div className="sm:col-span-2 lg:col-span-3">
-            <ErrorLine>{state.message}</ErrorLine>
-          </div>
-        )}
-        <div className="flex gap-2 sm:col-span-2 lg:col-span-3">
-          <Button type="submit" variant="primary" busy={state.status === 'saving'}>
-            Save
-          </Button>
-          <Button variant="ghost" onClick={props.onDone}>
-            Cancel
-          </Button>
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5" noValidate>
+      <div className="flex min-h-7 items-center justify-between gap-3">
+        <label htmlFor={id} className="text-xs font-medium text-graphite">
+          {props.label}
+        </label>
+        <span aria-live="polite" className="flex items-center">
+          {changed && (
+            <Button type="submit" size="sm" variant="primary" busy={state.status === 'saving'}>
+              Save<span className="sr-only"> the {props.label.toLowerCase()}</span>
+            </Button>
+          )}
+          {!changed && state.status === 'saved' && <SavedNote>{state.message}</SavedNote>}
+        </span>
+      </div>
+      {props.kind === 'text' && <Textarea {...control} className="min-h-24" onChange={(event) => edit(event.target.value)} />}
+      {props.kind === 'line' && <Input {...control} onChange={(event) => edit(event.target.value)} />}
+      {props.kind === 'number' && (
+        <Input
+          {...control}
+          type="number"
+          inputMode="numeric"
+          min={REPLIES_PER_DAY_MIN}
+          max={REPLIES_PER_DAY_MAX}
+          step={1}
+          className="w-24"
+          onChange={(event) => edit(event.target.value)}
+        />
+      )}
+      <span id={`${id}-hint`} className="text-xs text-ash">
+        {props.hint(text)}
+      </span>
+      {state.status === 'error' && (
+        <div id={`${id}-error`}>
+          <ErrorLine>{state.message}</ErrorLine>
         </div>
-      </form>
-    </Card>
+      )}
+    </form>
   )
 }

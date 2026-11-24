@@ -3,6 +3,7 @@ import { REPLIES_PER_DAY_DEFAULT, emptySponsorProfile, type AccountIdentity, typ
 import type { FunctionArgs } from 'convex/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
+import { storeCommunityRules } from './core/communities'
 import { HEARD_FIT, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -137,7 +138,27 @@ describe('account setup', () => {
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
     })
     // Nothing is queued for a new account until a cron or the operator asks.
-    expect(page?.jobs).toEqual([])
+    expect(page?.working).toBe(false)
+  })
+
+  it("saves one field of an account's profile at a time, checked as the setup checks it, and lists where it listens", async () => {
+    const t = await withProduct()
+    const { accountId } = await proposeAndCreate(t, NORA)
+    await t.mutation(api.private.accounts.update, { accountId, niche: '  Freelance bookkeeping  ' })
+    await t.mutation(api.private.accounts.update, { accountId, repliesPerDay: 3 })
+    const page = await t.query(api.private.accounts.get, { accountId })
+    expect(page?.account).toMatchObject({ niche: 'Freelance bookkeeping', repliesPerDay: 3 })
+    await expect(t.mutation(api.private.accounts.update, { accountId, tone: ' ' })).rejects.toThrow('its tone')
+    await expect(t.mutation(api.private.accounts.update, { accountId, affiliationLine: 'I like it.' })).rejects.toThrow('names it')
+
+    expect(await t.mutation(api.private.accounts.setListensIn, { accountId, communities: ['r/n8n', 'N8N', 'nocode'] })).toBe(2)
+    await t.run((ctx) =>
+      storeCommunityRules(ctx, accountId, { name: 'n8n', rulesText: 'Be kind.', selfPromotion: 'allowed', reason: 'It says so.' }, 1)
+    )
+    expect((await t.query(api.private.accounts.get, { accountId }))?.communities).toEqual([
+      { name: 'n8n', rules: { kind: 'read', at: 1, selfPromotion: 'allowed', reason: 'It says so.' } },
+      { name: 'nocode', rules: { kind: 'unread' } },
+    ])
   })
 
   it('deletes an account with everything kept of it, page by page, and leaves the others', async () => {

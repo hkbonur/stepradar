@@ -9,7 +9,7 @@ import { threadHasReply } from './replies'
  * Dropped threads (CONTEXT.md, "Dropped thread"): the found threads the
  * classifier read and kept no reply for. The listener remembers each one
  * for a while (shared `droppedKeepMs`), so a thread is read and judged
- * once, not every hour; the replies page lists them with why, and the
+ * once, not every hour; the account's page lists them with why, and the
  * operator can draft a reply anyway.
  */
 
@@ -28,7 +28,7 @@ export interface DroppedRead {
 /** How many forgotten rows one store deletes, so a store stays small however long the account went unread. */
 const FORGET_PER_STORE = 50
 
-/** How many dropped threads the replies page lists, newest first. */
+/** How many dropped threads the account's page lists, newest first. */
 const DROPPED_SHOWN = 30
 
 /** The ids of the found threads the account dropped and still remembers: no pass reads them again. */
@@ -73,22 +73,13 @@ function droppedRow(ctx: Reader, accountId: Id<'accounts'>, externalId: string):
     .first()
 }
 
-/** The account's dropped threads the replies page lists, newest first. */
-export function droppedView(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'droppedThreads'>[]> {
+/** The account's dropped threads since a time, newest first, at most DROPPED_SHOWN: what its page lists. */
+export function droppedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<Doc<'droppedThreads'>[]> {
   return ctx.db
     .query('droppedThreads')
-    .withIndex('by_account_dropped', (q) => q.eq('accountId', accountId))
+    .withIndex('by_account_dropped', (q) => q.eq('accountId', accountId).gte('droppedAt', since))
     .order('desc')
     .take(DROPPED_SHOWN)
-}
-
-/** How many found threads the account dropped since a time: what Today says the listeners read and let pass. */
-export async function droppedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<number> {
-  const rows = await ctx.db
-    .query('droppedThreads')
-    .withIndex('by_account_dropped', (q) => q.eq('accountId', accountId).gte('droppedAt', since))
-    .collect()
-  return rows.length
 }
 
 /** A dropped thread the operator acts on; a missing one was drafted or forgotten since the page read it. */
@@ -108,7 +99,8 @@ export async function replyFromDropped(ctx: MutationCtx, droppedId: Id<'droppedT
   const row = await droppedOf(ctx, droppedId)
   const account = await ctx.db.get(row.accountId)
   if (!account) throw new Error(`account ${row.accountId} not found`)
-  if (await threadHasReply(ctx, account, row.externalId)) throw refusal('This thread already has a reply; it is on this page.')
+  if (await threadHasReply(ctx, account, row.externalId))
+    throw refusal('This thread already has a reply; it waits in the inbox or went out.')
   const replyId = await ctx.db.insert('replies', {
     accountId: account._id,
     origin: row.origin,

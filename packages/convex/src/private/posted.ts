@@ -1,37 +1,41 @@
 import { v } from 'convex/values'
-import { COMMENT_WINDOW_MS } from '@stepradar/shared'
+import { postedItemOf, wentOutAt } from '@stepradar/shared'
 import { query } from '../_generated/server'
-import { accountRefOf } from '../core/accounts'
-import { itemsWithoutDraft, postedItems, postedSince } from '../core/posted'
+import { postedSince } from '../core/posted'
+
+/** How far back an account's page lists what it posted. */
+const POSTED_SHOWN_MS = 14 * 86_400_000
 
 /**
- * The Posted page (docs/plan.md, "Studio screens"): what the account posted
- * within the comment window, newest first, each with the comments under it
- * and where their answers stand. What the operator posted without a draft
- * is listed too.
+ * What the account's page lists of what went out: each reply posted in the
+ * last POSTED_SHOWN_MS, newest first, with where, what it answers, its link
+ * and how many comments came under it.
  */
 export const forAccount = query({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args) => {
     const account = await ctx.db.get(args.accountId)
     if (!account) return null
-    const since = Date.now() - COMMENT_WINDOW_MS
-    const replies = await postedSince(ctx, account._id, since)
-    const posted = [...postedItems(replies), ...(await itemsWithoutDraft(ctx, account._id, since, replies))].sort(
-      (a, b) => b.postedAt - a.postedAt
-    )
-    const items = []
-    for (const item of posted) {
-      const parent = item.externalId
+    const replies = (await postedSince(ctx, account._id, Date.now() - POSTED_SHOWN_MS)).sort((a, b) => wentOutAt(b) - wentOutAt(a))
+    const rows = []
+    for (const reply of replies) {
+      const item = postedItemOf(reply.posted)
       const comments =
-        parent === null
+        item === null
           ? []
           : await ctx.db
               .query('comments')
-              .withIndex('by_account_parent', (q) => q.eq('accountId', account._id).eq('inReplyTo', parent))
+              .withIndex('by_account_parent', (q) => q.eq('accountId', account._id).eq('inReplyTo', item.externalId))
               .collect()
-      items.push({ item, comments: comments.sort((a, b) => a.postedAt - b.postedAt) })
+      rows.push({
+        _id: reply._id,
+        community: reply.thread.community,
+        answers: reply.thread.title ?? reply.thread.text,
+        url: item?.url ?? null,
+        postedAt: wentOutAt(reply),
+        comments: comments.length,
+      })
     }
-    return { account: accountRefOf(account), days: COMMENT_WINDOW_MS / 86_400_000, items }
+    return { days: POSTED_SHOWN_MS / 86_400_000, replies: rows }
   },
 })

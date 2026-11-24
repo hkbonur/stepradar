@@ -10,7 +10,6 @@ import {
   type HeardThread,
   type HeardVerdict,
   type ReplyStatus,
-  draftRank,
   staleAt,
   type AccountItem,
   type Posted,
@@ -32,13 +31,11 @@ import {
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { enqueueJob } from '../jobs/queue'
 import { refusal } from '../lib/errors'
 import { dayKey, instantAt } from './dates'
-import { replyBudget } from './budget'
 import { commentWaits, followAnswer } from './comments'
 import { workspaceOf } from './workspace'
-import { droppedIds, droppedView } from './dropped'
+import { droppedIds } from './dropped'
 
 /**
  * Replies (shared replies.ts): what the listener keeps, what becomes
@@ -149,11 +146,6 @@ export async function repliesDraftedToday(ctx: Reader, account: Doc<'accounts'>,
     .withIndex('by_account_written', (q) => q.eq('accountId', account._id).gte('writtenAt', midnight))
     .collect()
   return rows.filter((reply) => reply.status !== 'skipped').length
-}
-
-/** What the replies page and the account page read of the budget. */
-export async function budgetView(ctx: Reader, account: Doc<'accounts'>, now: number): Promise<{ budget: number; draftedToday: number }> {
-  return { budget: replyBudget(account), draftedToday: await repliesDraftedToday(ctx, account, now) }
 }
 
 export interface HeardOutcome {
@@ -462,56 +454,10 @@ export async function classifierExamples(ctx: Reader, accountId: Id<'accounts'>)
   ]
 }
 
-/**
- * The operator asks for a reply to a post the account passed on: the writer
- * writes one whatever the rules say, it may answer about the sponsor, and it
- * waits as a draft for the operator to post.
- */
-export async function askForReply(ctx: MutationCtx, replyId: Id<'replies'>): Promise<void> {
-  const reply = await replyOf(ctx, replyId)
-  await moveReply(ctx, reply, { type: 'asked' })
-  await enqueueJob(ctx, { kind: 'write_replies', accountId: reply.accountId })
-}
-
-/** What the account page says of the replies: the budget, today's count, and what waits. */
-export async function replySummary(ctx: Reader, account: Doc<'accounts'>, now: number) {
-  return {
-    ...(await budgetView(ctx, account, now)),
-    waiting: (await repliesWithStatus(ctx, account._id, 'draft')).length,
-    beingWritten: (await repliesWithStatus(ctx, account._id, 'heard')).length,
-  }
-}
-
-/** How many rows of the posted and skipped lists the replies page shows, newest first. */
-const HISTORY_ROWS = 30
-
-/** A reply as a page shows it: the row, and whether it asks for its link. */
+/** A reply as the inbox shows it: the row, and whether it asks for its link. */
 export type ReplyRow = Doc<'replies'> & { asksForLink: boolean }
 
-/** The rows of the replies page and Today, read the same way. */
+/** The inbox's reply rows, each with whether it asks for its link. */
 export function replyRowsOf(rows: Doc<'replies'>[], now: number): ReplyRow[] {
   return rows.map((reply) => ({ ...reply, asksForLink: asksForLink(reply, now) }))
-}
-
-/**
- * The replies page: what waits for the operator, what is being written, what
- * the operator posted, and what the account passed on and why.
- */
-export async function repliesView(ctx: Reader, account: Doc<'accounts'>, now: number) {
-  const of = async (status: ReplyStatus) => replyRowsOf(await repliesWithStatus(ctx, account._id, status), now)
-  // Sorted copies, largest first: the history by when it happened.
-  const by = <T extends Doc<'replies'>>(rows: T[], key: (reply: T) => number) => [...rows].sort((a, b) => key(b) - key(a))
-  return {
-    ...(await budgetView(ctx, account, now)),
-    // What the operator asked for first, then the likeliest customers whose threads are still fresh (shared `draftRank`).
-    waiting: (await of('draft')).sort(
-      (a, b) =>
-        Number(b.operatorAsked) - Number(a.operatorAsked) || draftRank(b, account.platform, now) - draftRank(a, account.platform, now)
-    ),
-    beingWritten: await of('heard'),
-    posted: by(replyRowsOf(await postedReplies(ctx, account._id), now), wentOutAt).slice(0, HISTORY_ROWS),
-    skipped: by(await of('skipped'), (reply) => reply.writtenAt ?? reply.heardAt).slice(0, HISTORY_ROWS),
-    // What the classifier read and kept no reply for, with why (core/dropped.ts): the operator can draft one anyway.
-    dropped: await droppedView(ctx, account._id),
-  }
 }
