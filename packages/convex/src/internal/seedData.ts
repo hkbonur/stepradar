@@ -1,4 +1,4 @@
-import type { ReplyOrigin, ReplyStatus, SponsorProfile, StuckWith } from '@stepradar/shared'
+import type { DiscussionPost, DraftBrief, ReplyOrigin, ReplyStatus, SponsorProfile, StuckWith } from '@stepradar/shared'
 
 /**
  * The demo's hand-written content (internal/seed.ts): Ada's replies by where
@@ -186,4 +186,74 @@ export const SEEDED_COMMUNITY_SWITCHER = {
   author: { handle: 'Priya_Onboards', name: 'Priya_Onboards' },
   stuckWith: { competitor: 'Jotform', problem: 'its answers cannot continue the automation run that sent the form' },
   quote: 'we keep a spreadsheet of who got which link and match them by hand every morning',
+}
+
+/**
+ * Mira's question about Formstep (seeded reply 7), as Claude briefed it and
+ * talked it through with the operator (ADR 0012): the comments read under
+ * it, the brief, and a short draft chat.
+ */
+export const SEEDED_BRIEF: {
+  key: string
+  discussion: DiscussionPost[]
+  brief: Omit<DraftBrief, 'draft' | 'at'>
+  chat: { message: string; answer: { message: string; questions: string[]; draft?: string } }[]
+} = {
+  key: '7',
+  discussion: [
+    {
+      author: 'opsjoe',
+      text: 'We use Typeform for intake, but it cannot pause the flow, so we poll for new answers every five minutes.',
+      accepted: false,
+    },
+    { author: 'nocode_nina', text: 'Same question here. Following.', accepted: false },
+  ],
+  brief: {
+    summary:
+      'mira_ships runs client intake through a flow and wants a form the flow itself can send and then wait on. She names Formstep and asks whether anyone has tried it.',
+    discussion:
+      'Two comments. opsjoe uses Typeform and polls for new answers every five minutes, since it cannot pause the flow; nocode_nina asks the same. Nobody has answered about Formstep, so the question is open.',
+    rules:
+      'No rules were read for r/automation yet. The thread names Formstep, so a reply may name it, with your affiliation line as written.',
+    verdict: 'post',
+    why: 'She asks about Formstep by name and nobody in the thread has used it. A short answer that says you build it and what the flow does with the answers meets her question directly. The comments name a real pain, polling, which your reply can speak to without a word against Typeform.',
+    variants: [
+      {
+        label: 'Short answer',
+        text: "I'm building Formstep, so take this with salt. Yes: the flow sends one form to the client and waits on the answers before it goes on, so there is nothing to poll.",
+        problems: [],
+      },
+      {
+        label: 'With a question back',
+        text: "I'm building Formstep, so take this with salt. It does that: the flow sends the form and picks up again when the client answers.\n\nWhat does your flow do once the answers come back? That decides whether it fits.",
+        problems: [],
+      },
+    ],
+    recommended: { kind: 'variant', index: 1 },
+    recommendedWhy: 'Her post leaves out what happens after intake, and asking shows you read it.',
+    guidance: [
+      'Keep the affiliation line first: the thread is about your own product.',
+      'Say only what Formstep does today, and leave out plans.',
+      'Read the comments again before you post, in case someone answered meanwhile.',
+    ],
+  },
+  chat: [
+    {
+      message: 'Should we mention Formstep here? Is it within the rules?',
+      answer: {
+        message:
+          "Yes. She asks about Formstep by name, so naming it answers her, and your draft says the affiliation line first, as it must. r/automation's rules were not read yet, so check its sidebar for a self-promotion rule before you post.",
+        questions: [],
+      },
+    },
+    {
+      message: 'Make it shorter and end with a question.',
+      answer: {
+        message: 'Here it is in two sentences, ending on the one detail that decides the fit.',
+        questions: ['Does her flow run on n8n, or on something else?'],
+        draft:
+          "I'm building Formstep, so take this with salt. The flow sends the client one form and waits on the answers, so nothing polls: what happens in your flow once they come back?",
+      },
+    },
+  ],
 }

@@ -9,4 +9,15 @@ import type { LlmProvider } from './types'
 export function llmProvider(ctx: Pick<ActionCtx, 'runQuery' | 'runMutation'>, asksBy: number): LlmProvider {
   return providersMode() === 'real' ? claudeLlm(sessionModel(ctx, asksBy)) : mockLlm
 }
-export type { LlmProvider, AccountBrief, ReplyBrief, ReplyDraft, SwitcherMessageBrief } from './types'
+export type {
+  LlmProvider,
+  AccountBrief,
+  ReplyBrief,
+  ReplyDraft,
+  SwitcherMessageBrief,
+  DraftAsk,
+  BriefAsk,
+  BriefAnswer,
+  DraftChatAsk,
+  DraftChatAnswer,
+} from './types'

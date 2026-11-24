@@ -28,6 +28,8 @@ import {
   SKIP_WHY_LABELS,
   type SkipWhy,
   discourseItemOf,
+  keptDiscussion,
+  type DiscussionPost,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -148,6 +150,13 @@ export async function repliesDraftedToday(ctx: Reader, account: Doc<'accounts'>,
   return rows.filter((reply) => reply.status !== 'skipped').length
 }
 
+/** A heard thread as a pass hands it to the store: the classifier's read, and the comments read with it where they were. */
+export interface HeardRow {
+  post: HeardThread
+  fit: HeardFit
+  discussion?: DiscussionPost[]
+}
+
 export interface HeardOutcome {
   kept: number
   stale: number
@@ -243,7 +252,7 @@ export async function ruledHeard(
 export async function storeHeard(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
-  args: { heard: { post: HeardThread; fit: HeardFit }[]; now: number; mock: boolean }
+  args: { heard: HeardRow[]; now: number; mock: boolean }
 ): Promise<HeardOutcome> {
   // The pass judged these while the operator could still let a comment go or answer it: those get no answer now.
   const heard = []
@@ -255,7 +264,7 @@ export async function storeHeard(
 async function storeJudged(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
-  args: { heard: { post: HeardThread; fit: HeardFit }[]; now: number; mock: boolean }
+  args: { heard: HeardRow[]; now: number; mock: boolean }
 ): Promise<HeardOutcome> {
   const stale = await skipStale(ctx, account, args.now)
   const ruled = await ruledHeard(
@@ -266,17 +275,22 @@ async function storeJudged(
   )
   const { sponsorName } = await workspaceOf(ctx, account)
   // The rules first, then the classifier's read of what they keep.
-  const judged = args.heard.map(({ post, fit }, index) => {
+  const judged = args.heard.map(({ post, fit, discussion }, index) => {
     const verdict = ruled[index]?.verdict
     if (verdict === undefined) throw new Error(`the rules judged ${ruled.length} of ${args.heard.length} heard posts`)
-    return { post, fit, verdict: verdict.kind === 'keep' ? fitVerdict(fit, post.origin, asksAboutSponsor(post, sponsorName)) : verdict }
+    return {
+      post,
+      fit,
+      discussion,
+      verdict: verdict.kind === 'keep' ? fitVerdict(fit, post.origin, asksAboutSponsor(post, sponsorName)) : verdict,
+    }
   })
   const found = judged
     .filter(({ post, verdict }) => verdict.kind === 'keep' && foundByListener(post.origin))
     .sort((a, b) => b.fit.score - a.fit.score)
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
-  for (const { post, fit, verdict } of judged) {
+  for (const { post, fit, discussion, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
     const { origin, externalId, names, ...thread } = post
@@ -286,6 +300,7 @@ async function storeJudged(
       inReplyTo: externalId,
       thread,
       names,
+      ...(discussion === undefined ? {} : { discussion: keptDiscussion(discussion) }),
       fit,
       status: 'heard',
       text: '',

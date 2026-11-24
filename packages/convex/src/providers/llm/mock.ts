@@ -8,6 +8,10 @@ import {
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
+  BriefAnswer,
+  BriefAsk,
+  DraftChatAnswer,
+  DraftChatAsk,
   LlmProvider,
   ProfileBrief,
   ProposalBrief,
@@ -43,6 +47,17 @@ export const mockLlm: LlmProvider = {
     if (brief.draft.includes(MOCK_WEAK_REPLY)) return { passes: false, note: '', fix: 'Answer the question the thread asks.' }
     return { passes: true, note: 'It answers the thread with a step its author can try.', fix: '' }
   },
+  async briefDraft(ask: BriefAsk): Promise<BriefAnswer> {
+    return briefFor(ask)
+  },
+  async chatAboutDraft(ask: DraftChatAsk): Promise<DraftChatAnswer> {
+    const revises = /shorter|rewrite|revise|change/i.test(ask.message)
+    return {
+      message: `${ask.sponsor.why} ${revises ? 'Here is a shorter draft.' : 'The draft answers what the thread asks.'}`,
+      questions: ask.message.includes('?') ? ['What does the flow do once the answers come back?'] : [],
+      draft: revises ? firstSentence(ask.draft) : null,
+    }
+  },
   async proposeAccount(brief) {
     return proposalFor(brief)
   },
@@ -76,6 +91,44 @@ function replyTextFor(brief: ReplyBrief): string {
   if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
     return `${REPLY_OPENINGS[brief.origin]} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
   return `${REPLY_OPENINGS[brief.origin]} ${REPLY_TIP}`
+}
+
+/** A text's first sentence, or the whole text where it has one. */
+function firstSentence(text: string): string {
+  return text.trim().split(/(?<=[.!?])\s+/)[0] ?? text.trim()
+}
+
+/**
+ * A mock brief, deterministic from the ask: the thread's first sentence,
+ * what the comments say by count, the sponsor's policy as the rules, and two
+ * variants cut from the draft, with a third naming the sponsor where it may.
+ */
+function briefFor(ask: BriefAsk): BriefAnswer {
+  const discussion = ask.discussion
+  const accepted = discussion?.find((post) => post.accepted)
+  const opening = firstSentence(ask.draft)
+  return {
+    summary: `${ask.thread.author?.name ?? 'The author'} asks: ${firstSentence(ask.thread.title ?? ask.thread.text)}`,
+    discussion:
+      discussion === null
+        ? 'The comments under the thread were not read.'
+        : discussion.length === 0
+          ? 'Nobody had answered yet.'
+          : `${discussion.length} ${discussion.length === 1 ? 'comment' : 'comments'}; ${accepted === undefined ? 'none is accepted' : `${accepted.author}'s is accepted`}.`,
+    rules: ask.community === null ? `No rules were read for this community. ${ask.sponsor.why}` : ask.sponsor.why,
+    verdict: accepted !== undefined ? 'skip' : namesSponsor(ask.draft, ask.sponsorName) && !ask.sponsor.allowed ? 'post_unnamed' : 'post',
+    why: 'The draft answers what the thread asks, and nothing in the comments says it already.',
+    variants: [
+      { label: 'Short answer', text: opening },
+      { label: 'With a question back', text: `${opening} What does the flow do once the answers come back?` },
+      ...(ask.sponsor.allowed
+        ? [{ label: `Names ${ask.sponsorName}`, text: `${opening} ${ask.affiliationLine} ${ask.sponsorName} does that.` }]
+        : []),
+    ],
+    recommended: 'draft',
+    recommendedWhy: 'It answers the question as asked.',
+    guidance: ['Read the newest comments before you post.', 'Rewrite it in your own words.'],
+  }
 }
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'the', 'for', 'of', 'in', 'on', 'to', 'with', 'how', 'your', 'small'])

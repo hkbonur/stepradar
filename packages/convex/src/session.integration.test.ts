@@ -5,7 +5,7 @@ import type { ActionCtx } from './_generated/server'
 import { sessionModel } from './providers/llm/session'
 import type { ModelAsk } from './providers/llm/model'
 import { classifierProvider } from './providers/classifier'
-import { MODEL_ASK_WAIT_MS, repliesPerWrite } from './core/model'
+import { MODEL_ASK_WAIT_MS, asksDeadline, repliesPerWrite, timeToBrief } from './core/model'
 import { readCommunityRules } from './internal/communities'
 import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
@@ -158,5 +158,13 @@ describe('the Claude session as the model', () => {
     expect(repliesPerWrite('real', 4)).toBe(1)
     expect(repliesPerWrite('mock', 4)).toBe(4)
     expect(repliesPerWrite('real', 0)).toBe(0)
+  })
+})
+
+describe("the writer's brief on the session", () => {
+  it('is asked only while the run has the time, so a near deadline leaves it for the operator to ask', () => {
+    const start = 0
+    expect(timeToBrief(start, asksDeadline(start))).toBe(true)
+    expect(timeToBrief(asksDeadline(start) - 60_000, asksDeadline(start))).toBe(false)
   })
 })

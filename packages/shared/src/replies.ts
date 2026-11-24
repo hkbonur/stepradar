@@ -310,6 +310,21 @@ export interface DiscussionPost {
 }
 
 /**
+ * How much of a thread's discussion a reply keeps of what the writer was
+ * shown (the brief and the open item read it later): the first posts, each
+ * cut, as the platform reader read them.
+ */
+export const DISCUSSION_KEPT = { posts: 15, chars: 1500 } as const
+
+/** A discussion as a reply keeps it: its first DISCUSSION_KEPT.posts posts, each cut to DISCUSSION_KEPT.chars with an ellipsis. */
+export function keptDiscussion(posts: readonly DiscussionPost[]): DiscussionPost[] {
+  return posts.slice(0, DISCUSSION_KEPT.posts).map((post) => ({
+    ...post,
+    text: post.text.length > DISCUSSION_KEPT.chars ? `${post.text.slice(0, DISCUSSION_KEPT.chars - 1)}…` : post.text,
+  }))
+}
+
+/**
  * The rules before the classifier reads a heard post: the account's own
  * posts, threads it answered or passed on, threads past their freshness
  * on the platform (`replyFreshMs`), and found posts that offer or seek work

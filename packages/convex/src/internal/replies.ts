@@ -10,7 +10,6 @@ import {
   profileSearchTerms,
   repliesLeft,
   replyProblems,
-  wentOutAt,
   searchFreshMs,
   placeOf,
   placeLabel,
@@ -20,17 +19,14 @@ import {
   type ListenPlace,
   type ThreadComment,
   writingTells,
+  keptDiscussion,
 } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from '../_generated/server'
 import { listens, replyBudget } from '../core/budget'
-import { writerMemory, type WriterMemory } from '../core/memory'
 import {
   REPLY_WRITES_PER_RUN,
-  postedLately,
-  postedReplies,
-  repliesWithStatus,
   repliesDraftedToday,
   storeHeard,
   storeWritten,
@@ -40,11 +36,18 @@ import {
   threadHasReply,
   classifierExamples,
 } from '../core/replies'
-import { accountBriefOf } from '../core/accounts'
+import { communityOf, disclosureOf, replyBriefOf, writerInputsOf, type WriterInputs } from '../core/writing'
 import { workspaceOf } from '../core/workspace'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
-import { droppedReadValidator, heardFitValidator, heardThreadValidator, stuckWithValidator, writtenReplyValidator } from '../lib/validators'
+import {
+  discussionPostValidator,
+  droppedReadValidator,
+  heardFitValidator,
+  heardThreadValidator,
+  stuckWithValidator,
+  writtenReplyValidator,
+} from '../lib/validators'
 import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
 import { countHeard } from '../core/listenCounts'
 import { storeSwitchers } from '../core/switchers'
@@ -55,11 +58,12 @@ import type { LlmProvider } from '../providers/llm/types'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import { refusal } from '../lib/errors'
 import { communitiesOf, mixSweep, sameCommunity, searchedCommunities } from '../core/communities'
-import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type DisclosureContext } from '../core/disclosure'
+import { disclosureProblems, type DisclosureContext } from '../core/disclosure'
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
 import { LISTEN_SEARCH_LIMIT } from '../core/listening'
-import { asksDeadline, repliesPerWrite } from '../core/model'
+import { asksDeadline, repliesPerWrite, timeToBrief } from '../core/model'
+import { draftAskOf, makeBrief } from './brief'
 
 /**
  * Replies: the listener's sweep (the researcher), and the writer's replies,
@@ -187,12 +191,12 @@ export async function judgeAndStore(
   const { unread } = await readCommunityRules(ctx, { account, reader }, met, asksBy)
   const kept = judged
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
-    .map(({ post, fit }) => ({ post, fit }))
+    .map(({ post, fit }) => ({ post, fit, ...readDiscussionOf(beside, post) }))
   // Only a found thread the classifier dropped is remembered: one held back by unread rules or by the sweep's limit, a
   // comment is read again next time.
   const dropped = judged.flatMap(({ post, fit }) => {
     const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
-    return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason) : []
+    return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason, readDiscussionOf(beside, post)) : []
   })
   const outcome: HeardOutcome = await ctx.runMutation(internal.internal.replies.storeHeardMutation, {
     accountId: account._id,
@@ -216,6 +220,17 @@ export interface ReadBeside {
 }
 
 /**
+ * The comments read under a thread, as its reply keeps them for the writer
+ * and the brief (shared `DiscussionPost`): none where the pass read none, so
+ * the writer is told they were not read rather than that nobody answered.
+ */
+function readDiscussionOf(beside: ReadBeside, post: HeardThread): { discussion?: DiscussionPost[] } {
+  const comments = beside.discussion?.get(post.externalId)
+  if (comments === undefined) return {}
+  return { discussion: keptDiscussion(comments.map(({ author, text }) => ({ author, text, accepted: false }))) }
+}
+
+/**
  * A commenter stuck with a competitor, as a switcher keeps them: their own
  * comment, by them, under the thread's title, so the inbox quotes their words
  * and links to their comment.
@@ -232,10 +247,10 @@ function commenterPost(post: HeardThread, comment: ThreadComment | undefined): H
 }
 
 /** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment, which is read again. */
-function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string): DroppedRead[] {
+function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string, read: { discussion?: DiscussionPost[] }): DroppedRead[] {
   const { origin, externalId, names, ...thread } = post
   if (!foundByListener(origin)) return []
-  return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason }]
+  return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason, ...read }]
 }
 
 /** A dropped thread the operator wants a reply to (core/dropped.ts `droppedOf`). */
@@ -286,7 +301,9 @@ export const ruledIn = internalQuery({
 export const storeHeardMutation = internalMutation({
   args: {
     accountId: v.id('accounts'),
-    heard: v.array(v.object({ post: heardThreadValidator, fit: heardFitValidator })),
+    heard: v.array(
+      v.object({ post: heardThreadValidator, fit: heardFitValidator, discussion: v.optional(v.array(discussionPostValidator)) })
+    ),
     dropped: v.array(droppedReadValidator),
     // The threads Reddit's search found, by the query that found them; the others are counted under their community.
     searched: v.optional(v.array(v.object({ externalId: v.string(), query: v.string() }))),
@@ -334,28 +351,17 @@ async function decidedOf(
   return decided
 }
 
-interface WritingContext {
-  account: Doc<'accounts'>
-  sponsorName: string
-  sponsorPitch: string
-  /** The products people compare the sponsor with (the sponsor's profile). */
-  competitors: string[]
-  /** The replies posted within the disclosure window, and how many named the sponsor (core/disclosure.ts, rule 4). */
-  week: { posted: number; named: number }
-  /** The account's communities by name, with their rules as last read. */
-  communities: Doc<'communities'>[]
-  memory: WriterMemory
-  /** The replies the operator posted lately, newest first (core/replies.ts `postedLately`). */
-  posted: string[]
-  /**
-   * The heard threads to write, at most REPLY_WRITES_PER_RUN: the ones the
-   * operator asked for (a dropped thread, or one asked for again) and the answers to comments first and
-   * outside the budget (shared `answersFirst`), then the others by rank (shared `draftRank`),
-   * within what is left of today's reply budget. The rest wait for tomorrow's
-   * budget, or go stale.
-   */
+/**
+ * What the writer reads for one run (core/writing.ts), and the heard threads
+ * to write, at most REPLY_WRITES_PER_RUN: the ones the operator asked for (a
+ * dropped thread, or one asked for again) and the answers to comments first
+ * and outside the budget (shared `answersFirst`), then the others by rank
+ * (shared `draftRank`), within what is left of today's reply budget. The rest
+ * wait for tomorrow's budget, or go stale. `more`: more threads that come
+ * first wait than this run writes, so the writer queues another run.
+ */
+interface WritingContext extends WriterInputs {
   heard: Doc<'replies'>[]
-  /** More threads that come first wait than this run writes: the writer queues another run. */
   more: boolean
 }
 
@@ -386,28 +392,7 @@ export const writingContext = internalQuery({
       ...first.slice(0, REPLY_WRITES_PER_RUN),
       ...rest.slice(0, Math.min(Math.max(0, REPLY_WRITES_PER_RUN - first.length), left)),
     ]
-    const posted = (await postedReplies(ctx, account._id)).filter((reply) => wentOutAt(reply) >= Date.now() - DISCLOSURE_WINDOW_MS)
-    // A draft that waits for the operator counts as posted, naming the sponsor or not: once posted, it is in the dial's week.
-    const drafts = await repliesWithStatus(ctx, account._id, 'draft')
-    // An answer to a thread that asks about the sponsor names it asked, so the dial counts only the others (ADR 0007).
-    const namedUnasked = (reply: Doc<'replies'>) =>
-      namesSponsor(reply.text, workspace.sponsorName) && !asksAboutSponsor(reply.thread, workspace.sponsorName)
-    const naming = drafts.filter(namedUnasked)
-    return {
-      more: first.length > REPLY_WRITES_PER_RUN,
-      account,
-      sponsorName: workspace.sponsorName,
-      sponsorPitch: workspace.sponsorPitch,
-      competitors: workspace.sponsorProfile.competitors,
-      week: {
-        posted: posted.length + drafts.length,
-        named: posted.filter(namedUnasked).length + naming.length,
-      },
-      communities: await communitiesOf(ctx, account._id),
-      memory: await writerMemory(ctx, account._id),
-      posted: await postedLately(ctx, account._id),
-      heard,
-    }
+    return { ...(await writerInputsOf(ctx, account)), heard, more: first.length > REPLY_WRITES_PER_RUN }
   },
 })
 
@@ -422,30 +407,47 @@ export const writingContext = internalQuery({
 export const writeReplies = internalAction({
   // The job it runs as; absent when it is run by hand.
   args: { accountId: v.id('accounts'), jobId: v.optional(v.id('jobs')) },
-  handler: async (ctx, args): Promise<{ drafts: number; skipped: number }> => {
+  handler: async (ctx, args): Promise<{ drafts: number; skipped: number; briefed: number }> => {
     const since = Date.now()
-    const llm = llmProvider(ctx, asksDeadline(since))
+    const asksBy = asksDeadline(since)
+    const llm = llmProvider(ctx, asksBy)
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
     const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const readDiscussion = platformReader(placeOf(account)).discussion
-    const outcome = { drafts: 0, skipped: 0 }
+    const outcome = { drafts: 0, skipped: 0, briefed: 0 }
     // On the session, one reply a run, so its asks fit in the action's time (core/model.ts `repliesPerWrite`).
     const heard = context.heard.slice(0, repliesPerWrite(providersMode(), context.heard.length))
     // The week grows with each draft this run writes, so a run of drafts cannot pass the dial together.
     let week = context.week
     for (const reply of heard) {
       const community = communityOf(context, reply)
-      const disclosure = disclosureFor(context, reply, community, week)
-      // Read just before writing, so the reply repeats nothing said since the thread was heard.
-      const discussion = readDiscussion ? await readDiscussion(reply.inReplyTo) : 'unread'
+      const disclosure = disclosureOf(context, reply, community, week)
+      // Read just before writing where the reader can, so the reply repeats nothing said since the thread was heard;
+      // else what was read with the thread (a Reddit post's comments), or nothing.
+      const discussion = readDiscussion ? await readDiscussion(reply.inReplyTo) : (reply.discussion ?? 'unread')
+      const shown = discussion === null || discussion === 'unread' ? null : keptDiscussion(discussion)
       const written: WrittenReply =
         discussion === null
           ? { kind: 'skip', reason: `The thread is gone from ${placeLabel(placeOf(account))}.` }
-          : await writeOne(llm, briefFor(context, reply, community, disclosure, discussion === 'unread' ? null : discussion), disclosure)
-      const status = await ctx.runMutation(internal.internal.replies.storeWrittenMutation, { replyId: reply._id, written })
+          : await writeOne(
+              llm,
+              replyBriefOf(context, reply, community, disclosure, discussion === 'unread' ? null : discussion),
+              disclosure
+            )
+      const status = await ctx.runMutation(internal.internal.replies.storeWrittenMutation, {
+        replyId: reply._id,
+        written,
+        ...(shown === null ? {} : { discussion: shown }),
+      })
       if (status === 'draft') outcome.drafts += 1
       else if (status === 'skipped') outcome.skipped += 1
+      // A draft to a found thread is briefed as it is written, while the run has the time; else the operator asks for it.
+      if (status === 'draft' && written.kind === 'reply' && foundByListener(reply.origin) && timeToBrief(Date.now(), asksBy)) {
+        await ctx.runMutation(internal.internal.brief.start, { replyId: reply._id })
+        const asked = draftAskOf(context, reply, { draft: written.text, discussion: shown, week })
+        if ((await makeBrief(ctx, llm, reply._id, asked)) === 'kept') outcome.briefed += 1
+      }
       // Every draft is in the dial's week once written; one naming the sponsor unasked counts as named too.
       if (status === 'draft' && written.kind === 'reply') {
         const namedUnasked = namesSponsor(written.text, context.sponsorName) && !disclosure.threadNamesSponsor
@@ -477,57 +479,6 @@ export const writeAgain = internalMutation({
     await enqueueJob(ctx, { kind: 'write_replies', accountId: args.accountId, followUpOf: args.jobId })
   },
 })
-
-/** The thread's community, as the listener read its rules; null where the thread has none, or the rules were never read. */
-function communityOf(context: WritingContext, reply: Doc<'replies'>): Doc<'communities'> | null {
-  const name = reply.thread.community
-  if (name === null) return null
-  return context.communities.find((community) => sameCommunity(community.name, name)) ?? null
-}
-
-function disclosureFor(
-  context: WritingContext,
-  reply: Doc<'replies'>,
-  community: Doc<'communities'> | null,
-  week: DisclosureContext['week']
-): DisclosureContext {
-  return {
-    platform: context.account.platform,
-    sponsorName: context.sponsorName,
-    affiliationLine: context.account.affiliationLine,
-    community: community === null ? null : { name: community.name, selfPromotion: community.selfPromotion },
-    week,
-    operatorAsked: reply.operatorAsked,
-    threadNamesSponsor: asksAboutSponsor(reply.thread, context.sponsorName),
-  }
-}
-
-function briefFor(
-  context: WritingContext,
-  reply: Doc<'replies'>,
-  community: Doc<'communities'> | null,
-  disclosure: DisclosureContext,
-  discussion: DiscussionPost[] | null
-): ReplyBrief {
-  const { account } = context
-  return {
-    account: accountBriefOf(account),
-    platform: account.platform,
-    origin: reply.origin,
-    thread: reply.thread,
-    sponsorName: context.sponsorName,
-    sponsorPitch: context.sponsorPitch,
-    affiliationLine: account.affiliationLine,
-    mayNameSponsor: mayNameSponsor(disclosure),
-    names: reply.names === undefined ? null : { term: reply.names, competitor: context.competitors.includes(reply.names) },
-    community: community === null ? null : { name: community.name, rules: community.rulesText },
-    operatorAsked: reply.operatorAsked,
-    memory: context.memory,
-    posted: context.posted,
-    discussion,
-    problems: [],
-  }
-}
 
 /**
  * One reply, written and judged: a draft that keeps the rules is read by
@@ -565,7 +516,11 @@ async function judged(
   return { kind: 'weak', text: draft.text, fix: judgment.fix }
 }
 
+/** Keeps what the writer made of a heard thread, and the discussion it was shown, which the brief reads too. */
 export const storeWrittenMutation = internalMutation({
-  args: { replyId: v.id('replies'), written: writtenReplyValidator },
-  handler: async (ctx, args) => storeWritten(ctx, args.replyId, args.written, Date.now()),
+  args: { replyId: v.id('replies'), written: writtenReplyValidator, discussion: v.optional(v.array(discussionPostValidator)) },
+  handler: async (ctx, args) => {
+    if (args.discussion !== undefined) await ctx.db.patch(args.replyId, { discussion: args.discussion })
+    return storeWritten(ctx, args.replyId, args.written, Date.now())
+  },
 })

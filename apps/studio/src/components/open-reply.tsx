@@ -17,7 +17,10 @@ import { placeOfItem } from './inbox-list'
 import { MetaLine, OpenTitle, Said, type ItemActions, type Open } from './open-item-parts'
 import { PostedLinkField } from './posted-link-field'
 import { PostToReddit, SkipWhyPicker, answering } from './reply-actions'
-import { Button, ErrorLine, Textarea } from './ui'
+import { DraftChat } from './draft-chat'
+import type { SessionState } from './open-item-parts'
+import { ReplyBrief } from './reply-brief'
+import { Button, ErrorLine, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatCount, relativeTime } from '@/lib/format'
 import { useKeptText } from '@/lib/use-kept-text'
@@ -26,12 +29,24 @@ import { useKeptText } from '@/lib/use-kept-text'
 
 type OpenDraft = Extract<Open, { kind: 'reply' }>
 
-/** A reply draft to a found thread: the thread's line and title, the judge's sentence, the draft, and the thread folded under it. */
-export function OpenReply(props: { open: OpenDraft; titleId: string; actions: ItemActions }) {
+/**
+ * A reply draft to a found thread: the thread's line and title, the judge's
+ * sentence, Claude's brief, the draft, the draft chat, and the thread folded
+ * under them. The brief's variants and the chat's drafts go into the same
+ * editor the operator types in.
+ */
+export function OpenReply(props: { open: OpenDraft; titleId: string; actions: ItemActions; session: SessionState }) {
   const { reply, account } = props.open
   const thread = reply.thread
   const opened = useMutation(api.private.replies.opened)
   const author = answering(thread, account.platform)
+  const draft = useDraftText(reply)
+  const [used, setUsed] = React.useState<string | null>(null)
+  const use = (text: string, what: string) => {
+    draft.setText(text)
+    setUsed(what)
+    document.getElementById(draftFieldId(reply._id))?.focus()
+  }
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -49,7 +64,17 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
         <OpenTitle id={props.titleId}>{thread.title ?? firstWords(thread.text)}</OpenTitle>
         {reply.judgeNote !== undefined && <Said who="The judge:">{reply.judgeNote}</Said>}
       </div>
-      <DraftEditor draft={props.open} account={account} author={author} answersComment={false} actions={props.actions} />
+      <ReplyBrief reply={reply} sponsorName={props.open.sponsorName} draft={draft.text} session={props.session} onUse={use} />
+      <DraftEditor
+        draft={props.open}
+        text={draft}
+        used={used === null ? null : { what: used, clear: () => setUsed(null) }}
+        account={account}
+        author={author}
+        answersComment={false}
+        actions={props.actions}
+      />
+      <DraftChat replyId={reply._id} draft={draft.text} session={props.session} onUse={use} />
       <ThreadDetails thread={thread} author={author} />
     </>
   )
@@ -81,6 +106,23 @@ const COUNTER_NEAR = 0.8
 
 type DraftState = { status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }
 
+/** The draft as the operator edits it, kept in this browser until it goes out or is passed on (`useKeptText`). */
+export interface DraftText {
+  text: string
+  setText: (text: string) => void
+  forget: () => void
+}
+
+export function useDraftText(reply: { _id: string; text: string }): DraftText {
+  const [text, setText, forget] = useKeptText(`reply-text:${reply._id}`, reply.text)
+  return { text, setText, forget }
+}
+
+/** The draft's field, by its reply: a variant or a chat's draft put into it hands it focus. */
+function draftFieldId(replyId: string): string {
+  return `draft-${replyId}`
+}
+
 /**
  * The draft, to edit and send: on Reddit, Post to Reddit posts it as edited
  * (ADR 0009); elsewhere the operator posts it and says so, with its link if
@@ -90,6 +132,9 @@ type DraftState = { status: 'idle' } | { status: 'saving' } | { status: 'error';
  */
 export function DraftEditor(props: {
   draft: Pick<OpenDraft, 'reply' | 'post'>
+  text: DraftText
+  /** What was last put into the draft from the brief or the chat, said above it until the operator types. */
+  used?: { what: string; clear: () => void } | null
   account: OpenDraft['account']
   author: string
   answersComment: boolean
@@ -100,11 +145,11 @@ export function DraftEditor(props: {
   const markPosted = useMutation(api.private.replies.markPosted)
   const skip = useMutation(api.private.replies.skip)
   const opened = useMutation(api.private.replies.opened)
-  const [text, setText, forgetText] = useKeptText(`reply-text:${reply._id}`, reply.text)
+  const { text, setText, forget: forgetText } = props.text
   const [url, setUrl, forgetUrl] = useKeptText(`reply-link:${reply._id}`, '')
   const [askingWhy, setAskingWhy] = React.useState(false)
   const [state, setState] = React.useState<DraftState>({ status: 'idle' })
-  const id = React.useId()
+  const id = draftFieldId(reply._id)
   const problems = replyProblems(text, platform)
   const length = replyLength(text)
   const limit = REPLY_LIMITS[platform]
@@ -145,6 +190,11 @@ export function DraftEditor(props: {
             </span>
           )}
         </div>
+        {props.used && (
+          <p role="status" className="text-xs text-graphite">
+            <SavedNote>Put {props.used.what} into your draft.</SavedNote> Edit it as you like before you post.
+          </p>
+        )}
         <Textarea
           id={id}
           value={text}
@@ -154,6 +204,7 @@ export function DraftEditor(props: {
           className="min-h-40 bg-paper text-sm leading-[1.55] [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
           onChange={(event) => {
             setText(event.target.value)
+            props.used?.clear()
             if (state.status === 'error') setState({ status: 'idle' })
           }}
         />

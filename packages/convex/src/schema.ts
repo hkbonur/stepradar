@@ -2,6 +2,10 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import {
   postedValidator,
+  discussionPostValidator,
+  draftBriefValidator,
+  draftAskStatusValidator,
+  draftChatAnswerValidator,
   agentRoleValidator,
   heardFitValidator,
   stuckWithValidator,
@@ -123,6 +127,15 @@ export default defineSchema({
     text: v.string(),
     // What the judge found the draft adds to its thread, in one sentence for the operator; absent on a draft written before replies were judged.
     judgeNote: v.optional(v.string()),
+    // What the writer was shown of the thread's discussion (shared `keptDiscussion`): the comments the extension read
+    // with a Reddit post as it was heard, or what a forum's reader read just before writing. Absent where nothing read
+    // it, and on a reply heard before slice 65; empty where it was read and nobody had answered.
+    discussion: v.optional(v.array(discussionPostValidator)),
+    // Claude's brief on the draft (CONTEXT.md, "Brief", ADR 0012): made as the draft was written, or when the operator
+    // asked; absent until one was made, and on every draft written before slice 65.
+    brief: v.optional(draftBriefValidator),
+    // Where the next brief stands while it is asked, or why it failed; absent once it is kept, and before it was asked.
+    briefAsk: v.optional(draftAskStatusValidator),
     // Why it was passed on: the writer's reason, the rule it broke, the judge's read, the sponsor filter, a stale draft or the operator.
     skipReason: v.optional(v.string()),
     // Why the operator passed on it, when they did and said (shared SKIP_WHYS); the classifier learns from it (ADR 0008).
@@ -157,6 +170,8 @@ export default defineSchema({
     fit: heardFitValidator,
     // Why it was dropped, as the classifier's verdict says it (shared `fitVerdict`).
     reason: v.string(),
+    // The comments read with it, as a reply keeps them, so a reply drafted anyway reads them too; absent where none were read.
+    discussion: v.optional(v.array(discussionPostValidator)),
     droppedAt: v.number(),
     // Until when the listener leaves it unread (shared `droppedKeepMs`); the next store of the account deletes it after.
     keepUntil: v.number(),
@@ -243,6 +258,21 @@ export default defineSchema({
   })
     .index('by_community_external', ['communityId', 'externalId'])
     .index('by_community_read', ['communityId', 'readAt']),
+
+  // A turn of a draft chat (CONTEXT.md, "Draft chat", ADR 0012): the operator's message about a reply draft that waits,
+  // and Claude's answer, which may ask questions back or propose a revised draft the operator may use. Ordered by when
+  // the operator asked; one waits at a time per draft (core/draftChat.ts).
+  draftChatTurns: defineTable({
+    accountId: v.id('accounts'),
+    replyId: v.id('replies'),
+    message: v.string(),
+    // The draft as the operator's editor held it when they sent the message: Claude reads this one.
+    draft: v.string(),
+    askedAt: v.number(),
+    answer: draftChatAnswerValidator,
+  })
+    .index('by_reply', ['replyId', 'askedAt'])
+    .index('by_account', ['accountId']),
 
   // A subreddit or a forum's category where an account takes part: met by the listener, with its rules
   // as last read.

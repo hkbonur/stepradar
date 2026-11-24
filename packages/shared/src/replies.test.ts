@@ -16,6 +16,8 @@ import {
   replyRuleOf,
   type HeardThread,
   fitVerdict,
+  DISCUSSION_KEPT,
+  keptDiscussion,
 } from './replies'
 
 const NOW = Date.UTC(2026, 9, 13, 12)
@@ -200,5 +202,21 @@ describe('draftRank', () => {
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, 'reddit', NOW)).toBe(0.8)
     // A forum topic keeps its freshness for days.
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - FORUM_SEARCH_FRESH_MS / 2 } }, 'forum', NOW)).toBeCloseTo(0.4)
+  })
+})
+
+describe('the discussion a reply keeps', () => {
+  it('keeps the first posts, each cut to its length with an ellipsis', () => {
+    const long = 'x'.repeat(DISCUSSION_KEPT.chars + 20)
+    const posts = Array.from({ length: DISCUSSION_KEPT.posts + 3 }, (_, index) => ({
+      author: `u${index}`,
+      text: index === 0 ? long : 'short',
+      accepted: index === 1,
+    }))
+    const kept = keptDiscussion(posts)
+    expect(kept).toHaveLength(DISCUSSION_KEPT.posts)
+    expect(kept[0]?.text).toHaveLength(DISCUSSION_KEPT.chars)
+    expect(kept[0]?.text.endsWith('…')).toBe(true)
+    expect(kept[1]).toEqual({ author: 'u1', text: 'short', accepted: true })
   })
 })

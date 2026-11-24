@@ -128,7 +128,9 @@ export const hear = internalAction({
       const name = queries.find((query) => query.q === queryOf.get(post.externalId))?.name
       return name === workspace.sponsorName ? undefined : name
     }
-    const beside: ReadBeside = { discussion: new Map(posts.map((post) => [post.externalId, post.discussion ?? []])), queryOf }
+    // A post's comments are kept only where the extension read them: an older extension sent none.
+    const commented = posts.flatMap((post) => (post.discussion === undefined ? [] : [[post.externalId, post.discussion] as const]))
+    const beside: ReadBeside = { discussion: new Map(commented), queryOf }
     const heard = posts.map((post) => heardFromReddit(post, namesOf(post)))
     const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy, beside)
     await keepRulesRead(ctx, account, read, asksBy)

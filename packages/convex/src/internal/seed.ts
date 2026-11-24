@@ -4,7 +4,7 @@ import { internalMutation, type MutationCtx } from '../_generated/server'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
-import { SEEDED_COMMUNITY_SWITCHER, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
+import { SEEDED_BRIEF, SEEDED_COMMUNITY_SWITCHER, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
 
 /**
  * The demo workspace: two Reddit accounts and Ada's account on the n8n
@@ -94,7 +94,7 @@ export const run = internalMutation({
     for (const reply of SEEDED_REPLIES) {
       const heardAt = now - reply.hoursAgo * HOUR_MS
       const where = seededThread(reply)
-      await ctx.db.insert('replies', {
+      const replyId = await ctx.db.insert('replies', {
         accountId: adaId,
         origin: reply.origin,
         inReplyTo: where.inReplyTo,
@@ -126,6 +126,7 @@ export const run = internalMutation({
           : {}),
         mock: true,
       })
+      if (reply.key === SEEDED_BRIEF.key) await seedBrief(ctx, adaId, replyId, { text: reply.text, writtenAt: heardAt + 5 * 60_000 })
     }
     await seedComment(ctx, ada, now)
     await seedListenCounts(ctx, adaId, now)
@@ -275,6 +276,37 @@ function commentUrl(subreddit: string, post: string, comment: string): string {
  * Where a seeded reply answers on Reddit: a found post by its fullname, or a
  * comment under one of Ada's own replies.
  */
+/** Mira's draft as Claude briefed it, with the comments read under it and a short draft chat (seedData's SEEDED_BRIEF). */
+async function seedBrief(
+  ctx: MutationCtx,
+  accountId: Id<'accounts'>,
+  replyId: Id<'replies'>,
+  draft: { text: string; writtenAt: number }
+): Promise<void> {
+  const at = draft.writtenAt + 60_000
+  await ctx.db.patch(replyId, {
+    discussion: SEEDED_BRIEF.discussion,
+    brief: { ...SEEDED_BRIEF.brief, draft: draft.text, at },
+  })
+  for (const [index, turn] of SEEDED_BRIEF.chat.entries()) {
+    const askedAt = at + (index + 1) * 2 * 60_000
+    const { draft: revised, ...said } = turn.answer
+    await ctx.db.insert('draftChatTurns', {
+      accountId,
+      replyId,
+      message: turn.message,
+      draft: draft.text,
+      askedAt,
+      answer: {
+        kind: 'answered',
+        at: askedAt + 20_000,
+        ...said,
+        ...(revised === undefined ? {} : { draft: { text: revised, problems: [] } }),
+      },
+    })
+  }
+}
+
 function seededThread(reply: SeededReply): { inReplyTo: string; thread: { url: string; title: string | null } } {
   if (reply.origin === 'comment') {
     return {
@@ -354,6 +386,7 @@ const TABLES = {
   modelRequests: true,
   session: true,
   listenCounts: true,
+  draftChatTurns: true,
   competitorCommunities: true,
   competitorQuestions: true,
 } satisfies Record<TableNames, true>

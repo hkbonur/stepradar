@@ -81,6 +81,18 @@ export function asksDeadline(now: number): number {
 }
 
 /**
+ * How much of an action's asks' time a brief needs (core/brief.ts): the
+ * writer briefs a draft it just wrote only while this much is left, and the
+ * operator asks for it from the open item otherwise.
+ */
+const BRIEF_ASK_MS = 3 * 60_000
+
+/** Whether the writer still has time to brief the draft it just wrote, before `asksBy`. */
+export function timeToBrief(now: number, asksBy: number): boolean {
+  return asksBy - now >= BRIEF_ASK_MS
+}
+
+/**
  * How many replies one writer run drafts: all it was given on the mock, one
  * on the session, since a reply takes up to five asks and they all share the
  * action's time (`asksDeadline`).

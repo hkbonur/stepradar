@@ -103,8 +103,16 @@ The classifier's read of a heard thread for one account (ADR 0007): on a found t
 _Avoid_: relevance, match (that is finding what the operator posted), rank.
 
 **Discussion** (of a thread):
-The other posts of the thread a reply joins, as the platform reader reads them just before the writer writes: the answers it already has, the accepted one marked. The writer repeats none of it, and the judge reads the draft against it.
+The other posts of the thread a reply joins, as the platform reader read them for the writer: on a forum just before the writer writes, on Reddit the first comments the extension read with the post. The answers it already has, the accepted one marked. The reply keeps what the writer was shown; the writer repeats none of it, and the judge and the brief read the draft against it.
 _Avoid_: context, history, comments (those are answers to the operator).
+
+**Brief**:
+Claude's read of a reply draft for the operator before they post it (ADR 0012): what the post asks, what its discussion already says, what the community's rules allow and whether the sponsor may be named, a call (post it, post it without naming the sponsor, ask a question first, or skip it) with why, two or three alternative replies with the one it recommends, and a few lines to mind before posting. The writer asks for one as it writes a draft to a found thread; the operator asks again on their edited draft. It never changes the draft. In code, the `*Brief` inputs of the language model (a reply brief, a classify brief) are prompts, not this.
+_Avoid_: summary (that is one part of it), analysis, report, review, critique.
+
+**Draft chat**:
+The operator talking with Claude about one reply draft that waits, to improve it or to ask about it (ADR 0012): each message is answered by the session, which may ask questions back or propose a revised draft that the operator uses or not. It reaches no other draft, keeps nothing for the writer, and never posts.
+_Avoid_: chat on its own (the old chat that made directives is gone, ADR 0008), conversation (a thread is someone else's), assistant, message (that is a switcher's).
 
 **Match**:
 Finding the operator's real forum post that came from a reply draft they posted by hand, in the account's own recent activity on the forum, or from the link they pasted. A reply matches by its parent and by being posted after the draft was written, and the closest text only breaks a tie. An item the operator posted without a draft is kept too. A reply posted with Submit needs no match: Stepradar knows its link.

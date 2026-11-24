@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { disclosureProblems, mayNameSponsor, messageDisclosureProblems, type DisclosureContext } from './disclosure'
+import { disclosureProblems, mayNameSponsor, messageDisclosureProblems, sponsorPolicy, type DisclosureContext } from './disclosure'
 
 const LINE = "I'm building Formstep, so take this with salt."
 
@@ -61,5 +61,23 @@ describe('the ground rules on a reply draft', () => {
     expect(() => messageDisclosureProblems('Formstep does that.', { sponsorName: 'Formstep', affiliationLine: '' })).toThrow(
       'the account has no affiliation line'
     )
+  })
+})
+
+describe('whether a draft may name the sponsor, in words for the brief', () => {
+  it('says the community forbids it, the dial is full, or why it may', () => {
+    expect(sponsorPolicy({ ...CONTEXT, community: { name: 'n8n', selfPromotion: 'forbidden' } })).toEqual({
+      allowed: false,
+      why: 'r/n8n says no self-promotion, so a reply here never names Formstep.',
+    })
+    expect(sponsorPolicy({ ...CONTEXT, week: { posted: 9, named: 1 } })).toEqual({
+      allowed: false,
+      why: '1 of the 9 replies this week named Formstep, and the dial allows 10% unasked.',
+    })
+    expect(sponsorPolicy(CONTEXT)).toEqual({
+      allowed: true,
+      why: `r/n8n's rules allow self-promotion; a reply that names Formstep says "${LINE}" as written.`,
+    })
+    expect(sponsorPolicy({ ...CONTEXT, community: null }).why).toMatch(/^No rules were read for this thread's community;/)
   })
 })

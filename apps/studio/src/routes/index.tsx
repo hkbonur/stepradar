@@ -152,7 +152,7 @@ function InboxPage() {
           >
             {open !== undefined && (
               <div className="max-w-[52rem]">
-                <OpenItem key={open.id} item={open} focus={arrived === open.id} actions={actionsFor(open)} />
+                <OpenItem key={open.id} item={open} focus={arrived === open.id} actions={actionsFor(open)} session={inbox.status.session} />
               </div>
             )}
           </div>

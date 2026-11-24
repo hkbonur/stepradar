@@ -245,7 +245,11 @@ describe('engagement on Reddit', () => {
       await insertHeard(ctx, account, 'fixed', HEARD_FIT.score, `How do I dedupe a webhook? ${MOCK_WEAK_THREADS.once}`)
       await insertHeard(ctx, account, 'weak', HEARD_FIT.score, `What should I do? ${MOCK_WEAK_THREADS.always}`)
     })
-    expect(await t.action(internal.internal.replies.writeReplies, { accountId: account._id })).toEqual({ drafts: 2, skipped: 1 })
+    expect(await t.action(internal.internal.replies.writeReplies, { accountId: account._id })).toEqual({
+      drafts: 2,
+      skipped: 1,
+      briefed: 2,
+    })
     const after = await view(t, account)
     // Every draft that waits passed the judge, and says what it adds.
     expect(after.waiting.map((reply) => reply.inReplyTo).sort()).toEqual(['fixed', 'good'])
