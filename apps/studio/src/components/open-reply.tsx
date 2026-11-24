@@ -1,0 +1,230 @@
+import { api } from '@stepradar/convex/_generated/api'
+import {
+  REACH_LABELS,
+  REPLY_LIMITS,
+  handleOf,
+  parsePostedLink,
+  placeLabel,
+  replyLength,
+  replyProblems,
+  type SkipWhy,
+} from '@stepradar/shared'
+import { useMutation } from 'convex/react'
+import React from 'react'
+import { CharacterCounter } from './character-counter'
+import { placeOfItem } from './inbox-list'
+import { MetaLine, OpenTitle, Said, type ItemActions, type Open } from './open-item-parts'
+import { PostedLinkField } from './posted-link-field'
+import { PostToReddit, SkipWhyPicker, answering } from './reply-actions'
+import { Button, ErrorLine, Textarea } from './ui'
+import { errorMessage } from '@/lib/errors'
+import { formatCount, relativeTime } from '@/lib/format'
+import { useKeptText } from '@/lib/use-kept-text'
+
+/** The open item's reply draft (components/open-item.tsx), and the draft editor a comment's answer shares. */
+
+type OpenDraft = Extract<Open, { kind: 'reply' }>
+
+/** A reply draft to a found thread: the thread's line and title, the judge's sentence, the draft, and the thread folded under it. */
+export function OpenReply(props: { open: OpenDraft; titleId: string; actions: ItemActions }) {
+  const { reply, account } = props.open
+  const thread = reply.thread
+  const opened = useMutation(api.private.replies.opened)
+  const author = answering(thread, account.platform)
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <MetaLine
+          parts={[
+            placeOfItem({ account, community: thread.community }),
+            thread.author === null ? null : `asked by ${author}`,
+            thread.postedAt === null ? null : relativeTime(thread.postedAt),
+            thread.reach === null || thread.reach === 0 ? null : `${formatCount(thread.reach)} ${REACH_LABELS[account.platform]}`,
+          ]}
+          href={thread.url}
+          site={placeLabel(account)}
+          onOpen={() => void opened({ replyId: reply._id })}
+        />
+        <OpenTitle id={props.titleId}>{thread.title ?? firstWords(thread.text)}</OpenTitle>
+        {reply.judgeNote !== undefined && <Said who="The judge:">{reply.judgeNote}</Said>}
+      </div>
+      <DraftEditor draft={props.open} account={account} author={author} answersComment={false} actions={props.actions} />
+      <ThreadDetails thread={thread} author={author} />
+    </>
+  )
+}
+
+/** A thread's first words, as a title where it has none. */
+function firstWords(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > 90 ? `${flat.slice(0, 89)}…` : flat
+}
+
+/** The thread a reply joins, folded: what was asked, whole. */
+function ThreadDetails(props: { thread: OpenDraft['reply']['thread']; author: string }) {
+  return (
+    <details className="group rounded-xl border border-mist bg-paper">
+      <summary className="flex cursor-pointer list-none items-baseline gap-2 rounded-xl px-4 py-3 font-medium outline-none select-none hover:bg-paper-tint focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden">
+        The thread <span className="text-xs font-normal text-ash">· what {props.author} wrote</span>
+      </summary>
+      <div className="border-t border-mist px-4 py-3 text-[13px] leading-relaxed whitespace-pre-line text-graphite">
+        {props.thread.title !== null && <p className="mb-2 font-medium text-ink">{props.thread.title}</p>}
+        {props.thread.text}
+      </div>
+    </details>
+  )
+}
+
+/** How near its platform's long limit a draft must come before its counter shows. */
+const COUNTER_NEAR = 0.8
+
+type DraftState = { status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }
+
+/**
+ * The draft, to edit and send: on Reddit, Post to Reddit posts it as edited
+ * (ADR 0009); elsewhere the operator posts it and says so, with its link if
+ * they have it. Copy puts it on the clipboard; Skip asks why on a found
+ * thread, and on a comment's answer lets the comment go with it. The edits
+ * are kept in this browser until it goes out or is passed on.
+ */
+export function DraftEditor(props: {
+  draft: Pick<OpenDraft, 'reply' | 'post'>
+  account: OpenDraft['account']
+  author: string
+  answersComment: boolean
+  actions: ItemActions
+}) {
+  const { reply, post } = props.draft
+  const platform = props.account.platform
+  const markPosted = useMutation(api.private.replies.markPosted)
+  const skip = useMutation(api.private.replies.skip)
+  const opened = useMutation(api.private.replies.opened)
+  const [text, setText, forgetText] = useKeptText(`reply-text:${reply._id}`, reply.text)
+  const [url, setUrl, forgetUrl] = useKeptText(`reply-link:${reply._id}`, '')
+  const [copied, setCopied] = React.useState(false)
+  const [askingWhy, setAskingWhy] = React.useState(false)
+  const [state, setState] = React.useState<DraftState>({ status: 'idle' })
+  const id = React.useId()
+  const problems = replyProblems(text, platform)
+  const length = replyLength(text)
+  const limit = REPLY_LIMITS[platform]
+  const counted = length >= limit * COUNTER_NEAR
+  const linkInvalid = parsePostedLink(props.account, url).kind === 'invalid'
+  const forget = () => {
+    forgetText()
+    forgetUrl()
+  }
+  const copy = () => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true)
+      void opened({ replyId: reply._id })
+    })
+  }
+  const skipFor = (why: SkipWhy | undefined) => {
+    setAskingWhy(false)
+    const message = props.answersComment ? `Let ${props.author}'s comment go.` : `Skipped ${props.author}'s post.`
+    props.actions.later(message, () => skip({ replyId: reply._id, why }).then(forget))
+  }
+  const posted = () => {
+    setState({ status: 'saving' })
+    markPosted({ replyId: reply._id, text, url }).then(
+      () => {
+        forget()
+        props.actions.done(`Marked your reply to ${props.author} posted.`, true)
+      },
+      (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) })
+    )
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
+          <label htmlFor={id} className="font-medium">
+            {props.answersComment ? 'Your answer' : 'Your reply'}, as {handleOf(props.account)}
+            {reply.operatorAsked && <span className="font-normal text-ash"> · you asked for this one</span>}
+          </label>
+          {counted ? (
+            <CharacterCounter id={`${id}-counter`} length={length} limit={limit} />
+          ) : (
+            <span id={`${id}-hint`} className="text-xs text-ash">
+              Rewrite it in your words if you like
+            </span>
+          )}
+        </div>
+        <Textarea
+          id={id}
+          value={text}
+          rows={8}
+          aria-describedby={`${counted ? `${id}-counter` : `${id}-hint`} ${id}-problems`}
+          aria-invalid={problems.length > 0}
+          className="min-h-40 bg-paper text-sm leading-[1.55] [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
+          onChange={(event) => {
+            setText(event.target.value)
+            setCopied(false)
+            if (state.status === 'error') setState({ status: 'idle' })
+          }}
+        />
+        <ul id={`${id}-problems`} aria-live="polite" className="space-y-0.5 text-xs text-signal-red-deep empty:hidden">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      </div>
+      {reply.asksForLink && post.kind === 'by_hand' && (
+        <p className="text-xs text-ash">Posted it already? Paste its link and say so, so the comments under it come back.</p>
+      )}
+      {post.kind === 'by_hand' && (
+        <PostedLinkField
+          place={props.account}
+          label={`Link to your reply to ${props.author}`}
+          value={url}
+          onChange={setUrl}
+          placeholder="Link to your reply, once posted (optional)"
+          className="max-w-md"
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {post.kind === 'submit' ? (
+          <PostToReddit
+            replyId={reply._id}
+            text={text}
+            author={props.author}
+            disabled={problems.length > 0}
+            state={post.state ?? undefined}
+            onPosted={() => {
+              forget()
+              props.actions.done(`Sent your reply to ${props.author}: the extension posts it as you approved it.`, true)
+            }}
+          />
+        ) : (
+          <Button variant="primary" busy={state.status === 'saving'} disabled={problems.length > 0 || linkInvalid} onClick={posted}>
+            I posted it
+            <span className="sr-only">: your reply to {props.author}</span>
+          </Button>
+        )}
+        <Button onClick={copy}>
+          {copied ? 'Copied' : 'Copy'}
+          <span className="sr-only"> your reply to {props.author}</span>
+        </Button>
+        <Button
+          variant="ghost"
+          aria-expanded={props.answersComment ? undefined : askingWhy}
+          onClick={() => (props.answersComment ? skipFor(undefined) : setAskingWhy((asking) => !asking))}
+        >
+          {props.answersComment ? 'Let it go' : 'Skip…'}
+          <span className="sr-only">
+            {' '}
+            {props.author}'s {props.answersComment ? 'comment' : 'post'}
+          </span>
+        </Button>
+        <span className="text-xs text-ash">
+          {post.kind === 'submit'
+            ? `Posts exactly this text from ${handleOf(props.account)}.`
+            : `Post it yourself on ${placeLabel(props.account)}, then say so here.`}
+        </span>
+      </div>
+      {askingWhy && <SkipWhyPicker question={`Why skip ${props.author}'s post?`} onPick={skipFor} onCancel={() => setAskingWhy(false)} />}
+      {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+    </div>
+  )
+}
