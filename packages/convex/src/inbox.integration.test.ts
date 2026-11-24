@@ -281,7 +281,11 @@ describe('the inbox blockers', () => {
     vi.stubEnv('PROVIDERS_MODE', 'real')
     try {
       const t = setup()
-      const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+      const account = await t.run(async (ctx) => {
+        const account = await insertAccount(ctx, { platform: 'reddit' })
+        await ctx.db.patch(account._id, { listensIn: ['n8n'] })
+        return account
+      })
       const kinds = async (now: number) => (await t.query(api.private.inbox.view, { now })).blockers.map((row) => row.title)
       expect(await kinds(Date.now())).toEqual(['The Chrome extension is not connected'])
 
@@ -295,5 +299,42 @@ describe('the inbox blockers', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it('says a Reddit account listens in no subreddit, until the operator saves one', async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    try {
+      const t = setup()
+      const reddit = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+      await t.run((ctx) => insertAccount(ctx, { handle: 'ada_forum' }))
+      await t.run((ctx) => ctx.db.insert('extension', { tokenHash: 'h', createdAt: Date.now(), lastClaimAt: Date.now() }))
+      const blockers = async () => (await t.query(api.private.inbox.view, { now: Date.now() })).blockers
+      expect(await blockers()).toEqual([
+        {
+          kind: 'subreddits',
+          title: 'u/ada_automates listens in no subreddit yet',
+          text: 'Add the subreddits it listens in on its page: Stepradar reads only those, through the extension.',
+          accountId: reddit._id,
+        },
+      ])
+
+      await t.mutation(api.private.accounts.setListensIn, { accountId: reddit._id, communities: ['r/n8n'] })
+      expect(await blockers()).toEqual([])
+
+      // Paused, or with replies off, it listens nowhere anyway.
+      await t.mutation(api.private.accounts.setListensIn, { accountId: reddit._id, communities: [] })
+      await t.run((ctx) => ctx.db.patch(reddit._id, { paused: true }))
+      expect(await blockers()).toEqual([])
+      await t.run((ctx) => ctx.db.patch(reddit._id, { paused: false, repliesPerDay: 0 }))
+      expect(await blockers()).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('asks for no subreddit in mock mode, where the mock reader stands in for the extension', async () => {
+    const t = setup()
+    await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+    expect((await t.query(api.private.inbox.view, { now: Date.now() })).blockers).toEqual([])
   })
 })

@@ -51,6 +51,12 @@ function BlockerAction(props: { blocker: Blocker }) {
           Open Settings
         </LinkButton>
       )
+    case 'subreddits':
+      return (
+        <LinkButton to="/accounts/$accountId" params={{ accountId: blocker.accountId }} size="sm">
+          Open its page
+        </LinkButton>
+      )
     case 'job':
       return <RetryJob jobId={blocker.jobId} />
   }

@@ -1,9 +1,11 @@
 import {
+  EXTENSION_SEEN_MS,
   JOB_KIND_LABELS,
   JOB_KIND_LIST,
   LISTEN_COMMAND,
   REPLY_FRESH_MS,
   accountInWords,
+  extensionSeen,
   handleOf,
   placeOf,
   profileLink,
@@ -33,9 +35,6 @@ import { providersMode } from '../lib/env'
 
 type Reader = { db: QueryCtx['db'] }
 
-/** How long the extension may go without asking for work before the inbox says so: it asks every minute while Chrome runs. */
-export const EXTENSION_SEEN_MS = 15 * 60_000
-
 /** How many of an account's newest jobs of one kind are read for the last one that finished. */
 const JOBS_READ = 10
 
@@ -43,6 +42,7 @@ const JOBS_READ = 10
 export type Blocker =
   | { kind: 'session'; title: string; text: string; command: string }
   | { kind: 'extension'; title: string; text: string }
+  | { kind: 'subreddits'; title: string; text: string; accountId: Id<'accounts'> }
   | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
 
 /** Where a waiting comment's answer stands: drafted, being drafted, or not coming, since the account's replies are off or it is paused. */
@@ -74,10 +74,12 @@ export async function inboxView(ctx: Reader, now: number) {
   const extension = await extensionStatus(ctx)
   // The accounts whose Reddit reads wait on the extension: the ones it reads for and that are not paused.
   const onExtension = accounts.filter((account) => !account.paused && readsThroughExtension(account))
+  const failed = await failedJobs(ctx, accounts)
   const blockers = [
-    ...sessionBlocker(session, await failedJobs(ctx, accounts)),
+    ...sessionBlocker(session, failed),
     ...extensionBlocker(extension.lastClaimAt, extension.tokenMadeAt, onExtension, now),
-    ...(await jobBlockers(ctx, accounts)),
+    ...subredditBlockers(onExtension),
+    ...jobBlockers(failed),
   ]
   return {
     blockers,
@@ -243,7 +245,7 @@ function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null
       },
     ]
   }
-  if (now - lastClaimAt <= EXTENSION_SEEN_MS) return []
+  if (extensionSeen(lastClaimAt, now)) return []
   return [
     {
       kind: 'extension',
@@ -253,9 +255,25 @@ function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null
   ]
 }
 
+/**
+ * A Reddit account that answers people and listens in no subreddit: its
+ * sweep has nothing to ask the extension (core/listening.ts `startSweep`).
+ * Closes once the operator saves a subreddit on its page.
+ */
+function subredditBlockers(onExtension: Doc<'accounts'>[]): Blocker[] {
+  return onExtension
+    .filter((account) => listens(account) && (account.listensIn ?? []).length === 0)
+    .map((account) => ({
+      kind: 'subreddits',
+      title: `${handleOf(account)} listens in no subreddit yet`,
+      text: 'Add the subreddits it listens in on its page: Stepradar reads only those, through the extension.',
+      accountId: account._id,
+    }))
+}
+
 /** A job that failed with a refusal, whose words say what to do; a failure for want of a session is the session's blocker. */
-async function jobBlockers(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<Blocker[]> {
-  return (await failedJobs(ctx, accounts))
+function jobBlockers(failed: { job: Doc<'jobs'>; account: Doc<'accounts'> }[]): Blocker[] {
+  return failed
     .filter(({ job }) => job.refused === true && !failedForNoSession(job.error ?? ''))
     .map(({ job, account }) => ({
       kind: 'job',
