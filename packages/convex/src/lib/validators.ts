@@ -265,3 +265,20 @@ export const draftAskStatusValidator = v.union(
   v.object({ kind: v.literal('asking'), at: v.number() }),
   v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
 )
+
+/**
+ * Claude's answer to a turn of a draft chat: waiting for the session, given
+ * (what it says, its questions back, and a revised draft with what in it
+ * breaks a rule), or failed with why.
+ */
+export const draftChatAnswerValidator = v.union(
+  v.object({ kind: v.literal('waiting') }),
+  v.object({
+    kind: v.literal('answered'),
+    at: v.number(),
+    message: v.string(),
+    questions: v.array(v.string()),
+    draft: v.optional(v.object({ text: v.string(), problems: v.array(v.string()) })),
+  }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+)

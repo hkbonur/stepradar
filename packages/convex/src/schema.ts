@@ -5,6 +5,7 @@ import {
   discussionPostValidator,
   draftBriefValidator,
   draftAskStatusValidator,
+  draftChatAnswerValidator,
   agentRoleValidator,
   heardFitValidator,
   stuckWithValidator,
@@ -257,6 +258,21 @@ export default defineSchema({
   })
     .index('by_community_external', ['communityId', 'externalId'])
     .index('by_community_read', ['communityId', 'readAt']),
+
+  // A turn of a draft chat (CONTEXT.md, "Draft chat", ADR 0012): the operator's message about a reply draft that waits,
+  // and Claude's answer, which may ask questions back or propose a revised draft the operator may use. Ordered by when
+  // the operator asked; one waits at a time per draft (core/draftChat.ts).
+  draftChatTurns: defineTable({
+    accountId: v.id('accounts'),
+    replyId: v.id('replies'),
+    message: v.string(),
+    // The draft as the operator's editor held it when they sent the message: Claude reads this one.
+    draft: v.string(),
+    askedAt: v.number(),
+    answer: draftChatAnswerValidator,
+  })
+    .index('by_reply', ['replyId', 'askedAt'])
+    .index('by_account', ['accountId']),
 
   // A subreddit or a forum's category where an account takes part: met by the listener, with its rules
   // as last read.

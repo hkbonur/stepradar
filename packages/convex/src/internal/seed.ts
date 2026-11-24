@@ -354,6 +354,7 @@ const TABLES = {
   modelRequests: true,
   session: true,
   listenCounts: true,
+  draftChatTurns: true,
   competitorCommunities: true,
   competitorQuestions: true,
 } satisfies Record<TableNames, true>
