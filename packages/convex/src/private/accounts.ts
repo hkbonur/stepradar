@@ -36,9 +36,11 @@ export const list = query({
  * listens, each community with its rules as read (`listensWhere`).
  */
 export const get = query({
-  args: { accountId: v.id('accounts') },
+  // The id as the studio's address carries it: one that names no account (mistyped, or deleted since) reads as none.
+  args: { accountId: v.string() },
   handler: async (ctx, args) => {
-    const account = await ctx.db.get(args.accountId)
+    const accountId = ctx.db.normalizeId('accounts', args.accountId)
+    const account = accountId && (await ctx.db.get(accountId))
     if (!account) return null
     const working = (await workingAccountIds(ctx)).has(account._id)
     return { account, working, communities: listensWhere(account, await communitiesOf(ctx, account._id)) }

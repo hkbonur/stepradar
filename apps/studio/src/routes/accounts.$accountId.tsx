@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
+import type { Doc } from '@stepradar/convex/_generated/dataModel'
 import { accountInWords, communityLabel, handleOf, placeLabel, placeOf, plural, type Platform } from '@stepradar/shared'
 import { ArrowSquareOutIcon, DotsThreeIcon } from '@phosphor-icons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -28,8 +28,7 @@ export const Route = createFileRoute('/accounts/$accountId')({ component: Accoun
  */
 function AccountPage() {
   const params = Route.useParams()
-  const accountId = params.accountId as Id<'accounts'>
-  const data = useQuery(api.private.accounts.get, { accountId })
+  const data = useQuery(api.private.accounts.get, { accountId: params.accountId })
   if (data === undefined) return <Skeleton className="h-96 max-w-[52rem] rounded-xl" />
   if (data === null) return <p className="text-ash">This account does not exist.</p>
   return (
@@ -38,7 +37,7 @@ function AccountPage() {
       <div className="space-y-6">
         <ProfileCard account={data.account} />
         <WhereItListens account={data.account} communities={data.communities} />
-        <MemoryCard accountId={accountId} />
+        <MemoryCard accountId={data.account._id} />
         <PostedCard account={data.account} />
         <ReadNotKept account={data.account} />
       </div>

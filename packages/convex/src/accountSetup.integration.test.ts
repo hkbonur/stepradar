@@ -45,7 +45,7 @@ async function proposeAndCreate(t: Test, identity: AccountIdentity) {
 }
 
 describe('first-run setup', () => {
-  it('has no workspace until the operator names the product, then keeps it with the studio origin for links', async () => {
+  it('has no workspace until the operator names the product, then keeps it with the timezone of the operator’s computer', async () => {
     const t = setup()
     expect(await t.query(api.private.workspace.get, {})).toBeNull()
     expect(await t.query(api.private.setup.progress, { now: Date.now() })).toMatchObject({ product: false, account: null })
@@ -291,5 +291,10 @@ describe('account setup', () => {
       'Say who the account is and how it speaks: its tone.'
     )
     expect(await roster(t)).toEqual([])
+  })
+
+  it('reads an address that names no account as none, rather than failing', async () => {
+    const t = await withProduct()
+    expect(await t.query(api.private.accounts.get, { accountId: 'not-an-account' })).toBeNull()
   })
 })
