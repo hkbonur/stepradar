@@ -47,13 +47,13 @@ export interface SwitcherMessageBrief {
 
 /**
  * What the writer asks of a language model for a reply: the thread it
- * answers on the account's platform, in the platform's shape, inside the
- * bible, the tone, the community's rules and the operator's rules and
+ * answers on the account's platform, as a full reply the operator rewrites,
+ * inside the bible, the tone, the community's rules and the operator's rules and
  * facts, whose rules may tell it to pass on the thread.
  */
 export interface ReplyBrief {
   account: AccountBrief
-  /** Where the reply goes: the draft's shape and length are the platform's (shared `PLATFORM_DRAFT_SHAPES`, `REPLY_LIMITS`). */
+  /** Where the reply goes: its length is the platform's (shared `REPLY_LIMITS`). */
   platform: Platform
   origin: ReplyOrigin
   thread: ReplyThread
@@ -99,7 +99,7 @@ export interface ReplyJudgeBrief {
   account: AccountBrief
   thread: ReplyThread
   discussion: DiscussionPost[] | null
-  /** The draft as written: a reply, or talking points where the operator writes the comment. */
+  /** The draft as written. */
   draft: string
 }
 

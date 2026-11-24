@@ -7,7 +7,7 @@ import { setup } from '../test/setup'
 describe('the rules and facts page', () => {
   it('adds a rule, refuses the same words again and an empty one, and forgets it into Earlier', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
 
     const memoryId = await t.mutation(api.private.memory.add, { accountId: account._id, kind: 'rule', text: 'never say "guys"' })
     await expect(t.mutation(api.private.memory.add, { accountId: account._id, kind: 'fact', text: 'Never say "guys".' })).rejects.toThrow(

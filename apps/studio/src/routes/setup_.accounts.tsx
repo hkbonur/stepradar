@@ -199,7 +199,7 @@ function AccountStep(props: {
     bio: '',
     bible: '',
     affiliationLine: '',
-    platform: 'x',
+    platform: 'reddit',
     repliesPerDay: REPLIES_PER_DAY_DEFAULT,
     sponsorDial: 0.3,
     forumAddress: '',

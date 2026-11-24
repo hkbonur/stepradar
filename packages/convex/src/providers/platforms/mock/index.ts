@@ -1,10 +1,8 @@
 import type { PlatformPlace } from '@stepradar/shared'
 import { mockActivity } from './activity'
 import { mockComments } from './items'
-import { mockMentions, mockXSearch } from './listen'
 import { mockSearch } from './search'
 import type { ActivityQuery, PlatformReader } from '../types'
-import { HN_GUIDELINES } from '../guidelines'
 
 /** A mock subreddit's rules: kind words, and no self-promotion outside the weekly thread. */
 async function mockRedditRules(community: string): Promise<string> {
@@ -24,47 +22,20 @@ const activity = async (query: ActivityQuery) => mockActivity(query).filter((pos
 
 /**
  * Each platform's mock reader, deterministic from its inputs. A mock reads
- * what its platform's real reader reads: Hacker News searches and reads the
- * account's posts and their comments; Reddit searches its subreddits and
- * reads their rules, as the extension does in real mode; X searches, hears its mentions and reads its items as its API
- * reader will once its tier is chosen; a Discourse forum searches, and reads
- * the account and its comments; LinkedIn, which has no read API, and a forum
- * on other software read nothing, so their steps are manual in mock mode
- * too.
+ * what its platform's real reader reads: Reddit searches its subreddits and
+ * reads their rules, as the extension does in real mode; a Discourse forum
+ * searches, and reads the account and its comments; a forum on other
+ * software reads nothing, so its steps are manual in mock mode too.
  */
 export function mockReader(place: PlatformPlace): PlatformReader {
-  switch (place.platform) {
-    case 'reddit':
-      return { platform: place.platform, name: 'mock', search: mockSearch('reddit'), rules: mockRedditRules }
-    case 'hackernews':
-      return {
-        platform: place.platform,
-        name: 'mock',
-        search: mockSearch('hackernews'),
-        activity,
-        comments: mockComments(place),
-        rules: async () => HN_GUIDELINES,
-      }
-    case 'x':
-      return {
-        platform: place.platform,
-        name: 'mock',
-        search: mockXSearch,
-        mentions: mockMentions,
-        activity,
-        comments: mockComments(place),
-      }
-    case 'linkedin':
-      return { platform: place.platform, name: 'mock' }
-    case 'forum':
-      if (place.forum.software === 'other') return { platform: place.platform, name: 'mock' }
-      return {
-        platform: place.platform,
-        name: 'mock',
-        search: mockSearch('forum'),
-        activity,
-        comments: mockComments(place),
-        rules: mockForumRules,
-      }
+  if (place.platform === 'reddit') return { platform: place.platform, name: 'mock', search: mockSearch('reddit'), rules: mockRedditRules }
+  if (place.forum.software === 'other') return { platform: place.platform, name: 'mock' }
+  return {
+    platform: place.platform,
+    name: 'mock',
+    search: mockSearch('forum'),
+    activity,
+    comments: mockComments(place.forum),
+    rules: mockForumRules,
   }
 }

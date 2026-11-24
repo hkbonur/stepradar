@@ -4,11 +4,11 @@ import { internalMutation, type MutationCtx } from '../_generated/server'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
-import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE } from './seedData'
+import { SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
 
 /**
- * The demo workspace: two X accounts and Ada's account on the n8n Community
- * forum, with the two categories she takes part in. Ada's replies wait by
+ * The demo workspace: two Reddit accounts and Ada's account on the n8n
+ * Community forum, with the two categories she takes part in. Ada's replies wait by
  * where they stand (drafts for the operator, posted, passed on), a comment under one
  * she posted waits with its drafted answer, and her rules and facts are on
  * her page. On the forum, someone stuck with a competitor waits to be
@@ -69,11 +69,12 @@ export const run = internalMutation({
       bible:
         'Ada speaks in short sentences and says the point first. She never says "game changer" or "insane". She admits when a tool is the wrong choice. She calls readers "you", never "guys".',
       affiliationLine: "I'm building Formstep, so take this with salt.",
-      platform: 'x',
+      platform: 'reddit',
       sponsorDial: 0.4,
       repliesPerDay: REPLIES_PER_DAY_DEFAULT,
       paused: false,
       timezone: TIMEZONE,
+      listensIn: ['n8n', 'automation'],
       createdAt: now - 40 * DAY_MS,
     })
     const ada = await requireAccount(ctx, adaId)
@@ -88,11 +89,12 @@ export const run = internalMutation({
       bible:
         'Max says what the agent did, then what broke, and what he would do differently. He never promises an agent "just works". He says "the agent" not "the AI".',
       affiliationLine: 'I work on Formstep, so weigh this accordingly.',
-      platform: 'x',
+      platform: 'reddit',
       sponsorDial: 0.3,
       repliesPerDay: 3,
       paused: false,
       timezone: TIMEZONE,
+      listensIn: ['ClaudeAI'],
       createdAt: now - 10 * DAY_MS,
     })
 
@@ -105,18 +107,18 @@ export const run = internalMutation({
     // passed on, one her rule covers.
     for (const reply of SEEDED_REPLIES) {
       const heardAt = now - reply.hoursAgo * HOUR_MS
+      const where = seededThread(reply)
       await ctx.db.insert('replies', {
         accountId: adaId,
         origin: reply.origin,
-        inReplyTo: `seed-x-post-${reply.key}`,
+        inReplyTo: where.inReplyTo,
         thread: {
-          url: `https://x.com/${reply.author.handle}/status/${xId('185', reply.key)}`,
-          title: null,
+          ...where.thread,
           text: reply.post,
           postedAt: heardAt - HOUR_MS,
-          author: { handle: reply.author.handle, name: reply.author.name },
-          reach: reply.author.followers,
-          community: null,
+          author: reply.author,
+          reach: reply.score,
+          community: reply.subreddit,
         },
         fit: seededFit(reply.hoursAgo, reply.about ? `asks about ${reply.about}` : 'spoken to the account'),
         status: reply.status,
@@ -131,8 +133,8 @@ export const run = internalMutation({
               posted: {
                 kind: 'linked' as const,
                 at: heardAt + HOUR_MS,
-                url: `https://x.com/ada_automates/status/${xId('186', reply.key)}`,
-                externalId: xId('186', reply.key),
+                url: commentUrl(reply.subreddit, postId(reply.key), adaCommentId(reply.key)),
+                externalId: `t1_${adaCommentId(reply.key)}`,
               },
             }
           : {}),
@@ -146,15 +148,15 @@ export const run = internalMutation({
     await ctx.db.insert('replies', {
       accountId: maxId,
       origin: 'search',
-      inReplyTo: 'seed-x-post-max-1',
+      inReplyTo: `t3_${postId('max1')}`,
       thread: {
-        url: `https://x.com/devon_ships/status/${xId('187', '1')}`,
-        title: null,
-        text: "Which tool do you use to collect a customer's answers from inside an agent run? Email threads are killing me.",
+        url: `https://www.reddit.com/r/ClaudeAI/comments/${postId('max1')}/`,
+        title: "Which tool do you use to collect a customer's answers from inside an agent run?",
+        text: 'Email threads are killing me.',
         postedAt: heardAt - HOUR_MS,
-        author: { handle: 'devon_ships', name: 'Devon Hale' },
-        reach: 2_300,
-        community: null,
+        author: { handle: 'devon_ships', name: 'devon_ships' },
+        reach: 48,
+        community: 'ClaudeAI',
       },
       fit: { ...seededFit(1, 'asks for a tool to collect answers in an agent run'), intent: 'recommendation' },
       status: 'heard',
@@ -212,9 +214,40 @@ async function requireAccount(ctx: MutationCtx, accountId: Id<'accounts'>): Prom
   return account
 }
 
-/** A fake X status id: a fixed prefix and the seed's key, digits only, as X's are. */
-function xId(prefix: string, key: string): string {
-  return `${prefix}${key.padStart(16, '0')}`
+/** A fake Reddit post id: base 36, as Reddit's are, from the seed's key. */
+function postId(key: string): string {
+  return `1gs${key.padStart(4, '0')}`
+}
+
+/** The id of the comment Ada posted as her reply in the seeded thread `key`. */
+function adaCommentId(key: string): string {
+  return `m4a${key.padStart(4, '0')}`
+}
+
+/** The id of someone's comment in the seeded thread `key`. */
+function theirCommentId(key: string): string {
+  return `m4b${key.padStart(4, '0')}`
+}
+
+function commentUrl(subreddit: string, post: string, comment: string): string {
+  return `https://www.reddit.com/r/${subreddit}/comments/${post}/comment/${comment}/`
+}
+
+/**
+ * Where a seeded reply answers on Reddit: a found post by its fullname, or a
+ * comment under one of Ada's own replies.
+ */
+function seededThread(reply: SeededReply): { inReplyTo: string; thread: { url: string; title: string | null } } {
+  if (reply.origin === 'comment') {
+    return {
+      inReplyTo: `t1_${theirCommentId(reply.key)}`,
+      thread: { url: commentUrl(reply.subreddit, postId(reply.key), theirCommentId(reply.key)), title: null },
+    }
+  }
+  return {
+    inReplyTo: `t3_${postId(reply.key)}`,
+    thread: { url: `https://www.reddit.com/r/${reply.subreddit}/comments/${postId(reply.key)}/`, title: reply.title },
+  }
 }
 
 /**
@@ -223,14 +256,16 @@ function xId(prefix: string, key: string): string {
  */
 async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number): Promise<void> {
   const postedAt = now - 2 * HOUR_MS
-  const externalId = xId('188', '1')
+  const externalId = `t1_${theirCommentId('5')}`
+  const url = commentUrl('n8n', postId('5'), theirCommentId('5'))
   await ctx.db.insert('comments', {
     accountId: ada._id,
     externalId,
-    inReplyTo: xId('186', '5'),
-    author: { handle: 'tomtries', name: 'Tom Ek' },
+    inReplyTo: `t1_${adaCommentId('5')}`,
+    author: { handle: 'tomtries', name: 'tomtries' },
     text: 'If I only have one weekend, workflow first or agents first?',
-    url: `https://x.com/tomtries/status/${externalId}`,
+    url,
+    community: 'n8n',
     postedAt,
     status: 'new',
     heardAt: now - HOUR_MS,
@@ -241,13 +276,13 @@ async function seedComment(ctx: MutationCtx, ada: Doc<'accounts'>, now: number):
     origin: 'comment',
     inReplyTo: externalId,
     thread: {
-      url: `https://x.com/tomtries/status/${externalId}`,
+      url,
       title: null,
       text: 'If I only have one weekend, workflow first or agents first?',
       postedAt,
-      author: { handle: 'tomtries', name: 'Tom Ek' },
+      author: { handle: 'tomtries', name: 'tomtries' },
       reach: null,
-      community: null,
+      community: 'n8n',
     },
     fit: seededFit(2, 'asks the account a follow-up'),
     status: 'draft',

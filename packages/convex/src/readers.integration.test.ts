@@ -6,6 +6,9 @@ import { mockClassifier } from './providers/classifier/mock'
 import { N8N_FORUM, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
+/** A forum on software Stepradar cannot read. */
+const ZAPIER_FORUM = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
@@ -15,47 +18,36 @@ afterEach(() => {
 describe('platform readers', () => {
   it('leaves a step its reader cannot do to the operator, and names the step', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'ada-lovelace' }))
+    const account = await t.run((ctx) => insertAccount(ctx, { forum: ZAPIER_FORUM, handle: 'ada' }))
 
-    // LinkedIn's reader reads nothing, so the schedule queues no listening and no comment poll for it.
+    // A forum on other software reads nothing, so the schedule queues no listening and no comment poll for it.
     await t.mutation(internal.internal.schedule.listen, {})
     await t.mutation(internal.internal.schedule.pollComments, {})
     expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([])
     await expect(t.mutation(api.private.replies.listenNow, { accountId: account._id })).rejects.toThrow(
-      cannotRead({ platform: 'linkedin' }, 'search')
+      cannotRead({ platform: 'forum', forum: ZAPIER_FORUM }, 'search')
     )
   })
 
-  it('reads on Hacker News and Discourse forums in real mode, Reddit only through the extension, and nothing on X or LinkedIn', () => {
-    expect(capabilitiesOf(realReader({ platform: 'hackernews' }))).toEqual(['search', 'activity', 'comments', 'rules'])
+  it('reads Discourse forums in real mode, and Reddit only through the extension', () => {
     // The extension reads a subreddit's posts and its rules through requests (core/requests.ts); the backend reads none of Reddit.
     expect(capabilitiesOf(realReader({ platform: 'reddit' }))).toEqual([])
-    expect(capabilitiesOf(realReader({ platform: 'x' }))).toEqual([])
-    expect(capabilitiesOf(realReader({ platform: 'linkedin' }))).toEqual([])
-    // A Discourse forum is read as any visitor reads it, mentions aside; a forum on other software reads nothing.
+    // A Discourse forum is read as any visitor reads it; a forum on other software reads nothing.
     expect(capabilitiesOf(realReader({ platform: 'forum', forum: N8N_FORUM }))).toEqual(['search', 'activity', 'comments', 'rules'])
-    const zapier = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
-    expect(capabilitiesOf(realReader({ platform: 'forum', forum: zapier }))).toEqual([])
+    expect(capabilitiesOf(realReader({ platform: 'forum', forum: ZAPIER_FORUM }))).toEqual([])
   })
 
-  it('listens on Hacker News through its search, and keeps where each thread was said', async () => {
+  it('reads the rules of each community it meets once a week', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora' }))
+    const account = await t.run((ctx) => insertAccount(ctx, { handle: 'nora' }))
     await t.mutation(api.private.replies.listenNow, { accountId: account._id })
     await t.finishAllScheduledFunctions(() => {})
-    const replies = await t.run((ctx) => ctx.db.query('replies').collect())
-    expect(replies.length).toBeGreaterThan(0)
-    for (const reply of replies) expect(reply).toMatchObject({ origin: 'search', thread: { community: 'Hacker News' } })
-    // Hacker News gets talking points for the operator to write from, not a comment.
-    expect(replies.filter((reply) => reply.status === 'draft').every((reply) => reply.text.startsWith('- '))).toBe(true)
-
-    // It met Hacker News, read its guidelines and found they discourage promotion; within the week they are not read again.
     const communities = await t.run((ctx) => ctx.db.query('communities').collect())
-    expect(communities).toMatchObject([{ name: 'Hacker News', selfPromotion: 'forbidden' }])
-    const readAt = communities[0]?.rulesReadAt
+    expect(communities.length).toBeGreaterThan(0)
+    const readAt = communities.map((community) => community.rulesReadAt)
     await t.mutation(api.private.replies.listenNow, { accountId: account._id })
     await t.finishAllScheduledFunctions(() => {})
-    expect((await t.run((ctx) => ctx.db.query('communities').collect())).map((community) => community.rulesReadAt)).toEqual([readAt])
+    expect((await t.run((ctx) => ctx.db.query('communities').collect())).map((community) => community.rulesReadAt)).toEqual(readAt)
   })
 
   it('reads a community once whatever the case of its name', async () => {
@@ -86,10 +78,12 @@ describe('platform readers', () => {
 
   it('answers nothing in a community whose rules it cannot read, and says so', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora' }))
+    const account = await t.run((ctx) => insertAccount(ctx, { handle: 'nora' }))
     vi.spyOn(mockClassifier, 'communityRules').mockRejectedValue(new Error('the model is down'))
     const outcome = await t.action(internal.internal.replies.listen, { accountId: account._id })
-    expect(outcome).toMatchObject({ rulesUnread: [{ name: 'Hacker News', error: 'the model is down' }] })
+    if (!('rulesUnread' in outcome)) throw new Error('the account did not listen')
+    expect(outcome.rulesUnread.length).toBeGreaterThan(0)
+    expect(outcome.rulesUnread.every((community) => community.error === 'the model is down')).toBe(true)
     expect(await t.run((ctx) => ctx.db.query('replies').collect())).toEqual([])
   })
 })

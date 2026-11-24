@@ -1,4 +1,4 @@
-import { DRAFT_STALE_MS, asksAboutSponsor } from '@stepradar/shared'
+import { DRAFT_STALE_MS, asksAboutSponsor, namesSponsor } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
@@ -7,12 +7,16 @@ import { instantAt } from './core/dates'
 import { mockClassifier } from './providers/classifier/mock'
 import { MOCK_WEAK_REPLY, MOCK_WEAK_THREADS, mockLlm } from './providers/llm/mock'
 import { HEARD_FIT, TIMEZONE, insertAccount, insertPostedReply } from '../test/fixtures'
+import { LISTENER_WINDOW_MS as WINDOW_MS } from '../test/listener'
 import { setup } from '../test/setup'
 
-type Test = ReturnType<typeof setup>
+// The listener hears a fresh set every three hours, naming the sponsor in even windows and politics in odd ones (test/listener.ts).
+vi.mock('./providers/platforms/mock/search', async () => {
+  const { testListener } = await import('../test/listener')
+  return { mockSearch: () => testListener }
+})
 
-/** The mock listener hears a fresh set every three hours, naming the sponsor in even windows and politics in odd ones. */
-const WINDOW_MS = 3 * 3_600_000
+type Test = ReturnType<typeof setup>
 const MORNING = instantAt('2026-10-14', 8, TIMEZONE)
 
 beforeEach(() => {
@@ -44,15 +48,19 @@ async function setBudget(t: Test, account: Doc<'accounts'>, repliesPerDay: numbe
 
 let posts = 0
 
-/** The operator posts the reply on X by hand, as drafted, and gives its link. */
+/** The operator posts the reply on Reddit by hand, as drafted, and gives its link. */
 async function operatorPosts(t: Test, reply: Doc<'replies'>): Promise<void> {
   posts += 1
-  // Spelled out: an X id is past what a JavaScript number holds exactly.
-  const url = `https://x.com/ada_automates/status/18500000000000${String(posts).padStart(5, '0')}`
+  const url = `${reply.thread.url}comment/c${posts}/`
   await t.mutation(api.private.replies.markPosted, { replyId: reply._id, text: reply.text, url })
 }
 
-/** A thread heard on X a moment ago, waiting for the writer. */
+/** A Reddit account, which the test listener hears for. */
+function onReddit(t: Test): Promise<Doc<'accounts'>> {
+  return t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+}
+
+/** A thread heard a moment ago on the account's platform, waiting for the writer. */
 async function insertHeard(
   ctx: MutationCtx,
   account: Doc<'accounts'>,
@@ -65,12 +73,13 @@ async function insertHeard(
     origin: 'search',
     inReplyTo: externalId,
     thread: {
-      url: `https://x.com/dana/status/${externalId}`,
+      url:
+        account.forum === undefined ? `https://www.reddit.com/r/test/comments/${externalId}/` : `${account.forum.origin}/t/${externalId}`,
       title: null,
       text,
       postedAt: Date.now() - 600_000,
-      author: { handle: 'dana', name: 'Dana' },
-      reach: 4_000,
+      author: { handle: 'dana', name: 'dana' },
+      reach: 40,
       community: null,
     },
     fit: { ...HEARD_FIT, score },
@@ -87,11 +96,11 @@ function sponsorWindow(): boolean {
   return Math.floor(Date.now() / WINDOW_MS) % 2 === 0
 }
 
-/** Engagement on X: listen, write within the budget, the judge reads, the operator posts by hand. */
-describe('engagement on X', () => {
+/** Engagement on Reddit: listen, write within the budget, the judge reads, the operator posts by hand. */
+describe('engagement on Reddit', () => {
   it('keeps what is worth answering, answers a post naming the sponsor, passes on what a rule covers, and drafts the rest for the operator', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 20)
     await t.mutation(api.private.memory.add, { accountId: account._id, kind: 'rule', text: 'never reply to politics' })
 
@@ -103,14 +112,14 @@ describe('engagement on X', () => {
     const page = await view(t, account)
     expect(page.beingWritten).toEqual([])
     const all = [...page.waiting, ...page.skipped]
-    // Per sweep, at most three found posts with reach; the old one is dropped. Mentions and comments come through the comment poll.
+    // Per sweep, at most three found posts; the old one is dropped. Comments come through the comment poll.
     const found = all.filter((reply) => reply.origin === 'search')
     expect(found).toHaveLength(all.length)
     expect(found.length).toBeLessThanOrEqual(6)
     expect(new Set(all.map((reply) => reply.inReplyTo)).size).toBe(all.length)
 
     expect(page.skipped.map((reply) => reply.skipReason)).toEqual(['My rule "Never reply to politics." covers this post.'])
-    // Stepradar never posts, so every draft waits for the operator; every draft is a reply that fits X.
+    // Stepradar never posts on its own, so every draft waits for the operator.
     expect(page.waiting.length).toBe(all.length - 1)
     // A stranger asking about the sponsor is the likeliest customer (ADR 0007): the answer says so, with the affiliation line.
     const asking = page.waiting.filter((reply) => asksAboutSponsor(reply.thread, 'Formstep'))
@@ -127,13 +136,19 @@ describe('engagement on X', () => {
 
   it('drops what the classifier reads as off topic, and keeps its read on every post it keeps', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 20)
     const classify = mockClassifier.classify.bind(mockClassifier)
+    const offTopic = new Set<string>()
     const spy = vi.spyOn(mockClassifier, 'classify').mockImplementation(async (brief) => {
       const fits = await classify(brief)
-      // The classifier reads the mention as small talk.
-      return fits.map((fit, index) => (brief.posts[index]?.origin === 'mention' ? { ...fit, relevant: false, reason: 'small talk' } : fit))
+      // The classifier reads every other post as small talk; one that asks about the sponsor is kept whatever it reads (ADR 0007).
+      return fits.map((fit, index) => {
+        const post = brief.posts[index]
+        if (post === undefined || index % 2 === 0 || namesSponsor(post.text, 'Formstep')) return fit
+        offTopic.add(post.text)
+        return { ...fit, relevant: false, reason: 'small talk' }
+      })
     })
     await listenNow(t, account)
     // The mock listener hears five posts a query, and a sweep asks two (what is new, the sponsor's name); the rules drop the ones
@@ -145,14 +160,15 @@ describe('engagement on X', () => {
 
     const page = await view(t, account)
     const all = [...page.waiting, ...page.skipped]
-    expect(all.filter((reply) => reply.origin === 'mention')).toEqual([])
+    expect(offTopic.size).toBeGreaterThan(0)
+    expect(all.filter((reply) => offTopic.has(reply.thread.text))).toEqual([])
     expect(all.length).toBeGreaterThan(0)
     for (const reply of all) expect(reply.fit).toMatchObject({ relevant: true, replyWorthy: true })
   })
 
   it("hears what the sponsor's profile adds, in a query of its own beside what is new", async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 20)
     // The mock's posts say a term inside a sentence, so in lower case.
     const NAMED = /typeform/i
@@ -176,7 +192,7 @@ describe('engagement on X', () => {
 
   it('drafts within the day’s budget, and records the operator’s posted reply by its link', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 2)
     await listenNow(t, account)
     vi.setSystemTime(Date.now() + WINDOW_MS)
@@ -190,7 +206,7 @@ describe('engagement on X', () => {
 
     await expect(
       t.mutation(api.private.replies.markPosted, { replyId: first._id, text: first.text, url: 'https://example.com/1' })
-    ).rejects.toThrow('That is no link to your item on X.')
+    ).rejects.toThrow('That is no link to your item on Reddit.')
     // The operator edited the draft before posting it: the record keeps the words that went out.
     await t.mutation(api.private.replies.markPosted, { replyId: first._id, text: '  Edited before posting.  ' })
     const after = await view(t, account)
@@ -212,7 +228,7 @@ describe('engagement on X', () => {
 
   it('spends the day’s budget on the thread that fits best, not on the one heard first', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 1)
     await t.run(async (ctx) => {
       await insertHeard(ctx, account, 'loose', 0.45)
@@ -224,7 +240,7 @@ describe('engagement on X', () => {
 
   it('sends a reply the judge finds weak back to the writer once, keeps what it adds, and passes on a thread twice weak', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 20)
     await t.run(async (ctx) => {
       await insertHeard(ctx, account, 'good')
@@ -244,7 +260,7 @@ describe('engagement on X', () => {
 
   it('passes on a draft and a heard post nobody touched within a day', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 1)
     await listenNow(t, account)
     const before = await view(t, account)
@@ -261,10 +277,9 @@ describe('engagement on X', () => {
   it('keeps a forum topic’s draft while the topic still takes answers', async () => {
     const t = setup()
     const account = await t.run(async (ctx) => {
-      const account = await insertAccount(ctx)
-      await ctx.db.patch(account._id, { platform: 'forum' })
-      await insertHeard(ctx, { ...account, platform: 'forum' }, 'topic-1')
-      return { ...account, platform: 'forum' as const }
+      const account = await insertAccount(ctx, { platform: 'forum' })
+      await insertHeard(ctx, account, '41')
+      return account
     })
     const store = () =>
       t.mutation(internal.internal.replies.storeHeardMutation, { accountId: account._id, mock: true, heard: [], dropped: [] })
@@ -277,7 +292,7 @@ describe('engagement on X', () => {
   it('says why the operator skipped a draft, and shows the classifier their customers and the threads they turned down', async () => {
     const t = setup()
     const account = await t.run(async (ctx) => {
-      const account = await insertAccount(ctx)
+      const account = await insertAccount(ctx, { platform: 'reddit' })
       await insertHeard(ctx, account, 'customer', HEARD_FIT.score, 'Which tool chases clients for missing files?')
       await insertHeard(ctx, account, 'how-to', HEARD_FIT.score, 'How do I loop over items in n8n?')
       await insertHeard(ctx, account, 'late', HEARD_FIT.score, 'Anyone know a form tool for agencies?')
@@ -305,7 +320,7 @@ describe('engagement on X', () => {
 
   it('answers a post naming the sponsor unasked, and keeps the reply the operator posted as final', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     if (!sponsorWindow()) vi.setSystemTime(Date.now() + WINDOW_MS)
     await listenNow(t, account)
     await t.finishAllScheduledFunctions(() => {})
@@ -321,7 +336,7 @@ describe('engagement on X', () => {
 
   it('writes a dropped thread the operator asks for first, whatever is left of the day’s budget', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 1)
     await listenNow(t, account)
     expect((await view(t, account)).waiting).toHaveLength(1)
@@ -329,14 +344,14 @@ describe('engagement on X', () => {
     const droppedId = await t.run((ctx) =>
       ctx.db.insert('droppedThreads', {
         accountId: account._id,
-        externalId: '1840000000000000001',
+        externalId: 't3_retries',
         origin: 'search',
         thread: {
-          url: 'https://x.com/dana/status/1840000000000000001',
+          url: 'https://www.reddit.com/r/test/comments/retries/',
           title: null,
           text: 'How do you stop retries running twice?',
           postedAt: Date.now() - 3_600_000,
-          author: { handle: 'dana', name: 'Dana' },
+          author: { handle: 'dana', name: 'dana' },
           reach: 40,
           community: null,
         },
@@ -352,12 +367,12 @@ describe('engagement on X', () => {
     const page = await view(t, account)
     // It waits first, ahead of the drafts the budget allowed.
     expect(page.waiting).toHaveLength(2)
-    expect(page.waiting[0]).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft', inReplyTo: '1840000000000000001' })
+    expect(page.waiting[0]).toMatchObject({ origin: 'search', operatorAsked: true, status: 'draft', inReplyTo: 't3_retries' })
   })
 
   it("tells the writer the name a thread was found by, a competitor's as one, and lets it name the sponsor only where the dial has room", async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 20)
     await t.run(async (ctx) => {
       const workspace = await ctx.db.get(account.workspaceId)
@@ -388,7 +403,7 @@ describe('engagement on X', () => {
 
   it('keeps the sponsor within the dial over the drafts of one sweep and the drafts that wait', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await onReddit(t)
     await setBudget(t, account, 20)
     // Four replies posted this week name nobody, at the fixture's 40% dial.
     for (let posted = 0; posted < 4; posted += 1) {

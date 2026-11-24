@@ -4,8 +4,8 @@ import type { Platform } from './platforms'
  * Forums (CONTEXT.md, "Forum"): a product's community forum, such as the n8n
  * Community, where a forum account is the operator's username. A forum that
  * runs on Discourse is read through its public JSON, with no key; any other
- * forum software runs by hand, like LinkedIn: the operator pastes a thread's
- * link and the link to what they posted.
+ * forum software runs by hand: nothing reads it, and the operator gives the
+ * link to what they posted.
  */
 
 /** What runs a forum, as the setup finds it: Discourse, which a reader reads, or other software, read by hand. */

@@ -12,7 +12,6 @@ import {
   replyProblems,
   wentOutAt,
   searchFreshMs,
-  listensInMetCommunities,
   placeOf,
   placeLabel,
   type DiscussionPost,
@@ -70,7 +69,7 @@ function heardOf(thread: FoundThread, profile: string[]): HeardThread {
   return { ...heard, origin: 'search', ...(names === undefined ? {} : { names }) }
 }
 
-/** The communities the account's Reddit or forum search keeps to (core/communities.ts `searchedCommunities`). */
+/** The communities the account's search keeps to (core/communities.ts `searchedCommunities`). */
 export const searchedCommunitiesOf = internalQuery({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<string[]> => searchedCommunities(await communitiesOf(ctx, args.accountId)),
@@ -99,7 +98,7 @@ async function sweepSearch(
  */
 export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: number; switchers: number }
 
-/** The listener's sweep: what is new where the account takes part and what is said in the words of the sponsor's profile, kept where it is worth answering. Mentions and comments come through the comment poll (internal/comments.ts). */
+/** The listener's sweep: what is new where the account takes part and what is said in the words of the sponsor's profile, kept where it is worth answering. Comments come through the comment poll (internal/comments.ts). */
 export const listen = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
@@ -109,12 +108,10 @@ export const listen = internalAction({
     const reader = platformReader(placeOf(account))
     const search = reader.search
     if (!search) throw refusal(cannotRead(placeOf(account), 'search'))
-    const own = listensInMetCommunities(account.platform)
-      ? await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId })
-      : []
+    const own = await ctx.runQuery(internal.internal.replies.searchedCommunitiesOf, { accountId })
     // The threads dropped before are not read again (core/dropped.ts): a reader that reads a found thread whole skips them first.
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId }))
-    // A found thread is fresh for less long than a mention, so the search looks only that far back: older ones would crowd out what can be answered.
+    // A found thread is fresh for less long than a comment, so the search looks only that far back: older ones would crowd out what can be answered.
     const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName, niche: account.niche, known }
     // What is new where the account takes part (a forum's new topics; a reader that searches by words asks nothing here),
     // then the sponsor's own name and what its profile adds: a thread that asks about the sponsor, names a competitor or

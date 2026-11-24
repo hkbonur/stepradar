@@ -8,7 +8,7 @@ import { matchReply, repliesWithStatus } from './replies'
 /**
  * The match (docs/plan.md, "Match rules"): which of the account's own items,
  * as its platform reader lists them, a reply came from. Drafts on Reddit and
- * Hacker News are meant to be rewritten, so a reply is found by what it
+ * forums are meant to be rewritten, so a reply is found by what it
  * answers and when it went out; how alike the texts are only breaks a tie.
  * An item a link already named goes to that reply, whatever it says.
  */

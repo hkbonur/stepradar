@@ -8,9 +8,9 @@ import { setup } from '../test/setup'
 
 const TIMEZONE = 'Europe/Oslo'
 
-/** The operator's own X account, as the setup names it. */
+/** The operator's own Reddit account, as the setup names it. */
 const NORA: AccountIdentity = {
-  platform: 'x',
+  platform: 'reddit',
   handle: 'nora_notion',
   name: 'Nora',
   niche: 'Notion for freelancers',
@@ -148,7 +148,7 @@ describe('account setup', () => {
         await ctx.db.insert('memories', { accountId, kind: 'fact', text: `Fact ${index}.`, status: 'active', createdAt: Date.now() })
       }
       const thread = {
-        url: 'https://x.com/dana/status/1',
+        url: 'https://www.reddit.com/r/n8n/comments/abc1/',
         title: null,
         text: 'hi',
         postedAt: null,
@@ -158,7 +158,7 @@ describe('account setup', () => {
       }
       await ctx.db.insert('droppedThreads', {
         accountId,
-        externalId: '1',
+        externalId: 't3_abc1',
         origin: 'search',
         thread,
         fit: HEARD_FIT,
@@ -194,26 +194,27 @@ describe('account setup', () => {
   it('adds an account on another platform, its handle there the same, and refuses a handle taken on its platform or that it does not allow', async () => {
     const t = await withProduct()
     await proposeAndCreate(t, NORA)
-    // On X a handle has no case, so Nora_Notion is the account the roster has.
+    // On Reddit a handle has no case, so Nora_Notion is the account the roster has.
     await expect(t.action(api.private.accountSetup.propose, { ...NORA, handle: 'Nora_Notion' })).rejects.toThrow(
-      'The X handle Nora_Notion is taken.'
+      'The Reddit handle Nora_Notion is taken.'
     )
-    const hackerNews: AccountIdentity = { ...NORA, platform: 'hackernews', handle: 'Nora_Notion' }
-    const proposal = await t.action(api.private.accountSetup.propose, hackerNews)
+    const forum = await t.action(api.private.accountSetup.checkForum, { address: 'https://community.n8n.io' })
+    const onN8n: AccountIdentity = { ...NORA, platform: 'forum', forum, handle: 'Nora_Notion' }
+    const proposal = await t.action(api.private.accountSetup.propose, onN8n)
     await expect(t.mutation(api.private.accountSetup.create, createArgs({ ...NORA, handle: 'NORA_NOTION' }, proposal))).rejects.toThrow(
-      'The X handle NORA_NOTION is taken.'
+      'The Reddit handle NORA_NOTION is taken.'
     )
-    await expect(t.action(api.private.accountSetup.propose, { ...NORA, handle: 'nora.notion' })).rejects.toThrow(
-      'X handles are 1 to 15 letters, digits or underscores.'
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, handle: 'no' })).rejects.toThrow(
+      'Reddit handles are 3 to 20 letters, digits, dashes or underscores.'
     )
 
-    // The same handle on Hacker News is another account, and Hacker News reads a username as it is spelled, so it keeps its case.
-    const accountId = await t.mutation(api.private.accountSetup.create, createArgs(hackerNews, proposal))
+    // The same handle on a forum is another account, and keeps its case.
+    const accountId = await t.mutation(api.private.accountSetup.create, createArgs(onN8n, proposal))
     const page = await t.query(api.private.accounts.get, { accountId })
-    expect(page?.account).toMatchObject({ handle: 'Nora_Notion', platform: 'hackernews' })
+    expect(page?.account).toMatchObject({ handle: 'Nora_Notion', platform: 'forum' })
     expect((await roster(t)).map((account) => [account.platform, account.handle])).toEqual([
-      ['x', 'nora_notion'],
-      ['hackernews', 'Nora_Notion'],
+      ['reddit', 'nora_notion'],
+      ['forum', 'Nora_Notion'],
     ])
   })
 
@@ -243,7 +244,7 @@ describe('account setup', () => {
     await expect(t.action(api.private.accountSetup.propose, { ...NORA, platform: 'forum' })).rejects.toThrow(
       'Give the forum’s address, and Stepradar finds the forum there.'
     )
-    await expect(t.action(api.private.accountSetup.propose, { ...NORA, forum })).rejects.toThrow('a x account has a forum')
+    await expect(t.action(api.private.accountSetup.propose, { ...NORA, forum })).rejects.toThrow('a Reddit account has a forum')
   })
 
   it('saves a new bio without asking for it on the checklist, and refuses a budget past its range', async () => {

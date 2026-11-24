@@ -28,7 +28,7 @@ describe('the subreddits a Reddit account listens in', () => {
 
   it('is a Reddit account’s only', async () => {
     const t = setup()
-    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'hackernews' }))
+    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'forum' }))
     await expect(t.mutation(api.private.accounts.setListensIn, { accountId: account._id, communities: ['n8n'] })).rejects.toThrow(/Reddit/)
   })
 })

@@ -17,7 +17,7 @@ afterEach(() => {
 
 const HOUR = 3_600_000
 
-/** A forum on software Stepradar cannot read: its steps are the operator's, like LinkedIn's. */
+/** A forum on software Stepradar cannot read: its steps are the operator's. */
 const ZAPIER_FORUM = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
 
 describe('a forum account', () => {

@@ -64,7 +64,7 @@ describe('the match', () => {
   })
 
   it('pairs no draft reply with a post of its own, nor with a comment posted before the draft was written', () => {
-    const own = item({ externalId: 't3_own', parentId: null, parts: ['Show HN: my weekend project'] })
+    const own = item({ externalId: 't3_own', parentId: null, parts: ['My weekend project'] })
     const early = item({ externalId: 't1_early', postedAt: NOW - 3 * HOUR })
     expect(matchItems([own, early], [reply('r1')], NONE)).toEqual([])
   })

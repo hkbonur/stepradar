@@ -24,20 +24,20 @@ const HOUR = 3_600_000
 function heard(overrides: Partial<HeardThread> = {}): HeardThread {
   return {
     origin: 'search',
-    externalId: '1840',
+    externalId: 't3_1840',
     comments: null,
-    title: null,
+    title: 'n8n tutorials',
     text: 'What is your go-to setup for n8n tutorials?',
-    url: 'https://x.com/dana_automates/status/1840',
+    url: 'https://www.reddit.com/r/n8n/comments/1840/n8n_tutorials/',
     postedAt: NOW - HOUR,
-    author: { handle: 'dana_automates', name: 'Dana Ruiz' },
-    reach: 12_400,
-    community: null,
+    author: { handle: 'dana_automates', name: 'dana_automates' },
+    reach: 124,
+    community: 'n8n',
     ...overrides,
   }
 }
 
-const CONTEXT = { platform: 'x' as const, accountHandle: 'ada_builds', answered: new Set<string>(), now: NOW }
+const CONTEXT = { platform: 'reddit' as const, accountHandle: 'ada_builds', answered: new Set<string>(), now: NOW }
 
 describe('what the listener keeps', () => {
   it('keeps a recent post', () => {
@@ -46,11 +46,11 @@ describe('what the listener keeps', () => {
 
   it("drops the account's own items, answered posts and old posts", () => {
     expect(heardVerdict(heard({ author: { handle: '@Ada_Builds', name: 'Ada' } }), CONTEXT).kind).toBe('drop')
-    expect(heardVerdict(heard(), { ...CONTEXT, answered: new Set(['1840']) }).kind).toBe('drop')
+    expect(heardVerdict(heard(), { ...CONTEXT, answered: new Set(['t3_1840']) }).kind).toBe('drop')
     expect(heardVerdict(heard({ postedAt: NOW - REPLY_FRESH_MS.search - 1 }), CONTEXT).kind).toBe('drop')
   })
 
-  it('keeps a found post from an author with few followers: a customer is a customer (ADR 0007)', () => {
+  it('keeps a found post with little reach: a customer is a customer (ADR 0007)', () => {
     expect(heardVerdict(heard({ author: { handle: 'tomtries', name: 'Tom' }, reach: 40 }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 
@@ -74,13 +74,12 @@ describe('what the listener keeps', () => {
 })
 
 describe('what a reply may say', () => {
-  it('holds a reply to its platform: X counts to 280 and takes no link, Reddit takes a long reply with one', () => {
-    expect(replyProblems('Cap the retries and alert on the last one.', 'x')).toEqual([])
-    expect(replyProblems('  ', 'x')).toEqual(['Write the reply.'])
-    expect(replyProblems('a'.repeat(281), 'x')).toEqual(['A reply on X is at most 280 characters; this one is 281.'])
-    expect(replyProblems('See https://example.com', 'x')).toEqual(['Leave links out of a reply on X.'])
+  it('holds a reply to its platform: Reddit takes a long reply with a link, a forum a longer one', () => {
+    expect(replyProblems('Cap the retries and alert on the last one.', 'reddit')).toEqual([])
+    expect(replyProblems('  ', 'reddit')).toEqual(['Write the reply.'])
     expect(replyProblems(`${'a'.repeat(900)} https://example.com`, 'reddit')).toEqual([])
-    expect(replyProblems('a'.repeat(1_251), 'linkedin')).toEqual(['A reply on LinkedIn is at most 1250 characters; this one is 1251.'])
+    expect(replyProblems('a'.repeat(10_001), 'reddit')).toEqual(['A reply on Reddit is at most 10000 characters; this one is 10001.'])
+    expect(replyProblems('a'.repeat(10_001), 'forum')).toEqual([])
   })
 })
 
@@ -157,9 +156,9 @@ describe('a post that offers or seeks work', () => {
   })
 })
 
-describe('reach and freshness beyond X', () => {
+describe('reach', () => {
   it('drops no Reddit thread for its score', () => {
-    expect(heardVerdict(heard({ reach: 3 }), { ...CONTEXT, platform: 'reddit' })).toEqual({ kind: 'keep' })
+    expect(heardVerdict(heard({ reach: 3 }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 })
 
@@ -196,10 +195,10 @@ describe('Today', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
 
   it('ranks a draft by its fit, weighed by the freshness left in its thread, and one with no posting time by its fit alone', () => {
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, 'x', NOW)).toBe(0.8)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, 'x', NOW)).toBeCloseTo(0.4)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, 'x', NOW)).toBe(0)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, 'x', NOW)).toBe(0.8)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, 'reddit', NOW)).toBe(0.8)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, 'reddit', NOW)).toBeCloseTo(0.4)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, 'reddit', NOW)).toBe(0)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, 'reddit', NOW)).toBe(0.8)
     // A forum topic keeps its freshness for days.
     expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - FORUM_SEARCH_FRESH_MS / 2 } }, 'forum', NOW)).toBeCloseTo(0.4)
   })

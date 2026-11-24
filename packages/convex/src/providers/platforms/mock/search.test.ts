@@ -15,7 +15,7 @@ describe('mock search', () => {
   })
 
   it('tells an account in another niche stories about its own terms', async () => {
-    const found = await mockSearch('hackernews')({
+    const found = await mockSearch('forum')({
       terms: ['Figma how-tos', 'design systems'],
       since: 0,
       limit: 5,
@@ -24,8 +24,8 @@ describe('mock search', () => {
       niche: 'n8n',
     })
     expect(found.map((signal) => signal.title)).toEqual([
-      'Ask HN: What does your figma how-tos setup look like?',
-      'Show HN: I automated the boring part of design systems',
+      'Best way to handle figma how-tos for a client project?',
+      'design systems: it works locally but not in production',
     ])
   })
 })

@@ -10,18 +10,16 @@ import { startSweep } from '../core/listening'
 /** One job per active account for each cron, so every run shows up in the jobs table. */
 
 /**
- * The comment poll for every active account whose reader hears its mentions,
- * or reads comments and has something posted within COMMENT_WINDOW_MS to
- * read under.
+ * The comment poll for every active account whose reader reads comments and
+ * that has something posted within COMMENT_WINDOW_MS to read under.
  */
 export const pollComments = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now()
     for (const account of await activeAccounts(ctx)) {
-      const reader = platformReader(placeOf(account))
-      const under = reader.comments !== undefined && (await commentTargets(ctx, account._id, now)).length > 0
-      if (!reader.mentions && !under) continue
+      if (!platformReader(placeOf(account)).comments) continue
+      if ((await commentTargets(ctx, account._id, now)).length === 0) continue
       await enqueueJob(ctx, { kind: 'poll_comments', accountId: account._id })
     }
   },

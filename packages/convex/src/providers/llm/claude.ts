@@ -6,10 +6,7 @@ import {
   type DiscussionPost,
   type ReplyOrigin,
   type ReplyThread,
-  TALKING_POINTS_MAX,
   handleOf,
-  type DraftShape,
-  PLATFORM_DRAFT_SHAPES,
   REPLY_LIMITS,
   communityLabel,
   WRITING_RULES,
@@ -111,7 +108,8 @@ export function claudeLlm(model: Model): LlmProvider {
             : 'Pass on the thread (skip true, with a one-sentence reason in your own words) when one of your rules says not to answer it, or when you have nothing worth adding. Otherwise skip is false and the reason is empty.',
           'Choose how to answer from what the thread needs: name the fix, when the thread gives enough to name it; ask one question back, when the answer turns on a detail it leaves out. Never claim an experience, a client or a result that your bible and memory do not give you.',
           'Make it as long as the answer needs and no longer: usually two to five sentences.',
-          SHAPE_INSTRUCTIONS[PLATFORM_DRAFT_SHAPES[brief.platform]](brief),
+          // Many subreddits and forums remove machine-written text, so a draft is a full reply the operator rewrites (docs/plan.md, ground rule 6).
+          `Write the full reply, at most ${REPLY_LIMITS[brief.platform]} characters, in plain words with no formatting. Your operator rewrites it in their own words before posting, since many communities remove machine-written text.`,
           brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',
         ]
           .filter(Boolean)
@@ -310,14 +308,4 @@ function replySponsorInstruction(brief: ReplyBrief): string {
   const askedAbout = brief.operatorAsked || asksAboutSponsor(brief.thread, brief.sponsorName)
   const when = askedAbout ? 'Where the thread asks about it' : `Only where the thread asks for what ${brief.sponsorName} does`
   return `${when}, name ${brief.sponsorName} in your own words (${pitchWords(brief.sponsorPitch)}) and say "${brief.affiliationLine}" as written. No link. Most replies help without it.`
-}
-
-/** What the draft is on its platform (shared `PLATFORM_DRAFT_SHAPES`). */
-const SHAPE_INSTRUCTIONS: Record<DraftShape, (brief: ReplyBrief) => string> = {
-  text: (brief) =>
-    `The reply adds something of your own, in that style, ready to post as it is: at most ${REPLY_LIMITS[brief.platform]} characters${brief.platform === 'x' ? ', and X counts a link as 23, but put no link in it' : ''}. No hashtags, no call to follow.`,
-  rewrite: (brief) =>
-    `Write the full reply, at most ${REPLY_LIMITS[brief.platform]} characters, in plain words with no formatting. Your operator rewrites it in their own words before posting, since many communities remove machine-written text.`,
-  points: () =>
-    `Do not write the comment: your operator writes it. Give at most ${TALKING_POINTS_MAX} talking points, one per line beginning "- ", then the facts or links worth citing, one per line beginning "Fact: ".`,
 }

@@ -40,13 +40,13 @@ function comment(externalId: string, parentId: string, at: number): PlatformComm
     parentId,
     author: { handle: 'dana_ops', name: 'Dana' },
     text: 'Which queue do you use for the retries?',
-    url: `https://x.com/dana_ops/status/${externalId}`,
+    url: `https://community.n8n.io/t/webhook-retries/${externalId}`,
     community: null,
     at,
   }
 }
 
-/** An X account with one reply posted an hour ago; returns the account and the posted reply's id on X. */
+/** An account on the n8n Community with one reply posted an hour ago; returns the account and the posted reply's id there. */
 async function withPostedReply(t: Test): Promise<{ account: Doc<'accounts'>; itemId: string }> {
   const account = await t.run((ctx) => insertAccount(ctx))
   const replyId = await t.run((ctx) => insertPostedReply(ctx, account, { heardAt: NOW - HOUR }))
@@ -62,32 +62,25 @@ async function poll(t: Test, account: Doc<'accounts'>) {
 }
 
 describe('the comment poll', () => {
-  it('stores each comment once, answers the fresh ones and the mentions, and lets an old one go', async () => {
+  it('stores each comment once, answers the fresh ones, and lets an old one go', async () => {
     const t = setup()
     const { account, itemId } = await withPostedReply(t)
     commentsWritten([comment('c-fresh', itemId, NOW - 10 * 60_000), comment('c-old', itemId, NOW - 72 * HOUR)])
 
     await poll(t, account)
     const comments = await t.run((ctx) => ctx.db.query('comments').collect())
-    expect(comments.map((row) => [row.externalId, row.inReplyTo ?? null, row.status]).sort()).toEqual(
-      [
-        ['c-fresh', itemId, 'new'],
-        ['c-old', itemId, 'let_go'],
-        [expect.any(String), null, 'new'],
-      ].sort()
-    )
-    // The fresh comment and the mention get answer drafts, written whatever is left of the day's budget; the old one none.
-    const replies = await t.run((ctx) => ctx.db.query('replies').collect())
-    const answers = replies.filter((reply) => reply.origin === 'comment' || reply.origin === 'mention')
-    expect(answers.map((reply) => [reply.origin, reply.status]).sort()).toEqual([
-      ['comment', 'draft'],
-      ['mention', 'draft'],
+    expect(comments.map((row) => [row.externalId, row.inReplyTo ?? null, row.status]).sort()).toEqual([
+      ['c-fresh', itemId, 'new'],
+      ['c-old', itemId, 'let_go'],
     ])
-    expect(answers.find((reply) => reply.origin === 'comment')?.inReplyTo).toBe('c-fresh')
+    // The fresh comment gets an answer draft, written whatever is left of the day's budget; the old one none.
+    const replies = await t.run((ctx) => ctx.db.query('replies').collect())
+    const answers = replies.filter((reply) => reply.origin === 'comment')
+    expect(answers.map((reply) => [reply.inReplyTo, reply.status])).toEqual([['c-fresh', 'draft']])
 
     // A second poll stores and answers nothing twice.
     await poll(t, account)
-    expect(await t.run((ctx) => ctx.db.query('comments').collect())).toHaveLength(3)
+    expect(await t.run((ctx) => ctx.db.query('comments').collect())).toHaveLength(2)
     expect(await t.run((ctx) => ctx.db.query('replies').collect())).toHaveLength(replies.length)
   })
 
@@ -121,16 +114,20 @@ describe('the comment poll', () => {
     expect(await status('c-2')).toBe('answered')
   })
 
-  it('reads only for accounts whose reader hears mentions, or reads comments and has something posted this week', async () => {
+  it('reads only for accounts whose reader reads comments and that have something posted this week', async () => {
     const t = setup()
-    const x = await t.run((ctx) => insertAccount(ctx))
-    const quiet = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora' }))
-    const posted = await t.run((ctx) => insertAccount(ctx, { platform: 'hackernews', handle: 'nora_two' }))
+    const quiet = await t.run((ctx) => insertAccount(ctx, { handle: 'nora' }))
+    const posted = await t.run((ctx) => insertAccount(ctx, { handle: 'nora_two' }))
     await t.run((ctx) => insertPostedReply(ctx, posted, { heardAt: NOW - HOUR }))
-    await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'nora-builds' }))
+    // Neither the backend's Reddit reader nor a forum on other software reads comments.
+    const reddit = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit', handle: 'nora_three' }))
+    await t.run((ctx) => insertPostedReply(ctx, reddit, { heardAt: NOW - HOUR }))
+    const zapier = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' as const }
+    const byHand = await t.run((ctx) => insertAccount(ctx, { forum: zapier, handle: 'nora_four' }))
+    await t.run((ctx) => insertPostedReply(ctx, byHand, { heardAt: NOW - HOUR }))
     await t.mutation(internal.internal.schedule.pollComments, {})
     const jobs = await t.run((ctx) => ctx.db.query('jobs').collect())
-    expect(jobs.map((job) => job.accountId).sort()).toEqual([x._id, posted._id].sort())
+    expect(jobs.map((job) => job.accountId)).toEqual([posted._id])
     expect(jobs.map((job) => job.accountId)).not.toContain(quiet._id)
   })
 
@@ -174,8 +171,8 @@ describe('the comment poll', () => {
     await poll(t, account)
     expect((await t.run((ctx) => ctx.db.query('comments').collect())).map((row) => row.status)).toContain('new')
     expect((await t.run((ctx) => ctx.db.query('replies').collect())).filter((reply) => reply.origin !== 'search')).toEqual([])
-    // No answer is coming, so the comment and the mention wait on the operator, and the sidebar counts them.
+    // No answer is coming, so the comment waits on the operator, and the sidebar counts it.
     const [row] = await t.query(api.private.accounts.list, {})
-    expect(row?.counts.waitingTotal).toBe(2)
+    expect(row?.counts.waitingTotal).toBe(1)
   })
 })

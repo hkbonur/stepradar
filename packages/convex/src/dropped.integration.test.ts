@@ -9,6 +9,13 @@ import type { ClassifyBrief } from './providers/classifier/types'
 import { HEARD_FIT, N8N_FORUM, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
+// A Reddit account hears the test listener's fuller sweeps (test/listener.ts); a forum account the mock forum's stories.
+vi.mock('./providers/platforms/mock/search', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./providers/platforms/mock/search')>()
+  const { testListener } = await import('../test/listener')
+  return { mockSearch: (source: 'reddit' | 'forum') => (source === 'reddit' ? testListener : actual.mockSearch(source)) }
+})
+
 type Test = ReturnType<typeof setup>
 
 const MORNING = instantAt('2026-10-14', 8, TIMEZONE)
@@ -115,7 +122,7 @@ describe('dropped threads', () => {
 
   it('reads again what a sweep kept past its limit, since the classifier did not drop it', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
     await t.run(async (ctx) => {
       await ctx.db.patch(account._id, { repliesPerDay: 20 })
     })
@@ -132,11 +139,11 @@ describe('dropped threads', () => {
     expect(await t.run(async (ctx) => (await ctx.db.query('droppedThreads').collect()).length)).toBe(0)
   })
 
-  it('never remembers a comment or a mention, and forgets a dropped thread past its time', async () => {
+  it('forgets a dropped thread past its time', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
     const thread = {
-      url: 'https://x.com/dana/status/1',
+      url: 'https://www.reddit.com/r/n8n/comments/abc1/',
       title: null,
       text: 'hi',
       postedAt: Date.now(),
@@ -145,13 +152,13 @@ describe('dropped threads', () => {
       community: null,
     }
     await t.run(async (ctx) => {
-      await storeDropped(ctx, account, [{ externalId: '1', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
+      await storeDropped(ctx, account, [{ externalId: 't3_abc1', origin: 'search', thread, fit: NO_CUSTOMER, reason: 'no customer' }], {
         now: Date.now(),
         mock: true,
       })
     })
-    expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, Date.now()))])).toEqual(['1'])
-    // On X a found thread is searched for twelve hours; it is remembered a day past that.
+    expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, Date.now()))])).toEqual(['t3_abc1'])
+    // On Reddit a found thread is searched for twelve hours; it is remembered a day past that.
     const later = Date.now() + 37 * 3_600_000
     expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, later))])).toEqual([])
     await t.run(async (ctx) => {

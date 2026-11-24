@@ -1,4 +1,4 @@
-import { ChatsCircleIcon, LinkedinLogoIcon, RedditLogoIcon, XLogoIcon } from '@phosphor-icons/react'
+import { ChatsCircleIcon, RedditLogoIcon } from '@phosphor-icons/react'
 import { placeOf, type Forum, type Platform } from '@stepradar/shared'
 
 /** An account as a row names it: a forum account carries its forum (shared `placeOf`). */
@@ -14,16 +14,9 @@ export function accountState(account: { working: boolean; paused: boolean }): Ac
   return account.working ? 'working' : 'idle'
 }
 
-/** Each platform's logo at a size; Phosphor has no Hacker News logo, so its Y is set in type, and every forum shares one mark. */
+/** Each platform's logo at a size; every forum shares one mark. */
 const LOGOS: Record<Platform, (props: { size: number }) => React.ReactNode> = {
   reddit: (props) => <RedditLogoIcon size={props.size} weight="bold" />,
-  hackernews: (props) => (
-    <span className="leading-none font-bold" style={{ fontSize: props.size }}>
-      Y
-    </span>
-  ),
-  x: (props) => <XLogoIcon size={props.size} weight="bold" />,
-  linkedin: (props) => <LinkedinLogoIcon size={props.size} weight="bold" />,
   forum: (props) => <ChatsCircleIcon size={props.size} weight="bold" />,
 }
 

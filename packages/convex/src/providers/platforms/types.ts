@@ -1,12 +1,4 @@
-import {
-  type DiscussionPost,
-  type HeardThread,
-  type AccountItem,
-  type Platform,
-  type ReplyThread,
-  placeLabel,
-  type PlatformPlace,
-} from '@stepradar/shared'
+import { type DiscussionPost, type AccountItem, type Platform, type ReplyThread, placeLabel, type PlatformPlace } from '@stepradar/shared'
 
 /** What a search looks for: its terms, nothing older than `since`, the threads an answer can still reach. */
 export interface SearchQuery {
@@ -37,20 +29,11 @@ export interface FoundThread extends ReplyThread {
   author: { handle: string; name: string }
 
   reach: number
-  /** The platform's id of the post: a fullname (t3_…) on Reddit, an item id on Hacker News. */
+  /** The platform's id of the post: a fullname (t3_…) on Reddit, a topic and post number on a Discourse forum. */
   externalId: string
   comments: number
   /** What it is about: the query's terms that found it. */
   topics: string[]
-}
-
-/** A thread that names the account, heard to be answered. */
-export type HeardMention = HeardThread & { origin: 'mention' }
-
-/** Whose mentions to hear, and since when. */
-export interface MentionsQuery {
-  handle: string
-  since: number
 }
 
 /** Whose own items to read: the account, and the instant its newest post is dated just before. */
@@ -65,7 +48,7 @@ export interface ActivityQuery {
 /**
  * Which of the account's items to read the comments under, by the platform's
  * ids, since when, and the ids of the comments already read, which a reader
- * that fetches comment by comment (Hacker News) skips.
+ * that reads a topic's posts (a Discourse forum) skips.
  */
 export interface CommentsQuery {
   items: string[]
@@ -81,7 +64,7 @@ export interface PlatformComment {
   author: { handle: string; name: string }
   text: string
   url: string
-  /** Where it was said: a subreddit, or Hacker News; null where the platform has none. */
+  /** Where it was said: a subreddit or a forum's category; null where the platform does not say. */
   community: string | null
   at: number
 }
@@ -97,8 +80,6 @@ export interface PlatformReader {
   readonly name: string
   /** Threads about the terms: what the listener answers. */
   readonly search?: (query: SearchQuery) => Promise<FoundThread[]>
-  /** What is said to the account: posts that mention it and comments under its posts, newest first. */
-  readonly mentions?: (query: MentionsQuery) => Promise<HeardMention[]>
   /** The account's own items, newest first, a thread folded into its root: what the match reads. */
   readonly activity?: (query: ActivityQuery) => Promise<AccountItem[]>
   /** The comments under each of the account's items asked for, since a time. */
@@ -115,26 +96,19 @@ export interface PlatformReader {
 }
 
 /** Every capability a reader may have, in the order of the contract above. */
-export const READER_CAPABILITIES = [
-  'search',
-  'mentions',
-  'activity',
-  'comments',
-  'rules',
-] as const satisfies readonly (keyof PlatformReader)[]
+export const READER_CAPABILITIES = ['search', 'activity', 'comments', 'rules'] as const satisfies readonly (keyof PlatformReader)[]
 
 export type ReaderCapability = (typeof READER_CAPABILITIES)[number]
 
 /** What each capability reads, as a refusal names it. */
 const CAPABILITY_WORDS: Record<ReaderCapability, string> = {
   search: 'threads to answer or learn from',
-  mentions: 'what is said to the account',
   activity: "the account's own items",
   comments: 'the comments under a post',
   rules: "a community's rules",
 }
 
-/** The refusal for a step the account's platform reader cannot do: "Stepradar cannot read the account's own items on X yet." */
+/** The refusal for a step the account's platform reader cannot do: "Stepradar cannot read the account's own items on Zapier Community yet." */
 export function cannotRead(place: PlatformPlace, capability: ReaderCapability): string {
   return `Stepradar cannot read ${CAPABILITY_WORDS[capability]} on ${placeLabel(place)} yet.`
 }

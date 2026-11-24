@@ -28,12 +28,12 @@ async function insertDraft(
     origin: fields.origin,
     inReplyTo: fields.inReplyTo,
     thread: {
-      url: `https://x.com/dana/status/${fields.inReplyTo}`,
+      url: `https://www.reddit.com/r/n8n/comments/${fields.inReplyTo}/`,
       title: null,
       text: 'How do you keep a webhook from running twice?',
       postedAt: NOW - fields.hoursAgo * HOUR,
-      author: { handle: 'dana', name: 'Dana' },
-      reach: 4_000,
+      author: { handle: 'dana', name: 'dana' },
+      reach: 40,
       community: null,
     },
     fit: { ...HEARD_FIT, score: fields.score },
@@ -49,15 +49,15 @@ async function insertDraft(
 describe('Today', () => {
   it('leads with the comments and their answers, and ranks the other drafts', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
     const commentId = await t.run((ctx) =>
       ctx.db.insert('comments', {
         accountId: account._id,
         externalId: 'c-1',
-        inReplyTo: '1840',
+        inReplyTo: 't1_own1',
         author: { handle: 'dana_ops', name: 'Dana' },
         text: 'Which queue?',
-        url: 'https://x.com/dana_ops/status/c-1',
+        url: 'https://www.reddit.com/r/n8n/comments/p1/comment/c1/',
         postedAt: NOW - HOUR,
         status: 'new',
         heardAt: NOW - HOUR,
@@ -88,16 +88,16 @@ describe('Today', () => {
 
   it('keeps a comment let go while its answer was being judged, and lets go one no answer reached in time', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
     const comment = (externalId: string, postedAt: number) =>
       t.run((ctx) =>
         ctx.db.insert('comments', {
           accountId: account._id,
           externalId,
-          inReplyTo: '1840',
+          inReplyTo: 't1_own1',
           author: { handle: 'dana_ops', name: 'Dana' },
           text: 'Which queue?',
-          url: `https://x.com/dana_ops/status/${externalId}`,
+          url: `https://www.reddit.com/r/n8n/comments/p1/comment/${externalId}/`,
           postedAt,
           status: 'new',
           heardAt: postedAt,
@@ -116,7 +116,7 @@ describe('Today', () => {
           post: {
             origin: 'comment',
             externalId: 'c-1',
-            url: 'https://x.com/dana_ops/status/c-1',
+            url: 'https://www.reddit.com/r/n8n/comments/p1/comment/c1/',
             title: null,
             text: 'Which queue?',
             postedAt: NOW - HOUR,

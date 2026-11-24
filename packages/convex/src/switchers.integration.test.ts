@@ -5,6 +5,12 @@ import { instantAt } from './core/dates'
 import { TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
+// A query for the profile's names hears someone stuck with a competitor it names (test/listener.ts).
+vi.mock('./providers/platforms/mock/search', async () => {
+  const { testListener } = await import('../test/listener')
+  return { mockSearch: () => testListener }
+})
+
 type Test = ReturnType<typeof setup>
 
 const MORNING = instantAt('2026-10-14', 8, TIMEZONE)
@@ -30,7 +36,7 @@ async function switchersOnToday(t: Test) {
 describe('switchers', () => {
   it('lists on Today whom the listener found stuck with a competitor, each thread once, until the operator decides', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
     await listenNow(t, account)
     // Without competitors in the profile, nobody is stuck with one.
     expect((await switchersOnToday(t)).total).toBe(0)
@@ -44,7 +50,7 @@ describe('switchers', () => {
     for (const row of found.shown) {
       expect(row.switcher.stuckWith.competitor).toBe('Typeform')
       expect(row.switcher.text.toLowerCase()).toContain('typeform')
-      expect(row.profileUrl).toBe(`https://x.com/${row.switcher.author.handle}`)
+      expect(row.profileUrl).toBe(`https://www.reddit.com/user/${row.switcher.author.handle}`)
       expect(row.account._id).toBe(account._id)
     }
 
@@ -63,7 +69,7 @@ describe('switchers', () => {
 
   it('drafts a message to a switcher only when the operator asks, with the affiliation line', async () => {
     const t = setup()
-    const account = await t.run((ctx) => insertAccount(ctx))
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
     await t.run(async (ctx) => {
       await ctx.db.patch(account.workspaceId, { sponsorProfile: { competitors: ['Typeform'], searchTerms: [] } })
     })

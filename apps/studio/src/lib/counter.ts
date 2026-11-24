@@ -1,5 +1,5 @@
 /**
- * How close a written part is to X's limit, for the character counter
+ * How close a written part is to its limit, for the character counter
  * (DESIGN.md, Character counter): quiet under 90 percent, near from 90 percent
  * up to the limit itself, over past it.
  */

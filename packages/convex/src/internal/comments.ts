@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { COMMENT_WINDOW_MS, REPLY_FRESH_MS, placeOf, sameHandle } from '@stepradar/shared'
+import { COMMENT_WINDOW_MS, placeOf, sameHandle } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import { internalAction, internalMutation, internalQuery } from '../_generated/server'
 import {
@@ -20,8 +20,8 @@ import { judgeAndStore, type HeardResult } from './replies'
 
 /**
  * The researcher's comment poll (docs/plan.md, slice 6): the comments under
- * the account's items posted within COMMENT_WINDOW_MS and the mentions of
- * the account. Each comment is stored once. Then every waiting comment with
+ * the account's items posted within COMMENT_WINDOW_MS. Each comment is
+ * stored once. Then every waiting comment with
  * no answer yet goes down the listener's path to an answer draft, while the
  * account answers people (a reply budget above 0); with replies off, the
  * operator answers it in their own words. Reading only.
@@ -32,22 +32,21 @@ export const poll = internalAction({
     const accountId = args.accountId
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const reader = platformReader(placeOf(account))
-    // The schedule queues this only for a reader that reads comments or mentions, so one that cannot changed since.
-    if (!reader.comments && !reader.mentions) throw refusal(cannotRead(placeOf(account), 'comments'))
+    // The schedule queues this only for a reader that reads comments, so one that cannot changed since.
+    const readComments = reader.comments
+    if (!readComments) throw refusal(cannotRead(placeOf(account), 'comments'))
     const now = Date.now()
     const { items, known } = await ctx.runQuery(internal.internal.comments.toRead, { accountId })
     const ids = items.map((item) => item.externalId)
-    const read =
-      reader.comments && ids.length > 0 ? await reader.comments({ items: ids, since: now - COMMENT_WINDOW_MS, known: new Set(known) }) : []
+    const read = ids.length > 0 ? await readComments({ items: ids, since: now - COMMENT_WINDOW_MS, known: new Set(known) }) : []
     // A comment is said where the item it answers is, when its reader does not say (a forum's post names no category).
     const whereSaid = new Map(items.map((item) => [item.externalId, item.community]))
     // The operator's own words under their items (a reply in their own thread) are no comment to answer.
     const comments = read.filter((comment) => !sameHandle(comment.author.handle, account.handle))
-    const mentions = reader.mentions ? await reader.mentions({ handle: account.handle, since: now - REPLY_FRESH_MS.mention }) : []
-    const heard = [
-      ...comments.map((comment) => ({ thread: heardOf(comment, whereSaid.get(comment.parentId) ?? null), inReplyTo: comment.parentId })),
-      ...mentions.map((thread) => ({ thread, inReplyTo: null })),
-    ]
+    const heard = comments.map((comment) => ({
+      thread: heardOf(comment, whereSaid.get(comment.parentId) ?? null),
+      inReplyTo: comment.parentId,
+    }))
     await ctx.runMutation(internal.internal.comments.store, { accountId, heard, mock: providersMode() === 'mock' })
     if (!listens(account)) return { comments: heard.length, drafting: null }
     const unanswered: HeardComment[] = await ctx.runQuery(internal.internal.comments.unanswered, { accountId })

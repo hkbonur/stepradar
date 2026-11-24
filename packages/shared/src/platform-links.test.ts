@@ -6,13 +6,7 @@ const N8N: Forum = { origin: 'https://community.n8n.io', name: 'n8n Community', 
 const ZAPIER: Forum = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' }
 
 describe('reading a link on each platform', () => {
-  it("reads the id an item has on each platform, a Reddit comment's rather than its post's", () => {
-    expect(
-      parsePostedLink({ platform: 'linkedin' }, 'https://www.linkedin.com/posts/dana-ruiz_retries-activity-7123456789-abcd')
-    ).toMatchObject({ externalId: 'urn:li:activity:7123456789' })
-    expect(parsePostedLink({ platform: 'linkedin' }, 'https://www.linkedin.com/feed/update/urn:li:activity:7123456789/')).toMatchObject({
-      externalId: 'urn:li:activity:7123456789',
-    })
+  it("reads the id a Reddit item has, a comment's rather than its post's", () => {
     expect(
       parsePostedLink({ platform: 'reddit' }, 'https://www.reddit.com/r/n8n/comments/abc123/webhook_retries/def456/?context=3')
     ).toMatchObject({ externalId: 't1_def456' })
@@ -37,40 +31,36 @@ describe('reading a link on each platform', () => {
 })
 
 describe('parsePostedLink', () => {
-  it("reads the id of the operator's own post or reply on each platform, a Reddit comment by its fullname", () => {
-    expect(parsePostedLink({ platform: 'x' }, 'https://x.com/ada/status/42')).toEqual({
+  it("reads the id of the operator's own post or reply on Reddit, a comment by its fullname", () => {
+    expect(parsePostedLink({ platform: 'reddit' }, 'https://www.reddit.com/r/n8n/comments/abc123/webhook_retries/def456/')).toEqual({
       kind: 'link',
-      url: 'https://x.com/ada/status/42',
-      externalId: '42',
-    })
-    expect(parsePostedLink({ platform: 'reddit' }, 'https://www.reddit.com/r/n8n/comments/abc123/webhook_retries/def456/')).toMatchObject({
+      url: 'https://www.reddit.com/r/n8n/comments/abc123/webhook_retries/def456/',
       externalId: 't1_def456',
     })
     expect(parsePostedLink({ platform: 'reddit' }, 'https://www.reddit.com/r/n8n/comments/abc123/webhook_retries/')).toMatchObject({
       externalId: 't3_abc123',
     })
-    expect(parsePostedLink({ platform: 'hackernews' }, 'https://news.ycombinator.com/item?id=41')).toMatchObject({ externalId: '41' })
-    expect(parsePostedLink({ platform: 'x' }, ' https://twitter.com/ada/status/42?s=20 ')).toMatchObject({ externalId: '42' })
-    expect(parsePostedLink({ platform: 'x' }, 'https://www.x.com/ada/status/42/')).toMatchObject({ externalId: '42' })
-    expect(parsePostedLink({ platform: 'x' }, '  ')).toEqual({ kind: 'none' })
+    expect(parsePostedLink({ platform: 'reddit' }, ' https://old.reddit.com/r/n8n/comments/abc123/ ')).toMatchObject({
+      externalId: 't3_abc123',
+    })
+    expect(parsePostedLink({ platform: 'reddit' }, '  ')).toEqual({ kind: 'none' })
     for (const other of [
-      'https://x.com/ada_automates',
-      'https://example.com/ada/status/42',
-      'x.com/ada/status/42',
-      'https://x.com/ada/status/42abc',
+      'https://www.reddit.com/user/ada_automates',
+      'https://example.com/r/n8n/comments/abc123/',
+      'reddit.com/r/n8n/comments/abc123/',
+      'https://www.reddit.com/r/n8n/comments/ABC123/',
     ])
-      expect(parsePostedLink({ platform: 'x' }, other).kind).toBe('invalid')
-    expect(parsePostedLink({ platform: 'hackernews' }, 'https://x.com/ada/status/42')).toEqual({
+      expect(parsePostedLink({ platform: 'reddit' }, other).kind).toBe('invalid')
+    expect(parsePostedLink({ platform: 'reddit' }, 'https://community.n8n.io/t/webhook-retries/296315')).toEqual({
       kind: 'invalid',
-      problem: 'That is no link to your item on Hacker News.',
+      problem: 'That is no link to your item on Reddit.',
     })
   })
 })
 
 describe('profileEditLink', () => {
   it("opens where the operator edits the account's profile, and knows none on a forum Stepradar cannot read", () => {
-    expect(profileEditLink({ platform: 'x' }, 'ada')).toBe('https://x.com/settings/profile')
-    expect(profileEditLink({ platform: 'hackernews' }, 'ada')).toBe('https://news.ycombinator.com/user?id=ada')
+    expect(profileEditLink({ platform: 'reddit' }, 'ada')).toBe('https://www.reddit.com/settings/profile')
     expect(profileEditLink({ platform: 'forum', forum: N8N }, 'Ada Lovelace')).toBe(
       'https://community.n8n.io/u/Ada%20Lovelace/preferences/profile'
     )

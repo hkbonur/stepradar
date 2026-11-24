@@ -1,12 +1,9 @@
 import {
   namesSponsor,
   replyRuleCovers,
-  xLength,
   type AccountProposal,
   type ReplyOrigin,
   type ReplyThread,
-  PLATFORM_DRAFT_SHAPES,
-  REPLY_LIMITS,
   fitSponsorProfile,
   type SponsorProfile,
 } from '@stepradar/shared'
@@ -27,7 +24,7 @@ import type {
  *
  * A reply passes on a post one of the account's reply rules covers, read
  * word for word (shared `replyRuleCovers`), unless the operator asked for it;
- * otherwise it answers with a tip, fit to its platform's limit.
+ * otherwise it answers with a tip, far within any platform's limit.
  */
 export const mockLlm: LlmProvider = {
   name: 'mock',
@@ -39,12 +36,7 @@ export const mockLlm: LlmProvider = {
       const rule = brief.memory.rules.find((candidate) => replyRuleCovers(candidate, brief.thread.text))
       if (rule !== undefined) return { kind: 'skip', reason: `My rule "${rule}" covers this post.` }
     }
-    const text = `${replyTextFor(brief)}${writesWeak(brief) ? ` ${MOCK_WEAK_REPLY}` : ''}`
-    // Hacker News gets talking points for the operator to write from, not a comment.
-    return {
-      kind: 'reply',
-      text: PLATFORM_DRAFT_SHAPES[brief.platform] === 'points' ? `- ${text}` : fit(text, REPLY_LIMITS[brief.platform]),
-    }
+    return { kind: 'reply', text: `${replyTextFor(brief)}${writesWeak(brief) ? ` ${MOCK_WEAK_REPLY}` : ''}` }
   },
   // The mock passes every reply but one that says it is weak, so a test can drive the judge's send-back.
   async judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment> {
@@ -85,14 +77,6 @@ function replyTextFor(brief: ReplyBrief): string {
   if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
     return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
   return `${REPLY_OPENINGS[brief.origin](brief.thread.author)} ${REPLY_TIP}`
-}
-
-/** Drops whole words from the end until the text weighs at most `limit` on X, and marks the cut with an ellipsis. */
-function fit(text: string, limit: number): string {
-  if (xLength(text) <= limit) return text
-  const words = text.split(' ')
-  while (words.length > 1 && xLength(`${words.join(' ')}…`) > limit) words.pop()
-  return `${words.join(' ')}…`
 }
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'the', 'for', 'of', 'in', 'on', 'to', 'with', 'how', 'your', 'small'])

@@ -13,19 +13,25 @@ export const SPONSOR_PROFILE: SponsorProfile = {
 }
 
 const SEEDED_REPLY_AUTHORS = {
-  dana: { handle: 'dana_automates', name: 'Dana Ruiz', followers: 12_400 },
-  kai: { handle: 'buildwithkai', name: 'Kai Lund', followers: 25_800 },
-  mira: { handle: 'mira_ships', name: 'Mira Chen', followers: 5_400 },
-  joe: { handle: 'opsjoe', name: 'Joe Park', followers: 3_100 },
-  tom: { handle: 'tomtries', name: 'Tom Ek', followers: 410 },
+  dana: { handle: 'dana_automates', name: 'dana_automates' },
+  kai: { handle: 'buildwithkai', name: 'buildwithkai' },
+  mira: { handle: 'mira_ships', name: 'mira_ships' },
+  joe: { handle: 'opsjoe', name: 'opsjoe' },
+  tom: { handle: 'tomtries', name: 'tomtries' },
 }
 
-/** One of Ada's seeded replies on X, by where it stands: a draft with what the judge found it adds, one passed on with why, or one posted. */
+/** One of Ada's seeded replies on Reddit, by where it stands: a draft with what the judge found it adds, one passed on with why, or one posted. */
 export type SeededReply = {
   key: string
   origin: ReplyOrigin
-  author: { handle: string; name: string; followers: number }
+  author: { handle: string; name: string }
+  /** The subreddit it was said in. */
+  subreddit: string
+  /** The post's title; null on a comment, which has none. */
+  title: string | null
   post: string
+  /** Its score when heard. */
+  score: number
   /** What the post asks about, for the classifier's reason; absent on what was said to the account. */
   about: string | undefined
   hoursAgo: number
@@ -36,13 +42,16 @@ export type SeededReply = {
   | { status: Extract<ReplyStatus, 'posted'> }
 )
 
-/** Ada's replies on X, by where they stand. */
+/** Ada's replies on Reddit, by where they stand. */
 export const SEEDED_REPLIES: SeededReply[] = [
   {
     key: '1',
     origin: 'search',
     author: SEEDED_REPLY_AUTHORS.kai,
+    subreddit: 'n8n',
+    title: 'Most n8n tutorials skip the only hard part',
     post: 'Unpopular opinion: most n8n tutorials skip the only hard part, the error path.',
+    score: 214,
     about: 'n8n tutorials',
     hoursAgo: 1,
     status: 'draft',
@@ -53,7 +62,10 @@ export const SEEDED_REPLIES: SeededReply[] = [
     key: '2',
     origin: 'search',
     author: SEEDED_REPLY_AUTHORS.dana,
-    post: "What's your go-to setup for AI agent workflows? Mine keeps breaking on Mondays.",
+    subreddit: 'automation',
+    title: "What's your go-to setup for AI agent workflows?",
+    post: 'Mine keeps breaking on Mondays.',
+    score: 87,
     about: 'AI agent workflows',
     hoursAgo: 2,
     status: 'draft',
@@ -62,10 +74,13 @@ export const SEEDED_REPLIES: SeededReply[] = [
   },
   {
     key: '3',
-    origin: 'mention',
+    origin: 'search',
     author: SEEDED_REPLY_AUTHORS.tom,
-    post: '@ada_automates what do you check first when a webhook stops firing overnight?',
-    about: undefined,
+    subreddit: 'n8n',
+    title: 'Webhook stops firing overnight',
+    post: 'What do you check first when a webhook stops firing overnight?',
+    score: 12,
+    about: 'n8n webhooks',
     hoursAgo: 3,
     status: 'draft',
     text: 'The execution log, before anything else. Nine times out of ten the webhook fired and a later step failed quietly.',
@@ -75,7 +90,10 @@ export const SEEDED_REPLIES: SeededReply[] = [
     key: '4',
     origin: 'comment',
     author: SEEDED_REPLY_AUTHORS.mira,
+    subreddit: 'n8n',
+    title: null,
     post: 'Tried your retry setup, and it ran twice. Any idea why?',
+    score: 4,
     about: undefined,
     hoursAgo: 4,
     status: 'posted',
@@ -85,7 +103,10 @@ export const SEEDED_REPLIES: SeededReply[] = [
     key: '5',
     origin: 'search',
     author: SEEDED_REPLY_AUTHORS.kai,
-    post: 'Is n8n still worth learning, or is it all agents now?',
+    subreddit: 'n8n',
+    title: 'Is n8n still worth learning?',
+    post: 'Or is it all agents now?',
+    score: 340,
     about: 'n8n tutorials',
     hoursAgo: 50,
     status: 'posted',
@@ -95,7 +116,10 @@ export const SEEDED_REPLIES: SeededReply[] = [
     key: '6',
     origin: 'search',
     author: SEEDED_REPLY_AUTHORS.joe,
+    subreddit: 'automation',
+    title: 'I finally get why people name every step',
     post: 'Three weeks into automation and I finally get why people name every step.',
+    score: 56,
     about: 'Automation fails',
     hoursAgo: 98,
     status: 'posted',
@@ -105,7 +129,10 @@ export const SEEDED_REPLIES: SeededReply[] = [
     key: '7',
     origin: 'search',
     author: SEEDED_REPLY_AUTHORS.mira,
-    post: 'Has anyone tried Formstep for client intake? Looking for something my flow can send.',
+    subreddit: 'automation',
+    title: 'Has anyone tried Formstep for client intake?',
+    post: 'Looking for something my flow can send.',
+    score: 23,
     about: 'AI agent workflows',
     hoursAgo: 6,
     status: 'draft',
@@ -116,7 +143,10 @@ export const SEEDED_REPLIES: SeededReply[] = [
     key: '8',
     origin: 'search',
     author: SEEDED_REPLY_AUTHORS.kai,
+    subreddit: 'automation',
+    title: 'The new AI bill and small shops',
     post: 'Politics aside, the new AI bill could change automation for small shops overnight.',
+    score: 130,
     about: 'Automation fails',
     hoursAgo: 9,
     status: 'skipped',

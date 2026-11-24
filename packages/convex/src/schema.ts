@@ -227,11 +227,11 @@ export default defineSchema({
     .index('by_account_external', ['accountId', 'externalId'])
     .index('by_status', ['status', 'foundAt']),
 
-  // A subreddit, Hacker News or a forum's category where an account takes part: met by the listener, with its rules
+  // A subreddit or a forum's category where an account takes part: met by the listener, with its rules
   // as last read.
   communities: defineTable({
     accountId: v.id('accounts'),
-    // As its platform names it: `n8n` for r/n8n, `Ask HN` on Hacker News (shared `communityLabel`).
+    // As its platform names it: `n8n` for r/n8n, `Questions` on a forum (shared `communityLabel`).
     name: v.string(),
     rulesText: v.string(),
     // The classifier's read of the rules, and why.

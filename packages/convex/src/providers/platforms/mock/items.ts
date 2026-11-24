@@ -1,4 +1,4 @@
-import type { Platform, PlatformPlace } from '@stepradar/shared'
+import type { Forum } from '@stepradar/shared'
 import type { CommentsQuery, PlatformComment } from '../types'
 
 const COMMENTS = [
@@ -10,20 +10,8 @@ const COMMENTS = [
 
 const COMMENTERS = ['dana_ops', 'tomtries', 'priya_builds', 'kai_automates']
 
-/** Where a mock comment is on its platform; a forum's are on the forum. */
-const COMMENT_URLS: Record<Exclude<Platform, 'forum'>, (id: string, author: string) => string> = {
-  x: (id, author) => `https://x.com/${author}/status/${id}`,
-  linkedin: (id) => `https://www.linkedin.com/feed/update/urn:li:comment:${id}`,
-  reddit: (id) => `https://www.reddit.com/r/mock/comments/mock/comment/${id}/`,
-  hackernews: (id) => `https://news.ycombinator.com/item?id=${id}`,
-}
-
-function commentUrl(place: PlatformPlace, id: string, author: string): string {
-  return place.platform === 'forum' ? `${place.forum.origin}/t/mock/${id}` : COMMENT_URLS[place.platform](id, author)
-}
-
-/** The comments under each mock item: two to four of a fixed set, an hour apart, seeded by the item's id. */
-export function mockComments(place: PlatformPlace) {
+/** The comments under each mock item on a forum: two to four of a fixed set, an hour apart, seeded by the item's id. */
+export function mockComments(forum: Forum) {
   return async (query: CommentsQuery): Promise<PlatformComment[]> =>
     query.items.flatMap((parentId) => {
       const seed = hash(parentId)
@@ -39,7 +27,7 @@ export function mockComments(place: PlatformPlace) {
             parentId,
             author: { handle, name: handle },
             text,
-            url: commentUrl(place, externalId, handle),
+            url: `${forum.origin}/t/mock/${externalId}`,
             community: null,
             at,
           },

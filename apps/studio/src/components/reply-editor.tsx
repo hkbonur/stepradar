@@ -7,10 +7,8 @@ import {
   handleOf,
   type Platform,
   type PlatformPlace,
-  PLATFORM_DRAFT_SHAPES,
   REPLY_LIMITS,
-  platformLength,
-  type DraftShape,
+  replyLength,
   communityLabel,
   SKIP_WHYS,
   SKIP_WHY_LABELS,
@@ -79,31 +77,13 @@ export function ThreadQuote(props: { reply: Pick<ReplyRow, 'thread' | 'origin'>;
   )
 }
 
-/** What the draft field is called on each platform's shape (shared `PLATFORM_DRAFT_SHAPES`). */
-const SHAPE_LABELS: Record<DraftShape, (author: string) => string> = {
-  text: (author) => `Reply to ${author}`,
-  rewrite: (author) => `Reply to ${author}, to say in your own words`,
-  points: (author) => `Talking points for your comment to ${author}`,
-}
-
-/** Why the draft has its shape, under the field: one line, since every card on Today repeats it. */
-const SHAPE_HINTS: Record<DraftShape, string> = {
-  text: 'Ready to post as it stands, or edited.',
-  rewrite:
-    'Subreddits and forums remove text that reads machine-written: post it in your own words, then put what you posted in the box above.',
-  points: 'Hacker News removes generated comments: write yours from these points, then put what you posted in the box above.',
-}
-
-/** A limit at most this long can be met by a reply, so its counter shows from the first character; a longer one shows only near it. */
-const COUNTED_FROM_START = 1_250
-
-/** How near a long limit a draft must come before its counter shows. */
+/** How near its platform's long limit a draft must come before its counter shows. */
 const COUNTER_NEAR = 0.8
 
 /**
  * A draft the operator posts by hand, as one card: the thread it answers, the
- * draft in its platform's shape in an editable field counted by the
- * platform's rule, its problems as the operator types, then a band of actions:
+ * full reply to say in their own words in an editable field counted near the
+ * platform's limit, its problems as the operator types, then a band of actions:
  * Open thread and Copy (each stamps when the draft was opened), the link to it
  * once posted, I posted it, which records the words as they stand (ADR 0004),
  * and Skip, which asks why (what the classifier learns from, ADR 0008) on a
@@ -143,10 +123,9 @@ export function ReplyEditor(props: {
   // The operator may name the sponsor in a reply they post themselves; the backend checks the same rules again.
   const problems = replyProblems(text, platform)
   const linkInvalid = parsePostedLink(props.place, url).kind === 'invalid'
-  const shape = PLATFORM_DRAFT_SHAPES[platform]
-  const length = platformLength(text, platform)
+  const length = replyLength(text)
   const limit = REPLY_LIMITS[platform]
-  const counted = limit <= COUNTED_FROM_START || length >= limit * COUNTER_NEAR
+  const counted = length >= limit * COUNTER_NEAR
   const opened = useMutation(api.private.replies.opened)
   const stampOpened = () => void opened({ replyId: props.reply._id })
   const copy = async () => {
@@ -179,7 +158,7 @@ export function ReplyEditor(props: {
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-3">
             <label id={labelId} htmlFor={id} className="text-xs font-medium text-graphite">
-              {SHAPE_LABELS[shape](author)}
+              Reply to {author}, to say in your own words
               {props.reply.operatorAsked && <span className="font-normal text-ash"> · you asked for this one</span>}
             </label>
             {counted && <CharacterCounter id={counterId} length={length} limit={limit} />}
@@ -202,7 +181,8 @@ export function ReplyEditor(props: {
             </p>
           )}
           <p id={hintId} className="text-xs text-ash">
-            {SHAPE_HINTS[shape]}
+            Subreddits and forums remove text that reads machine-written: post it in your own words, then put what you posted in the box
+            above.
           </p>
           <ul id={problemsId} aria-live="polite" className="space-y-0.5 text-xs text-signal-red-deep empty:hidden">
             {problems.map((problem) => (
@@ -224,13 +204,10 @@ export function ReplyEditor(props: {
             <span className="sr-only"> {author} wrote</span>
             <ArrowSquareOutIcon aria-hidden size={12} />
           </ExternalLinkButton>
-          {/* Talking points are for writing from, not for pasting. */}
-          {shape !== 'points' && (
-            <Button size="sm" variant="outline" onClick={() => void copy()}>
-              {copied ? 'Copied' : 'Copy'}
-              <span className="sr-only"> your reply to {author}</span>
-            </Button>
-          )}
+          <Button size="sm" variant="outline" onClick={() => void copy()}>
+            {copied ? 'Copied' : 'Copy'}
+            <span className="sr-only"> your reply to {author}</span>
+          </Button>
           <PostedLinkField
             place={props.place}
             label={`Link to your reply to ${author}`}

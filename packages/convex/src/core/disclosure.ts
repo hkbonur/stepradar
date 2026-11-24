@@ -1,12 +1,4 @@
-import {
-  PLATFORM_DRAFT_SHAPES,
-  SELF_PROMOTION_LABELS,
-  pointsProblems,
-  communityLabel,
-  namesSponsor,
-  type Platform,
-  type SelfPromotion,
-} from '@stepradar/shared'
+import { SELF_PROMOTION_LABELS, communityLabel, namesSponsor, type Platform, type SelfPromotion } from '@stepradar/shared'
 
 /**
  * The ground rules (docs/plan.md) a reply draft is checked against before it
@@ -15,9 +7,9 @@ import {
  * it can see: 1, a draft naming the sponsor says the affiliation line as
  * written; 3, never the sponsor in a community whose rules forbid
  * self-promotion; 4, the sponsor dial caps the share of the week's posted
- * replies that name it; 6, the draft has its platform's shape. Rule 2 (no
- * borrowed experience) is about what a draft means, so the writer's prompt
- * carries it.
+ * replies that name it. Rule 6, a full reply within the platform's length,
+ * is shared `replyProblems`'s. Rule 2 (no borrowed experience) is about what
+ * a draft means, so the writer's prompt carries it.
  */
 
 /** How far back the sponsor dial counts the posted replies. */
@@ -64,9 +56,8 @@ function dialHasRoom(context: DisclosureContext): boolean {
 
 /** What in a draft breaks the ground rules, in the words the writer is asked again with and the operator reads. */
 export function disclosureProblems(text: string, context: DisclosureContext): string[] {
-  const problems = shapeProblems(text, context.platform)
-  if (!namesSponsor(text, context.sponsorName)) return problems
-  problems.push(...affiliationProblems(text, 'reply', context))
+  if (!namesSponsor(text, context.sponsorName)) return []
+  const problems = affiliationProblems(text, 'reply', context)
   if (context.community?.selfPromotion === 'forbidden') {
     const where = communityLabel(context.platform, context.community.name)
     problems.push(`Leave ${context.sponsorName} out: ${where} says ${SELF_PROMOTION_LABELS.forbidden.toLowerCase()}.`)
@@ -76,11 +67,6 @@ export function disclosureProblems(text: string, context: DisclosureContext): st
     )
   }
   return problems
-}
-
-/** Rule 6 beyond the length: a Hacker News draft is talking points (shared `pointsProblems`). */
-function shapeProblems(text: string, platform: Platform): string[] {
-  return PLATFORM_DRAFT_SHAPES[platform] === 'points' ? pointsProblems(text) : []
 }
 
 /**

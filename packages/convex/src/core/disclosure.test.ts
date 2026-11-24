@@ -55,13 +55,6 @@ describe('the ground rules on a reply draft', () => {
     expect(messageDisclosureProblems('Formstep does that.', context)).toEqual([`A message that names Formstep says "${LINE}" as written.`])
   })
 
-  it('holds a Hacker News draft to at most three talking points (rule 6)', () => {
-    const hn = { ...CONTEXT, platform: 'hackernews' as const, community: null }
-    expect(disclosureProblems('- Retries run twice\n- Cap them', hn)).toEqual([])
-    expect(disclosureProblems('Retries run twice.', hn)).toEqual(['Write the talking points, one per line beginning "- ".'])
-    expect(disclosureProblems('- a\n- b\n- c\n- d', hn)).toEqual(['At most 3 talking points; this draft has 4.'])
-  })
-
   it('refuses to check a reply or a message that names the sponsor for an account without an affiliation line', () => {
     expect(() => disclosureProblems('Formstep does that.', { ...CONTEXT, affiliationLine: ' ' })).toThrow(
       'the account has no affiliation line'

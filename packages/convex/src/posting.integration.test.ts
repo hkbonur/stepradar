@@ -153,7 +153,7 @@ describe('Submit', () => {
 
   it('is offered only where the extension posts: Reddit, in real mode', async () => {
     const t = setup()
-    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'hackernews' }))
+    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'forum' }))
     expect((await t.query(api.private.posting.states, { accountId: account._id })).submits).toBe(false)
   })
 

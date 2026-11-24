@@ -50,7 +50,7 @@ describe('the demo seed', () => {
   })
 })
 
-/** An account the tests create, on X. */
+/** An account the tests create, on Reddit. */
 const newAccount = {
   name: 'Iris Ships',
   handle: 'iris_ships',
@@ -59,7 +59,7 @@ const newAccount = {
   bio: 'One shipped feature a week.',
   bible: 'Iris shows the change before she names it.',
   affiliationLine: "I'm building Formstep, so take this with salt.",
-  platform: 'x' as const,
+  platform: 'reddit' as const,
   sponsorDial: 0.3,
   repliesPerDay: REPLIES_PER_DAY_DEFAULT,
   timezone: TIMEZONE,
@@ -67,7 +67,7 @@ const newAccount = {
 
 async function seededAda(t: ReturnType<typeof setup>) {
   const ada = (await t.query(api.private.accounts.list, {})).find(
-    (account) => account.handle === 'ada_automates' && account.platform === 'x'
+    (account) => account.handle === 'ada_automates' && account.platform === 'reddit'
   )
   if (!ada) throw new Error('seed has no Ada')
   return ada

@@ -1,8 +1,8 @@
-import { PLATFORM_IN_WORDS, X_POST_LIMIT, platformLength, type Platform } from './platforms'
+import { PLATFORM_IN_WORDS, type Platform } from './platforms'
 
 /**
  * Replies: the listener finds threads with a customer in them on the
- * account's platform, the writer drafts a reply in the platform's shape or
+ * account's platform, the writer drafts a full reply the operator rewrites or
  * passes on the thread within the account's daily reply budget, the judge
  * reads it, and the operator posts the reply by hand and says so, or, on
  * Reddit, presses Submit, which has the extension post it as approved
@@ -204,20 +204,16 @@ export function asksForLink(reply: { status: ReplyStatus } & WaitingTimes, now: 
 /** The thread a reply answers, as the reply keeps it: what was said, by whom, where and with what reach. */
 export interface ReplyThread {
   url: string
-  /** A Reddit or Hacker News thread's title; null on X, where a post has none. */
+  /** The thread's title; null where the post has none, such as a comment. */
   title: string | null
   text: string
   /** When it was posted; null where nothing said. */
   postedAt: number | null
   /** Who wrote it; null where the platform does not say. */
   author: { handle: string; name: string } | null
-  /**
-   * How far it reaches: its author's followers on X, its score on Reddit, its
-   * points on Hacker News; null where nothing read it (a Reddit
-   * mention).
-   */
+  /** How far it reaches: its score on Reddit, its likes on a forum; null where nothing read it. */
   reach: number | null
-  /** Where it was said: a subreddit or Hacker News; null on X, which has none. */
+  /** Where it was said: a subreddit or a forum's category; null where the platform does not say. */
   community: string | null
 }
 
@@ -237,9 +233,6 @@ export interface HeardThread extends ReplyThread {
 /** What a thread's reach counts on each platform, as the replies page names it. */
 export const REACH_LABELS: Record<Platform, string> = {
   reddit: 'points',
-  hackernews: 'points',
-  x: 'followers',
-  linkedin: 'followers',
   forum: 'likes',
 }
 
@@ -328,7 +321,7 @@ export interface DiscussionPost {
  * posts, threads it answered or passed on, threads past their freshness
  * on the platform (`replyFreshMs`), and found posts that offer or seek work
  * (`offersWork`) are dropped. Reach decides nothing: a
- * customer with forty followers is still a customer, and a stranger's thread that
+ * customer with a score of four is still a customer, and a stranger's thread that
  * names the sponsor is the likeliest customer of all (ADR 0007).
  */
 export function heardVerdict(
@@ -383,62 +376,34 @@ export function namesSponsor(text: string, sponsorName: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`, 'i').test(text)
 }
 
-const LINK = /https?:\/\/|www\./i
-
 /**
- * What a reply draft is on each platform (docs/plan.md, ground rule 6): ready
- * to post on X and LinkedIn; on Reddit and on a forum a full reply the
- * operator rewrites in their own words, since many subreddits and forums
- * remove machine-written text; on
- * Hacker News talking points and facts to cite, since its moderators remove
- * generated comments and the operator writes the comment.
+ * The longest reply each platform takes, in characters. A draft is a full
+ * reply the operator rewrites in their own words before posting, since many
+ * subreddits and forums remove machine-written text (docs/plan.md, ground
+ * rule 6).
  */
-export const DRAFT_SHAPES = ['text', 'rewrite', 'points'] as const
-export type DraftShape = (typeof DRAFT_SHAPES)[number]
-
-export const PLATFORM_DRAFT_SHAPES: Record<Platform, DraftShape> = {
-  reddit: 'rewrite',
-  hackernews: 'points',
-  x: 'text',
-  linkedin: 'text',
-  forum: 'rewrite',
-}
-
-/** At most this many talking points in a Hacker News draft, one per line beginning "- ". */
-export const TALKING_POINTS_MAX = 3
-
-/** Rule 6 beyond the length: a Hacker News draft is at most TALKING_POINTS_MAX talking points, one per line beginning "- ". */
-export function pointsProblems(text: string): string[] {
-  const points = text.split('\n').filter((line) => line.trim().startsWith('- '))
-  if (points.length === 0) return ['Write the talking points, one per line beginning "- ".']
-  if (points.length > TALKING_POINTS_MAX) return [`At most ${TALKING_POINTS_MAX} talking points; this draft has ${points.length}.`]
-  return []
-}
-
-/** The longest reply each platform takes, counted the way it counts: X weighs links and wide characters (shared `xLength`). */
 export const REPLY_LIMITS: Record<Platform, number> = {
   reddit: 10_000,
-  hackernews: 4_000,
-  x: X_POST_LIMIT,
-  linkedin: 1_250,
   forum: 32_000,
 }
 
+/** A reply's length as its platform counts it: one per code point. */
+export function replyLength(text: string): number {
+  return [...text].length
+}
+
 /**
- * Why a reply cannot go out on its platform as written: empty, longer than
- * the platform takes, or a link on X, where a reply that links reads as spam
- * and is ranked down. Empty when it can. The sponsor's rules are core
+ * Why a reply cannot go out on its platform as written: empty, or longer
+ * than the platform takes. Empty when it can. The sponsor's rules are core
  * disclosure's.
  */
 export function replyProblems(text: string, platform: Platform): string[] {
-  const problems: string[] = []
   const trimmed = text.trim()
   if (trimmed === '') return ['Write the reply.']
-  const length = platformLength(trimmed, platform)
+  const length = replyLength(trimmed)
   const limit = REPLY_LIMITS[platform]
-  if (length > limit) problems.push(`A reply on ${PLATFORM_IN_WORDS[platform]} is at most ${limit} characters; this one is ${length}.`)
-  if (platform === 'x' && LINK.test(trimmed)) problems.push('Leave links out of a reply on X.')
-  return problems
+  if (length > limit) return [`A reply on ${PLATFORM_IN_WORDS[platform]} is at most ${limit} characters; this one is ${length}.`]
+  return []
 }
 
 /** How many more reply drafts the budget allows today. */
