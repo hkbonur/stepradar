@@ -154,8 +154,8 @@ importers:
         specifier: ^6.1.1
         version: 6.1.2(oxc-transform-react@0.150.0)(vite@8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       design-in-browser:
-        specifier: 0.9.0
-        version: 0.9.0(react@19.3.0)(vite@8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        specifier: 0.10.0
+        version: 0.10.0(react@19.3.0)(vite@8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       oxc-transform-react:
         specifier: 0.150.0
         version: 0.150.0
@@ -1994,8 +1994,8 @@ packages:
     resolution: {integrity: sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==}
     engines: {node: '>= 0.8'}
 
-  design-in-browser@0.9.0:
-    resolution: {integrity: sha512-SocysJ7sOPbYjM6W/wyw34Cev9OnhYwcxHaLjXD01IEFdkIhBY1fAI8Amp+5SHZCjMDBioW9aRXfnrmOtorW6g==}
+  design-in-browser@0.10.0:
+    resolution: {integrity: sha512-uTfSxOWmfyr8ZG6OTwelZNzrPA3GyoHotxmvY2oZMMcqTt9f4NnuRdXrZ+CP+doGb4X8MLfmKBl6IKcvENMf1w==}
     engines: {node: '>=22.12'}
     hasBin: true
     peerDependencies:
@@ -4155,7 +4155,7 @@ snapshots:
 
   depd@2.0.0: {}
 
-  design-in-browser@0.9.0(react@19.3.0)(vite@8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
+  design-in-browser@0.10.0(react@19.3.0)(vite@8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
     dependencies:
       vite: 8.3.4(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
     optionalDependencies:
