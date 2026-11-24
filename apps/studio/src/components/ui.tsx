@@ -95,7 +95,7 @@ export function ExternalLinkButton(props: { href: string; children: React.ReactN
 }
 
 /** A small ring in the current text color. Decorative: the words beside it say what is in progress. */
-function Spinner() {
+export function Spinner() {
   return <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />
 }
 

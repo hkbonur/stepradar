@@ -3,7 +3,7 @@ import { handleOf, placeLabel } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import { placeOfItem } from './inbox-list'
 import { MetaLine, OpenTitle, type ItemActions, type Open } from './open-item-parts'
-import { DraftEditor } from './open-reply'
+import { DraftEditor, useDraftText } from './open-reply'
 import { Button, ClampedText } from './ui'
 import { relativeTime } from '@/lib/format'
 
@@ -37,7 +37,7 @@ export function OpenComment(props: { open: OpenCommentData; titleId: string; act
         <ClampedText text={comment.text} more="Show the whole comment" className="text-sm text-graphite" />
       </blockquote>
       {answer.kind === 'draft' ? (
-        <DraftEditor draft={answer} account={account} author={who} answersComment actions={props.actions} />
+        <AnswerEditor answer={answer} account={account} author={who} actions={props.actions} />
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 basis-64 text-[13px] text-graphite">{NO_ANSWER[answer.kind]}</p>
@@ -48,5 +48,18 @@ export function OpenComment(props: { open: OpenCommentData; titleId: string; act
         </div>
       )}
     </>
+  )
+}
+
+/** A comment's drafted answer in the draft editor, its text kept in this browser like a reply's. */
+function AnswerEditor(props: {
+  answer: Extract<OpenCommentData['answer'], { kind: 'draft' }>
+  account: OpenCommentData['account']
+  author: string
+  actions: ItemActions
+}) {
+  const text = useDraftText(props.answer.reply)
+  return (
+    <DraftEditor draft={props.answer} text={text} account={props.account} author={props.author} answersComment actions={props.actions} />
   )
 }

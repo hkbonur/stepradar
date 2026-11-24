@@ -1,7 +1,11 @@
 import { api } from '@stepradar/convex/_generated/api'
+import { LISTEN_COMMAND } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import type { FunctionReturnType } from 'convex/server'
 import type React from 'react'
+import { CopyButton } from './copy-button'
+import { Mono } from './ui'
+import type { Inbox } from '@/lib/use-inbox'
 
 /**
  * What the open item's kinds share (components/open-item.tsx): how an action
@@ -57,6 +61,24 @@ export function Said(props: { who: string; children: React.ReactNode }) {
   return (
     <p className="text-[13px] text-graphite">
       <span className="font-semibold">{props.who}</span> {props.children}
+    </p>
+  )
+}
+
+/** Whether Claude Code answers for Stepradar, as the inbox's status strip reads it. */
+export type SessionState = Inbox['status']['session']
+
+/**
+ * Said beside an ask that waits for the session while no session listens:
+ * the session blocker's words (core/inbox.ts), so the operator knows nothing
+ * comes until they run the listen command.
+ */
+export function SessionAway(props: { session: SessionState }) {
+  if (!props.session.needed || props.session.listening) return null
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-alert-amber-deep">
+      Claude Code is not listening, so this waits. Run <Mono>{LISTEN_COMMAND}</Mono> in Claude Code.
+      <CopyButton text={LISTEN_COMMAND} what="the listen command" size="sm" />
     </p>
   )
 }

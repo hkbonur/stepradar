@@ -25,6 +25,7 @@ import { failedForNoSession, sessionStatus } from './model'
 import { postingByReply, whyNoSubmit, type PostingState } from './posting'
 import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
 import { readsThroughExtension } from './requests'
+import { workspaceOf } from './workspace'
 import { providersMode } from '../lib/env'
 
 /**
@@ -420,7 +421,9 @@ export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
       const reply = await ctx.db.get(ref.id)
       if (reply === null || reply.status !== 'draft') return null
       const account = await accountOf(ctx, reply.accountId)
-      return { kind: 'reply' as const, account: accountRefOf(account), ...(await draftOf(ctx, account, reply, now)) }
+      // The brief says the sponsor's name where its call leaves it out.
+      const { sponsorName } = await workspaceOf(ctx, account)
+      return { kind: 'reply' as const, account: accountRefOf(account), sponsorName, ...(await draftOf(ctx, account, reply, now)) }
     }
     case 'comment': {
       const comment = await ctx.db.get(ref.id)

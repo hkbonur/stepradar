@@ -59,8 +59,8 @@ export interface DraftBrief {
   at: number
 }
 
-/** The same text, give or take spaces and line breaks. */
-function sameText(a: string, b: string): boolean {
+/** The same draft, give or take spaces and line breaks: a variant the editor holds is in the draft. */
+export function sameDraft(a: string, b: string): boolean {
   const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
   return flat(a) === flat(b)
 }
@@ -71,7 +71,7 @@ function sameText(a: string, b: string): boolean {
  * variant or a chat's draft put into the editor makes it stale too.
  */
 export function briefStale(brief: Pick<DraftBrief, 'draft'>, draft: string): boolean {
-  return !sameText(brief.draft, draft)
+  return !sameDraft(brief.draft, draft)
 }
 
 /**

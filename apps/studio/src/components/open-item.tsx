@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import type { FunctionArgs } from 'convex/server'
 import React from 'react'
 import { OpenComment } from './open-comment'
-import type { ItemActions } from './open-item-parts'
+import type { ItemActions, SessionState } from './open-item-parts'
 import { OpenReply } from './open-reply'
 import { OpenSwitcher } from './open-switcher'
 import { Skeleton } from './ui'
@@ -45,7 +45,7 @@ function refOf(item: InboxItem): ItemRef {
  * draft reaches another's. Its title takes focus when the page opened it
  * after an action, so the keyboard carries on from there.
  */
-export function OpenItem(props: { item: InboxItem; focus: boolean; actions: ItemActions }) {
+export function OpenItem(props: { item: InboxItem; focus: boolean; actions: ItemActions; session: SessionState }) {
   const now = useNow(ITEM_STEP_MS)
   const open = useStableQuery(api.private.inbox.item, { item: refOf(props.item), now: Math.floor(now / ITEM_STEP_MS) * ITEM_STEP_MS })
   const titleId = `${props.item.id}-title`
@@ -58,7 +58,7 @@ export function OpenItem(props: { item: InboxItem; focus: boolean; actions: Item
   return (
     <article aria-labelledby={titleId} className="flex flex-col gap-5">
       <BackToList />
-      {open.kind === 'reply' && <OpenReply open={open} titleId={titleId} actions={props.actions} />}
+      {open.kind === 'reply' && <OpenReply open={open} titleId={titleId} actions={props.actions} session={props.session} />}
       {open.kind === 'comment' && <OpenComment open={open} titleId={titleId} actions={props.actions} />}
       {open.kind === 'switcher' && <OpenSwitcher open={open} titleId={titleId} actions={props.actions} />}
     </article>
