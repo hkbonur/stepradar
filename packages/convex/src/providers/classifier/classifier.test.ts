@@ -36,7 +36,7 @@ describe('the mock classifier', () => {
     expect(onTopic?.fit).toMatchObject({ relevant: true, replyWorthy: true, intent: 'question' })
     expect(offTopic?.fit).toMatchObject({ relevant: false, replyWorthy: false, reason: 'nothing about the niche' })
     expect(comment?.fit).toMatchObject({ relevant: true, reason: 'spoken to the account' })
-    expect([onTopic, offTopic, comment].map((read) => read?.stuckWith)).toEqual([null, null, null])
+    expect([onTopic, offTopic, comment].map((read) => read?.stuck)).toEqual([null, null, null])
   })
 
   it('reads a found post stuck with a competitor of the profile', async () => {
@@ -46,7 +46,27 @@ describe('the mock classifier', () => {
       posts: [{ origin: 'search' as const, text: 'Stuck with a Jotform workaround again' }],
     }
     const [read] = await mockClassifier.classify(brief)
-    expect(read?.stuckWith).toEqual({ competitor: 'Jotform', problem: 'stuck with Jotform' })
+    expect(read?.stuck).toEqual({ by: 'author', stuckWith: { competitor: 'Jotform', problem: 'stuck with Jotform' } })
+  })
+
+  it('reads a commenter stuck with a competitor, and a need said only in a comment', async () => {
+    const brief = {
+      ...BRIEF,
+      competitors: ['Jotform'],
+      posts: [
+        {
+          origin: 'search' as const,
+          text: 'What does your client onboarding look like?',
+          comments: [
+            { author: 'happy', text: 'We send a welcome email.' },
+            { author: 'ops_lead', text: 'We use Jotform but chasing clients for documents is painful, the n8n retries keep failing.' },
+          ],
+        },
+      ],
+    }
+    const [read] = await mockClassifier.classify(brief)
+    expect(read?.fit.relevant).toBe(true)
+    expect(read?.stuck).toEqual({ by: 'commenter', comment: 1, stuckWith: { competitor: 'Jotform', problem: 'stuck with Jotform' } })
   })
 })
 
@@ -96,14 +116,19 @@ describe('the Claude classifier', () => {
 
   it('reads who is stuck with a competitor, spelled as the profile spells it, and refuses one the profile does not name', async () => {
     const brief = { ...BRIEF, competitors: ['Jotform'] }
-    const stuck = { competitor: 'jotform', problem: 'its node rejects an Enterprise domain', quote: 'webhook  retries twice' }
+    const stuck = {
+      who: 'author',
+      competitor: 'jotform',
+      problem: 'its node rejects an Enterprise domain',
+      quote: 'webhook  retries twice',
+    }
     const named = answering([
       { id: '0', ...READ, stuckWith: stuck },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
     const [read] = await claudeClassifier(named.model).classify(brief)
-    expect(read?.stuckWith).toEqual({ competitor: 'Jotform', problem: 'its node rejects an Enterprise domain' })
+    expect(read?.stuck).toEqual({ by: 'author', stuckWith: { competitor: 'Jotform', problem: 'its node rejects an Enterprise domain' } })
     const unnamed = answering([
       { id: '0', ...READ, stuckWith: { ...stuck, competitor: 'Typeform' } },
       { id: '1', ...READ },
@@ -133,11 +158,48 @@ describe('the Claude classifier', () => {
   it('keeps no switcher whose quote the post does not hold', async () => {
     const brief = { ...BRIEF, competitors: ['Jotform'] }
     const unquoted = answering([
-      { id: '0', ...READ, stuckWith: { competitor: 'Jotform', problem: 'named in a stack', quote: 'Jotform keeps failing me' } },
+      {
+        id: '0',
+        ...READ,
+        stuckWith: { who: 'author', competitor: 'Jotform', problem: 'named in a stack', quote: 'Jotform keeps failing me' },
+      },
       { id: '1', ...READ },
       { id: '2', ...READ },
     ])
     const [read] = await claudeClassifier(unquoted.model).classify(brief)
-    expect(read?.stuckWith).toBeNull()
+    expect(read?.stuck).toBeNull()
+  })
+
+  it('shows the model the comments under a post, and reads a commenter stuck in their own words', async () => {
+    const brief: ClassifyBrief = {
+      ...BRIEF,
+      competitors: ['Jotform'],
+      posts: [
+        {
+          origin: 'search',
+          text: 'How do you collect client documents?',
+          comments: [
+            { author: 'first', text: 'Email, mostly.' },
+            { author: 'ops_lead', text: 'We use Jotform but chasing clients for documents is painful.' },
+          ],
+        },
+      ],
+    }
+    const quoted = { competitor: 'Jotform', problem: 'chasing clients for documents', quote: 'chasing clients for documents is painful' }
+    const byCommenter = answering([{ id: '0', ...READ, stuckWith: { who: '1', ...quoted } }])
+    const [read] = await claudeClassifier(byCommenter.model).classify(brief)
+    expect(byCommenter.asks[0]?.prompt).toContain(
+      '<comment id="1" author="ops_lead">\nWe use Jotform but chasing clients for documents is painful.\n</comment>'
+    )
+    expect(read?.stuck).toEqual({
+      by: 'commenter',
+      comment: 1,
+      stuckWith: { competitor: 'Jotform', problem: 'chasing clients for documents' },
+    })
+    // The words are the commenter's: said by the author, or by another commenter, they are no evidence.
+    for (const who of ['author', '0', '7']) {
+      const [misread] = await claudeClassifier(answering([{ id: '0', ...READ, stuckWith: { who, ...quoted } }]).model).classify(brief)
+      expect(misread?.stuck).toBeNull()
+    }
   })
 })

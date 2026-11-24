@@ -128,6 +128,7 @@ export const run = internalMutation({
       })
     }
     await seedComment(ctx, ada, now)
+    await seedListenCounts(ctx, adaId, now)
 
     // Max: a thread heard this morning that the writer drafts on first run.
     const heardAt = now - HOUR_MS
@@ -187,6 +188,27 @@ export const run = internalMutation({
     return { workspaceId }
   },
 })
+
+/**
+ * What Ada's listener read and kept over the last weeks, for the account
+ * page's counts (core/listenCounts.ts): r/n8n keeps a few, r/automation
+ * keeps none of many, and the search found a customer by one query.
+ */
+async function seedListenCounts(ctx: MutationCtx, accountId: Id<'accounts'>, now: number): Promise<void> {
+  const today = now - (now % DAY_MS)
+  const counted: { daysAgo: number; place: Doc<'listenCounts'>['place']; read: number; kept: number }[] = [
+    { daysAgo: 0, place: { kind: 'community', name: 'n8n' }, read: 9, kept: 1 },
+    { daysAgo: 6, place: { kind: 'community', name: 'n8n' }, read: 17, kept: 2 },
+    { daysAgo: 1, place: { kind: 'community', name: 'automation' }, read: 14, kept: 0 },
+    { daysAgo: 9, place: { kind: 'community', name: 'automation' }, read: 13, kept: 0 },
+    { daysAgo: 0, place: { kind: 'search', query: 'Typeform alternative' }, read: 8, kept: 1 },
+    { daysAgo: 2, place: { kind: 'search', query: '"client intake form"' }, read: 5, kept: 0 },
+    { daysAgo: 3, place: { kind: 'search', query: '"switch from Jotform"' }, read: 2, kept: 0 },
+  ]
+  for (const { daysAgo, place, read, kept } of counted) {
+    await ctx.db.insert('listenCounts', { accountId, day: today - daysAgo * DAY_MS, place, read, kept })
+  }
+}
 
 async function requireAccount(ctx: MutationCtx, accountId: Id<'accounts'>): Promise<Doc<'accounts'>> {
   const account = await ctx.db.get(accountId)
@@ -295,6 +317,7 @@ const TABLES = {
   studio: true,
   modelRequests: true,
   session: true,
+  listenCounts: true,
 } satisfies Record<TableNames, true>
 
 /**

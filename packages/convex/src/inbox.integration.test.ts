@@ -313,7 +313,7 @@ describe('the inbox blockers', () => {
         {
           kind: 'subreddits',
           title: 'u/ada_automates listens in no subreddit yet',
-          text: 'Add the subreddits it listens in on its page: Stepradar reads only those, through the extension.',
+          text: 'Add the subreddits it listens in on its page. Until then the extension only searches Reddit for your product profile’s words.',
           accountId: reddit._id,
         },
       ])

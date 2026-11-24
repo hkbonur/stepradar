@@ -17,6 +17,7 @@ const POST = {
   comments: 11,
   score: 4,
   community: 'n8n',
+  discussion: [],
 }
 
 type T = ReturnType<typeof setup>

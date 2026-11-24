@@ -16,3 +16,23 @@ export const SELF_PROMOTION_LABELS: Record<SelfPromotion, string> = {
 
 /** A community's rules are read again once they are this old. */
 export const COMMUNITY_RULES_TTL_MS = 7 * 24 * 3_600_000
+
+/** How far back the account's page counts what the listener read and kept in each place. */
+export const LISTEN_COUNTS_DAYS = 30
+
+/** What the listener read in a place over LISTEN_COUNTS_DAYS, and how many of those threads it kept for a reply. */
+export interface ListenCount {
+  read: number
+  kept: number
+}
+
+/** How many threads a place must have been read for before keeping none of them says something. */
+export const QUIET_READ_MIN = 20
+
+/** Whether a place was read often enough and kept nothing: the operator may drop it. */
+export function keptNothing(count: ListenCount): boolean {
+  return count.read >= QUIET_READ_MIN && count.kept === 0
+}
+
+/** Where a thread the listener read was found: in a community it reads, or by a query of Reddit's search. */
+export type ListenPlace = { kind: 'community'; name: string } | { kind: 'search'; query: string }

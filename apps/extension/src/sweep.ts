@@ -1,4 +1,13 @@
-import type { PostReplyAsk, ReadCommentsAsk, ReadSubredditAsk, RedditPost, RedditReply } from '@stepradar/shared'
+import {
+  DISCUSSION_READ,
+  redditSearchUrl,
+  type PostReplyAsk,
+  type ReadCommentsAsk,
+  type ReadSubredditAsk,
+  type RedditPost,
+  type RedditReply,
+  type SearchRedditAsk,
+} from '@stepradar/shared'
 import type { CommentSeen, OwnComment, PostStart, RedditPage } from './page'
 
 /** Opens a page in the extension's reading tab and reads it (background.ts). */
@@ -40,6 +49,55 @@ export async function readSubreddit(
 }
 
 /**
+ * What a search_reddit request asks, on old.reddit's search over all of
+ * Reddit: for each query in turn, its newest page, and each post on it
+ * since the request's time that is not known and not read for an earlier
+ * query, at most the limit over all queries, read whole with the query that
+ * found it. Then the rules of each subreddit those posts are in whose rules
+ * are not fresh, once each. A pause between pages keeps the pace a person's.
+ * A post whose page cannot be read is left out, and so is a query whose
+ * search page Reddit does not show; only a search none of whose pages could
+ * be read fails, with what Reddit showed.
+ */
+export async function searchReddit(
+  ask: SearchRedditAsk,
+  read: ReadPage,
+  pause: () => Promise<void>
+): Promise<{ posts: (RedditPost & { query: string })[]; rules: { subreddit: string; rules: string }[] }> {
+  const posts: (RedditPost & { query: string })[] = []
+  const seen = new Set(ask.known)
+  const unread: RedditPage[] = []
+  for (const [index, query] of ask.queries.entries()) {
+    if (posts.length >= ask.limit) break
+    if (index > 0) await pause()
+    const listing = await read(redditSearchUrl(query))
+    if (listing.kind !== 'listing') {
+      unread.push(listing)
+      continue
+    }
+    const fresh = listing.posts.filter((post) => post.postedAt >= ask.since && !seen.has(post.externalId))
+    for (const post of fresh.slice(0, ask.limit - posts.length)) {
+      seen.add(post.externalId)
+      await pause()
+      const whole = postOf(await read(post.url))
+      if (whole !== null) posts.push({ ...whole, query })
+    }
+  }
+  const [first] = unread
+  if (first !== undefined && unread.length === ask.queries.length) {
+    throw new Error(`Reddit showed "${unreadableTitle(first)}" instead of its search.`)
+  }
+  const fresh = new Set(ask.rulesFresh.map((name) => name.toLowerCase()))
+  const rules: { subreddit: string; rules: string }[] = []
+  for (const subreddit of new Set(posts.map((post) => post.community))) {
+    if (fresh.has(subreddit.toLowerCase())) continue
+    const said = await readRules(subreddit, read, pause)
+    if (said !== null) rules.push({ subreddit, rules: said })
+  }
+  return { posts, rules }
+}
+
+/**
  * The replies right under each of the operator's comments in one thread
  * (ADR 0010, decision 3), read on old.reddit from the comment's own page
  * whatever host its link names, and the subreddit's rules when asked. The
@@ -70,11 +128,18 @@ export async function readComments(
   return { replies, rules: ask.rules ? await readRules(ask.subreddit, read, pause) : null }
 }
 
-/** A thread's page as the post Stepradar hears; null when the page shows no post. */
+/**
+ * A thread's page as the post Stepradar hears, with its first comments in
+ * the page's order, each cut to what the backend takes (shared
+ * DISCUSSION_READ); null when the page shows no post.
+ */
 function postOf(page: RedditPage): RedditPost | null {
   if (page.kind !== 'thread') return null
   const { author, ...rest } = page.post
-  return { ...rest, author: { handle: author, name: author } }
+  const discussion = page.comments
+    .slice(0, DISCUSSION_READ.comments)
+    .map(({ externalId, author: by, text, url }) => ({ externalId, author: by, text: text.slice(0, DISCUSSION_READ.chars), url }))
+  return { ...rest, author: { handle: author, name: author }, discussion }
 }
 
 async function readRules(subreddit: string, read: ReadPage, pause: () => Promise<void>): Promise<string | null> {

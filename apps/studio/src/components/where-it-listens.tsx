@@ -1,6 +1,16 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
-import { LISTENS_IN_MAX, SELF_PROMOTION_LABELS, communityLabel, placeLabel, placeOf, plural } from '@stepradar/shared'
+import {
+  LISTENS_IN_MAX,
+  LISTEN_COUNTS_DAYS,
+  SELF_PROMOTION_LABELS,
+  communityLabel,
+  keptNothing,
+  placeLabel,
+  placeOf,
+  plural,
+  type ListenCount,
+} from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
@@ -9,19 +19,26 @@ import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
 
-/** Where the account listens, each community with its rules as read (core/communities.ts `listensWhere`). */
-export type Communities = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>['communities']
+type AccountPage = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>
+
+/** Where the account listens, each community with its rules as read (core/communities.ts `listensWhere`) and what was read and kept there. */
+export type Communities = AccountPage['communities']
+
+/** What Reddit's search read and kept, by query, over the same days (core/listenCounts.ts). */
+type Searches = AccountPage['searches']
 
 type ListenState = { status: 'idle' } | { status: 'sending' } | { status: 'done'; message: string } | { status: 'error'; message: string }
 
 /**
  * Where an account listens (DESIGN.md, Account page): on Reddit the
- * subreddits the operator names, which the extension reads every hour; on a
- * forum the categories the listener met. Each community says whether its
- * rules were read, when, and what they say of self-promotion. Listen now
- * sweeps the account at once instead of at the next hour.
+ * subreddits the operator names, which the extension reads every hour, and
+ * what its search of all of Reddit found; on a forum the categories the
+ * listener met. Each community says whether its rules were read, when, and
+ * what they say of self-promotion, and what the listener read and kept there
+ * over the last LISTEN_COUNTS_DAYS. Listen now sweeps the account at once
+ * instead of at the next hour.
  */
-export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities }) {
+export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities; searches: Searches }) {
   const listenNow = useMutation(api.private.replies.listenNow)
   const [listen, setListen] = React.useState<ListenState>({ status: 'idle' })
   const reddit = props.account.platform === 'reddit'
@@ -55,7 +72,40 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
       </div>
       {reddit && <SubredditsForm accountId={props.account._id} saved={props.account.listensIn ?? []} />}
       <CommunityList account={props.account} communities={props.communities} />
+      {reddit && <FoundBySearch searches={props.searches} />}
     </Card>
+  )
+}
+
+/** What the listener read and kept in a place over the last LISTEN_COUNTS_DAYS, in words. */
+function countInWords(count: ListenCount): string {
+  if (count.read === 0) return `Nothing read in ${LISTEN_COUNTS_DAYS} days`
+  return `Read ${count.read}, kept ${count.kept} in ${LISTEN_COUNTS_DAYS} days`
+}
+
+/**
+ * What Reddit's search found, by query, read and kept over the same days as
+ * the communities: a query that found a customer is worth keeping in the
+ * product profile.
+ */
+function FoundBySearch(props: { searches: Searches }) {
+  return (
+    <section aria-label="Found by search" className="mt-1 border-t border-mist pt-3 text-xs">
+      <h3 className="font-medium text-graphite">Found by search</h3>
+      <p className="mt-0.5 text-ash">
+        Each sweep also searches all of Reddit for a few of your product profile’s words, in turn.
+        {props.searches.length === 0 && ' Nothing found yet.'}
+      </p>
+      {props.searches.length > 0 && (
+        <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
+          {props.searches.map((search) => (
+            <li key={search.query} className="min-w-0 text-ash">
+              <span className="font-mono text-graphite">{search.query}</span> · {search.count.read} read, {search.count.kept} kept
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -138,15 +188,21 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
       className={cn('divide-y divide-mist', { 'mt-4 border-t border-mist': props.account.platform === 'reddit' })}
     >
       {props.communities.map((community) => (
-        <li key={community.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5 text-sm">
-          <span className="min-w-0 truncate font-medium">{communityLabel(props.account.platform, community.name)}</span>
-          {community.rules.kind === 'unread' && <span className="text-xs text-ash">Rules not read yet</span>}
-          {community.rules.kind === 'read' && (
-            <span className="text-xs text-ash" title={community.rules.reason}>
-              Rules read {relativeTime(community.rules.at)} ·{' '}
-              <span className="text-graphite">{SELF_PROMOTION_LABELS[community.rules.selfPromotion]}</span>
-            </span>
-          )}
+        <li key={community.name} className="py-2.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
+            <span className="min-w-0 truncate font-medium">{communityLabel(props.account.platform, community.name)}</span>
+            {community.rules.kind === 'unread' && <span className="text-xs text-ash">Rules not read yet</span>}
+            {community.rules.kind === 'read' && (
+              <span className="text-xs text-ash" title={community.rules.reason}>
+                Rules read {relativeTime(community.rules.at)} ·{' '}
+                <span className="text-graphite">{SELF_PROMOTION_LABELS[community.rules.selfPromotion]}</span>
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-xs text-ash">
+            {countInWords(community.heard)}
+            {keptNothing(community.heard) && <span className="text-graphite"> · No customer found here: you could drop it.</span>}
+          </p>
         </li>
       ))}
     </ul>

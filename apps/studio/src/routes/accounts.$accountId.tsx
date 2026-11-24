@@ -36,7 +36,7 @@ function AccountPage() {
       <AccountHeader account={data.account} working={data.working} />
       <div className="space-y-6">
         <ProfileCard account={data.account} />
-        <WhereItListens account={data.account} communities={data.communities} />
+        <WhereItListens account={data.account} communities={data.communities} searches={data.searches} />
         <MemoryCard accountId={data.account._id} />
         <PostedCard account={data.account} />
         <ReadNotKept account={data.account} />

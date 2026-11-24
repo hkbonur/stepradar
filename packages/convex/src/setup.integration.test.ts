@@ -84,7 +84,7 @@ describe('the setup as Stepradar sees it', () => {
     expect(job?.kept).toEqual(expect.any(Number))
   })
 
-  it('shows a first listen on Reddit in real mode as each subreddit the extension is asked to read', async () => {
+  it('shows a first listen on Reddit in real mode as each subreddit the extension is asked to read, then its search', async () => {
     vi.stubEnv('PROVIDERS_MODE', 'real')
     const t = setup()
     const account = await t.run(async (ctx) => {
@@ -95,19 +95,20 @@ describe('the setup as Stepradar sees it', () => {
     await t.mutation(api.private.replies.listenNow, { accountId: account._id })
     expect((await progress(t)).account).toMatchObject({
       listened: true,
-      reads: expect.arrayContaining([
+      reads: [
         { subreddit: 'n8n', status: 'queued', error: null },
         { subreddit: 'nocode', status: 'queued', error: null },
-      ]),
+        { subreddit: null, status: 'queued', error: null },
+      ],
       jobs: [],
     })
 
     await extensionClaims(t)
     const reads = (await progress(t)).account?.reads ?? []
-    expect(reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued'])
+    expect(reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued', 'queued'])
 
     // Hours later, a read the extension still holds or has not taken is still shown: it still waits on it.
     const later = await t.query(api.private.setup.progress, { now: Date.now() + 2 * 60 * 60_000 })
-    expect(later.account?.reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued'])
+    expect(later.account?.reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued', 'queued'])
   })
 })

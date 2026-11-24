@@ -75,6 +75,41 @@ describe('readRedditPage', () => {
     expect(page.rules.split('\n\n')).toHaveLength(11)
   })
 
+  it('lists what Reddit’s search found, posts only, with what a sweep needs to pick the new ones (a page built by hand)', () => {
+    open('search.html', 'https://old.reddit.com/search?q=Jotform+alternative&sort=new&t=week')
+    const page = readRedditPage()
+    if (page.kind !== 'listing') throw new Error(`read a ${page.kind}`)
+    // The subreddits group above the posts is no post, and a deleted post names no author.
+    expect(page.posts.map((post) => post.externalId)).toEqual(['t3_1y4srch', 't3_1y4vers'])
+    expect(page.posts[0]).toEqual({
+      externalId: 't3_1y4srch',
+      url: 'https://old.reddit.com/r/smallbusiness/comments/1y4srch/looking_for_a_jotform_alternative_that_chases/',
+      title: 'Looking for a Jotform alternative that chases clients for missing documents',
+      author: 'bookkeeper_jane',
+      postedAt: Date.parse('2026-11-24T07:10:00+00:00'),
+      comments: 7,
+      score: 12,
+      community: 'smallbusiness',
+    })
+    // A result that links to www.reddit.com is read on old.reddit, like every page.
+    expect(page.posts[1]).toMatchObject({
+      url: 'https://old.reddit.com/r/nocode/comments/1y4vers/jotform_vs_tally_for_an_intake_form/',
+      comments: 1,
+      score: 1,
+      community: 'nocode',
+    })
+  })
+
+  it('reads a search that found nothing as an empty list, and a search page laid out as a listing like a subreddit’s', () => {
+    setURL('https://old.reddit.com/search?q=nothing+at+all&sort=new&t=week')
+    document.documentElement.innerHTML =
+      '<head><title>search results</title></head><body><div class="search-page"><p id="noresults" class="error">there doesn’t seem to be anything here</p></div></body>'
+    expect(readRedditPage()).toEqual({ kind: 'listing', posts: [] })
+    open('listing.html', 'https://old.reddit.com/search?q=n8n&sort=new&t=week')
+    const page = readRedditPage()
+    expect(page.kind === 'listing' && page.posts).toHaveLength(25)
+  })
+
   it('says so when Reddit shows its challenge instead of the page', () => {
     setURL('https://old.reddit.com/r/n8n/new/')
     document.documentElement.innerHTML = '<head><title>Welcome to Reddit</title></head><body><div>Skip to main content</div></body>'

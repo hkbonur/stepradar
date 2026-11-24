@@ -59,7 +59,7 @@ export const hear = internalAction({
     const asksBy = asksDeadline(Date.now())
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     const { ask, answer } = await ctx.runQuery(internal.internal.comments.answeredRead, { requestId: args.requestId })
-    const read = { subreddit: ask.subreddit, rules: answer.rules }
+    const read = answer.rules === null ? [] : [{ subreddit: ask.subreddit, rules: answer.rules }]
     const items = new Set(ask.items.map((item) => item.externalId))
     const heard = answer.replies
       .filter((reply) => items.has(reply.parentId))

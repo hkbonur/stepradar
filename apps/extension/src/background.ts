@@ -2,13 +2,13 @@ import { backend } from './backend'
 import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
 import type { AnswerBody, RequestAsk } from '@stepradar/shared'
-import { postReply, readComments, readSubreddit, type ReadPage, type Tab } from './sweep'
+import { postReply, readComments, readSubreddit, searchReddit, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
- * Stepradar for work and does it: each request reads a subreddit on
- * old.reddit in a tab of a minimized window of its own, a few seconds
- * between pages, and answers with what it read or says why it could not.
+ * Stepradar for work and does it: each request reads a subreddit, or
+ * Reddit's search, on old.reddit in a tab of a minimized window of its own,
+ * a few seconds between pages, and answers with what it read or says why it could not.
  * It posts only a reply the operator approved with Submit in the studio,
  * and never votes or joins anything.
  */
@@ -54,9 +54,7 @@ async function workThrough(): Promise<void> {
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         await stepradar.fail(request.id, why)
-        await noteOutcome(
-          `${request.ask.kind === 'post_reply' ? 'Could not post' : 'Could not read'} in r/${request.ask.subreddit}: ${why}`
-        )
+        await noteOutcome(`${request.ask.kind === 'post_reply' ? 'Could not post' : 'Could not read'} ${whereAsked(request.ask)}: ${why}`)
       }
     }
   } catch (error) {
@@ -78,6 +76,11 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Read r/${ask.subreddit}: ${answer.posts.length} new posts.`)
       return answer
     }
+    case 'search_reddit': {
+      const answer = await searchReddit(ask, read, pause)
+      await noteOutcome(`Searched Reddit for ${ask.queries.join(', ')}: ${answer.posts.length} new posts.`)
+      return answer
+    }
     case 'read_comments': {
       const answer = await readComments(ask, read, pause)
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
@@ -89,6 +92,11 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       return answer
     }
   }
+}
+
+/** Where a request reads or posts, as the options page says it. */
+function whereAsked(ask: RequestAsk): string {
+  return ask.kind === 'search_reddit' ? 'in Reddit’s search' : `in r/${ask.subreddit}`
 }
 
 function pause(): Promise<void> {

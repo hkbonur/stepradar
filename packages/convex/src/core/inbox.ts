@@ -257,8 +257,8 @@ function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null
 
 /**
  * A Reddit account that answers people and listens in no subreddit: its
- * sweep has nothing to ask the extension (core/listening.ts `startSweep`).
- * Closes once the operator saves a subreddit on its page.
+ * sweep only searches Reddit (core/listening.ts `askToListen`). Closes once
+ * the operator saves a subreddit on its page.
  */
 function subredditBlockers(onExtension: Doc<'accounts'>[]): Blocker[] {
   return onExtension
@@ -266,7 +266,7 @@ function subredditBlockers(onExtension: Doc<'accounts'>[]): Blocker[] {
     .map((account) => ({
       kind: 'subreddits',
       title: `${handleOf(account)} listens in no subreddit yet`,
-      text: 'Add the subreddits it listens in on its page: Stepradar reads only those, through the extension.',
+      text: 'Add the subreddits it listens in on its page. Until then the extension only searches Reddit for your product profile’s words.',
       accountId: account._id,
     }))
 }

@@ -1,4 +1,4 @@
-import type { HeardThread, RedditPost, RequestAnswer } from '@stepradar/shared'
+import { redditSearchQueries, type HeardThread } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
@@ -7,7 +7,7 @@ import { listens } from '../core/budget'
 import { sameCommunity } from '../core/communities'
 import type { PlatformReader } from '../providers/platforms'
 import { readCommunityRules } from './communities'
-import { judgeAndStore, type HeardResult } from './replies'
+import { judgeAndStore, type HeardResult, type ReadBeside } from './replies'
 import { asksDeadline } from '../core/model'
 
 /**
@@ -16,51 +16,58 @@ import { asksDeadline } from '../core/model'
  * what a reader found (internal/replies.ts `judgeAndStore`).
  */
 
-/** A subreddit's sweep the extension answered, with what it read. */
-type Answered = {
-  ask: Extract<Doc<'requests'>['ask'], { kind: 'read_subreddit' }>
-  answer: Extract<RequestAnswer, { kind: 'read_subreddit' }>
-}
+/** What the extension read for a sweep: one subreddit's new posts, or what Reddit's search found, as stored. */
+type Answered = Extract<Doc<'requests'>['status'], { kind: 'answered' }>['answer']
+type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' }>
+type ReadPost = ReadPosts['posts'][number]
 
-/** A request the extension answered, with what it read. */
+/** A request the extension answered with posts it read, for the listen job that hears them, with the rules it read beside them. */
 export const answeredRequest = internalQuery({
   args: { requestId: v.id('requests') },
-  handler: async (ctx, args): Promise<Answered> => {
+  handler: async (ctx, args): Promise<{ answer: ReadPosts; rules: RulesRead }> => {
     const request = await ctx.db.get(args.requestId)
     if (request?.status.kind !== 'answered') throw new Error(`request ${args.requestId} is not answered`)
     const { ask } = request
     const answer = request.status.answer
+    if (answer.kind === 'search_reddit') return { answer, rules: answer.rules }
     if (ask.kind !== 'read_subreddit' || answer.kind !== 'read_subreddit') throw new Error(`request ${args.requestId} is no sweep`)
-    return { ask, answer }
+    return { answer, rules: answer.rules === null ? [] : [{ subreddit: ask.subreddit, rules: answer.rules }] }
   },
 })
 
-/** A post the extension read, as the listener hears it: found by its sweep. */
-function heardFromReddit(post: RedditPost): HeardThread {
-  const { score, comments: _comments, ...thread } = post
-  return { ...thread, reach: score, origin: 'search' }
+/** A post the extension read, as the listener hears it: found by its sweep, with the profile's name its search asked about. */
+function heardFromReddit(post: ReadPost, names: string | undefined): HeardThread {
+  const { externalId, url, title, text, author, postedAt, community, score } = post
+  return {
+    externalId,
+    url,
+    title,
+    text,
+    author,
+    postedAt,
+    community,
+    reach: score,
+    origin: 'search',
+    ...(names === undefined ? {} : { names }),
+  }
 }
 
-/** A subreddit the extension read, and its rules when the request asked for them and Reddit showed them. */
-interface SubredditRead {
-  subreddit: string
-  rules: string | null
-}
+/** The rules the extension read beside its posts, by subreddit: one sweep's subreddit, or each one Reddit's search led to. */
+type RulesRead = { subreddit: string; rules: string }[]
 
 /**
- * What stands in for Reddit's reader: the subreddit's rules, when the
- * request asked for them and the extension could read them. Any other
- * community's rules are unread, so its posts wait for a sweep that reads them.
+ * What stands in for Reddit's reader: the rules the extension read with the
+ * request. Any other community's rules are unread, so its posts wait for a
+ * sweep that reads them.
  */
-export function extensionReader(account: Doc<'accounts'>, read: SubredditRead): PlatformReader {
+export function extensionReader(account: Doc<'accounts'>, read: RulesRead): PlatformReader {
   return {
     platform: account.platform,
     name: 'extension',
     rules: async (community) => {
-      if (!sameCommunity(community, read.subreddit) || read.rules === null) {
-        throw new Error(`The extension did not read the rules of r/${community}.`)
-      }
-      return read.rules
+      const rules = read.find((entry) => sameCommunity(entry.subreddit, community))?.rules
+      if (rules === undefined) throw new Error(`The extension did not read the rules of r/${community}.`)
+      return rules
     },
   }
 }
@@ -72,10 +79,15 @@ export function extensionReader(account: Doc<'accounts'>, read: SubredditRead): 
  * the pass: with no Claude session, the pass's own ask fails it once, rather
  * than two asks each waiting out the session within one action.
  */
-export async function keepRulesRead(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead, asksBy: number): Promise<void> {
-  if (read.rules === null) return
+export async function keepRulesRead(ctx: ActionCtx, account: Doc<'accounts'>, read: RulesRead, asksBy: number): Promise<void> {
+  if (read.length === 0) return
   // Rules that cannot be classified now are read again by the next pass that brings them.
-  await readCommunityRules(ctx, { account, reader: extensionReader(account, read) }, [read.subreddit], asksBy)
+  await readCommunityRules(
+    ctx,
+    { account, reader: extensionReader(account, read) },
+    read.map((entry) => entry.subreddit),
+    asksBy
+  )
 }
 
 /**
@@ -94,18 +106,31 @@ export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
   }
 }
 
-/** Hears what the extension read: one subreddit's new posts, judged and kept like a sweep's. */
+/**
+ * Hears what the extension read: one subreddit's new posts, or what Reddit's
+ * search found, judged and kept like a sweep's, each with the comments read
+ * under it; a search's threads are counted under the query that found them.
+ */
 export const hear = internalAction({
   args: { accountId: v.id('accounts'), requestId: v.id('requests') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
     const asksBy = asksDeadline(Date.now())
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
-    const request = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
-    const read = { subreddit: request.ask.subreddit, rules: request.answer.rules }
+    const { answer, rules: read } = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
-    const heard = request.answer.posts.filter((post) => !known.has(post.externalId)).map(heardFromReddit)
-    const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy)
+    const posts = answer.posts.filter((post) => !known.has(post.externalId))
+    // What Reddit's search found is counted under its query, and said to the writer by the profile's name it asked about,
+    // as on a forum's search (internal/replies.ts `heardOf`); never the sponsor's own name.
+    const queryOf = new Map(answer.kind === 'search_reddit' ? answer.posts.map((post) => [post.externalId, post.query] as const) : [])
+    const queries = redditSearchQueries(workspace.sponsorName, workspace.sponsorProfile)
+    const namesOf = (post: ReadPost): string | undefined => {
+      const name = queries.find((query) => query.q === queryOf.get(post.externalId))?.name
+      return name === workspace.sponsorName ? undefined : name
+    }
+    const beside: ReadBeside = { discussion: new Map(posts.map((post) => [post.externalId, post.discussion ?? []])), queryOf }
+    const heard = posts.map((post) => heardFromReddit(post, namesOf(post)))
+    const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy, beside)
     await keepRulesRead(ctx, account, read, asksBy)
     return result
   },

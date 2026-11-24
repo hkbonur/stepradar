@@ -19,8 +19,8 @@ describe('requests', () => {
       expect(await askExtension(ctx, account._id, ask('n8n'), NOW + 1)).toBe(first)
       await askExtension(ctx, account._id, ask('SaaS'), NOW + 2)
 
-      expect((await claimNext(ctx, NOW + 3))?.ask.subreddit).toBe('n8n')
-      expect((await claimNext(ctx, NOW + 4))?.ask.subreddit).toBe('SaaS')
+      expect((await claimNext(ctx, NOW + 3))?.ask).toMatchObject({ subreddit: 'n8n' })
+      expect((await claimNext(ctx, NOW + 4))?.ask).toMatchObject({ subreddit: 'SaaS' })
       expect(await claimNext(ctx, NOW + 5)).toBeNull()
     })
   })
@@ -31,7 +31,7 @@ describe('requests', () => {
       await askExtension(ctx, account._id, ask('n8n'), NOW)
       expect(await claimNext(ctx, NOW)).not.toBeNull()
       expect(await claimNext(ctx, NOW + 9 * 60_000)).toBeNull()
-      expect((await claimNext(ctx, NOW + 11 * 60_000))?.ask.subreddit).toBe('n8n')
+      expect((await claimNext(ctx, NOW + 11 * 60_000))?.ask).toMatchObject({ subreddit: 'n8n' })
     })
   })
 

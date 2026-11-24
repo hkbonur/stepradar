@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkRequestAnswer, plainWords, subredditName } from './requests'
+import { DISCUSSION_READ, checkRequestAnswer, plainWords, subredditName } from './requests'
 
 const POST = {
   externalId: 't3_1y3ft7h',
@@ -11,6 +11,14 @@ const POST = {
   comments: 11,
   score: 4,
   community: 'n8n',
+  discussion: [
+    {
+      externalId: 't1_od7k2p1',
+      author: 'dana_ops',
+      text: 'We use Jotform and chase every client for their documents by hand.',
+      url: 'https://old.reddit.com/r/n8n/comments/1y3ft7h/x/od7k2p1/',
+    },
+  ],
 }
 
 describe('subredditName', () => {
@@ -49,6 +57,27 @@ describe('checkRequestAnswer', () => {
     expect(checkRequestAnswer('read_subreddit', { posts: [titleOnly], rules: null })).toMatchObject({
       kind: 'invalid',
       error: expect.stringMatching(/text/),
+    })
+  })
+
+  it('refuses comments past what a post brings with it, in number or in length', () => {
+    const [comment] = POST.discussion
+    if (comment === undefined) throw new Error('the post has no comment')
+    const many = { ...POST, discussion: Array.from({ length: DISCUSSION_READ.comments + 1 }, () => comment) }
+    expect(checkRequestAnswer('read_subreddit', { posts: [many], rules: null })).toMatchObject({ kind: 'invalid' })
+    const long = { ...POST, discussion: [{ ...comment, text: 'x'.repeat(DISCUSSION_READ.chars + 1) }] }
+    expect(checkRequestAnswer('read_subreddit', { posts: [long], rules: null })).toMatchObject({
+      kind: 'invalid',
+      error: expect.stringMatching(/discussion\.0\.text/),
+    })
+  })
+
+  it('takes what Reddit’s search found: each post with the query that found it, and the rules read beside them', () => {
+    const answer = { posts: [{ ...POST, query: 'Jotform alternative' }], rules: [{ subreddit: 'n8n', rules: '1. Be kind.' }] }
+    expect(checkRequestAnswer('search_reddit', answer)).toEqual({ kind: 'valid', answer: { kind: 'search_reddit', ...answer } })
+    expect(checkRequestAnswer('search_reddit', { posts: [POST], rules: [] })).toMatchObject({
+      kind: 'invalid',
+      error: expect.stringMatching(/posts\.0\.query/),
     })
   })
 })

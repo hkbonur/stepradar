@@ -95,6 +95,31 @@ export function readRedditPage(): RedditPage {
     })
     return { kind: 'thread', post: { ...post, text: text(thing.querySelector('.usertext-body .md')) }, comments }
   }
+  if (path === '/search' || path === '/search/') {
+    // Old.reddit's search lists its posts as search results, with a group of subreddits above them that is no post.
+    const results = [...document.querySelectorAll<HTMLElement>('.search-result-link[data-fullname^="t3_"]')].flatMap((result) => {
+      const link = result.querySelector<HTMLAnchorElement>('a.search-title')
+      const author = text(result.querySelector('a.author'))
+      const postedAt = Date.parse(result.querySelector('.search-time time')?.getAttribute('datetime') ?? '')
+      const href = link?.getAttribute('href')
+      // A deleted post names no author, and one with no link or time is nothing to read.
+      if (!result.dataset.fullname || !href || author === '' || Number.isNaN(postedAt)) return []
+      const count = (element: Element | null) => Number(/-?\d+/.exec(text(element))?.[0] ?? 0)
+      const post: ListedPost = {
+        externalId: result.dataset.fullname,
+        url: `https://old.reddit.com${new URL(href, location.origin).pathname}`,
+        title: text(link),
+        author,
+        postedAt,
+        comments: count(result.querySelector('.search-comments')),
+        score: count(result.querySelector('.search-score')),
+        community: text(result.querySelector('.search-subreddit-link')).replace(/^\/?r\//, ''),
+      }
+      return [post]
+    })
+    // A search that found nothing still shows its page; anything else (a challenge, a login wall) shows none of it.
+    if (results.length > 0 || document.querySelector('.search-page, #noresults')) return { kind: 'listing', posts: results }
+  }
   const things = document.querySelectorAll('#siteTable > .thing')
   if (!document.querySelector('#siteTable')) return { kind: 'unreadable', title: document.title }
   return { kind: 'listing', posts: [...things].flatMap((thing) => listed(thing) ?? []) }

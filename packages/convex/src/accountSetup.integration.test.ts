@@ -153,8 +153,8 @@ describe('account setup', () => {
       storeCommunityRules(ctx, accountId, { name: 'n8n', rulesText: 'Be kind.', selfPromotion: 'allowed', reason: 'It says so.' }, 1)
     )
     expect((await t.query(api.private.accounts.get, { accountId }))?.communities).toEqual([
-      { name: 'n8n', rules: { kind: 'read', at: 1, selfPromotion: 'allowed', reason: 'It says so.' } },
-      { name: 'nocode', rules: { kind: 'unread' } },
+      { name: 'n8n', rules: { kind: 'read', at: 1, selfPromotion: 'allowed', reason: 'It says so.' }, heard: { read: 0, kept: 0 } },
+      { name: 'nocode', rules: { kind: 'unread' }, heard: { read: 0, kept: 0 } },
     ])
   })
 
@@ -193,6 +193,7 @@ describe('account setup', () => {
         status: { kind: 'queued' },
         createdAt: Date.now(),
       })
+      await ctx.db.insert('listenCounts', { accountId, day: 0, place: { kind: 'search', query: 'intake' }, read: 3, kept: 1 })
     })
     await t.mutation(api.private.accounts.remove, { accountId })
     await t.finishAllScheduledFunctions(() => {})
@@ -203,9 +204,10 @@ describe('account setup', () => {
       jobs: (await ctx.db.query('jobs').collect()).filter((row) => row.accountId === accountId).length,
       dropped: (await ctx.db.query('droppedThreads').collect()).filter((row) => row.accountId === accountId).length,
       requests: (await ctx.db.query('requests').collect()).filter((row) => row.accountId === accountId).length,
+      counts: (await ctx.db.query('listenCounts').collect()).filter((row) => row.accountId === accountId).length,
       other: await ctx.db.get(other._id),
     }))
-    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, jobs: 0, dropped: 0, requests: 0 })
+    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, jobs: 0, dropped: 0, requests: 0, counts: 0 })
     expect(left.other).not.toBeNull()
     await expect(t.mutation(api.private.accounts.remove, { accountId })).rejects.toThrow('This account is already deleted.')
   })

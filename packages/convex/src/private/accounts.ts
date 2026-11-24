@@ -7,6 +7,7 @@ import { deleteAccountPage } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { communitiesOf, listensWhere, sameCommunity } from '../core/communities'
+import { listenCountsOf } from '../core/listenCounts'
 import { LISTENS_IN_MAX, PROFILE_TEXT_FIELDS, profileFieldProblem, subredditName, type ProfileTextField } from '@stepradar/shared'
 
 /**
@@ -33,7 +34,9 @@ export const list = query({
 
 /**
  * One account's page: the account, whether its agents work, and where it
- * listens, each community with its rules as read (`listensWhere`).
+ * listens, each community with its rules as read (`listensWhere`) and what
+ * the listener read and kept there over LISTEN_COUNTS_DAYS, with the same
+ * for each query of Reddit's search (core/listenCounts.ts).
  */
 export const get = query({
   // The id as the studio's address carries it: one that names no account (mistyped, or deleted since) reads as none.
@@ -43,7 +46,13 @@ export const get = query({
     const account = accountId && (await ctx.db.get(accountId))
     if (!account) return null
     const working = (await workingAccountIds(ctx)).has(account._id)
-    return { account, working, communities: listensWhere(account, await communitiesOf(ctx, account._id)) }
+    const counts = await listenCountsOf(ctx, account._id, Date.now())
+    const communities = listensWhere(account, await communitiesOf(ctx, account._id)).map((community) => ({
+      ...community,
+      // A community the listener read nothing in over the window has read and kept none.
+      heard: counts.communities.find((counted) => sameCommunity(counted.name, community.name))?.count ?? { read: 0, kept: 0 },
+    }))
+    return { account, working, communities, searches: counts.searches }
   },
 })
 
