@@ -37,6 +37,7 @@ Stepradar posts nothing on its own. It hands the operator a few judged replies a
 - Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat.
 - Each reply is judged before the operator reads it; a weak one is passed on with the reason. A posted reply is final: what counts after it went out is whether someone answered it.
 - Two platforms: Reddit, read and posted through Stepradar's extension in the operator's signed-in Chrome, and forums on Discourse, read the way any visitor reads them (ADR 0010).
+- Competitor communities: a competitor's own help forum (Jotform's answers, the Typeform Community), read every four hours as any visitor reads it, only for switchers, whom the operator writes to by hand; nothing is ever answered there (ADR 0011).
 - Undecided: user accounts, billing and several workspaces per install.
 
 ## Brand Commitments

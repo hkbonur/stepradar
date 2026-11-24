@@ -1,6 +1,6 @@
 # Stepradar
 
-The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, drafts a reply a judge has read, in the account's tone, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and lists what waits in the inbox (ADR 0008). It thinks with the operator's own Claude session (ADR 0010).
+The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, whom it also looks for on that competitor's own help forum, drafts a reply a judge has read, in the account's tone, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and lists what waits in the inbox (ADR 0008). It thinks with the operator's own Claude session (ADR 0010).
 
 This file is a glossary only: it defines what each term _is_, not how it is implemented. When several words exist for one concept, the canonical word is the heading and the rejected ones are listed under _Avoid_.
 
@@ -33,7 +33,7 @@ _Avoid_: profile on its own (an account's profile is its page on its platform), 
 ## Accounts
 
 **Account**:
-One of the operator's own accounts on one platform: its platform, its handle, its niche, its tone, its communities, its affiliation line and its reply budget. An account owns its replies, switchers, comments and memory. The operator adds as many as they have, several on one platform if they like. It shows as its platform's logo and its handle.
+One of the operator's own accounts on one platform: its platform, its handle, its niche, its tone, its communities, its affiliation line and its reply budget. An account owns its replies, the switchers its listener finds, its comments and its memory. The operator adds as many as they have, several on one platform if they like. It shows as its platform's logo and its handle.
 _Avoid_: persona, profile, bot, channel (fine casually for a platform account, never as the term).
 
 **Platform**:
@@ -129,8 +129,12 @@ The researcher's sweep, every hour, of an account's communities for threads with
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).
 
 **Switcher**:
-Someone the listener found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes: the thread's author, or someone who said so in a comment under it, by their own handle and words. A post that offers or seeks work never holds one. Kept apart from the replies, with the competitor and what they are stuck on, and listed in the inbox for the operator to write to by hand from the person's page. The writer drafts a message only when the operator asks, and Stepradar sends nothing. The operator marks each **contacted** or **lets them go** (ADR 0007).
+Someone found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes. The listener finds them in a thread: its author, or someone who said so in a comment under it, by their own handle and words. A post that offers or seeks work never holds one. A competitor community's pass finds them asking that competitor for help, by the name the site shows, under a stricter bar: a limit the sponsor lifts, never a how-to, a bug or a billing question; such a switcher belongs to no account. Kept apart from the replies, with the competitor, what they are stuck on and their words, and listed in the inbox for the operator to write to by hand: from the person's page, or wherever the operator finds them. The writer drafts a message only when the operator asks, in the tone of the account that found them or, for one found with no account, of the account the operator picks, and Stepradar sends nothing. The operator marks each **contacted** or **lets them go** (ADR 0007, ADR 0011).
 _Avoid_: lead, prospect, opportunity, churn risk; dismissed, skipped (a switcher is let go).
+
+**Competitor community**:
+A competitor's own help forum, such as Jotform's answers or the Typeform Community, which Stepradar reads only for switchers (ADR 0011): tied to one competitor of the product profile, read every four hours, its newest questions each once, with no account of the operator's there, and never answered. The operator turns each on in Settings, which says when it was last read and what it read and kept over 30 days.
+_Avoid_: source, competitor forum (fine in copy), place (that is an account's), community on its own (that is where an account takes part).
 
 **Signal**:
 What Stepradar keeps because it shows a customer: a found thread the listener keeps, answered by a judged reply (while its reply is being written the thread is **heard**), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008).
@@ -167,7 +171,7 @@ The operator's first page: one list of what waits on them across every account, 
 _Avoid_: Today (its old name), dashboard, home, feed.
 
 **Blocker**:
-Something only the operator can do before Stepradar can go on, shown at the top of the inbox: no session listening while threads wait, the extension not seen, a Reddit account that listens in no subreddit, a job that failed with what to do. A blocker closes by itself once Stepradar sees the step taken.
+Something only the operator can do before Stepradar can go on, shown at the top of the inbox: no session listening while threads wait, the extension not seen, a Reddit account that listens in no subreddit, a job or a competitor community's read that failed with what to do. A blocker closes by itself once Stepradar sees the step taken.
 _Avoid_: checklist item (that was its own page), todo, task, ticket, alert.
 
 **Job**:
@@ -179,7 +183,7 @@ Work only something outside the backend can do, stored for it to claim once and 
 _Avoid_: task, ticket, message, errand.
 
 **Provider**:
-An external capability behind an interface with a mock and a real adapter: `llm` and the `classifier` (both the session in real mode), a **platform reader** per platform, and the `site` (the product's website, read once for a profile proposal). The mode is chosen explicitly per deployment, real on every install and mock for the tests and the demo seed; Stepradar holds no keys (ADR 0010).
+An external capability behind an interface with a mock and a real adapter: `llm` and the `classifier` (both the session in real mode), a **platform reader** per platform, a reader per competitor community, and the `site` (the product's website, read once for a profile proposal). The mode is chosen explicitly per deployment, real on every install and mock for the tests and the demo seed; Stepradar holds no keys (ADR 0010).
 _Avoid_: integration, service, plugin, connector.
 
 **Platform reader**:
