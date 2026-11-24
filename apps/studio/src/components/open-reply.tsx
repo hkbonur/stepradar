@@ -12,6 +12,7 @@ import {
 import { useMutation } from 'convex/react'
 import React from 'react'
 import { CharacterCounter } from './character-counter'
+import { CopyButton } from './copy-button'
 import { placeOfItem } from './inbox-list'
 import { MetaLine, OpenTitle, Said, type ItemActions, type Open } from './open-item-parts'
 import { PostedLinkField } from './posted-link-field'
@@ -101,7 +102,6 @@ export function DraftEditor(props: {
   const opened = useMutation(api.private.replies.opened)
   const [text, setText, forgetText] = useKeptText(`reply-text:${reply._id}`, reply.text)
   const [url, setUrl, forgetUrl] = useKeptText(`reply-link:${reply._id}`, '')
-  const [copied, setCopied] = React.useState(false)
   const [askingWhy, setAskingWhy] = React.useState(false)
   const [state, setState] = React.useState<DraftState>({ status: 'idle' })
   const id = React.useId()
@@ -113,12 +113,6 @@ export function DraftEditor(props: {
   const forget = () => {
     forgetText()
     forgetUrl()
-  }
-  const copy = () => {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(true)
-      void opened({ replyId: reply._id })
-    })
   }
   const skipFor = (why: SkipWhy | undefined) => {
     setAskingWhy(false)
@@ -160,7 +154,6 @@ export function DraftEditor(props: {
           className="min-h-40 bg-paper text-sm leading-[1.55] [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
           onChange={(event) => {
             setText(event.target.value)
-            setCopied(false)
             if (state.status === 'error') setState({ status: 'idle' })
           }}
         />
@@ -202,10 +195,7 @@ export function DraftEditor(props: {
             <span className="sr-only">: your reply to {props.author}</span>
           </Button>
         )}
-        <Button onClick={copy}>
-          {copied ? 'Copied' : 'Copy'}
-          <span className="sr-only"> your reply to {props.author}</span>
-        </Button>
+        <CopyButton text={text} what={`your reply to ${props.author}`} size="md" onCopied={() => void opened({ replyId: reply._id })} />
         <Button
           variant="ghost"
           aria-expanded={props.answersComment ? undefined : askingWhy}

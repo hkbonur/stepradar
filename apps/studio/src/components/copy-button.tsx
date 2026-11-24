@@ -2,26 +2,37 @@ import { CheckIcon } from '@phosphor-icons/react'
 import React from 'react'
 import { Button, Mono } from './ui'
 
-type CopyState = { status: 'idle' } | { status: 'copied' } | { status: 'refused' }
+type CopyState = { status: 'idle' } | { status: 'copied'; text: string } | { status: 'refused' }
 
 /**
  * Copy, which says "Copied" with a check once the text is on the clipboard,
- * or that the browser refused it, so the operator selects it by hand. `what`
- * names what it copies for a screen reader ("the token").
+ * until the text changes from what it copied, or that the browser refused
+ * it, so the operator selects it by hand. `what` names what it copies for a
+ * screen reader ("the token"); `onCopied` follows a copy that went through.
  */
-export function CopyButton(props: { text: string; what: string }) {
+export function CopyButton(props: {
+  text: string
+  what: string
+  size?: React.ComponentProps<typeof Button>['size']
+  onCopied?: () => void
+}) {
   const [state, setState] = React.useState<CopyState>({ status: 'idle' })
+  const copied = state.status === 'copied' && state.text === props.text
   const copy = () => {
-    navigator.clipboard.writeText(props.text).then(
-      () => setState({ status: 'copied' }),
+    const text = props.text
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setState({ status: 'copied', text })
+        props.onCopied?.()
+      },
       () => setState({ status: 'refused' })
     )
   }
   return (
     <span className="inline-flex items-center gap-2" aria-live="polite">
-      <Button size="sm" onClick={copy}>
-        {state.status === 'copied' && <CheckIcon aria-hidden size={12} weight="bold" className="text-field-green-deep" />}
-        {state.status === 'copied' ? 'Copied' : 'Copy'}
+      <Button size={props.size ?? 'sm'} onClick={copy}>
+        {copied && <CheckIcon aria-hidden size={12} weight="bold" className="text-field-green-deep" />}
+        {copied ? 'Copied' : 'Copy'}
         <span className="sr-only"> {props.what}</span>
       </Button>
       {state.status === 'refused' && (

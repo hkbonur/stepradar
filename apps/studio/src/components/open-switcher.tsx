@@ -3,6 +3,7 @@ import { SWITCHER_MESSAGE_LIMIT, placeLabel } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import React from 'react'
+import { CopyButton } from './copy-button'
 import { placeOfItem } from './inbox-list'
 import { MetaLine, OpenTitle, Said, type ItemActions, type Open } from './open-item-parts'
 import { Button, ClampedText, ErrorLine, ExternalLinkButton, Textarea } from './ui'
@@ -96,7 +97,6 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
 /** The drafted message, for the operator to change and copy; Stepradar sends nothing. */
 function MessageDraft(props: { text: string; to: string }) {
   const [text, setText] = React.useState(props.text)
-  const [copied, setCopied] = React.useState(false)
   const id = React.useId()
   return (
     <div className="flex flex-col gap-2">
@@ -109,16 +109,10 @@ function MessageDraft(props: { text: string; to: string }) {
         rows={5}
         maxLength={SWITCHER_MESSAGE_LIMIT * 2}
         className="bg-paper [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
-        onChange={(event) => {
-          setText(event.target.value)
-          setCopied(false)
-        }}
+        onChange={(event) => setText(event.target.value)}
       />
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="sm" onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>
-          {copied ? 'Copied' : 'Copy'}
-          <span className="sr-only"> your message to {props.to}</span>
-        </Button>
+        <CopyButton text={text} what={`your message to ${props.to}`} />
         <p className="text-xs text-ash">Many communities treat an unasked product message as spam: read their rules first.</p>
       </div>
     </div>
