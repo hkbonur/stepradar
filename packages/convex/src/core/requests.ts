@@ -1,4 +1,4 @@
-import type { RequestAnswer, RequestAsk, RequestStatus } from '@stepradar/shared'
+import { DAY_MS, type RequestAnswer, type RequestAsk, type RequestStatus } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { providersMode } from '../lib/env'
@@ -113,6 +113,55 @@ export async function claimNext(ctx: MutationCtx, now: number): Promise<Doc<'req
     return { ...request, status }
   }
   return null
+}
+
+/** How long a finished request, or an ask of the session, is kept before the daily upkeep forgets it (internal/upkeep.ts). */
+export const REQUESTS_KEPT_MS = 14 * DAY_MS
+
+/** How many requests one page of the upkeep reads. */
+const FORGET_PAGE = 200
+
+/** The statuses of a request the extension is done with. */
+const FINISHED_STATUSES = ['answered', 'failed'] as const satisfies readonly RequestStatus[]
+
+/** Where forgetting old requests goes on from: the status it reads and the page of it, and the age it forgets from. */
+export interface ForgetCursor {
+  before: number
+  status: (typeof FINISHED_STATUSES)[number]
+  page: string | null
+}
+
+/** Where forgetting starts: the requests finished before REQUESTS_KEPT_MS ago, the answered ones first. */
+export function forgetFrom(now: number): ForgetCursor {
+  return { before: now - REQUESTS_KEPT_MS, status: 'answered', page: null }
+}
+
+/**
+ * Forgets one page of the requests finished before `cursor.before`: nothing
+ * reads them any more, except a post whose reply still waits as a draft,
+ * since the inbox shows why its Submit failed (core/posting.ts), however long
+ * the operator keeps it open. Returns where to go on from, null once done.
+ */
+export async function forgetRequests(ctx: MutationCtx, cursor: ForgetCursor): Promise<ForgetCursor | null> {
+  const { page, isDone, continueCursor } = await ctx.db
+    .query('requests')
+    .withIndex('by_status', (q) => q.eq('status.kind', cursor.status).lt('createdAt', cursor.before))
+    .paginate({ numItems: FORGET_PAGE, cursor: cursor.page })
+  for (const request of page) {
+    if (await showsForDraft(ctx, request)) continue
+    await ctx.db.delete(request._id)
+  }
+  if (!isDone) return { ...cursor, page: continueCursor }
+  const next = FINISHED_STATUSES[FINISHED_STATUSES.indexOf(cursor.status) + 1]
+  return next === undefined ? null : { before: cursor.before, status: next, page: null }
+}
+
+/** Whether a request is a post whose reply still waits as a draft. */
+async function showsForDraft(ctx: Reader, request: Doc<'requests'>): Promise<boolean> {
+  if (request.ask.kind !== 'post_reply') return false
+  const replyId = ctx.db.normalizeId('replies', request.ask.replyId)
+  const reply = replyId && (await ctx.db.get(replyId))
+  return reply?.status === 'draft'
 }
 
 /** The request the extension answers or fails: one it claimed and has not finished. */

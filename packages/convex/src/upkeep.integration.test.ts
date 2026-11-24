@@ -3,11 +3,12 @@ import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { ACTION_LIMIT_MS } from './core/jobs'
-import { insertAccount } from '../test/fixtures'
+import { HEARD_FIT, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const NOW = Date.UTC(2026, 9, 14, 12)
 const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'], shouldAdvanceTime: true })
@@ -59,5 +60,139 @@ describe('a job its action outlived', () => {
     await t.mutation(internal.internal.upkeep.failStuckJobs, {})
     const [blocker] = (await t.query(api.private.inbox.view, { now: Date.now() })).blockers
     expect(blocker).toMatchObject({ kind: 'job', jobId, text: expect.stringContaining('the next run tries again') })
+  })
+})
+
+/** A reply of the account's to a Reddit thread, a draft or posted. */
+function insertReply(ctx: MutationCtx, account: Doc<'accounts'>, status: 'draft' | 'posted'): Promise<Id<'replies'>> {
+  return ctx.db.insert('replies', {
+    accountId: account._id,
+    origin: 'search',
+    inReplyTo: `t3_${status}`,
+    thread: {
+      url: `https://www.reddit.com/r/n8n/comments/${status}/`,
+      title: 'Webhooks twice?',
+      text: 'How do you keep a webhook from running twice?',
+      postedAt: Date.now() - 20 * DAY,
+      author: { handle: 'dana', name: 'dana' },
+      reach: 40,
+      community: 'n8n',
+    },
+    fit: HEARD_FIT,
+    status,
+    text: 'Cap the retries at three.',
+    operatorAsked: false,
+    heardAt: Date.now() - 20 * DAY,
+    writtenAt: Date.now() - 20 * DAY,
+    mock: true,
+  })
+}
+
+type RequestFields = Pick<Doc<'requests'>, 'ask' | 'status'>
+
+function insertRequest(ctx: MutationCtx, account: Doc<'accounts'>, daysAgo: number, fields: RequestFields): Promise<Id<'requests'>> {
+  return ctx.db.insert('requests', { accountId: account._id, ...fields, createdAt: Date.now() - daysAgo * DAY })
+}
+
+const READ: Doc<'requests'>['ask'] = { kind: 'read_subreddit', subreddit: 'n8n', since: 0, limit: 10, known: [], rules: false }
+const READ_DONE: Doc<'requests'>['status'] = { kind: 'answered', at: 0, answer: { kind: 'read_subreddit', posts: [], rules: null } }
+
+function postOf(replyId: Id<'replies'>): Doc<'requests'>['ask'] {
+  return { kind: 'post_reply', replyId, threadUrl: 'https://www.reddit.com/r/n8n/comments/x/', subreddit: 'n8n', text: 'Hi' }
+}
+
+function askSession(ctx: MutationCtx, daysAgo: number, status: Doc<'modelRequests'>['status']): Promise<Id<'modelRequests'>> {
+  return ctx.db.insert('modelRequests', {
+    purpose: 'judge a reply draft',
+    system: '',
+    prompt: 'Is it good?',
+    schema: '{}',
+    status,
+    createdAt: Date.now() - daysAgo * DAY,
+  })
+}
+
+describe('forgetting old requests', () => {
+  it('deletes the requests and asks finished over 14 days ago, keeping what still waits and what a waiting draft shows', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+    const ids = await t.run(async (ctx) => {
+      const draft = await insertReply(ctx, account, 'draft')
+      const posted = await insertReply(ctx, account, 'posted')
+      return {
+        oldRead: await insertRequest(ctx, account, 15, { ask: READ, status: READ_DONE }),
+        oldFailedRead: await insertRequest(ctx, account, 15, { ask: READ, status: { kind: 'failed', at: 0, error: 'Reddit was down' } }),
+        recentRead: await insertRequest(ctx, account, 13, { ask: READ, status: READ_DONE }),
+        oldQueued: await insertRequest(ctx, account, 15, { ask: READ, status: { kind: 'queued' } }),
+        // The inbox still says why this draft's Submit failed.
+        draftsPost: await insertRequest(ctx, account, 15, {
+          ask: postOf(draft),
+          status: { kind: 'failed', at: 0, error: 'Reddit refused it' },
+        }),
+        postedPost: await insertRequest(ctx, account, 15, {
+          ask: postOf(posted),
+          status: {
+            kind: 'answered',
+            at: 0,
+            answer: { kind: 'post_reply', permalink: 'https://www.reddit.com/c', externalId: 't1_c', text: 'Hi', already: false },
+          },
+        }),
+        oldAsk: await askSession(ctx, 15, { kind: 'answered', at: 0, output: '{}' }),
+        oldQueuedAsk: await askSession(ctx, 15, { kind: 'queued' }),
+        recentAsk: await askSession(ctx, 13, { kind: 'failed', at: 0, error: 'declined' }),
+      }
+    })
+
+    await t.mutation(internal.internal.upkeep.prune, {})
+    await t.finishAllScheduledFunctions(() => {})
+
+    const left = await t.run(async (ctx) => [
+      ...(await ctx.db.query('requests').collect()).map((row) => row._id),
+      ...(await ctx.db.query('modelRequests').collect()).map((row) => row._id),
+    ])
+    expect(new Set(left)).toEqual(new Set([ids.recentRead, ids.oldQueued, ids.draftsPost, ids.recentAsk]))
+  })
+
+  it('goes on page by page past what it keeps', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+    await t.run(async (ctx) => {
+      const draft = await insertReply(ctx, account, 'draft')
+      for (let i = 0; i < 250; i++) {
+        await insertRequest(ctx, account, 15, { ask: postOf(draft), status: { kind: 'failed', at: 0, error: 'Reddit refused it' } })
+      }
+      for (let i = 0; i < 250; i++) await insertRequest(ctx, account, 15, { ask: READ, status: READ_DONE })
+      for (let i = 0; i < 250; i++) await askSession(ctx, 15, { kind: 'answered', at: 0, output: '{}' })
+    })
+    await t.mutation(internal.internal.upkeep.prune, {})
+    await t.finishAllScheduledFunctions(() => {})
+    const left = await t.run(async (ctx) => ({
+      reads: (await ctx.db.query('requests').collect()).filter((row) => row.ask.kind === 'read_subreddit').length,
+      posts: (await ctx.db.query('requests').collect()).filter((row) => row.ask.kind === 'post_reply').length,
+      asks: (await ctx.db.query('modelRequests').collect()).length,
+    }))
+    expect(left).toEqual({ reads: 0, posts: 250, asks: 0 })
+  })
+
+  it('refuses to retry a job whose request was forgotten, saying the next run reads it again', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+    const jobId = await t.run(async (ctx) => {
+      const requestId = await insertRequest(ctx, account, 15, { ask: READ, status: READ_DONE })
+      const jobId = await ctx.db.insert('jobs', {
+        kind: 'listen',
+        role: 'researcher',
+        status: 'failed',
+        accountId: account._id,
+        requestId,
+        error: 'The classifier failed.',
+        refused: true,
+        attempts: 1,
+        createdAt: Date.now() - 15 * DAY,
+      })
+      await ctx.db.delete(requestId)
+      return jobId
+    })
+    await expect(t.mutation(api.private.jobs.retry, { jobId })).rejects.toThrow('the next run reads it again')
   })
 })

@@ -19,5 +19,7 @@ crons.interval('read comments', { minutes: 10 }, internal.internal.schedule.poll
 crons.interval('read comments on Reddit', { hours: 3 }, internal.internal.schedule.redditComments, {})
 // A job whose action Convex stopped at its time limit stays running for good unless something fails it.
 crons.interval('fail jobs stopped at the time limit', { minutes: 15 }, internal.internal.upkeep.failStuckJobs, {})
+// The extension's requests and the session's asks pile up by the hour; once done, nothing reads them after two weeks.
+crons.daily('forget old requests', { hourUTC: 3, minuteUTC: 17 }, internal.internal.upkeep.prune, {})
 
 export default crons

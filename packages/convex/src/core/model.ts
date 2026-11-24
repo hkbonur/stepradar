@@ -97,6 +97,30 @@ export async function askSession(
   return ctx.db.insert('modelRequests', { ...ask, status: { kind: 'queued' }, createdAt: now })
 }
 
+/** How many asks one page of the upkeep forgets. */
+const FORGET_PAGE = 200
+
+const MODEL_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const satisfies readonly Doc<'modelRequests'>['status']['kind'][]
+
+/**
+ * Forgets a page of the asks made before `before`, whatever their status:
+ * nobody waits on an ask past MODEL_ASK_WAIT_MS, and nothing else reads one.
+ * Says whether more are left.
+ */
+export async function forgetAsks(ctx: MutationCtx, before: number): Promise<{ more: boolean }> {
+  let left = FORGET_PAGE
+  for (const kind of MODEL_STATUSES) {
+    const asks = await ctx.db
+      .query('modelRequests')
+      .withIndex('by_status', (q) => q.eq('status.kind', kind).lt('createdAt', before))
+      .take(left)
+    for (const ask of asks) await ctx.db.delete(ask._id)
+    left -= asks.length
+    if (left === 0) return { more: true }
+  }
+  return { more: false }
+}
+
 /** The oldest ask waiting, or claimed so long ago it is taken back, now claimed by the session; null when none waits. */
 export async function claimModelRequest(ctx: MutationCtx, now: number): Promise<Doc<'modelRequests'> | null> {
   const of = (kind: 'queued' | 'claimed') =>

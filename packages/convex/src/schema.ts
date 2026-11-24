@@ -258,7 +258,9 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index('by_status', ['status.kind', 'createdAt'])
-    .index('by_account_status', ['accountId', 'status.kind']),
+    .index('by_account_status', ['accountId', 'status.kind'])
+    // The account's requests of one kind, newest last: its posts, without the reads that pile up by the hour.
+    .index('by_account_ask', ['accountId', 'ask.kind', 'createdAt']),
 
   // The studio that may press Submit (ADR 0009, decision 5): one row, holding the hash of the key the first studio
   // claimed and keeps in its own browser storage. A page on another site cannot read that key, so it cannot post.
