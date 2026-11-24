@@ -56,7 +56,8 @@ function InboxPage() {
   const [pending, setPending] = React.useState<Pending | null>(null)
   const [said, setSaid] = React.useState<Said>({ kind: 'none' })
   const [arrived, setArrived] = React.useState<string | null>(null)
-  const [shown, setShown] = React.useState<string | null>(null)
+  // The item open, and the ones that followed it in the list when it opened, nearest first: what opens after it.
+  const [shown, setShown] = React.useState<{ id: string; after: string[] } | null>(null)
   const undoWindow = useUndoWindow()
   useInboxTitle(inbox?.count)
 
@@ -69,15 +70,23 @@ function InboxPage() {
   const chosen = visible.find((item) => item.id === search.item)
   // On a wide screen the first item opens by default, and stays open while the list moves under it (a copied draft waits a
   // week, so it sorts later); on a narrow screen only what the operator opened takes the page.
-  const open = chosen ?? visible.find((item) => item.id === shown) ?? visible[0]
-  if (open !== undefined && open.id !== shown) setShown(open.id)
+  const open = chosen ?? visible.find((item) => item.id === shown?.id) ?? visible[0]
+  if (open !== undefined && open.id !== shown?.id) {
+    const index = visible.indexOf(open)
+    const after = [...visible.slice(index + 1), ...visible.slice(0, index).reverse()]
+    setShown({ id: open.id, after: after.map((item) => item.id) })
+  }
 
-  /** Opens the item after `fromId` in the list, else the one before it, else none. */
+  /**
+   * Opens what came after `fromId` in the list as it stood when it opened, else the one before it, else the first
+   * left: copying a draft or opening its thread lets it wait a week, which moves it down the list under the operator.
+   */
   const openNext = (fromId: string) => {
-    const index = visible.findIndex((item) => item.id === fromId)
-    const next = visible[index + 1] ?? visible[index - 1]
-    setArrived(next?.id ?? null)
-    void navigate({ search: (prev: Search) => ({ ...prev, item: next?.id }), resetScroll: false })
+    const left = new Set<string>(visible.map((item) => item.id))
+    const order = shown?.id === fromId ? shown.after : visible.map((item) => item.id)
+    const next = order.find((id) => id !== fromId && left.has(id)) ?? visible.find((item) => item.id !== fromId)?.id
+    setArrived(next ?? null)
+    void navigate({ search: (prev: Search) => ({ ...prev, item: next }), resetScroll: false })
   }
   const actionsFor = (item: InboxItem): ItemActions => ({
     done: (message, leaves) => {

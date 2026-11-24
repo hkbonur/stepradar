@@ -4,6 +4,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { instantAt } from './core/dates'
 import { noSessionRefusal } from './core/model'
+import { enqueueJob } from './jobs/queue'
 import { HEARD_FIT, TIMEZONE, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -264,6 +265,17 @@ describe('the inbox blockers', () => {
 
     await t.run((ctx) => insertJob(ctx, account, { kind: 'match', minutesAgo: 1, status: 'done' }))
     expect((await t.query(api.private.inbox.view, { now: Date.now() })).blockers).toEqual([])
+  })
+
+  it('marks a job a refusal failed as one, as it runs, and shows it', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
+    // Nothing reads a Reddit account's own items, so its match refuses with what the operator can do.
+    const jobId = await t.run((ctx) => enqueueJob(ctx, { kind: 'match', accountId: account._id }))
+    await t.finishAllScheduledFunctions(() => {})
+    expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ status: 'failed', refused: true })
+    const [blocker] = (await t.query(api.private.inbox.view, { now: Date.now() })).blockers
+    expect(blocker).toMatchObject({ kind: 'job', jobId, title: 'Match failed for u/ada_automates' })
   })
 
   it('says when the extension a Reddit account reads through is not connected, or has gone quiet', async () => {
