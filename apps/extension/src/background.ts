@@ -31,12 +31,20 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 let working = false
 
-/** Does every request waiting, one after another, unless a run is already at it. */
+/** Does every request waiting, one after another, unless a run is already at it, even one still reading its settings. */
 async function work(): Promise<void> {
   if (working) return
+  working = true
+  try {
+    await workThrough()
+  } finally {
+    working = false
+  }
+}
+
+async function workThrough(): Promise<void> {
   const { connection } = await loadSettings()
   if (connection === null) return
-  working = true
   const stepradar = backend(connection)
   const reader = readingWindow()
   try {
@@ -46,14 +54,15 @@ async function work(): Promise<void> {
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         await stepradar.fail(request.id, why)
-        await noteOutcome(`Could not read r/${request.ask.subreddit}: ${why}`)
+        await noteOutcome(
+          `${request.ask.kind === 'post_reply' ? 'Could not post' : 'Could not read'} in r/${request.ask.subreddit}: ${why}`
+        )
       }
     }
   } catch (error) {
     await noteOutcome(`Could not reach Stepradar: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
     await reader.close()
-    working = false
   }
 }
 
