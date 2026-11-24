@@ -132,24 +132,4 @@ describe('the comments under the operator’s Reddit replies', () => {
     const asked = (await t.run((ctx) => ctx.db.query('requests').collect())).map((request) => request.ask)
     expect(asked.map((ask) => ask.kind === 'read_comments' && ask.rules)).toEqual([true, false])
   })
-
-  it('hands out no thread read whole, which nothing asks any more, and fails one still waiting', async () => {
-    const t = setup()
-    const account = await redditAccount(t)
-    const ask = {
-      kind: 'read_thread' as const,
-      externalId: 't3_aaa',
-      url: 'https://old.reddit.com/r/n8n/comments/aaa/',
-      subreddit: 'n8n',
-      rules: false,
-    }
-    const requestId = await t.run((ctx) =>
-      ctx.db.insert('requests', { accountId: account._id, ask, status: { kind: 'queued' }, createdAt: NOW })
-    )
-    expect(await t.mutation(internal.internal.extension.claim, {})).toBeNull()
-    expect((await t.run((ctx) => ctx.db.get(requestId)))?.status).toMatchObject({
-      kind: 'failed',
-      error: 'Stepradar no longer reads a thread whole.',
-    })
-  })
 })

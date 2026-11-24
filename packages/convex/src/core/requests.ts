@@ -49,15 +49,6 @@ export function readsThroughExtension(account: Doc<'accounts'>): boolean {
   return account.platform === 'reddit' && providersMode() === 'real'
 }
 
-/**
- * What a request asks, of a kind the extension still does; null for a thread
- * read whole (`read_thread`), which nothing asks since slice 59 and whose
- * rows stay as they were.
- */
-export function currentAsk(ask: Doc<'requests'>['ask']): RequestAsk | null {
-  return ask.kind === 'read_thread' ? null : ask
-}
-
 /** Whether two asks are the same work: one subreddit's sweep, or the comments read in one thread. */
 function sameAsk(a: Doc<'requests'>['ask'], b: RequestAsk): boolean {
   if (a.kind === 'read_subreddit' && b.kind === 'read_subreddit') return sameCommunity(a.subreddit, b.subreddit)
@@ -91,39 +82,27 @@ async function postNoLonger(ctx: Reader, request: Doc<'requests'>, now: number):
   return reply?.status === 'draft' ? null : 'The draft no longer waits, so nothing was posted.'
 }
 
-/** What a waiting request asks the extension, or why it is not handed out any more. */
-async function handedOut(
-  ctx: Reader,
-  request: Doc<'requests'>,
-  now: number
-): Promise<{ kind: 'out'; ask: RequestAsk } | { kind: 'not'; why: string }> {
-  const ask = currentAsk(request.ask)
-  if (ask === null) return { kind: 'not', why: 'Stepradar no longer reads a thread whole.' }
-  const why = await postNoLonger(ctx, request, now)
-  return why === null ? { kind: 'out', ask } : { kind: 'not', why }
-}
-
 /**
  * The next request, now claimed: a post before any read, since the operator
  * pressed Submit and waits for it, then the oldest; a claim never answered is
  * taken back. A request that must not be handed out any more fails with why
  * instead. Null when nothing waits.
  */
-export async function claimNext(ctx: MutationCtx, now: number): Promise<(Doc<'requests'> & { ask: RequestAsk }) | null> {
+export async function claimNext(ctx: MutationCtx, now: number): Promise<Doc<'requests'> | null> {
   const queued = await withStatus(ctx, 'queued')
   const abandoned = (await withStatus(ctx, 'claimed')).filter(
     (request) => request.status.kind === 'claimed' && now - request.status.at > CLAIM_MS
   )
   const first = (request: Doc<'requests'>) => (request.ask.kind === 'post_reply' ? 0 : 1)
   for (const request of [...queued, ...abandoned].sort((a, b) => first(a) - first(b) || a.createdAt - b.createdAt)) {
-    const out = await handedOut(ctx, request, now)
-    if (out.kind === 'not') {
-      await ctx.db.patch(request._id, { status: { kind: 'failed', at: now, error: out.why } })
+    const why = await postNoLonger(ctx, request, now)
+    if (why !== null) {
+      await ctx.db.patch(request._id, { status: { kind: 'failed', at: now, error: why } })
       continue
     }
     const status = { kind: 'claimed' as const, at: now }
     await ctx.db.patch(request._id, { status })
-    return { ...request, ask: out.ask, status }
+    return { ...request, status }
   }
   return null
 }

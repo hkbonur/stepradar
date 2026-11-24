@@ -3,7 +3,7 @@ import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { internalMutation, internalQuery } from '../_generated/server'
 import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
-import { answerRequest, claimNext, currentAsk, failRequest } from '../core/requests'
+import { answerRequest, claimNext, failRequest } from '../core/requests'
 import { refusal } from '../lib/errors'
 import { enqueueJob } from '../jobs/queue'
 import { heardPosted } from '../core/posting'
@@ -37,9 +37,7 @@ export const answer = internalMutation({
     const requestId = ctx.db.normalizeId('requests', args.requestId)
     const request = requestId && (await ctx.db.get(requestId))
     if (!request) throw refusal('This request does not exist.')
-    const ask = currentAsk(request.ask)
-    if (ask === null) throw refusal('Stepradar no longer reads a thread whole.')
-    const checked = checkRequestAnswer(ask.kind, args.answer)
+    const checked = checkRequestAnswer(request.ask.kind, args.answer)
     if (checked.kind === 'invalid') return checked
     await answerRequest(ctx, request._id, checked.answer, Date.now())
     switch (checked.answer.kind) {
