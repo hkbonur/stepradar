@@ -49,7 +49,7 @@ An account's platform, and for a forum account its one forum: Reddit, the n8n Co
 _Avoid_: site, host (fine as the mechanism), venue, network.
 
 **Setup**:
-The first run (`/setup`), one step at a time, each checked before the next: the product, Claude Code (the plugin and a listening session), the Chrome extension (for Reddit), the first account, where it listens, and a first listen. "Add account" in the sidebar runs the account steps again.
+The first run (`/setup`), one step at a time, each checked before the next: the product, Claude Code (the plugin and a listening session), the Chrome extension (for Reddit), the first account, where it listens, and a first listen. "Add account" in the sidebar runs the account steps again, with the extension's for a Reddit account while it was never seen.
 _Avoid_: wizard (fine in casual talk, never in copy), onboarding (that was the persona roster), signup.
 
 **Agent**:

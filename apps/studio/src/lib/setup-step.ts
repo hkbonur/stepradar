@@ -9,8 +9,12 @@ import type { Platform } from '@stepradar/shared'
 export const SETUP_STEPS = ['product', 'session', 'extension', 'account', 'listensWhere', 'firstListen'] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
-/** The steps the sidebar's Add account runs: one more account, where it listens, its first listen. */
-export const ADD_ACCOUNT_STEPS = ['account', 'listensWhere', 'firstListen'] as const satisfies readonly SetupStep[]
+/**
+ * The steps the sidebar's Add account runs: one more account, the extension
+ * for a Reddit account while it was never seen (`stepAfter`), where it
+ * listens, its first listen.
+ */
+export const ADD_ACCOUNT_STEPS = ['account', 'extension', 'listensWhere', 'firstListen'] as const satisfies readonly SetupStep[]
 
 /** A step the operator can leave for later: Claude Code ("Skip for now") and the extension ("I only use forums"). */
 export type Skippable = 'session' | 'extension'
@@ -56,6 +60,20 @@ export function currentStep(steps: readonly SetupStep[], facts: SetupFacts, skip
   const last = steps.at(-1)
   if (last === undefined) throw new Error('the setup has no steps')
   return open ?? last
+}
+
+/**
+ * The step Continue opens after `step`: the next of `steps`, except that the
+ * extension, where it comes after the account (Add account), is for that
+ * account's sake only, so it is passed over once it needs nothing: connected
+ * already, or the account is on a forum. `facts` already name the account
+ * when it was just created.
+ */
+export function stepAfter(steps: readonly SetupStep[], step: SetupStep, facts: SetupFacts, skipped: readonly Skippable[]): SetupStep {
+  const following = steps.slice(steps.indexOf(step) + 1)
+  const forAccount = (candidate: SetupStep) => candidate === 'extension' && steps.indexOf('account') < steps.indexOf('extension')
+  const next = following.find((candidate) => !forAccount(candidate) || stepState(candidate, facts, skipped) === 'todo')
+  return next ?? step
 }
 
 const SKIPPED_KEY = 'setup-skipped'
