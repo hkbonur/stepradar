@@ -35,13 +35,15 @@ export interface FirstListenJob {
   error: string | null
 }
 
-export async function setupProgress(ctx: Reader, now: number, accountId: Id<'accounts'> | null) {
+/** The account the last steps are about: the first run's, the oldest, or the one the studio names (none when its id names none). */
+export type SetupAccountChoice = { kind: 'oldest' } | { kind: 'named'; id: Id<'accounts'> | null }
+
+export async function setupProgress(ctx: Reader, now: number, choice: SetupAccountChoice) {
   const workspace = await ctx.db.query('workspaces').first()
   const accounts = (await ctx.db.query('accounts').collect()).sort((a, b) => a.createdAt - b.createdAt)
   const session = await sessionStatus(ctx, now)
   const extension = await ctx.db.query('extension').first()
-  // The account the last steps are about: the one the studio names, else the first run's, the oldest.
-  const account = accountId === null ? accounts[0] : accounts.find((candidate) => candidate._id === accountId)
+  const account = choice.kind === 'oldest' ? accounts[0] : accounts.find((candidate) => candidate._id === choice.id)
   return {
     product: workspace !== null,
     // Only real mode asks the session anything; the tests and the demo seed run on the mock.

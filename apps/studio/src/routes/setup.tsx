@@ -52,8 +52,7 @@ function SetupPage() {
   const workspace = useQuery(api.private.workspace.get, {})
   const progress = useStableQuery(api.private.setup.progress, {
     now,
-    // The address names the account as the setup put it there; an id no account has any more names none.
-    ...(search.account === undefined ? {} : { accountId: search.account as Id<'accounts'> }),
+    ...(search.account === undefined ? {} : { accountId: search.account }),
   })
   if (workspace === undefined || progress === undefined) return <Skeleton className="h-96 rounded-xl" />
   // Add account is about the account it created, once the answer is about it; until then about none, not the first run's.

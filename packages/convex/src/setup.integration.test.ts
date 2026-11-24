@@ -69,6 +69,8 @@ describe('the setup as Stepradar sees it', () => {
     expect((await progress(t)).account).toMatchObject({ _id: first._id, listensIn: [], listened: false, reads: [], jobs: [] })
     expect((await progress(t, second._id)).account).toMatchObject({ _id: second._id, platform: 'forum', listened: false })
     expect((await progress(t)).roster.map((account) => account.handle)).toEqual(['ada_builds', 'ada'])
+    const named = await t.query(api.private.setup.progress, { now: Date.now(), accountId: 'not an account' })
+    expect(named.account).toBeNull()
   })
 
   it("shows a first listen in mock mode as the sweep's job, with what it read and kept once done", async () => {
