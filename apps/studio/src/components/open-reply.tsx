@@ -19,8 +19,8 @@ import { PostedLinkField } from './posted-link-field'
 import { PostToReddit, SkipWhyPicker, answering } from './reply-actions'
 import { DraftChat } from './draft-chat'
 import type { SessionState } from './open-item-parts'
-import { ReplyBrief } from './reply-brief'
-import { Button, ErrorLine, SavedNote, Textarea } from './ui'
+import { BriefCall, BriefFolds } from './reply-brief'
+import { Button, Collapsible, ErrorLine, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatCount, relativeTime } from '@/lib/format'
 import { useKeptText } from '@/lib/use-kept-text'
@@ -30,10 +30,11 @@ import { useKeptText } from '@/lib/use-kept-text'
 type OpenDraft = Extract<Open, { kind: 'reply' }>
 
 /**
- * A reply draft to a found thread: the thread's line and title, the judge's
- * sentence, Claude's brief, the draft, the draft chat, and the thread folded
- * under them. The brief's variants and the chat's drafts go into the same
- * editor the operator types in.
+ * A reply draft to a found thread, in the order the operator decides: the
+ * thread's line and title with the judge's sentence, Claude's call, the draft
+ * with its actions, then what backs the call and the thread itself folded
+ * (DESIGN.md, Inbox), and the draft chat last. The brief's variants and the
+ * chat's drafts go into the same editor the operator types in.
  */
 export function OpenReply(props: { open: OpenDraft; titleId: string; actions: ItemActions; session: SessionState }) {
   const { reply, account } = props.open
@@ -64,7 +65,7 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
         <OpenTitle id={props.titleId}>{thread.title ?? firstWords(thread.text)}</OpenTitle>
         {reply.judgeNote !== undefined && <Said who="The judge:">{reply.judgeNote}</Said>}
       </div>
-      <ReplyBrief reply={reply} sponsorName={props.open.sponsorName} draft={draft.text} session={props.session} onUse={use} />
+      <BriefCall reply={reply} sponsorName={props.open.sponsorName} draft={draft.text} session={props.session} />
       <DraftEditor
         draft={props.open}
         text={draft}
@@ -74,8 +75,15 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
         answersComment={false}
         actions={props.actions}
       />
+      <ul aria-label="More on this thread" className="divide-y divide-mist border-y border-mist [&>li]:py-2">
+        {reply.brief !== undefined && <BriefFolds brief={reply.brief} draft={draft.text} onUse={use} />}
+        <li>
+          <Collapsible summary="The thread" meta={`What ${author} wrote`}>
+            <ThreadText thread={thread} />
+          </Collapsible>
+        </li>
+      </ul>
       <DraftChat replyId={reply._id} draft={draft.text} session={props.session} onUse={use} />
-      <ThreadDetails thread={thread} author={author} />
     </>
   )
 }
@@ -86,18 +94,13 @@ function firstWords(text: string): string {
   return flat.length > 90 ? `${flat.slice(0, 89)}…` : flat
 }
 
-/** The thread a reply joins, folded: what was asked, whole. */
-function ThreadDetails(props: { thread: OpenDraft['reply']['thread']; author: string }) {
+/** The thread a reply joins, whole: what was asked. */
+function ThreadText(props: { thread: OpenDraft['reply']['thread'] }) {
   return (
-    <details className="group rounded-xl border border-mist bg-paper">
-      <summary className="flex cursor-pointer list-none items-baseline gap-2 rounded-xl px-4 py-3 font-medium outline-none select-none hover:bg-paper-tint focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden">
-        The thread <span className="text-xs font-normal text-ash">· what {props.author} wrote</span>
-      </summary>
-      <div className="border-t border-mist px-4 py-3 text-[13px] leading-relaxed whitespace-pre-line text-graphite">
-        {props.thread.title !== null && <p className="mb-2 font-medium text-ink">{props.thread.title}</p>}
-        {props.thread.text}
-      </div>
-    </details>
+    <div className="max-w-[70ch] pb-2 text-[13px] leading-relaxed whitespace-pre-line text-graphite">
+      {props.thread.title !== null && <p className="mb-2 font-medium text-ink">{props.thread.title}</p>}
+      {props.thread.text}
+    </div>
   )
 }
 

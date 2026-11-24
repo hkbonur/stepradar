@@ -103,10 +103,10 @@
 }
 /*
  * A field: the placeholder in ash and the focused border in ash, so both read at 4.5:1 and 3:1. Under a finger
- * it is 40px high and its text 16px, since a phone's browser zooms the page into a smaller field on focus.
+ * it is 44px high and its text 16px, since a phone's browser zooms the page into a smaller field on focus.
  */
 @utility field {
-  @apply w-full rounded-lg bg-hairline px-3 h-8 text-sm text-ink placeholder:text-ash outline-none border border-transparent pointer-coarse:h-10 pointer-coarse:text-base;
+  @apply w-full rounded-lg bg-hairline px-3 h-8 text-sm text-ink placeholder:text-ash outline-none border border-transparent pointer-coarse:h-11 pointer-coarse:text-base;
   &:focus {
     @apply border-ash bg-paper;
   }

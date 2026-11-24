@@ -71,7 +71,7 @@ function BackToList() {
     <Link
       to="/"
       search={(prev) => ({ ...prev, item: undefined })}
-      className="inline-flex items-center gap-1.5 self-start rounded-md text-sm text-graphite outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash lg:hidden"
+      className="inline-flex items-center gap-1.5 self-start rounded-md text-sm text-graphite outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11 lg:hidden"
     >
       <ArrowLeftIcon aria-hidden size={14} />
       Everything that waits

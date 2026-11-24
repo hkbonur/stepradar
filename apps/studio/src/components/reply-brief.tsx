@@ -1,10 +1,10 @@
 import { api } from '@stepradar/convex/_generated/api'
 import { askInFlight, briefStale, sameDraft, verdictLabel, type BriefVerdict, type DraftBrief } from '@stepradar/shared'
-import { CaretRightIcon, CheckIcon } from '@phosphor-icons/react'
+import { CheckIcon } from '@phosphor-icons/react'
 import { useMutation } from 'convex/react'
 import React from 'react'
 import { SessionAway, type Open, type SessionState } from './open-item-parts'
-import { Button, ErrorLine, Spinner } from './ui'
+import { Button, Collapsible, ErrorLine, Spinner } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
@@ -14,8 +14,9 @@ import { useNow } from '@/lib/use-now'
  * Claude's brief on the open reply (DESIGN.md, Inbox; CONTEXT.md, "Brief"):
  * what the post asks, what the comments say, what the rules allow, Claude's
  * call with its why, alternative replies to use in the draft, and what to
- * mind before posting. Open by default once there is one. "Brief me" asks
- * where none was made, "Brief again" on the draft as the editor holds it.
+ * mind before posting. The call sits above the draft (`BriefCall`), the rest
+ * folds under the draft's actions (`BriefFolds`). "Brief me" asks where none
+ * was made, "Brief again" on the draft as the editor holds it.
  */
 
 type Reply = Extract<Open, { kind: 'reply' }>['reply']
@@ -31,13 +32,8 @@ const VERDICT_TINT: Record<BriefVerdict, string> = {
   skip: 'bg-alert-amber',
 }
 
-export function ReplyBrief(props: {
-  reply: Reply
-  sponsorName: string
-  draft: string
-  session: SessionState
-  onUse: (text: string, what: string) => void
-}) {
+/** Claude's call and its why, with Brief again; or Brief me where there is no brief yet, and where the next one stands. */
+export function BriefCall(props: { reply: Reply; sponsorName: string; draft: string; session: SessionState }) {
   const { reply } = props
   const now = useNow(CLOCK_MS)
   const askBrief = useMutation(api.private.brief.ask)
@@ -53,34 +49,45 @@ export function ReplyBrief(props: {
     )
   }
   const brief = reply.brief
+  const headingId = `${reply._id}-brief`
   const again = (
     <Button variant={brief === undefined ? 'outline' : 'ghost'} size="sm" busy={sent.status === 'sending'} onClick={ask}>
       {brief === undefined ? 'Brief me' : 'Brief again'}
     </Button>
   )
   return (
-    <section aria-labelledby={`${reply._id}-brief`} className="flex flex-col gap-2">
+    <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-xl border border-mist bg-paper-tint px-4 py-3">
       {brief === undefined ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h3 id={`${reply._id}-brief`} className="text-sm font-medium text-graphite">
+          <h3 id={headingId} className="text-sm font-medium">
             Brief
           </h3>
           {!asking && (
             <>
-              <span className="text-xs text-ash">Claude reads the thread, its comments and its rules, and says what it would do.</span>
+              <span className="min-w-0 flex-1 basis-56 text-xs text-ash">
+                Claude reads the thread, its comments and its rules, and says what it would do.
+              </span>
               {again}
             </>
           )}
         </div>
       ) : (
-        <BriefDetails
-          brief={brief}
-          headingId={`${reply._id}-brief`}
-          sponsorName={props.sponsorName}
-          draft={props.draft}
-          onUse={props.onUse}
-          footer={asking ? null : again}
-        />
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h3 id={headingId} className="flex items-center gap-2 text-title">
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-full', VERDICT_TINT[brief.verdict])} />
+              <span className="sr-only">Claude's call: </span>
+              {verdictLabel(brief.verdict, props.sponsorName)}
+            </h3>
+            <div className="flex items-center gap-2 text-xs text-ash">
+              <span>Claude's brief, {relativeTime(brief.at)}</span>
+              {!asking && again}
+            </div>
+          </div>
+          <p className="text-[13px] leading-relaxed text-graphite">{brief.why}</p>
+          <RecommendedOver brief={brief} />
+          {briefStale(brief, props.draft) && <p className="text-xs text-ash">This brief read an earlier draft than the one below.</p>}
+        </>
       )}
       <AskState ask={reply.briefAsk} asking={asking} session={props.session} />
       {sent.status === 'error' && <ErrorLine>{sent.message}</ErrorLine>}
@@ -104,70 +111,65 @@ function AskState(props: { ask: Reply['briefAsk']; asking: boolean; session: Ses
   return <ErrorLine>The brief failed: {props.ask.error}</ErrorLine>
 }
 
-/** The brief itself, in a `details` open by default between mist rules, never a card around the variants' boxes; a reader who knows the thread folds it away. */
-function BriefDetails(props: {
-  brief: DraftBrief
-  headingId: string
-  sponsorName: string
-  draft: string
-  onUse: (text: string, what: string) => void
-  footer: React.ReactNode
-}) {
+/** The variant Claude recommends over the draft, if it recommends one. */
+function recommendedVariant(brief: DraftBrief): DraftBrief['variants'][number] | undefined {
+  return brief.recommended.kind === 'variant' ? brief.variants[brief.recommended.index] : undefined
+}
+
+/** Said under the call when Claude prefers a variant to the draft, since the variants fold under the draft's actions. */
+function RecommendedOver(props: { brief: DraftBrief }) {
+  const pick = recommendedVariant(props.brief)
+  if (pick === undefined) return null
+  return <p className="text-xs text-graphite">Claude recommends “{pick.label}” over this draft: see Alternatives under it.</p>
+}
+
+/**
+ * What backs the call, folded under the draft's actions, one row each in the
+ * open item's list of folds: what to mind before posting, the alternatives
+ * (open by default when Claude recommends one over the draft), and what Claude
+ * read of the post, its comments and its rules.
+ */
+export function BriefFolds(props: { brief: DraftBrief; draft: string; onUse: (text: string, what: string) => void }) {
   const { brief } = props
-  const stale = briefStale(brief, props.draft)
+  const pick = recommendedVariant(brief)
   return (
-    <details open className="group border-y border-mist py-2">
-      <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-2 rounded-md py-1 outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden">
-        <CaretRightIcon
-          aria-hidden
-          size={12}
-          weight="bold"
-          className="shrink-0 self-center text-ash transition-transform duration-150 ease-out-quint group-open:rotate-90"
-        />
-        <h3 id={props.headingId} className="text-sm font-medium">
-          Brief
-        </h3>
-        <span className="text-xs text-ash">
-          · {verdictLabel(brief.verdict, props.sponsorName)} · {relativeTime(brief.at)}
-        </span>
-      </summary>
-      <div className="flex flex-col gap-4 pt-3 pb-2">
-        <div className="flex flex-col gap-1">
-          <p className="flex items-center gap-2 text-[0.9375rem] font-semibold">
-            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', VERDICT_TINT[brief.verdict])} />
-            {verdictLabel(brief.verdict, props.sponsorName)}
-          </p>
-          <p className="text-[13px] leading-relaxed text-graphite">{brief.why}</p>
-        </div>
-        <dl className="grid gap-x-4 gap-y-2 text-[13px] leading-relaxed sm:grid-cols-[7.5rem_1fr]">
-          <BriefLine term="The post">{brief.summary}</BriefLine>
-          <BriefLine term="The comments">{brief.discussion}</BriefLine>
-          <BriefLine term="The rules">{brief.rules}</BriefLine>
-        </dl>
-        <Variants brief={brief} draft={props.draft} onUse={props.onUse} />
-        <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-semibold text-graphite">Before you post</h4>
-          <ul className="list-disc space-y-0.5 pl-5 text-[13px] text-graphite marker:text-smoke">
+    <>
+      <li>
+        <Collapsible summary="Before you post" count={brief.guidance.length}>
+          <ul className="list-disc space-y-1 pb-2 pl-5 text-[13px] leading-relaxed text-graphite marker:text-smoke">
             {brief.guidance.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-mist pt-3">
-          <span className="text-xs text-ash">
-            {stale ? 'This brief read an earlier draft than the one below.' : 'Claude wrote this from the thread as it was read.'}
-          </span>
-          {props.footer}
-        </div>
-      </div>
-    </details>
+        </Collapsible>
+      </li>
+      <li>
+        <Collapsible
+          summary="Alternatives"
+          count={brief.variants.length}
+          meta={pick === undefined ? 'Claude recommends your draft' : `Claude recommends “${pick.label}”`}
+          defaultOpen={pick !== undefined}
+        >
+          <Variants brief={brief} draft={props.draft} onUse={props.onUse} />
+        </Collapsible>
+      </li>
+      <li>
+        <Collapsible summary="What Claude read" meta="The post, the comments, the rules">
+          <dl className="grid gap-x-4 gap-y-2 pb-2 text-[13px] leading-relaxed @md:grid-cols-[7.5rem_1fr]">
+            <BriefLine term="The post">{brief.summary}</BriefLine>
+            <BriefLine term="The comments">{brief.discussion}</BriefLine>
+            <BriefLine term="The rules">{brief.rules}</BriefLine>
+          </dl>
+        </Collapsible>
+      </li>
+    </>
   )
 }
 
 function BriefLine(props: { term: string; children: React.ReactNode }) {
   return (
     <>
-      <dt className="text-xs font-semibold text-ash sm:pt-px">{props.term}</dt>
+      <dt className="text-xs font-semibold text-ash @md:pt-px">{props.term}</dt>
       <dd className="text-graphite">{props.children}</dd>
     </>
   )
@@ -182,14 +184,9 @@ function Variants(props: { brief: DraftBrief; draft: string; onUse: (text: strin
   const { brief } = props
   const recommended = brief.recommended
   return (
-    <div className="flex flex-col gap-2">
-      <h4 className="text-xs font-semibold text-graphite">Alternatives</h4>
-      {recommended.kind === 'draft' && (
-        <p className="text-[13px] text-graphite">
-          <span className="font-medium text-ink">Claude recommends your draft.</span> {brief.recommendedWhy}
-        </p>
-      )}
-      <ul className="grid gap-2 md:grid-cols-2">
+    <div className="flex flex-col gap-2 pb-2">
+      {recommended.kind === 'draft' && <p className="text-[13px] leading-relaxed text-graphite">{brief.recommendedWhy}</p>}
+      <ul className="grid gap-2 @xl:grid-cols-2">
         {brief.variants.map((variant, index) => {
           const picked = recommended.kind === 'variant' && recommended.index === index
           const inDraft = sameDraft(variant.text, props.draft)

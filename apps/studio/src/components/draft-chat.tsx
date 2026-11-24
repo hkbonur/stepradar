@@ -52,7 +52,7 @@ export function DraftChat(props: {
     )
   }
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 border-t border-mist pt-4">
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 pt-1">
       <div>
         <h3 id={`${id}-title`} className="text-sm font-medium">
           Ask Claude about this draft

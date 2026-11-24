@@ -47,7 +47,7 @@ export function MetaLine(props: { parts: (string | null)[]; href: string; site: 
         target="_blank"
         rel="noreferrer"
         onClick={props.onOpen}
-        className="inline-flex items-center gap-1 text-graphite underline decoration-fog underline-offset-2 hover:text-ink hover:decoration-ink"
+        className="inline-flex items-center gap-1 rounded-sm text-graphite underline decoration-fog underline-offset-2 outline-none hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11"
       >
         Open on {props.site}
         <ArrowSquareOutIcon aria-hidden size={12} />

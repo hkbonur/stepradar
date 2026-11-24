@@ -130,7 +130,8 @@ function InboxPage() {
           <section
             aria-label="What waits on you"
             className={cn(
-              'flex min-h-0 flex-col border-mist bg-paper lg:w-[23rem] lg:shrink-0 lg:overflow-y-auto lg:border-r xl:w-[27rem]',
+              // Relative, so a visually hidden label positions inside the pane and never stretches the page under the status strip.
+              'relative flex min-h-0 flex-col border-mist bg-paper lg:w-[19rem] lg:shrink-0 lg:overflow-y-auto lg:border-r xl:w-[21rem] 2xl:w-[25rem]',
               {
                 'hidden lg:flex': chosen !== undefined,
               }
@@ -146,7 +147,7 @@ function InboxPage() {
             />
           </section>
           <div
-            className={cn('min-w-0 flex-1 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-6', {
+            className={cn('@container relative min-w-0 flex-1 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:py-6 2xl:px-8', {
               'hidden lg:block': chosen === undefined,
             })}
           >
@@ -216,7 +217,7 @@ function InboxHeader(props: {
                 search={(prev: Search) => ({ ...prev, kind: chip.kind, item: undefined })}
                 aria-current={current ? 'true' : undefined}
                 className={cn(
-                  'inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:h-10',
+                  'inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:h-11',
                   {
                     'border-ink bg-ink font-medium text-paper': current,
                     'border-fog bg-paper text-graphite hover:border-ash hover:text-ink': !current,
@@ -240,7 +241,7 @@ function InboxHeader(props: {
               search: (prev: Search) => ({ ...prev, account: event.target.value === '' ? undefined : event.target.value, item: undefined }),
             })
           }
-          className="h-7 max-w-56 rounded-lg border border-fog bg-paper px-2 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:h-10"
+          className="h-7 max-w-56 rounded-lg border border-fog bg-paper px-2 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:h-11"
         >
           <option value="">All accounts</option>
           {props.accounts.map((account) => (
@@ -349,7 +350,7 @@ function openAs(item: InboxItem, open: { id: string; chosen: boolean } | null): 
 function InboxSkeleton() {
   return (
     <div aria-hidden className="flex flex-1 flex-col gap-3 p-4 lg:flex-row">
-      <div className="flex flex-col gap-3 lg:w-[23rem]">
+      <div className="flex flex-col gap-3 lg:w-[19rem] xl:w-[21rem] 2xl:w-[25rem]">
         <Skeleton className="h-16 rounded-lg" />
         <Skeleton className="h-16 rounded-lg" />
         <Skeleton className="h-16 rounded-lg" />

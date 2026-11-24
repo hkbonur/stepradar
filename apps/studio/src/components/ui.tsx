@@ -36,9 +36,9 @@ type ButtonSize = 'sm' | 'md'
 function buttonClass(variant: ButtonVariant, size: ButtonSize, className: string | undefined): string {
   return cn(
     'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-ash disabled:cursor-not-allowed disabled:opacity-50',
-    // A finger needs 40px where a pointer needs 28 or 32.
+    // A finger needs 44px where a pointer needs 28 or 32.
     { 'h-8 px-3 text-sm': size === 'md', 'h-7 px-2.5 text-xs': size === 'sm' },
-    'pointer-coarse:h-10',
+    'pointer-coarse:h-11',
     BUTTON[variant],
     className
   )
@@ -205,7 +205,7 @@ export function ClampedText(props: { text: string; more: string; className?: str
           aria-expanded={whole}
           aria-controls={id}
           onClick={() => setWhole((current) => !current)}
-          className="mt-1 inline-flex items-center rounded-sm text-xs font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-10"
+          className="mt-1 inline-flex items-center rounded-sm text-xs font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11"
         >
           {whole ? 'Show less' : props.more}
         </button>
@@ -360,13 +360,15 @@ export function Collapsible(props: {
   meta?: React.ReactNode
   /** In a flush card: the summary pads itself like a row, and the body is the card's full width. */
   inset?: boolean
+  /** Open on first show, for what the operator most likely wants to read; they fold it from there. */
+  defaultOpen?: boolean
   children: React.ReactNode
 }) {
   return (
-    <details className="group">
+    <details className="group" open={props.defaultOpen}>
       <summary
         className={cn(
-          'flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash [&::-webkit-details-marker]:hidden',
+          'flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden',
           { 'rounded-md py-1': !props.inset, 'card-x py-3 hover:bg-paper-tint': props.inset }
         )}
       >
