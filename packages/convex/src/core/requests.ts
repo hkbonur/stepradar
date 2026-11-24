@@ -49,9 +49,10 @@ export function readsThroughExtension(account: Doc<'accounts'>): boolean {
   return account.platform === 'reddit' && providersMode() === 'real'
 }
 
-/** Whether two asks are the same work: one subreddit's sweep, or the comments read in one thread. */
+/** Whether two asks are the same work: one subreddit's sweep, a search of Reddit (one at a time), or the comments read in one thread. */
 function sameAsk(a: Doc<'requests'>['ask'], b: RequestAsk): boolean {
   if (a.kind === 'read_subreddit' && b.kind === 'read_subreddit') return sameCommunity(a.subreddit, b.subreddit)
+  if (a.kind === 'search_reddit' && b.kind === 'search_reddit') return true
   if (a.kind === 'read_comments' && b.kind === 'read_comments') return a.threadId === b.threadId
   return false
 }

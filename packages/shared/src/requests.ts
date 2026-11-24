@@ -7,7 +7,7 @@ import { z } from 'zod'
  */
 
 /** The protocol Stepradar's pieces speak: the backend, the studio, the extension and the plugin; each refuses a peer that speaks another (ADR 0009, decision 7). */
-export const STEPRADAR_PROTOCOL = 3
+export const STEPRADAR_PROTOCOL = 4
 
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
@@ -45,6 +45,19 @@ export function subredditName(input: string): string | null {
   return name
 }
 
+/** How many of a thread's comments the extension brings with its post, in the page's order, and how long each may be. */
+export const DISCUSSION_READ = { comments: 15, chars: 500 } as const
+
+/** A comment under a Reddit post, as the extension read it with the post: the classifier reads the need in it too. */
+const threadCommentSchema = z.object({
+  externalId: z.string().regex(/^t1_[a-z0-9]+$/, 'a Reddit comment id starts with t1_'),
+  author: z.string().min(1),
+  text: z.string().max(DISCUSSION_READ.chars),
+  url: z.url(),
+})
+
+export type ThreadComment = z.infer<typeof threadCommentSchema>
+
 /** A Reddit post the extension read whole from its own page; the listener hears it like a forum's new topic. */
 const redditPostSchema = z.object({
   externalId: z.string().regex(/^t3_[a-z0-9]+$/, 'a Reddit post id starts with t3_'),
@@ -56,6 +69,8 @@ const redditPostSchema = z.object({
   comments: z.number().int().nonnegative(),
   score: z.number().int(),
   community: z.string(),
+  // Its first comments as the page shows them, at most DISCUSSION_READ.comments.
+  discussion: z.array(threadCommentSchema).max(DISCUSSION_READ.comments),
 })
 
 export type RedditPost = z.infer<typeof redditPostSchema>
@@ -77,6 +92,12 @@ export type RedditReply = z.infer<typeof redditReplySchema>
 const ANSWER_SCHEMAS = {
   // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
   read_subreddit: z.object({ posts: z.array(redditPostSchema), rules: z.string().nullable() }),
+  // What Reddit's search found for the queries asked, each new post read whole with the query that found it first, and
+  // the rules of each subreddit they were in whose rules were not fresh, where Reddit showed them.
+  search_reddit: z.object({
+    posts: z.array(redditPostSchema.extend({ query: z.string() })),
+    rules: z.array(z.object({ subreddit: z.string(), rules: z.string() })),
+  }),
   // The replies under the operator's comments in one thread, and its subreddit's rules when the request asked for them.
   read_comments: z.object({ replies: z.array(redditReplySchema), rules: z.string().nullable() }),
   // A reply posted as the operator approved it (ADR 0009, decision 5): the comment as Reddit shows it, read back, and
@@ -105,6 +126,20 @@ export interface ReadSubredditAsk {
   rules: boolean
 }
 
+/**
+ * What the extension is asked to search Reddit for (shared reddit-search.ts):
+ * all of Reddit, by each of `queries`, the posts since `since`, at most
+ * `limit` new ones over all queries, none of `known`, each read whole with
+ * the rules of its subreddit unless they are among `rulesFresh`.
+ */
+export interface SearchRedditAsk {
+  queries: string[]
+  since: number
+  limit: number
+  known: string[]
+  rulesFresh: string[]
+}
+
 /** The answer to a request of `kind`, checked before anything reads it: the answer, or what is wrong with it, field by field. */
 export function checkRequestAnswer(
   kind: RequestKind,
@@ -117,6 +152,10 @@ export function checkRequestAnswer(
   switch (kind) {
     case 'read_subreddit': {
       const parsed = ANSWER_SCHEMAS.read_subreddit.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+    case 'search_reddit': {
+      const parsed = ANSWER_SCHEMAS.search_reddit.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
     case 'read_comments': {
@@ -159,6 +198,7 @@ export interface PostReplyAsk {
 /** What the extension is asked, by kind, as a claim hands it out. */
 export type RequestAsk =
   | ({ kind: 'read_subreddit' } & ReadSubredditAsk)
+  | ({ kind: 'search_reddit' } & SearchRedditAsk)
   | ({ kind: 'read_comments' } & ReadCommentsAsk)
   | ({ kind: 'post_reply' } & PostReplyAsk)
 

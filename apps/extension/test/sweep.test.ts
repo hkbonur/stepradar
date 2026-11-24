@@ -1,7 +1,7 @@
-import type { ReadSubredditAsk } from '@stepradar/shared'
+import { DISCUSSION_READ, redditSearchUrl, type ReadSubredditAsk, type SearchRedditAsk } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { CommentSeen, ListedPost, PostStart, RedditPage } from '../src/page'
-import { postReply, readComments, readSubreddit, type Tab } from '../src/sweep'
+import { postReply, readComments, readSubreddit, searchReddit, type Tab } from '../src/sweep'
 
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -50,7 +50,7 @@ describe('readSubreddit', () => {
     const answer = await readSubreddit(ask({ known: ['t3_b'], limit: 1 }), chrome.read, async () => {})
     expect(chrome.opened).toEqual([LISTING, posts[0]?.url])
     expect(answer).toEqual({
-      posts: [{ ...listed('a', 1), author: { handle: 'author_a', name: 'author_a' }, text: 'The text of Post a.' }],
+      posts: [{ ...listed('a', 1), author: { handle: 'author_a', name: 'author_a' }, text: 'The text of Post a.', discussion: [] }],
       rules: null,
     })
   })
@@ -70,6 +70,94 @@ describe('readSubreddit', () => {
   it('fails with what Reddit showed when the subreddit itself cannot be read', async () => {
     const chrome = browser({ [LISTING]: { kind: 'unreadable', title: 'Welcome to Reddit' } })
     await expect(readSubreddit(ask(), chrome.read, async () => {})).rejects.toThrow('Reddit showed "Welcome to Reddit" instead of r/n8n.')
+  })
+})
+
+describe('the comments read with a post', () => {
+  it('brings the first comments in the page’s order, each cut to what the backend takes', async () => {
+    const post = listed('a', 1)
+    const comments = Array.from({ length: DISCUSSION_READ.comments + 3 }, (_, index) => ({
+      externalId: `t1_c${index}`,
+      parentId: index === 0 ? 't3_a' : 't1_c0',
+      author: `reader_${index}`,
+      text: index === 1 ? 'x'.repeat(DISCUSSION_READ.chars + 40) : `Comment ${index}.`,
+      url: `https://old.reddit.com/r/n8n/comments/a/a_post/c${index}/`,
+      postedAt: NOW - HOUR,
+    }))
+    const chrome = browser({
+      [LISTING]: { kind: 'listing', posts: [post] },
+      [post.url]: { kind: 'thread', post: { ...post, text: 'A post.' }, comments },
+    })
+    const [read] = (await readSubreddit(ask(), chrome.read, async () => {})).posts
+    expect(read?.discussion).toHaveLength(DISCUSSION_READ.comments)
+    expect(read?.discussion[0]).toEqual({
+      externalId: 't1_c0',
+      author: 'reader_0',
+      text: 'Comment 0.',
+      url: 'https://old.reddit.com/r/n8n/comments/a/a_post/c0/',
+    })
+    expect(read?.discussion[1]?.text).toHaveLength(DISCUSSION_READ.chars)
+  })
+})
+
+describe('searchReddit', () => {
+  const searchAsk = (fields: Partial<SearchRedditAsk> = {}): SearchRedditAsk => ({
+    queries: ['Jotform alternative', '"client portal"'],
+    since: NOW - 12 * HOUR,
+    limit: 10,
+    known: [],
+    rulesFresh: [],
+    ...fields,
+  })
+  const inSub = (id: string, community: string, hoursAgo: number): ListedPost => ({
+    ...listed(id, hoursAgo),
+    url: `https://old.reddit.com/r/${community}/comments/${id}/a_post/`,
+    community,
+  })
+
+  it('reads each query’s newest page and each new post on it whole, with the query that found it first, a pause between pages', async () => {
+    const a = inSub('a', 'smallbusiness', 1)
+    const b = inSub('b', 'nocode', 2)
+    const old = inSub('old', 'nocode', 30)
+    const known = inSub('known', 'n8n', 1)
+    const chrome = browser({
+      [redditSearchUrl('Jotform alternative')]: { kind: 'listing', posts: [a, known, old] },
+      [redditSearchUrl('"client portal"')]: { kind: 'listing', posts: [a, b] },
+      ...Object.fromEntries([a, b, known, old].map((post) => [post.url, thread(post)])),
+      'https://old.reddit.com/r/smallbusiness/about/rules/': { kind: 'rules', rules: '1. No ads.' },
+    })
+    let pauses = 0
+    const answer = await searchReddit(searchAsk({ known: ['t3_known'], rulesFresh: ['NoCode'] }), chrome.read, async () => {
+      pauses += 1
+    })
+    expect(answer.posts.map((post) => [post.externalId, post.community, post.query])).toEqual([
+      ['t3_a', 'smallbusiness', 'Jotform alternative'],
+      ['t3_b', 'nocode', '"client portal"'],
+    ])
+    // r/nocode's rules are fresh, so only r/smallbusiness's are read.
+    expect(answer.rules).toEqual([{ subreddit: 'smallbusiness', rules: '1. No ads.' }])
+    expect(chrome.opened).toEqual([
+      redditSearchUrl('Jotform alternative'),
+      a.url,
+      redditSearchUrl('"client portal"'),
+      b.url,
+      'https://old.reddit.com/r/smallbusiness/about/rules/',
+    ])
+    expect(pauses).toBe(chrome.opened.length - 1)
+  })
+
+  it('stops at the limit over all queries, and fails with what Reddit showed instead of its search', async () => {
+    const posts = [inSub('a', 'n8n', 1), inSub('b', 'n8n', 2)]
+    const chrome = browser({
+      [redditSearchUrl('Jotform alternative')]: { kind: 'listing', posts },
+      ...Object.fromEntries(posts.map((post) => [post.url, thread(post)])),
+    })
+    const answer = await searchReddit(searchAsk({ limit: 1, rulesFresh: ['n8n'] }), chrome.read, async () => {})
+    expect(answer.posts.map((post) => post.externalId)).toEqual(['t3_a'])
+    expect(chrome.opened).not.toContain(redditSearchUrl('"client portal"'))
+    await expect(searchReddit(searchAsk(), browser({}).read, async () => {})).rejects.toThrow(
+      'Reddit showed "Page not found" instead of its search for Jotform alternative.'
+    )
   })
 })
 

@@ -17,11 +17,13 @@ import {
   type DiscussionPost,
   type HeardFit,
   type HeardThread,
+  type ListenPlace,
+  type ThreadComment,
   writingTells,
 } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
-import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from '../_generated/server'
 import { listens, replyBudget } from '../core/budget'
 import { writerMemory, type WriterMemory } from '../core/memory'
 import {
@@ -35,6 +37,7 @@ import {
   type HeardOutcome,
   type WrittenReply,
   ruledHeard,
+  threadHasReply,
   classifierExamples,
 } from '../core/replies'
 import { accountBriefOf } from '../core/accounts'
@@ -43,6 +46,7 @@ import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
 import { droppedReadValidator, heardFitValidator, heardThreadValidator, stuckWithValidator, writtenReplyValidator } from '../lib/validators'
 import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
+import { countHeard } from '../core/listenCounts'
 import { storeSwitchers } from '../core/switchers'
 import { cannotRead, platformReader, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
@@ -141,30 +145,39 @@ export async function judgeAndStore(
   ctx: ActionCtx,
   source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader },
   heard: HeardThread[],
-  asksBy: number
+  asksBy: number,
+  beside: ReadBeside = {}
 ): Promise<HeardResult> {
   const { account, workspace, reader } = source
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
   const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
+  const discussionOf = (post: HeardThread) => beside.discussion?.get(post.externalId) ?? []
   const reads = await classifierProvider(ctx, asksBy).classify(
-    // A thread's title is half of what it asks, so the classifier reads both.
+    // A thread's title is half of what it asks, so the classifier reads both, and the comments under it where they were read.
     classifyBriefOf(
       account,
       workspace,
-      posts.map((post) => ({ origin: post.origin, text: post.title === null ? post.text : `${post.title}\n\n${post.text}` })),
+      posts.map((post) => ({
+        origin: post.origin,
+        text: post.title === null ? post.text : `${post.title}\n\n${post.text}`,
+        ...(discussionOf(post).length === 0 ? {} : { comments: discussionOf(post).map(({ author, text }) => ({ author, text })) }),
+      })),
       examples
     )
   )
   const judged = posts.map((post, index) => {
     const read = reads[index]
     if (read === undefined) throw new Error(`the classifier read ${reads.length} of ${posts.length} heard posts`)
-    return { post, fit: read.fit, stuckWith: read.stuckWith }
+    return { post, fit: read.fit, stuck: read.stuck }
   })
   // Someone found stuck with a competitor is kept for the operator to write to, answered or not (ADR 0007).
   const switchers: number = await ctx.runMutation(internal.internal.replies.storeSwitchersMutation, {
     accountId: account._id,
-    found: judged.flatMap(({ post, stuckWith }) => (foundByListener(post.origin) && stuckWith !== null ? [{ post, stuckWith }] : [])),
+    found: judged.flatMap(({ post, stuck }) => {
+      if (!foundByListener(post.origin) || stuck === null) return []
+      return [{ post: stuck.by === 'author' ? post : commenterPost(post, discussionOf(post)[stuck.comment]), stuckWith: stuck.stuckWith }]
+    }),
     mock: providersMode() === 'mock',
   })
   // Rules first: storing what was heard queues the writer, which reads them.
@@ -185,9 +198,37 @@ export async function judgeAndStore(
     accountId: account._id,
     heard: kept,
     dropped,
+    searched: [...(beside.queryOf ?? [])].map(([externalId, query]) => ({ externalId, query })),
     mock: providersMode() === 'mock',
   })
   return { ...outcome, rulesUnread: unread, read: posts.length, dropped: dropped.length, switchers }
+}
+
+/**
+ * What a pass read beside its threads, by each thread's id: the first
+ * comments under it, which the classifier reads with it, and the query of
+ * Reddit's search that found it, which its count is kept under
+ * (core/listenCounts.ts).
+ */
+export interface ReadBeside {
+  discussion?: ReadonlyMap<string, ThreadComment[]>
+  queryOf?: ReadonlyMap<string, string>
+}
+
+/**
+ * A commenter stuck with a competitor, as a switcher keeps them: their own
+ * comment, by them, under the thread's title, so the inbox quotes their words
+ * and links to their comment.
+ */
+function commenterPost(post: HeardThread, comment: ThreadComment | undefined): HeardThread {
+  if (comment === undefined) throw new Error(`the classifier named a comment ${post.externalId} does not have`)
+  return {
+    ...post,
+    externalId: comment.externalId,
+    url: comment.url,
+    text: comment.text,
+    author: { handle: comment.author, name: comment.author },
+  }
 }
 
 /** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment, which is read again. */
@@ -247,6 +288,8 @@ export const storeHeardMutation = internalMutation({
     accountId: v.id('accounts'),
     heard: v.array(v.object({ post: heardThreadValidator, fit: heardFitValidator })),
     dropped: v.array(droppedReadValidator),
+    // The threads Reddit's search found, by the query that found them; the others are counted under their community.
+    searched: v.optional(v.array(v.object({ externalId: v.string(), query: v.string() }))),
     mock: v.boolean(),
   },
   handler: async (ctx, args): Promise<HeardOutcome> => {
@@ -256,10 +299,40 @@ export const storeHeardMutation = internalMutation({
     const outcome = await storeHeard(ctx, account, { heard: args.heard, now, mock: args.mock })
     // In the same mutation as what was kept, so a pass that fails remembers nothing it did not store.
     await storeDropped(ctx, account, args.dropped, { now, mock: args.mock })
+    await countHeard(ctx, account._id, await decidedOf(ctx, account, args), now)
     if (outcome.kept > 0) await enqueueJob(ctx, { kind: 'write_replies', accountId: account._id })
     return outcome
   },
 })
+
+/**
+ * Where each found thread a pass decided was found, and whether it was kept:
+ * a reply now answers it, or the classifier dropped it. One kept by the
+ * classifier but past the sweep's limit has no reply yet, so it waits to be
+ * counted when a later pass reads it again.
+ */
+async function decidedOf(
+  ctx: QueryCtx,
+  account: Doc<'accounts'>,
+  args: { heard: { post: HeardThread }[]; dropped: DroppedRead[]; searched?: { externalId: string; query: string }[] }
+): Promise<{ place: ListenPlace; kept: boolean }[]> {
+  const placeOfThread = (externalId: string, community: string | null): ListenPlace | null => {
+    const query = args.searched?.find((found) => found.externalId === externalId)?.query
+    if (query !== undefined) return { kind: 'search', query }
+    return community === null ? null : { kind: 'community', name: community }
+  }
+  const decided: { place: ListenPlace; kept: boolean }[] = []
+  for (const { post } of args.heard) {
+    const place = placeOfThread(post.externalId, post.community)
+    if (!foundByListener(post.origin) || place === null) continue
+    if (await threadHasReply(ctx, account, post.externalId)) decided.push({ place, kept: true })
+  }
+  for (const read of args.dropped) {
+    const place = placeOfThread(read.externalId, read.thread.community)
+    if (place !== null) decided.push({ place, kept: false })
+  }
+  return decided
+}
 
 interface WritingContext {
   account: Doc<'accounts'>

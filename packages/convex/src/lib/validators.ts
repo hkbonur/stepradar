@@ -54,6 +54,12 @@ export const heardFitValidator = v.object({
 })
 export const replyStatusValidator = literals(REPLY_STATUSES)
 
+/** Where a thread the listener read was found (shared `ListenPlace`). */
+export const listenPlaceValidator = v.union(
+  v.object({ kind: v.literal('community'), name: v.string() }),
+  v.object({ kind: v.literal('search'), query: v.string() })
+)
+
 /** The competitor someone is stuck with, and on what (shared `StuckWith`). */
 export const stuckWithValidator = v.object({ competitor: v.string(), problem: v.string() })
 export const switcherStatusValidator = literals(SWITCHER_STATUSES)
@@ -135,6 +141,14 @@ export const requestAskValidator = v.union(
     rules: v.boolean(),
   }),
   v.object({
+    kind: v.literal('search_reddit'),
+    queries: v.array(v.string()),
+    since: v.number(),
+    limit: v.number(),
+    known: v.array(v.string()),
+    rulesFresh: v.array(v.string()),
+  }),
+  v.object({
     kind: v.literal('read_comments'),
     threadId: v.string(),
     subreddit: v.string(),
@@ -145,7 +159,7 @@ export const requestAskValidator = v.union(
 )
 
 /** A Reddit post the extension read whole (shared `RedditPost`). */
-const redditPostValidator = v.object({
+const redditPostFields = {
   externalId: v.string(),
   url: v.string(),
   title: v.string(),
@@ -155,11 +169,19 @@ const redditPostValidator = v.object({
   comments: v.number(),
   score: v.number(),
   community: v.string(),
-})
+  // Its first comments (shared `ThreadComment`); absent on an answer from before protocol 4, which carried none.
+  discussion: v.optional(v.array(v.object({ externalId: v.string(), author: v.string(), text: v.string(), url: v.string() }))),
+}
+const redditPostValidator = v.object(redditPostFields)
 
 /** What the extension answered (shared `RequestAnswer`), checked by `checkRequestAnswer` before it is stored. */
 export const requestAnswerValidator = v.union(
   v.object({ kind: v.literal('read_subreddit'), posts: v.array(redditPostValidator), rules: v.union(v.string(), v.null()) }),
+  v.object({
+    kind: v.literal('search_reddit'),
+    posts: v.array(v.object({ ...redditPostFields, query: v.string() })),
+    rules: v.array(v.object({ subreddit: v.string(), rules: v.string() })),
+  }),
   v.object({
     kind: v.literal('read_comments'),
     replies: v.array(

@@ -295,6 +295,7 @@ const TABLES = {
   studio: true,
   modelRequests: true,
   session: true,
+  listenCounts: true,
 } satisfies Record<TableNames, true>
 
 /**

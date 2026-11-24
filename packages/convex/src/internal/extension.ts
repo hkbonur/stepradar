@@ -46,6 +46,7 @@ export const answer = internalMutation({
         break
       // What the extension read is heard by a job of its own, so it shows where every sweep and comment poll does.
       case 'read_subreddit':
+      case 'search_reddit':
         await enqueueJob(ctx, { kind: 'listen', accountId: request.accountId, requestId: request._id })
         break
       case 'read_comments':

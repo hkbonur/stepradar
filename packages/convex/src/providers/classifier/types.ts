@@ -12,19 +12,29 @@ export interface ClassifyBrief {
   /** The products people compare the sponsor with, and what people call what it does (the sponsor's profile). */
   competitors: string[]
   searchTerms: string[]
-  posts: { origin: ReplyOrigin; text: string }[]
+  posts: ClassifiedText[]
   /** Found threads of the account the operator judged (core/replies.ts `classifierExamples`): theirs is the verdict to follow. */
   examples: ClassifierExample[]
 }
 
+/** A post as the classifier reads it: where it came from, its words, and the first comments under it where they were read. */
+export interface ClassifiedText {
+  origin: ReplyOrigin
+  text: string
+  comments?: { author: string; text: string }[]
+}
+
 /**
- * One post as the classifier reads it: its fit, and the competitor of the
- * product profile its author is stuck with, with what they are stuck on, or
- * null (shared switchers.ts).
+ * Who in a thread is stuck with a competitor of the product profile, with
+ * what they are stuck on (shared switchers.ts): its author, or the author
+ * of one of its comments, by the comment's index in the post's `comments`.
  */
+export type Stuck = { by: 'author'; stuckWith: StuckWith } | { by: 'commenter'; comment: number; stuckWith: StuckWith }
+
+/** One post as the classifier reads it: its fit, and who in it is stuck with a competitor, or null. */
 export interface ClassifiedPost {
   fit: HeardFit
-  stuckWith: StuckWith | null
+  stuck: Stuck | null
 }
 
 /**

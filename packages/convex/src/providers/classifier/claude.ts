@@ -1,7 +1,7 @@
 import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, profileCompetitor, quotedIn } from '@stepradar/shared'
 import { z } from 'zod'
 import type { Model } from '../llm/model'
-import type { ClassifiedPost, ClassifierProvider, ClassifyBrief } from './types'
+import type { ClassifiedPost, ClassifiedText, ClassifierProvider, ClassifyBrief } from './types'
 
 /** How many posts one request reads. */
 const BATCH = 10
@@ -17,7 +17,7 @@ const fitsSchema = z.object({
       score: z.number(),
       confidence: z.number(),
       reason: z.string(),
-      stuckWith: z.object({ competitor: z.string(), problem: z.string(), quote: z.string() }).nullable(),
+      stuckWith: z.object({ who: z.string(), competitor: z.string(), problem: z.string(), quote: z.string() }).nullable(),
     })
   ),
 })
@@ -33,16 +33,17 @@ function system(brief: ClassifyBrief): string {
     brief.searchTerms.length > 0 ? `People call what ${brief.sponsorName} does: ${brief.searchTerms.join('; ')}.` : '',
     `A post that names ${brief.sponsorName} itself is the likeliest customer of all: score it 0.9 or more unless it is an advert or its author already works on ${brief.sponsorName}.`,
     'Each post has an origin. "search": the listener found it; nobody spoke to the account. "comment": someone spoke to the account.',
+    'A found post may carry the first comments under it, each with its id and author: the people reading it. A commenter who has the problem counts as a reader who has it.',
     'For each post return, under its id:',
     `- relevant: for a "search" post, whether its author, or the people reading it, has the problem ${brief.sponsorName} solves now: asking for a tool, weighing one, stuck with a competitor or a workaround. A post that is only about the niche (a how-to on another product, news, a showcase, a discussion among practitioners) is not. For any other origin, whether it is about the niche at all.`,
-    `- intent: what its author wants, one of ${HEARD_INTENTS.join(', ')}.`,
+    `- intent: what its author wants, one of ${HEARD_INTENTS.join(', ')}; when the need shows only in a comment, what that commenter wants.`,
     '- replyWorthy: whether an answer from this account would help its author, not only agree or advertise.',
     `- score: from 0 to 1, how likely its author is to need ${brief.sponsorName}. 0.6 or more only when the post shows the need itself.`,
     "A post that offers its author's services, hires, or answers a job ad is never relevant, whatever tools it names.",
     '- confidence: from 0 to 1, how sure you are of the above.',
     `- reason: a few words on why, naming the need you read (for example "wants an alternative to the tool it names, for one thing it lacks").`,
     brief.competitors.length > 0
-      ? `- stuckWith: when its author uses one of ${brief.competitors.join(', ')} and is stuck, unhappy or working around a limit of it, whatever the post asks for: that product's name exactly as written here, what they are stuck on in a few words, and quote: the author's own words that show they are stuck, copied exactly from the post, at most 25 words. A product named in a list of tools, in a job ad or in an offer of services is not someone stuck with it: null. Otherwise null.`
+      ? `- stuckWith: when its author, or one of its commenters, uses one of ${brief.competitors.join(', ')} and is stuck, unhappy or working around a limit of it, whatever the post asks for: who, "author" or the id of that commenter's comment (the author first when both are); that product's name exactly as written here; what they are stuck on in a few words; and quote: their own words that show they are stuck, copied exactly from their post or comment, at most 25 words. A product named in a list of tools, in a job ad or in an offer of services is not someone stuck with it: null. Otherwise null.`
       : '- stuckWith: null.',
     ...examplesSaid(brief.examples),
   ]
@@ -64,7 +65,9 @@ async function classifyBatch(model: Model, brief: ClassifyBrief, posts: Classify
     purpose: 'read found threads for customers',
     schema: fitsSchema,
     system: system(brief),
-    prompt: posts.map((post, index) => `<post id="${index}" origin="${post.origin}">\n${post.text}\n</post>`).join('\n\n'),
+    prompt: posts
+      .map((post, index) => `<post id="${index}" origin="${post.origin}">\n${post.text}${commentsSaid(post)}\n</post>`)
+      .join('\n\n'),
   })
   const byId = new Map(parsed.posts.map((fit) => [fit.id, fit]))
   return posts.map((post, index) => {
@@ -72,14 +75,26 @@ async function classifyBatch(model: Model, brief: ClassifyBrief, posts: Classify
     if (!fit) throw new Error(`The classifier left out post ${index}`)
     if (!inUnit(fit.score) || !inUnit(fit.confidence)) throw new Error(`The classifier scored post ${index} outside 0 to 1`)
     const { id: _id, stuckWith, ...read } = fit
-    if (stuckWith === null) return { fit: read, stuckWith: null }
+    if (stuckWith === null) return { fit: read, stuck: null }
     const competitor = profileCompetitor(stuckWith.competitor, brief.competitors)
     if (competitor === null)
       throw new Error(`The classifier named "${stuckWith.competitor}" on post ${index}, which the product profile does not`)
-    // Words the post does not hold are no evidence: the thread is read without a switcher rather than failing the pass.
-    if (!quotedIn(post.text, stuckWith.quote)) return { fit: read, stuckWith: null }
-    return { fit: read, stuckWith: { competitor, problem: stuckWith.problem } }
+    const said = { competitor, problem: stuckWith.problem }
+    // Words the person did not write are no evidence: the thread is read without a switcher rather than failing the pass.
+    if (stuckWith.who === 'author')
+      return { fit: read, stuck: quotedIn(post.text, stuckWith.quote) ? { by: 'author', stuckWith: said } : null }
+    const comment = /^\d+$/.test(stuckWith.who) ? Number(stuckWith.who) : -1
+    const words = post.comments?.[comment]?.text
+    if (words === undefined || !quotedIn(words, stuckWith.quote)) return { fit: read, stuck: null }
+    return { fit: read, stuck: { by: 'commenter', comment, stuckWith: said } }
   })
+}
+
+/** The comments under a post as the prompt says them, each with its id and author; nothing where none were read. */
+function commentsSaid(post: ClassifiedText): string {
+  const comments = post.comments ?? []
+  if (comments.length === 0) return ''
+  return `\n${comments.map((comment, id) => `<comment id="${id}" author="${comment.author}">\n${comment.text}\n</comment>`).join('\n')}`
 }
 
 function inUnit(value: number): boolean {

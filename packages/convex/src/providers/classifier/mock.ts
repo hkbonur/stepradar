@@ -1,5 +1,5 @@
 import { foundByListener, namesSponsor, type HeardFit, type HeardIntent, type StuckWith } from '@stepradar/shared'
-import type { ClassifierProvider, ClassifyBrief } from './types'
+import type { ClassifierProvider, ClassifyBrief, Stuck } from './types'
 
 /** Words too common to say what a post is about. */
 const COMMON_WORDS = new Set(['and', 'are', 'for', 'from', 'how', 'into', 'that', 'the', 'this', 'what', 'with', 'you', 'your'])
@@ -27,17 +27,19 @@ function intentOf(text: string): HeardIntent {
  * topic, since its author spoke to the account; a found post is
  * relevant when it shares a word with the niche, or names the
  * sponsor, which scores highest (ADR 0007). The score grows with the words
- * shared.
+ * shared. A comment under a found post counts as its post's words, as a
+ * reader who has the problem counts.
  */
 function fitOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): HeardFit {
-  const shared = sharedWords(post.text, brief)
+  const said = [post.text, ...(post.comments ?? []).map((comment) => comment.text)].join('\n')
+  const shared = sharedWords(said, brief)
   const spokenTo = !foundByListener(post.origin)
-  const named = namesSponsor(post.text, brief.sponsorName)
+  const named = namesSponsor(said, brief.sponsorName)
   const relevant = spokenTo || shared.length > 0 || named
   if (!relevant) return { relevant, intent: 'other', replyWorthy: false, score: 0, confidence: 0.8, reason: 'nothing about the niche' }
   return {
     relevant,
-    intent: intentOf(post.text),
+    intent: intentOf(said),
     replyWorthy: true,
     score: named ? 0.95 : Math.min(0.9, 0.5 + shared.length * 0.15 + (spokenTo ? 0.2 : 0)),
     confidence: 0.7,
@@ -48,11 +50,23 @@ function fitOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): Hear
 /** Words that say an author is stuck with what they use. */
 const STUCK = /stuck|workaround|can't|cannot|won't|broke|breaks|fails|failing|hate|limit/i
 
-/** A found post that names a competitor of the profile and says its author is stuck with it. */
-function stuckWithOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): StuckWith | null {
-  if (!foundByListener(post.origin) || !STUCK.test(post.text)) return null
-  const competitor = brief.competitors.find((name) => namesSponsor(post.text, name))
+/** The competitor of the profile a text names while it says its writer is stuck with it. */
+function stuckWithIn(text: string, brief: ClassifyBrief): StuckWith | null {
+  if (!STUCK.test(text)) return null
+  const competitor = brief.competitors.find((name) => namesSponsor(text, name))
   return competitor === undefined ? null : { competitor, problem: `stuck with ${competitor}` }
+}
+
+/** Who in a found post is stuck with a competitor: its author first, else the first commenter who says so. */
+function stuckOf(post: ClassifyBrief['posts'][number], brief: ClassifyBrief): Stuck | null {
+  if (!foundByListener(post.origin)) return null
+  const byAuthor = stuckWithIn(post.text, brief)
+  if (byAuthor !== null) return { by: 'author', stuckWith: byAuthor }
+  for (const [comment, said] of (post.comments ?? []).entries()) {
+    const stuckWith = stuckWithIn(said.text, brief)
+    if (stuckWith !== null) return { by: 'commenter', comment, stuckWith }
+  }
+  return null
 }
 
 /** A rule that forbids it ("no self-promotion", "don't advertise"), one that allows it, or neither. */
@@ -62,7 +76,7 @@ const ALLOWS = /\bself[- ]?promotion\b[^.\n]*\b(allowed|welcome|ok|okay)\b/i
 export const mockClassifier: ClassifierProvider = {
   name: 'mock',
   async classify(brief) {
-    return brief.posts.map((post) => ({ fit: fitOf(post, brief), stuckWith: stuckWithOf(post, brief) }))
+    return brief.posts.map((post) => ({ fit: fitOf(post, brief), stuck: stuckOf(post, brief) }))
   },
   async communityRules(args) {
     if (FORBIDS.test(args.rules)) return { selfPromotion: 'forbidden', reason: 'a rule forbids promotion' }

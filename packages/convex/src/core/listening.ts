@@ -1,10 +1,11 @@
-import { accountInWords, placeOf, searchFreshMs } from '@stepradar/shared'
+import { accountInWords, placeOf, queriesOfSweep, redditSearchQueries, searchFreshMs } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
 import { cannotRead, platformReader } from '../providers/platforms'
 import { listens } from './budget'
-import { communitiesToRead } from './communities'
+import { communitiesOf, communitiesToRead } from './communities'
+import { workspaceOf } from './workspace'
 import { droppedIds } from './dropped'
 import { answeredSince } from './replies'
 import { askExtension, readsThroughExtension } from './requests'
@@ -15,12 +16,17 @@ export const LISTEN_SEARCH_LIMIT = 10
 /**
  * Asks the extension to read each subreddit the account listens in: its new
  * posts within the platform's freshness, none dropped or answered before, and its rules
- * where they were never read or not this week. A subreddit already asked for
- * and not yet answered is not asked twice (core/requests.ts). Returns how
- * many subreddits it asked about: none when the operator listed none.
+ * where they were never read or not this week. Then it asks for a search of
+ * all of Reddit by the product profile's next few queries (shared
+ * `queriesOfSweep`), with the same posts known and the subreddits whose
+ * rules are fresh. A subreddit, or a search, already asked for and not yet
+ * answered is not asked twice (core/requests.ts). Returns how many
+ * subreddits it asked about: none when the operator listed none, and then it
+ * searches nothing either.
  */
 export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
   const subreddits = account.listensIn ?? []
+  if (subreddits.length === 0) return 0
   const since = now - searchFreshMs('reddit')
   const known = [...new Set([...(await droppedIds(ctx, account._id, now)), ...(await answeredSince(ctx, account._id, since))])]
   const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
@@ -35,6 +41,18 @@ export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, no
     }
     await askExtension(ctx, account._id, ask, now)
   }
+  const { sponsorName, sponsorProfile } = await workspaceOf(ctx, account)
+  const met = (await communitiesOf(ctx, account._id)).map((community) => community.name)
+  const stale = await communitiesToRead(ctx, account._id, met, now)
+  const search = {
+    kind: 'search_reddit' as const,
+    queries: queriesOfSweep(redditSearchQueries(sponsorName, sponsorProfile), now).map((query) => query.q),
+    since,
+    limit: LISTEN_SEARCH_LIMIT,
+    known,
+    rulesFresh: met.filter((name) => !stale.includes(name)),
+  }
+  await askExtension(ctx, account._id, search, now)
   return subreddits.length
 }
 

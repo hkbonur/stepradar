@@ -63,7 +63,9 @@ describe('listening on Reddit through the extension', () => {
       jobs: await ctx.db.query('jobs').collect(),
     }))
     expect(
-      requests.map((request) => [request.accountId, request.ask.subreddit, request.ask.kind === 'read_subreddit' && request.ask.rules])
+      requests.flatMap((request) =>
+        request.ask.kind === 'read_subreddit' ? [[request.accountId, request.ask.subreddit, request.ask.rules]] : []
+      )
     ).toEqual([
       [account._id, 'n8n', false],
       [account._id, 'SaaS', true],
@@ -110,6 +112,7 @@ describe('listening on Reddit through the extension', () => {
       comments: 2,
       score: 3,
       community: 'n8n',
+      discussion: [],
     })
     const answer = {
       posts: [post('aaa111', 'How do I send a form from an n8n workflow?'), post('bbb222', 'Which form tool for agents?')],
@@ -170,6 +173,7 @@ describe('listening on Reddit through the extension', () => {
       comments: 0,
       score: 1,
       community: 'n8n',
+      discussion: [],
     }
     const body = JSON.stringify({ requestId: request.id, answer: { posts: [post], rules: '1. No spam.' } })
     expect((await t.fetch('/extension/answer', { method: 'POST', headers, body })).status).toBe(200)

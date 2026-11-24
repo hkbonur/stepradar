@@ -1,0 +1,84 @@
+import { DAY_MS, LISTEN_COUNTS_DAYS, type ListenCount, type ListenPlace } from '@stepradar/shared'
+import type { Id } from '../_generated/dataModel'
+import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { sameCommunity } from './communities'
+
+/**
+ * What the listener read and kept in each place (shared `ListenPlace`), by
+ * day: the account's page shows the last LISTEN_COUNTS_DAYS of each
+ * community and each search query, so the operator can drop a community
+ * where nobody is a customer. A thread counts once it is decided: kept for a
+ * reply or dropped; one held back by rules not yet read, or by a sweep's
+ * limit, is read again and counted then.
+ */
+
+type Reader = { db: QueryCtx['db'] }
+
+/** How many rows past the window one count deletes, so a count stays small. */
+const FORGET_PER_COUNT = 50
+
+/** The UTC midnight that starts the day of `at`. */
+function dayOf(at: number): number {
+  return at - (at % DAY_MS)
+}
+
+function samePlace(a: ListenPlace, b: ListenPlace): boolean {
+  if (a.kind === 'community' && b.kind === 'community') return sameCommunity(a.name, b.name)
+  if (a.kind === 'search' && b.kind === 'search') return a.query === b.query
+  return false
+}
+
+/** Adds what one pass decided to today's counts of each place, and forgets the days past the window. */
+export async function countHeard(
+  ctx: MutationCtx,
+  accountId: Id<'accounts'>,
+  decided: { place: ListenPlace; kept: boolean }[],
+  now: number
+): Promise<void> {
+  const old = await ctx.db
+    .query('listenCounts')
+    .withIndex('by_account_day', (q) => q.eq('accountId', accountId).lt('day', dayOf(now) - LISTEN_COUNTS_DAYS * DAY_MS))
+    .take(FORGET_PER_COUNT)
+  for (const row of old) await ctx.db.delete(row._id)
+  if (decided.length === 0) return
+  const day = dayOf(now)
+  const today = await ctx.db
+    .query('listenCounts')
+    .withIndex('by_account_day', (q) => q.eq('accountId', accountId).eq('day', day))
+    .collect()
+  for (const { place, kept } of decided) {
+    const row = today.find((candidate) => samePlace(candidate.place, place))
+    if (row === undefined) {
+      const fields = { accountId, day, place, read: 1, kept: kept ? 1 : 0 }
+      today.push({ ...fields, _id: await ctx.db.insert('listenCounts', fields), _creationTime: now })
+      continue
+    }
+    row.read += 1
+    if (kept) row.kept += 1
+    await ctx.db.patch(row._id, { read: row.read, kept: row.kept })
+  }
+}
+
+/** What the listener read and kept in each place over the last LISTEN_COUNTS_DAYS: each community by name, each search query. */
+export async function listenCountsOf(
+  ctx: Reader,
+  accountId: Id<'accounts'>,
+  now: number
+): Promise<{ communities: { name: string; count: ListenCount }[]; searches: { query: string; count: ListenCount }[] }> {
+  const rows = await ctx.db
+    .query('listenCounts')
+    .withIndex('by_account_day', (q) => q.eq('accountId', accountId).gt('day', dayOf(now) - LISTEN_COUNTS_DAYS * DAY_MS))
+    .collect()
+  const summed: { place: ListenPlace; count: ListenCount }[] = []
+  for (const row of rows) {
+    const known = summed.find((entry) => samePlace(entry.place, row.place))
+    if (known === undefined) summed.push({ place: row.place, count: { read: row.read, kept: row.kept } })
+    else known.count = { read: known.count.read + row.read, kept: known.count.kept + row.kept }
+  }
+  return {
+    communities: summed.flatMap(({ place, count }) => (place.kind === 'community' ? [{ name: place.name, count }] : [])),
+    searches: summed
+      .flatMap(({ place, count }) => (place.kind === 'search' ? [{ query: place.query, count }] : []))
+      .sort((a, b) => b.count.read - a.count.read),
+  }
+}

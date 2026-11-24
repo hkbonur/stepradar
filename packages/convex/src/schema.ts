@@ -20,6 +20,7 @@ import {
   skipWhyValidator,
   requestAskValidator,
   requestStatusValidator,
+  listenPlaceValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -222,6 +223,18 @@ export default defineSchema({
     reason: v.string(),
     rulesReadAt: v.number(),
   }).index('by_account_name', ['accountId', 'name']),
+
+  // What the listener read and kept in one place on one day (shared `ListenPlace`): a community it reads, or a query of
+  // Reddit's search. The account's page sums the last LISTEN_COUNTS_DAYS, so the operator sees where nobody is a
+  // customer; kept here since a dropped thread is forgotten within days (core/listenCounts.ts).
+  listenCounts: defineTable({
+    accountId: v.id('accounts'),
+    // The UTC midnight that starts the day.
+    day: v.number(),
+    place: listenPlaceValidator,
+    read: v.number(),
+    kept: v.number(),
+  }).index('by_account_day', ['accountId', 'day']),
 
   jobs: defineTable({
     kind: jobKindValidator,
