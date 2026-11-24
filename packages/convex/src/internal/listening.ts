@@ -69,7 +69,7 @@ function extensionReader(account: Doc<'accounts'>, read: SubredditRead): Platfor
  * kept: every answer that brings them stores them, whatever is kept of its
  * posts or replies, so a thread dropped there can be drafted all the same.
  */
-async function readByExtension(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead): Promise<PlatformReader> {
+export async function readByExtension(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead): Promise<PlatformReader> {
   const reader = extensionReader(account, read)
   // Rules that cannot be classified now are read again by the pass that keeps a post there (internal/replies.ts).
   if (read.rules !== null) await readCommunityRules(ctx, { account, reader }, [read.subreddit])
@@ -78,9 +78,9 @@ async function readByExtension(ctx: ActionCtx, account: Doc<'accounts'>, read: S
 
 /**
  * Reddit's reader outside what the extension read: the extension reads a
- * subreddit's rules only with a sweep of it, so rules not read this week (a
- * subreddit never swept) wait for one, and the writer never answers there
- * without them.
+ * subreddit's rules only with a sweep of it or the comments under a reply
+ * there, so rules not read this week (a subreddit never swept) wait for one,
+ * and the writer never answers there without them.
  */
 export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
   return {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Forum } from './forums'
-import { parsePostedLink } from './platform-links'
+import { parsePostedLink, redditPostOf } from './platform-links'
 
 const N8N: Forum = { origin: 'https://community.n8n.io', name: 'n8n Community', software: 'discourse' }
 const ZAPIER: Forum = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' }
@@ -13,6 +13,12 @@ describe('reading a link on each platform', () => {
     expect(parsePostedLink({ platform: 'reddit' }, 'https://www.reddit.com/r/n8n/comments/abc123/comment/def456/')).toMatchObject({
       externalId: 't1_def456',
     })
+  })
+
+  it('reads the post a Reddit comment’s link is under, whatever its host', () => {
+    expect(redditPostOf('https://www.reddit.com/r/n8n/comments/abc123/comment/def456/')).toBe('t3_abc123')
+    expect(redditPostOf('https://old.reddit.com/r/n8n/comments/abc123/webhook_retries/def456/')).toBe('t3_abc123')
+    expect(redditPostOf('https://community.n8n.io/t/webhook-retries/296315')).toBeNull()
   })
 
   it("reads a Discourse topic or a post in it on the account's forum, the topic's first post as the topic, and any page of other software", () => {

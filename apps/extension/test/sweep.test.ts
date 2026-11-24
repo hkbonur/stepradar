@@ -1,7 +1,7 @@
 import type { ReadSubredditAsk } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { CommentSeen, ListedPost, PostStart, RedditPage } from '../src/page'
-import { postReply, readSubreddit, readThread, type Tab } from '../src/sweep'
+import { postReply, readComments, readSubreddit, type Tab } from '../src/sweep'
 
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -39,7 +39,7 @@ const ask = (fields: Partial<ReadSubredditAsk> = {}): ReadSubredditAsk => ({
   rules: false,
   ...fields,
 })
-const thread = (post: ListedPost): RedditPage => ({ kind: 'thread', post: { ...post, text: `The text of ${post.title}.` } })
+const thread = (post: ListedPost): RedditPage => ({ kind: 'thread', post: { ...post, text: `The text of ${post.title}.` }, comments: [] })
 const LISTING = 'https://old.reddit.com/r/n8n/new/'
 
 describe('readSubreddit', () => {
@@ -73,25 +73,47 @@ describe('readSubreddit', () => {
   })
 })
 
-describe('readThread', () => {
-  const ASK = { externalId: 't3_a', url: 'https://www.reddit.com/r/n8n/comments/a/a_post/?utm_source=share', subreddit: 'n8n', rules: true }
-
-  it('reads a thread whole on old.reddit, with the rules when asked', async () => {
-    const post = listed('a', 1)
-    const chrome = browser({
-      'https://old.reddit.com/r/n8n/comments/a/a_post/': thread(post),
-      'https://old.reddit.com/r/n8n/about/rules/': { kind: 'rules', rules: '1. Be kind.' },
-    })
-    const answer = await readThread(ASK, chrome.read, async () => {})
-    expect(answer).toEqual({
-      post: { ...post, author: { handle: 'author_a', name: 'author_a' }, text: 'The text of Post a.' },
-      rules: '1. Be kind.',
-    })
+describe('readComments', () => {
+  const ITEM = 'https://www.reddit.com/r/n8n/comments/a/comment/c1/'
+  const OTHER = 'https://old.reddit.com/r/n8n/comments/a/a_post/c2/'
+  const ASK = {
+    threadId: 't3_a',
+    subreddit: 'n8n',
+    items: [
+      { externalId: 't1_c1', url: ITEM },
+      { externalId: 't1_c2', url: OTHER },
+    ],
+    rules: false,
+  }
+  const comment = (id: string, parentId: string) => ({
+    externalId: `t1_${id}`,
+    parentId,
+    author: `author_${id}`,
+    text: `Reply ${id}.`,
+    url: `https://old.reddit.com/r/n8n/comments/a/a_post/${id}/`,
+    postedAt: NOW - HOUR,
+  })
+  const page = (...comments: ReturnType<typeof comment>[]): RedditPage => ({
+    kind: 'thread',
+    post: { ...listed('a', 5), text: 'A post.' },
+    comments,
   })
 
-  it('answers no post when Reddit no longer shows it', async () => {
+  it('reads each of the operator’s comments on old.reddit and answers with the replies right under it', async () => {
+    const chrome = browser({
+      'https://old.reddit.com/r/n8n/comments/a/comment/c1/': page(comment('c1', 't3_a'), comment('r1', 't1_c1'), comment('r2', 't1_r1')),
+      'https://old.reddit.com/r/n8n/comments/a/a_post/c2/': page(comment('c2', 't3_a'), comment('r3', 't1_c2')),
+      'https://old.reddit.com/r/n8n/about/rules/': { kind: 'rules', rules: '1. Be kind.' },
+    })
+    const answer = await readComments({ ...ASK, rules: true }, chrome.read, async () => {})
+    expect(answer).toEqual({ replies: [comment('r1', 't1_c1'), comment('r3', 't1_c2')], rules: '1. Be kind.' })
+  })
+
+  it('fails with what Reddit showed when it shows no thread', async () => {
     const chrome = browser({})
-    expect(await readThread({ ...ASK, rules: false }, chrome.read, async () => {})).toEqual({ post: null, rules: null })
+    await expect(readComments(ASK, chrome.read, async () => {})).rejects.toThrow(
+      'Reddit showed "Page not found" instead of your comment in r/n8n.'
+    )
   })
 })
 

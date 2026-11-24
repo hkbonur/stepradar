@@ -1,9 +1,9 @@
-import { checkRequestAnswer } from '@stepradar/shared'
+import { checkRequestAnswer, type RequestAsk } from '@stepradar/shared'
 import { v } from 'convex/values'
-import type { Doc } from '../_generated/dataModel'
+import type { Id } from '../_generated/dataModel'
 import { internalMutation, internalQuery } from '../_generated/server'
 import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
-import { answerRequest, claimNext, failRequest } from '../core/requests'
+import { answerRequest, claimNext, currentAsk, failRequest } from '../core/requests'
 import { refusal } from '../lib/errors'
 import { enqueueJob } from '../jobs/queue'
 import { heardPosted } from '../core/posting'
@@ -22,7 +22,7 @@ export const holds = internalQuery({
 
 export const claim = internalMutation({
   args: {},
-  handler: async (ctx): Promise<Pick<Doc<'requests'>, '_id' | 'ask'> | null> => {
+  handler: async (ctx): Promise<{ _id: Id<'requests'>; ask: RequestAsk } | null> => {
     const now = Date.now()
     await markClaimed(ctx, now)
     const request = await claimNext(ctx, now)
@@ -37,15 +37,23 @@ export const answer = internalMutation({
     const requestId = ctx.db.normalizeId('requests', args.requestId)
     const request = requestId && (await ctx.db.get(requestId))
     if (!request) throw refusal('This request does not exist.')
-    const checked = checkRequestAnswer(request.ask.kind, args.answer)
+    const ask = currentAsk(request.ask)
+    if (ask === null) throw refusal('Stepradar no longer reads a thread whole.')
+    const checked = checkRequestAnswer(ask.kind, args.answer)
     if (checked.kind === 'invalid') return checked
     await answerRequest(ctx, request._id, checked.answer, Date.now())
-    if (checked.answer.kind === 'post_reply') {
-      await heardPosted(ctx, request, checked.answer, Date.now())
-      return { kind: 'answered' }
+    switch (checked.answer.kind) {
+      case 'post_reply':
+        await heardPosted(ctx, request, checked.answer, Date.now())
+        break
+      // What the extension read is heard by a job of its own, so it shows where every sweep and comment poll does.
+      case 'read_subreddit':
+        await enqueueJob(ctx, { kind: 'listen', accountId: request.accountId, requestId: request._id })
+        break
+      case 'read_comments':
+        await enqueueJob(ctx, { kind: 'poll_comments', accountId: request.accountId, requestId: request._id })
+        break
     }
-    // What the extension read is heard as a sweep of its own, so it shows where every sweep does.
-    await enqueueJob(ctx, { kind: 'listen', accountId: request.accountId, requestId: request._id })
     return { kind: 'answered' }
   },
 })

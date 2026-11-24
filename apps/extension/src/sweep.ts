@@ -1,4 +1,4 @@
-import type { PostReplyAsk, ReadSubredditAsk, ReadThreadAsk, RedditPost } from '@stepradar/shared'
+import type { PostReplyAsk, ReadCommentsAsk, ReadSubredditAsk, RedditPost, RedditReply } from '@stepradar/shared'
 import type { CommentSeen, OwnComment, PostStart, RedditPage } from './page'
 
 /** Opens a page in the extension's reading tab and reads it (background.ts). */
@@ -40,17 +40,24 @@ export async function readSubreddit(
 }
 
 /**
- * One thread, read whole on old.reddit whatever host its link names; no
- * post when Reddit no longer shows it, and the subreddit's rules when asked.
+ * The replies right under each of the operator's comments in one thread
+ * (ADR 0010, decision 3), read on old.reddit from the comment's own page
+ * whatever host its link names, and the subreddit's rules when asked. The
+ * backend keeps what is new; a page that shows no thread fails the request.
  */
-export async function readThread(
-  ask: ReadThreadAsk,
+export async function readComments(
+  ask: ReadCommentsAsk,
   read: ReadPage,
   pause: () => Promise<void>
-): Promise<{ post: RedditPost | null; rules: string | null }> {
-  const link = new URL(ask.url)
-  const post = postOf(await read(`https://old.reddit.com${link.pathname}`))
-  return { post, rules: ask.rules ? await readRules(ask.subreddit, read, pause) : null }
+): Promise<{ replies: RedditReply[]; rules: string | null }> {
+  const replies: RedditReply[] = []
+  for (const item of ask.items) {
+    await pause()
+    const page = await read(`https://old.reddit.com${new URL(item.url).pathname}`)
+    if (page.kind !== 'thread') throw new Error(`Reddit showed "${unreadableTitle(page)}" instead of your comment in r/${ask.subreddit}.`)
+    replies.push(...page.comments.filter((comment) => comment.parentId === item.externalId))
+  }
+  return { replies, rules: ask.rules ? await readRules(ask.subreddit, read, pause) : null }
 }
 
 /** A thread's page as the post Stepradar hears; null when the page shows no post. */

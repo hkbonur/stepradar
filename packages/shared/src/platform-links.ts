@@ -4,17 +4,26 @@ import { placeLabel, type PlatformPlace } from './platforms'
 /** Where a link ends: a further path, a query or a fragment may follow the id. */
 const END = String.raw`(?:[/?#]|$)`
 
+/** A Reddit link to a post, or to a comment under it: the post's id, then the comment's when it names one. */
+const REDDIT_LINK = new RegExp(
+  String.raw`^https?://(?:www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]+/comments/([a-z0-9]+)(?:/[^/?#]*/([a-z0-9]+))?${END}`
+)
+
 /**
  * The most specific id a Reddit link names: a comment's (`t1_…`), else its
  * post's (`t3_…`). A comment's link names its post, a slug (or "comment")
  * and the comment: the comment is what a reply answers or what was posted.
  */
 function redditLink(url: string): string | null {
-  const match = new RegExp(
-    String.raw`^https?://(?:www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]+/comments/([a-z0-9]+)(?:/[^/?#]*/([a-z0-9]+))?${END}`
-  ).exec(url)
+  const match = REDDIT_LINK.exec(url)
   if (!match?.[1]) return null
   return match[2] ? `t1_${match[2]}` : `t3_${match[1]}`
+}
+
+/** The post (`t3_…`) a Reddit link is under, a comment's link too; null for no Reddit link. */
+export function redditPostOf(url: string): string | null {
+  const post = REDDIT_LINK.exec(url)?.[1]
+  return post === undefined ? null : `t3_${post}`
 }
 
 /**

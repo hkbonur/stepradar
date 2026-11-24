@@ -2,7 +2,7 @@ import { backend } from './backend'
 import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
 import type { AnswerBody, RequestAsk } from '@stepradar/shared'
-import { postReply, readSubreddit, readThread, type ReadPage, type Tab } from './sweep'
+import { postReply, readComments, readSubreddit, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
@@ -69,9 +69,9 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Read r/${ask.subreddit}: ${answer.posts.length} new posts.`)
       return answer
     }
-    case 'read_thread': {
-      const answer = await readThread(ask, read, pause)
-      await noteOutcome(answer.post === null ? `A thread in r/${ask.subreddit} is gone.` : `Read a thread in r/${ask.subreddit} whole.`)
+    case 'read_comments': {
+      const answer = await readComments(ask, read, pause)
+      await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
       return answer
     }
     case 'post_reply': {

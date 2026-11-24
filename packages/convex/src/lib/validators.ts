@@ -144,6 +144,14 @@ export const requestAskValidator = v.union(
     known: v.array(v.string()),
     rules: v.boolean(),
   }),
+  v.object({
+    kind: v.literal('read_comments'),
+    threadId: v.string(),
+    subreddit: v.string(),
+    items: v.array(v.object({ externalId: v.string(), url: v.string() })),
+    rules: v.boolean(),
+  }),
+  // A thread read whole, which nothing asks since slice 59; kept so the rows asked before still fit (core/requests.ts `LEGACY_KIND`).
   v.object({ kind: v.literal('read_thread'), externalId: v.string(), url: v.string(), subreddit: v.string(), rules: v.boolean() }),
   v.object({ kind: v.literal('post_reply'), replyId: v.string(), threadUrl: v.string(), subreddit: v.string(), text: v.string() })
 )
@@ -164,6 +172,21 @@ const redditPostValidator = v.object({
 /** What the extension answered (shared `RequestAnswer`), checked by `checkRequestAnswer` before it is stored. */
 export const requestAnswerValidator = v.union(
   v.object({ kind: v.literal('read_subreddit'), posts: v.array(redditPostValidator), rules: v.union(v.string(), v.null()) }),
+  v.object({
+    kind: v.literal('read_comments'),
+    replies: v.array(
+      v.object({
+        externalId: v.string(),
+        parentId: v.string(),
+        author: v.string(),
+        text: v.string(),
+        url: v.string(),
+        postedAt: v.number(),
+      })
+    ),
+    rules: v.union(v.string(), v.null()),
+  }),
+  // What a thread read whole was answered with, before slice 59.
   v.object({ kind: v.literal('read_thread'), post: v.union(redditPostValidator, v.null()), rules: v.union(v.string(), v.null()) }),
   v.object({ kind: v.literal('post_reply'), permalink: v.string(), externalId: v.string(), text: v.string(), already: v.boolean() })
 )

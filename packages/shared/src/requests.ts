@@ -7,7 +7,7 @@ import { z } from 'zod'
  */
 
 /** The protocol Stepradar's pieces speak: the backend, the studio, the extension and the plugin; each refuses a peer that speaks another (ADR 0009, decision 7). */
-export const STEPRADAR_PROTOCOL = 1
+export const STEPRADAR_PROTOCOL = 2
 
 /** A request waits until the extension claims it, then is answered or failed; a claim the extension never answered is taken back. */
 export const REQUEST_STATUSES = ['queued', 'claimed', 'answered', 'failed'] as const
@@ -49,12 +49,25 @@ const redditPostSchema = z.object({
 
 export type RedditPost = z.infer<typeof redditPostSchema>
 
+/** Someone's reply under one of the operator's Reddit comments, as the extension read it on the thread's page. */
+const redditReplySchema = z.object({
+  externalId: z.string().regex(/^t1_[a-z0-9]+$/, 'a Reddit comment id starts with t1_'),
+  /** The comment it answers: one of the operator's, by the id the ask named. */
+  parentId: z.string().regex(/^t1_[a-z0-9]+$/, 'a reply answers a Reddit comment, whose id starts with t1_'),
+  author: z.string().min(1),
+  text: z.string(),
+  url: z.url(),
+  postedAt: z.number(),
+})
+
+export type RedditReply = z.infer<typeof redditReplySchema>
+
 /** What each kind of request is answered with, as the extension sends it. */
 const ANSWER_SCHEMAS = {
   // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
   read_subreddit: z.object({ posts: z.array(redditPostSchema), rules: z.string().nullable() }),
-  // One thread read whole, or none when Reddit no longer shows it, and its subreddit's rules when the request asked for them.
-  read_thread: z.object({ post: redditPostSchema.nullable(), rules: z.string().nullable() }),
+  // The replies under the operator's comments in one thread, and its subreddit's rules when the request asked for them.
+  read_comments: z.object({ replies: z.array(redditReplySchema), rules: z.string().nullable() }),
   // A reply posted as the operator approved it (ADR 0009, decision 5): the comment as Reddit shows it, read back, and
   // whether it was there already, from a post whose outcome was not known.
   post_reply: z.object({
@@ -95,8 +108,8 @@ export function checkRequestAnswer(
       const parsed = ANSWER_SCHEMAS.read_subreddit.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
-    case 'read_thread': {
-      const parsed = ANSWER_SCHEMAS.read_thread.safeParse(body)
+    case 'read_comments': {
+      const parsed = ANSWER_SCHEMAS.read_comments.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
     case 'post_reply': {
@@ -111,11 +124,16 @@ export function fieldsWrong(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`).join('; ')
 }
 
-/** What the extension is asked to read whole: one thread, in its subreddit, with the rules when `rules`. No pass asks it yet; a later one reads the comments under posted replies. */
-export interface ReadThreadAsk {
-  externalId: string
-  url: string
+/**
+ * What the extension is asked to read under the operator's comments in one
+ * thread, for a week after each went out (ADR 0010, decision 3): each
+ * comment by its id and link, and the subreddit's rules when `rules`.
+ */
+export interface ReadCommentsAsk {
+  /** The thread's post (`t3_…`): one ask per thread is open at a time. */
+  threadId: string
   subreddit: string
+  items: { externalId: string; url: string }[]
   rules: boolean
 }
 
@@ -130,7 +148,7 @@ export interface PostReplyAsk {
 /** What the extension is asked, by kind, as a claim hands it out. */
 export type RequestAsk =
   | ({ kind: 'read_subreddit' } & ReadSubredditAsk)
-  | ({ kind: 'read_thread' } & ReadThreadAsk)
+  | ({ kind: 'read_comments' } & ReadCommentsAsk)
   | ({ kind: 'post_reply' } & PostReplyAsk)
 
 /** How many replies Stepradar posts in one community a day for one account at most (ADR 0009, decision 5): a person's pace. */

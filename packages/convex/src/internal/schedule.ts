@@ -3,9 +3,10 @@ import { enqueueJob } from '../jobs/queue'
 import { placeOf } from '@stepradar/shared'
 import { platformReader } from '../providers/platforms'
 import { awaitsMatch } from '../core/match'
-import { commentTargets } from '../core/comments'
+import { askToReadComments, commentTargets } from '../core/comments'
 import { activeAccounts } from '../core/accounts'
 import { startSweep } from '../core/listening'
+import { readsThroughExtension } from '../core/requests'
 
 /** One job per active account for each cron, so every run shows up in the jobs table. */
 
@@ -21,6 +22,21 @@ export const pollComments = internalMutation({
       if (!platformReader(placeOf(account)).comments) continue
       if ((await commentTargets(ctx, account._id, now)).length === 0) continue
       await enqueueJob(ctx, { kind: 'poll_comments', accountId: account._id })
+    }
+  },
+})
+
+/**
+ * The comments under the Reddit replies of every active account that reads
+ * through the extension, asked of the extension (core/comments.ts
+ * `askToReadComments`); every few hours, since each is a page or more it
+ * reads in the operator's Chrome.
+ */
+export const redditComments = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    for (const account of await activeAccounts(ctx)) {
+      if (readsThroughExtension(account)) await askToReadComments(ctx, account, Date.now())
     }
   },
 })

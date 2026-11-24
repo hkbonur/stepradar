@@ -18,9 +18,23 @@ export interface ListedPost {
   community: string
 }
 
+/**
+ * A comment as a thread's page shows it, with the one it answers: the
+ * comment it is nested under, else the post. Its words are its own, never
+ * those of the replies under it.
+ */
+interface PageComment {
+  externalId: string
+  parentId: string
+  author: string
+  text: string
+  url: string
+  postedAt: number
+}
+
 export type RedditPage =
   | { kind: 'listing'; posts: ListedPost[] }
-  | { kind: 'thread'; post: ListedPost & { text: string } }
+  | { kind: 'thread'; post: ListedPost & { text: string }; comments: PageComment[] }
   | { kind: 'rules'; rules: string }
   // A challenge, a login wall, a removed subreddit: anything that is not the page asked for, by its title.
   | { kind: 'unreadable'; title: string }
@@ -60,7 +74,26 @@ export function readRedditPage(): RedditPage {
     const thing = document.querySelector('#siteTable > .thing.link')
     const post = thing && listed(thing)
     if (!post) return { kind: 'unreadable', title: document.title }
-    return { kind: 'thread', post: { ...post, text: text(thing.querySelector('.usertext-body .md')) } }
+    // A deleted comment names no author; "load more comments" is a thing but no comment.
+    const comments = [...document.querySelectorAll<HTMLElement>('.commentarea .thing.comment')].flatMap((comment): PageComment[] => {
+      const data = comment.dataset
+      if (!data.fullname?.startsWith('t1_') || !data.author || !data.permalink) return []
+      const entry = comment.querySelector(':scope > .entry')
+      // The first time in the tagline is when it was posted; an edited one shows when it was edited after it.
+      const postedAt = Date.parse(entry?.querySelector('.tagline time')?.getAttribute('datetime') ?? '')
+      if (Number.isNaN(postedAt)) return []
+      return [
+        {
+          externalId: data.fullname,
+          parentId: comment.parentElement?.closest<HTMLElement>('.thing.comment')?.dataset.fullname ?? post.externalId,
+          author: data.author,
+          text: text(entry?.querySelector('.usertext-body .md')),
+          url: `https://old.reddit.com${data.permalink}`,
+          postedAt,
+        },
+      ]
+    })
+    return { kind: 'thread', post: { ...post, text: text(thing.querySelector('.usertext-body .md')) }, comments }
   }
   const things = document.querySelectorAll('#siteTable > .thing')
   if (!document.querySelector('#siteTable')) return { kind: 'unreadable', title: document.title }

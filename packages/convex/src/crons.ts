@@ -13,5 +13,8 @@ crons.interval('listen for threads to answer', { hours: 1 }, internal.internal.s
 crons.interval('find what was posted', { minutes: 10 }, internal.internal.schedule.match, {})
 // Read the comments under what went out, so a comment is answered within ten minutes.
 crons.interval('read comments', { minutes: 10 }, internal.internal.schedule.pollComments, {})
+// On Reddit the extension reads them in the operator's Chrome, a page per reply, so every three hours; a comment stays
+// worth answering for two days (shared REPLY_FRESH_MS).
+crons.interval('read comments on Reddit', { hours: 3 }, internal.internal.schedule.redditComments, {})
 
 export default crons

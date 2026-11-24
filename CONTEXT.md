@@ -179,7 +179,7 @@ One unit of work a cron, an agent or the operator queued: a kind, the account it
 _Avoid_: task, action, run, step.
 
 **Request**:
-Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): the extension reading a subreddit's new posts or a thread in the operator's Chrome, or posting a reply on Submit; the session classifying, writing or judging. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a listen job, so a Reddit sweep shows where every sweep does.
+Work only something outside the backend can do, stored for it to claim once and answer (ADR 0009): the extension reading a subreddit's new posts or the comments under the operator's replies in the operator's Chrome, or posting a reply on Submit; the session classifying, writing or judging. A request waits, is claimed, then is answered with what was read, checked before anything reads it, or failed with why; a claim never answered is handed out again. An answered request is heard by a job, a listen or a comment read, so a Reddit sweep shows where every sweep does.
 _Avoid_: task, ticket, message, errand.
 
 **Provider**:

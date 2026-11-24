@@ -53,14 +53,34 @@ describe('checkRequestAnswer', () => {
   })
 })
 
-describe('a thread read whole', () => {
-  it('takes the post, or none when Reddit no longer shows it, with the rules when asked', () => {
-    expect(checkRequestAnswer('read_thread', { post: POST, rules: '1. Be kind.' })).toEqual({
+describe('the comments read under the account’s replies', () => {
+  const REPLY = {
+    externalId: 't1_od7k2p2',
+    parentId: 't1_od7k2p1',
+    author: 'dana_ops',
+    text: 'Which queue do you use for the retries?',
+    url: 'https://old.reddit.com/r/n8n/comments/1y3ft7h/x/od7k2p2/',
+    postedAt: 1_795_461_751_000,
+  }
+
+  it('takes each reply under the operator’s comments, with the rules when asked', () => {
+    expect(checkRequestAnswer('read_comments', { replies: [REPLY], rules: '1. Be kind.' })).toEqual({
       kind: 'valid',
-      answer: { kind: 'read_thread', post: POST, rules: '1. Be kind.' },
+      answer: { kind: 'read_comments', replies: [REPLY], rules: '1. Be kind.' },
     })
-    expect(checkRequestAnswer('read_thread', { post: null, rules: null })).toMatchObject({ kind: 'valid' })
-    expect(checkRequestAnswer('read_thread', { post: { ...POST, text: undefined }, rules: null })).toMatchObject({ kind: 'invalid' })
+    expect(checkRequestAnswer('read_comments', { replies: [], rules: null })).toMatchObject({ kind: 'valid' })
+  })
+
+  it('refuses a reply that is no Reddit comment, or says not what it answers', () => {
+    expect(checkRequestAnswer('read_comments', { replies: [{ ...REPLY, externalId: 't3_od7k2p2' }], rules: null })).toMatchObject({
+      kind: 'invalid',
+      error: expect.stringMatching(/externalId/),
+    })
+    const { parentId: _parentId, ...orphan } = REPLY
+    expect(checkRequestAnswer('read_comments', { replies: [orphan], rules: null })).toMatchObject({
+      kind: 'invalid',
+      error: expect.stringMatching(/parentId/),
+    })
   })
 })
 

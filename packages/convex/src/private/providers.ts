@@ -20,7 +20,11 @@ export const status = query({
       providers: [
         { name: 'llm', real: 'Your Claude session', hasReal: true },
         { name: 'classifier', real: 'Your Claude session', hasReal: true },
-        { name: 'reader: reddit', real: "Stepradar's extension, in your Chrome: a subreddit's new posts and its rules", hasReal: true },
+        {
+          name: 'reader: reddit',
+          real: "Stepradar's extension, in your Chrome: a subreddit's new posts, its rules, and the comments under your replies",
+          hasReal: true,
+        },
         {
           name: 'reader: forum',
           real: `${forumReader.name}: ${capabilitiesOf(forumReader).join(', ')}; a forum on other software is read by hand`,

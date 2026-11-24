@@ -1,7 +1,8 @@
 import { v } from 'convex/values'
-import { COMMENT_WINDOW_MS, placeOf, sameHandle } from '@stepradar/shared'
+import { COMMENT_WINDOW_MS, placeOf, sameHandle, type ReadCommentsAsk, type RequestAnswer } from '@stepradar/shared'
 import { internal } from '../_generated/api'
-import { internalAction, internalMutation, internalQuery } from '../_generated/server'
+import type { Doc } from '../_generated/dataModel'
+import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
 import {
   commentTargets,
   commentsToAnswer,
@@ -14,21 +15,19 @@ import {
 import { refusal } from '../lib/errors'
 import { providersMode } from '../lib/env'
 import { heardCommentValidator } from '../lib/validators'
-import { cannotRead, platformReader, type PlatformComment } from '../providers/platforms'
+import { cannotRead, platformReader, type PlatformComment, type PlatformReader } from '../providers/platforms'
 import { listens } from '../core/budget'
+import { readByExtension } from './listening'
 import { judgeAndStore, type HeardResult } from './replies'
 
 /**
  * The researcher's comment poll (docs/plan.md, slice 6): the comments under
- * the account's items posted within COMMENT_WINDOW_MS. Each comment is
- * stored once. Then every waiting comment with
- * no answer yet goes down the listener's path to an answer draft, while the
- * account answers people (a reply budget above 0); with replies off, the
- * operator answers it in their own words. Reading only.
+ * the account's items posted within COMMENT_WINDOW_MS, read by its reader.
+ * On Reddit the extension reads them instead (`hear`). Reading only.
  */
 export const poll = internalAction({
   args: { accountId: v.id('accounts') },
-  handler: async (ctx, args): Promise<{ comments: number; drafting: HeardResult | null }> => {
+  handler: async (ctx, args): Promise<CommentsHeard> => {
     const accountId = args.accountId
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const reader = platformReader(placeOf(account))
@@ -41,19 +40,67 @@ export const poll = internalAction({
     const read = ids.length > 0 ? await readComments({ items: ids, since: now - COMMENT_WINDOW_MS, known: new Set(known) }) : []
     // A comment is said where the item it answers is, when its reader does not say (a forum's post names no category).
     const whereSaid = new Map(items.map((item) => [item.externalId, item.community]))
-    // The operator's own words under their items (a reply in their own thread) are no comment to answer.
-    const comments = read.filter((comment) => !sameHandle(comment.author.handle, account.handle))
-    const heard = comments.map((comment) => ({
-      thread: heardOf(comment, whereSaid.get(comment.parentId) ?? null),
-      inReplyTo: comment.parentId,
-    }))
-    await ctx.runMutation(internal.internal.comments.store, { accountId, heard, mock: providersMode() === 'mock' })
-    if (!listens(account)) return { comments: heard.length, drafting: null }
-    const unanswered: HeardComment[] = await ctx.runQuery(internal.internal.comments.unanswered, { accountId })
-    const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, { account, workspace, reader }, unanswered)
-    return { comments: heard.length, drafting }
+    const heard = read.map((comment) => ({ comment, itemCommunity: whereSaid.get(comment.parentId) ?? null }))
+    return storeAndAnswer(ctx, { account, workspace, reader }, heard)
   },
 })
+
+/**
+ * Hears the replies the extension read under the operator's comments in one
+ * Reddit thread (ADR 0010, decision 3), as the poll hears a reader's: only a
+ * reply right under one of the comments the request named is one of the
+ * account's comments, and the subreddit's rules it brought are kept.
+ */
+export const hear = internalAction({
+  args: { accountId: v.id('accounts'), requestId: v.id('requests') },
+  handler: async (ctx, args): Promise<CommentsHeard> => {
+    const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
+    const { ask, answer } = await ctx.runQuery(internal.internal.comments.answeredRead, { requestId: args.requestId })
+    const reader = await readByExtension(ctx, account, { subreddit: ask.subreddit, rules: answer.rules })
+    const items = new Set(ask.items.map((item) => item.externalId))
+    const heard = answer.replies
+      .filter((reply) => items.has(reply.parentId))
+      .map((reply) => ({
+        comment: {
+          externalId: reply.externalId,
+          parentId: reply.parentId,
+          author: { handle: reply.author, name: reply.author },
+          text: reply.text,
+          url: reply.url,
+          community: ask.subreddit,
+          at: reply.postedAt,
+        },
+        itemCommunity: null,
+      }))
+    return storeAndAnswer(ctx, { account, workspace, reader }, heard)
+  },
+})
+
+/** What a read of comments did: how many it heard, and the pass that drafted their answers; none while replies are off. */
+type CommentsHeard = { comments: number; drafting: HeardResult | null }
+
+/**
+ * Stores the comments heard, each once; the operator's own words under their
+ * items (a reply in their own thread) are no comment to answer. Then every
+ * waiting comment with no answer yet goes down the listener's path to an
+ * answer draft, while the account answers people (a reply budget above 0);
+ * with replies off, the operator answers it in their own words.
+ */
+async function storeAndAnswer(
+  ctx: ActionCtx,
+  source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader },
+  read: { comment: PlatformComment; itemCommunity: string | null }[]
+): Promise<CommentsHeard> {
+  const { account } = source
+  const heard = read
+    .filter(({ comment }) => !sameHandle(comment.author.handle, account.handle))
+    .map(({ comment, itemCommunity }) => ({ thread: heardOf(comment, itemCommunity), inReplyTo: comment.parentId }))
+  await ctx.runMutation(internal.internal.comments.store, { accountId: account._id, heard, mock: providersMode() === 'mock' })
+  if (!listens(account)) return { comments: heard.length, drafting: null }
+  const unanswered: HeardComment[] = await ctx.runQuery(internal.internal.comments.unanswered, { accountId: account._id })
+  const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, source, unanswered)
+  return { comments: heard.length, drafting }
+}
 
 /** A comment as the listener's path hears it: a thread under the account's item, said where the platform says, else where the item was. */
 function heardOf(comment: PlatformComment, itemCommunity: string | null): HeardComment {
@@ -78,6 +125,19 @@ export const toRead = internalQuery({
     items: await commentTargets(ctx, args.accountId, Date.now()),
     known: await knownComments(ctx, args.accountId, Date.now()),
   }),
+})
+
+/** The comments the extension read in one Reddit thread, with what it was asked. */
+export const answeredRead = internalQuery({
+  args: { requestId: v.id('requests') },
+  handler: async (ctx, args): Promise<{ ask: ReadCommentsAsk; answer: Extract<RequestAnswer, { kind: 'read_comments' }> }> => {
+    const request = await ctx.db.get(args.requestId)
+    if (request?.status.kind !== 'answered') throw new Error(`request ${args.requestId} is not answered`)
+    const { ask } = request
+    const answer = request.status.answer
+    if (ask.kind !== 'read_comments' || answer.kind !== 'read_comments') throw new Error(`request ${args.requestId} read no comments`)
+    return { ask, answer }
+  },
 })
 
 export const unanswered = internalQuery({

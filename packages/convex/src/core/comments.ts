@@ -3,11 +3,16 @@ import {
   COMMENT_WINDOW_MS,
   REPLY_FRESH_MS,
   postedItemOf,
+  redditPostOf,
+  subredditName,
   type HeardThread,
+  type ReadCommentsAsk,
   type ReplyStatus,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { communitiesToRead } from './communities'
+import { askExtension } from './requests'
 
 /**
  * Comments (shared comments.ts): which of the account's items the comment
@@ -20,9 +25,10 @@ type Reader = { db: QueryCtx['db'] }
 /** A comment as the listener's path hears it: a thread to answer. */
 export type HeardComment = HeardThread & { origin: 'comment' }
 
-/** One of the account's items to read the comments under: its id on the platform, and where it was said. */
+/** One of the account's items to read the comments under: its id on the platform, its link, and where it was said. */
 export interface CommentTarget {
   externalId: string
+  url: string | null
   community: string | null
 }
 
@@ -42,16 +48,46 @@ export async function commentTargets(ctx: Reader, accountId: Id<'accounts'>, now
     .withIndex('by_account_posted', (q) => q.eq('accountId', accountId).gte('postedAt', since))
     .collect()
   const targets = new Map<string, CommentTarget>()
-  const add = (externalId: string, community: string | null | undefined) => {
+  const add = (externalId: string, url: string | null | undefined, community: string | null | undefined) => {
     const known = targets.get(externalId)
-    if (known === undefined || known.community === null) targets.set(externalId, { externalId, community: community ?? null })
+    if (known === undefined || known.community === null) {
+      targets.set(externalId, { externalId, url: url ?? known?.url ?? null, community: community ?? null })
+    }
   }
   for (const reply of replies) {
     const item = postedItemOf(reply.posted)
-    if (item) add(item.externalId, reply.thread.community)
+    if (item) add(item.externalId, item.url, reply.thread.community)
   }
-  for (const row of items) add(row.externalId, row.community)
+  for (const row of items) add(row.externalId, row.url, row.community)
   return [...targets.values()]
+}
+
+/**
+ * Asks the extension to read the replies under the account's Reddit comments
+ * posted within COMMENT_WINDOW_MS (ADR 0010, decision 3): one ask per thread,
+ * naming each of the operator's comments in it, with the subreddit's rules
+ * where they were not read this week. A thread already asked for and not yet
+ * answered is not asked twice (core/requests.ts). Only a comment has replies
+ * to read under it, by its link: a link to the thread itself names none.
+ * Returns how many threads it asked about.
+ */
+export async function askToReadComments(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<number> {
+  const threads = new Map<string, Omit<ReadCommentsAsk, 'rules'>>()
+  for (const target of await commentTargets(ctx, account._id, now)) {
+    if (!target.externalId.startsWith('t1_') || target.url === null) continue
+    const threadId = redditPostOf(target.url)
+    const subreddit = target.community ?? subredditName(target.url)
+    if (threadId === null || subreddit === null) continue
+    const thread = threads.get(threadId) ?? { threadId, subreddit, items: [] }
+    thread.items.push({ externalId: target.externalId, url: target.url })
+    threads.set(threadId, thread)
+  }
+  const subreddits = [...new Set([...threads.values()].map((thread) => thread.subreddit))]
+  const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
+  for (const thread of threads.values()) {
+    await askExtension(ctx, account._id, { kind: 'read_comments', ...thread, rules: rulesToRead.includes(thread.subreddit) }, now)
+  }
+  return threads.size
 }
 
 /** The ids of the comments the poll stored within COMMENT_WINDOW_MS, which a reader skips reading again. */
