@@ -23,7 +23,7 @@ const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unk
     job.requestId === undefined
       ? ctx.runAction(internal.internal.replies.listen, { accountId: job.accountId })
       : ctx.runAction(internal.internal.listening.hear, { accountId: job.accountId, requestId: job.requestId }),
-  write_replies: (ctx, job) => ctx.runAction(internal.internal.replies.writeReplies, { accountId: job.accountId }),
+  write_replies: (ctx, job) => ctx.runAction(internal.internal.replies.writeReplies, { accountId: job.accountId, jobId: job._id }),
   match: (ctx, job) => ctx.runAction(internal.internal.match.match, { accountId: job.accountId }),
 }
 

@@ -343,12 +343,15 @@ export const writingContext = internalQuery({
  * draft that breaks its platform's rules or a ground rule (core/disclosure.ts)
  * is written once more with the problems named; a second miss passes on the
  * thread with the reason, so the operator sees it rather than a thread that
- * waits forever.
+ * waits forever. One writer runs for an account at a time (jobs/queue.ts), so
+ * as it ends it queues the next run itself when anything still waits.
  */
 export const writeReplies = internalAction({
-  args: { accountId: v.id('accounts') },
+  // The job it runs as; absent when it is run by hand.
+  args: { accountId: v.id('accounts'), jobId: v.optional(v.id('jobs')) },
   handler: async (ctx, args): Promise<{ drafts: number; skipped: number }> => {
-    const llm = llmProvider(ctx, asksDeadline(Date.now()))
+    const since = Date.now()
+    const llm = llmProvider(ctx, asksDeadline(since))
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
     const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
@@ -376,16 +379,29 @@ export const writeReplies = internalAction({
         week = { posted: week.posted + 1, named: week.named + (namedUnasked ? 1 : 0) }
       }
     }
-    if (context.more || heard.length < context.heard.length) await ctx.runMutation(internal.internal.replies.writeAgain, { accountId })
+    const more = context.more || heard.length < context.heard.length
+    await ctx.runMutation(internal.internal.replies.writeAgain, { accountId, jobId: args.jobId, more, since })
     return outcome
   },
 })
 
-/** Another writer run, for what came first and did not fit in this one. */
+/**
+ * Another writer run as one ends: for what came first and did not fit in it
+ * (`more`), or for a thread heard `since` it started, whose own enqueue found
+ * it at work.
+ */
 export const writeAgain = internalMutation({
-  args: { accountId: v.id('accounts') },
+  args: { accountId: v.id('accounts'), jobId: v.optional(v.id('jobs')), more: v.boolean(), since: v.number() },
   handler: async (ctx, args) => {
-    await enqueueJob(ctx, { kind: 'write_replies', accountId: args.accountId })
+    const heardSince = async () =>
+      (
+        await ctx.db
+          .query('replies')
+          .withIndex('by_account_status', (q) => q.eq('accountId', args.accountId).eq('status', 'heard'))
+          .collect()
+      ).some((reply) => reply.heardAt >= args.since)
+    if (!args.more && !(await heardSince())) return
+    await enqueueJob(ctx, { kind: 'write_replies', accountId: args.accountId, followUpOf: args.jobId })
   },
 })
 
