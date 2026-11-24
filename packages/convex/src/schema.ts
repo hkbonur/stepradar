@@ -220,7 +220,6 @@ export default defineSchema({
     mock: v.boolean(),
   })
     .index('by_account_external', ['accountId', 'externalId'])
-    .index('by_competitor_external', ['competitorCommunityId', 'externalId'])
     .index('by_status', ['status', 'foundAt']),
 
   // A competitor's own help forum the workspace reads for switchers only (CONTEXT.md, "Competitor community", ADR

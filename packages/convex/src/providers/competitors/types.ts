@@ -30,6 +30,6 @@ export interface CompetitorCommunityReader {
   readonly pages: number
   /** The questions one listing page shows, in its order, the first page being 1. */
   listing(page: number): Promise<ListedQuestion[]>
-  /** One question whole; null when the site no longer shows it. */
+  /** One question whole; null when the site no longer shows it, or it is no one asking (an article). */
   question(listed: ListedQuestion): Promise<CommunityQuestion | null>
 }

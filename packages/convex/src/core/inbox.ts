@@ -253,7 +253,8 @@ async function failedJobs(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<{ j
 
 /**
  * No session listens while the agents need one: asks wait for it, or a job
- * failed since nobody answered in time. Closes once a session listens.
+ * or a competitor community's pass failed since nobody answered in time.
+ * Closes once a session listens.
  */
 function sessionBlocker(
   session: { listening: boolean; lastSeenAt: number | null; waiting: number },

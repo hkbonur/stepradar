@@ -15,6 +15,8 @@ const site = vi.hoisted(() => ({
   questions: [] as CommunityQuestion[],
   down: null as string | null,
   pages: [] as string[],
+  // Listed, but gone from the site or no one asking when read.
+  passedOver: [] as string[],
 }))
 
 vi.mock('./providers/competitors/mock', () => ({
@@ -29,6 +31,7 @@ vi.mock('./providers/competitors/mock', () => ({
     },
     async question(listed: { externalId: string }) {
       site.pages.push(listed.externalId)
+      if (site.passedOver.includes(listed.externalId)) return null
       return site.questions.find((question) => question.externalId === listed.externalId) ?? null
     },
   }),
@@ -60,6 +63,7 @@ beforeEach(() => {
   site.questions = []
   site.down = null
   site.pages = []
+  site.passedOver = []
 })
 
 afterEach(() => {
@@ -153,11 +157,12 @@ describe('competitor communities', () => {
     expect(site.pages).toEqual(['listing 1', '200', '201', '202'])
   })
 
-  it('remembers a question too old or gone without reading it for a switcher', async () => {
+  it('remembers a question too old or passed over without reading it for a switcher', async () => {
     const t = setup()
     await workspaceWith(t, ['Jotform'])
     await t.mutation(api.private.competitors.setEnabled, { site: 'jotform_answers', enabled: true })
-    site.questions = [question('7', STUCK, { postedAt: NOW - 20 * DAY_MS })]
+    site.questions = [question('7', STUCK, { postedAt: NOW - 20 * DAY_MS }), question('8', STUCK)]
+    site.passedOver = ['8']
     expect(await pass(t)).toEqual({ read: 0, kept: 0 })
     expect(await switchersInInbox(t)).toHaveLength(0)
     site.pages = []

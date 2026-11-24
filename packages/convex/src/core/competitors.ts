@@ -137,7 +137,7 @@ export async function storePassFailure(
   await ctx.db.patch(communityId, { lastPass: { kind: 'failed', at: now, ...failure } })
 }
 
-/** What the community's passes read and kept over the last LISTEN_COUNTS_DAYS; a question too old or gone was not read. */
+/** What the community's passes read and kept over the last LISTEN_COUNTS_DAYS; a question too old or passed over was not read. */
 async function countsOf(ctx: Reader, communityId: Id<'competitorCommunities'>, now: number): Promise<ListenCount> {
   const rows = await ctx.db
     .query('competitorQuestions')

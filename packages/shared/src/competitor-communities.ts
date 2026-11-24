@@ -24,9 +24,10 @@ export const COMPETITOR_PASS_MAX = 20
 export const COMPETITOR_QUESTION_FRESH_MS = 14 * DAY_MS
 
 /**
- * What became of a question a pass read once: kept as a switcher, read and
- * not kept, too old to read for one, or gone from the site. Only the first
- * two count as read.
+ * What became of a question a pass met once: kept as a switcher, read and
+ * not kept, too old to read for one, or passed over (gone from the site, or
+ * a topic no one asks in, such as an article). Only the first two count as
+ * read.
  */
-export const COMPETITOR_QUESTION_OUTCOMES = ['kept', 'not_stuck', 'too_old', 'gone'] as const
+export const COMPETITOR_QUESTION_OUTCOMES = ['kept', 'not_stuck', 'too_old', 'passed_over'] as const
 export type CompetitorQuestionOutcome = (typeof COMPETITOR_QUESTION_OUTCOMES)[number]

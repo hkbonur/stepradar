@@ -107,7 +107,7 @@ async function unreadListed(
   return listed
 }
 
-/** Each new question read whole and judged: gone, too old to read for a switcher, or read by the classifier. */
+/** Each new question read whole and judged: passed over (gone, or no one asking), too old to read for a switcher, or read by the classifier. */
 async function readQuestions(
   ctx: ActionCtx,
   brief: { community: Doc<'competitorCommunities'>; sponsorName: string; sponsorPitch: string },
@@ -121,7 +121,7 @@ async function readQuestions(
   const now = Date.now()
   for (const listed of await unreadListed(ctx, brief.community._id, reader, wanted)) {
     const question = await reader.question(listed)
-    if (question === null) reads.push({ outcome: 'gone', externalId: listed.externalId })
+    if (question === null) reads.push({ outcome: 'passed_over', externalId: listed.externalId })
     else if (question.postedAt < now - COMPETITOR_QUESTION_FRESH_MS) reads.push({ outcome: 'too_old', externalId: listed.externalId })
     else fresh.push(question)
   }

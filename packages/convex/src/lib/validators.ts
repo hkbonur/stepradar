@@ -237,5 +237,5 @@ const communityQuestionValidator = v.object({
 /** What a pass made of one question (core/competitors.ts `QuestionRead`), as the action hands it to the store. */
 export const questionReadValidator = v.union(
   v.object({ outcome: v.literal('kept'), question: communityQuestionValidator, problem: v.string(), quote: v.string() }),
-  v.object({ outcome: v.union(v.literal('not_stuck'), v.literal('too_old'), v.literal('gone')), externalId: v.string() })
+  v.object({ outcome: v.union(v.literal('not_stuck'), v.literal('too_old'), v.literal('passed_over')), externalId: v.string() })
 )

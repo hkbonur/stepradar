@@ -43,7 +43,7 @@ describe('reading pages politely', () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(await second).toBe('two')
     expect(asked.map((ask) => ask.headers['user-agent'])).toEqual([READER_USER_AGENT, READER_USER_AGENT])
-    expect(READER_USER_AGENT).not.toMatch(/@|onur/i)
+    expect(READER_USER_AGENT).toBe('Stepradar/1 (a local tool that reads public pages, signed in nowhere)')
   })
 
   it('takes a page gone as nothing, and refuses one the site will not serve, with what it answered', async () => {
@@ -133,6 +133,21 @@ describe('Typeform Community', () => {
     expect(question?.text).toMatch(/^Hi everyone,\n\nI'm unable to connect the Google Sheets integration/)
     expect(question?.text).toContain('What happens:\n1. I click Connect')
     expect(question?.text).not.toContain('so sorry to hear that')
+  })
+
+  it('reads a conversation started without a question the same way: someone can be stuck in one', async () => {
+    const url =
+      'https://community.typeform.com/suggestions-feedback-34/over-4-000-phishing-reports-since-april-21-why-is-typeform-still-being-exploited-18665'
+    stubSite({ [url]: fixture('typeform-conversation.html') })
+    const conversation = await reader().question({ externalId: '18665', url })
+    expect(conversation).toMatchObject({
+      title: 'Over 4,000 phishing reports since April 21 — Why is Typeform still being exploited?',
+      author: { handle: 'passport_watch', name: 'passport_watch' },
+      profileUrl: 'https://community.typeform.com/members/passport-watch-50002',
+      postedAt: Date.parse('2026-11-03T00:22:31+00:00'),
+    })
+    expect(conversation?.text).toMatch(/^Hello Typeform team and community,\n\nI want to bring attention/)
+    expect(conversation?.text).not.toContain('looking into it')
   })
 
   it('passes over a topic that is no question or discussion, and refuses a page with nothing to read on it', async () => {
