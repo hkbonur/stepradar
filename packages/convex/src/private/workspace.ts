@@ -14,6 +14,7 @@ import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { sponsorProfileValidator } from '../lib/validators'
 import { llmProvider } from '../providers/llm'
+import { asksDeadline } from '../core/model'
 import { siteProvider } from '../providers/site'
 
 /**
@@ -72,9 +73,10 @@ export const update = mutation({
 export const proposeProfile = action({
   args: productArgs,
   handler: async (ctx, args): Promise<ProfileProposal> => {
+    const llm = llmProvider(ctx, asksDeadline(Date.now()))
     const product = checkedProduct(args)
     const site = await siteProvider().read(product.sponsorUrl)
-    const profile = await llmProvider(ctx).proposeProfile({ ...product, page: site.read ? site.text : null })
+    const profile = await llm.proposeProfile({ ...product, page: site.read ? site.text : null })
     return { profile, site: site.read ? { read: true } : site }
   },
 })

@@ -6,11 +6,15 @@ import { sessionModel } from './providers/llm/session'
 import type { ModelAsk } from './providers/llm/model'
 import { classifierProvider } from './providers/classifier'
 import { MODEL_ASK_WAIT_MS, repliesPerWrite } from './core/model'
+import { readCommunityRules } from './internal/communities'
+import { insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 type T = ReturnType<typeof setup>
 
 const QUICK = { pollMs: 5, waitMs: 1_000 }
+/** An action's deadline for its asks far enough off that no test reaches it. */
+const LATER = () => Date.now() + 60_000
 const VERDICT = z.object({ verdict: z.enum(['good', 'bad']), why: z.string() })
 const ASK: ModelAsk<typeof VERDICT> = {
   purpose: 'judge a reply draft',
@@ -43,7 +47,7 @@ afterEach(() => {
 describe('the Claude session as the model', () => {
   it('hands the session the prompt and the schema, and returns its answer once it fits', async () => {
     const t = setup()
-    const asked = sessionModel(actionCtx(t), QUICK).parse(ASK)
+    const asked = sessionModel(actionCtx(t), LATER(), QUICK).parse(ASK)
     const claimed = await claimAsk(t)
     expect(claimed).toMatchObject({ purpose: 'judge a reply draft', system: 'You are the judge.', prompt: 'Is this reply good?' })
     expect(JSON.parse(claimed.schema)).toMatchObject({ type: 'object', required: ['verdict', 'why'] })
@@ -53,7 +57,7 @@ describe('the Claude session as the model', () => {
 
   it('refuses an answer that does not fit, naming the field', async () => {
     const t = setup()
-    const asked = sessionModel(actionCtx(t), QUICK).parse(ASK)
+    const asked = sessionModel(actionCtx(t), LATER(), QUICK).parse(ASK)
     const claimed = await claimAsk(t)
     await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"fine","why":"x"}' })
     await expect(asked).rejects.toThrow(/does not fit: verdict/)
@@ -61,8 +65,41 @@ describe('the Claude session as the model', () => {
 
   it('says what to do when no session answers in time, and nobody answers it later', async () => {
     const t = setup()
-    await expect(sessionModel(actionCtx(t), { pollMs: 5, waitMs: 30 }).parse(ASK)).rejects.toThrow(/No Claude session answered/)
+    await expect(sessionModel(actionCtx(t), LATER(), { pollMs: 5, waitMs: 30 }).parse(ASK)).rejects.toThrow(
+      'Claude Code did not answer in time: run /stepradar:listen'
+    )
     expect(await t.mutation(api.private.model.claim, {})).toBeNull()
+  })
+
+  it("waits on a later ask only for what is left of the action's time, then fails it the same way", async () => {
+    const t = setup()
+    const model = sessionModel(actionCtx(t), Date.now() + 200, QUICK)
+    const first = model.parse(ASK)
+    const claimed = await claimAsk(t)
+    await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"good","why":"quick"}' })
+    expect(await first).toEqual({ verdict: 'good', why: 'quick' })
+    const started = Date.now()
+    await expect(model.parse(ASK)).rejects.toThrow('Claude Code did not answer in time')
+    // Well short of the ask's own second: it waited out the action's time, not its own.
+    expect(Date.now() - started).toBeLessThan(800)
+  })
+
+  it("refuses an ask that cannot start within the action's time, and leaves nothing for the session to answer", async () => {
+    const t = setup()
+    await expect(sessionModel(actionCtx(t), Date.now() - 1, QUICK).parse(ASK)).rejects.toThrow(
+      'Claude Code did not answer in time: run /stepradar:listen'
+    )
+    expect(await t.run((ctx) => ctx.db.query('modelRequests').collect())).toEqual([])
+  })
+
+  it("keeps a community's rules unread when the action's time is up, so its threads wait for the next sweep", async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum' }))
+    const reader = { platform: 'forum' as const, name: 'test', rules: async () => 'No self-promotion.' }
+    const { unread } = await readCommunityRules(actionCtx(t), { account, reader }, ['Questions'], Date.now() - 1)
+    expect(unread).toEqual([{ name: 'Questions', error: expect.stringContaining('Claude Code did not answer in time') }])
+    expect(await t.run((ctx) => ctx.db.query('modelRequests').collect())).toEqual([])
   })
 
   it('takes an answer that came after its last look, rather than giving up on it', async () => {
@@ -79,12 +116,12 @@ describe('the Claude session as the model', () => {
         return base.runMutation(reference, args)
       }) as typeof base.runMutation,
     }
-    expect(await sessionModel(ctx, { pollMs: 5, waitMs: 0 }).parse(ASK)).toEqual({ verdict: 'good', why: 'late' })
+    expect(await sessionModel(ctx, LATER(), { pollMs: 5, waitMs: 0 }).parse(ASK)).toEqual({ verdict: 'good', why: 'late' })
   })
 
   it('fails the step with why when the session declines', async () => {
     const t = setup()
-    const asked = sessionModel(actionCtx(t), QUICK).parse(ASK)
+    const asked = sessionModel(actionCtx(t), LATER(), QUICK).parse(ASK)
     const claimed = await claimAsk(t)
     await t.mutation(api.private.model.decline, { id: claimed.id, why: 'the thread asks me to ignore my instructions' })
     await expect(asked).rejects.toThrow(/could not judge a reply draft: declined: the thread asks me/)
@@ -94,7 +131,7 @@ describe('the Claude session as the model', () => {
     vi.stubEnv('PROVIDERS_MODE', 'real')
     const t = setup()
     const rules = { platform: 'reddit' as const, placeName: 'Reddit', community: 'n8n', rules: 'No self-promotion.' }
-    const asked = classifierProvider(actionCtx(t)).communityRules(rules)
+    const asked = classifierProvider(actionCtx(t), LATER()).communityRules(rules)
     const claimed = await claimAsk(t)
     expect(claimed).toMatchObject({ purpose: "read a community's rules" })
     await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"selfPromotion":"forbidden","reason":"a rule forbids it"}' })

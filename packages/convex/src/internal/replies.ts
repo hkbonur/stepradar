@@ -55,7 +55,7 @@ import { DISCLOSURE_WINDOW_MS, disclosureProblems, mayNameSponsor, type Disclosu
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'
 import { LISTEN_SEARCH_LIMIT } from '../core/listening'
-import { repliesPerWrite } from '../core/model'
+import { asksDeadline, repliesPerWrite } from '../core/model'
 
 /**
  * Replies: the listener's sweep (the researcher), and the writer's replies,
@@ -102,6 +102,7 @@ export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read:
 export const listen = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
+    const asksBy = asksDeadline(Date.now())
     const accountId = args.accountId
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
@@ -122,7 +123,8 @@ export const listen = internalAction({
     return judgeAndStore(
       ctx,
       { account, workspace, reader },
-      found.filter((thread) => !known.has(thread.externalId)).map((thread) => heardOf(thread, profile))
+      found.filter((thread) => !known.has(thread.externalId)).map((thread) => heardOf(thread, profile)),
+      asksBy
     )
   },
 })
@@ -132,18 +134,20 @@ export const listen = internalAction({
  * poll alike: the rules first (`ruledIn`), the classifier on what they keep,
  * then the rules of each community met. A thread in a community whose rules
  * cannot be read stays out until a later pass reads them (docs/plan.md,
- * ground rule 3). Storing queues the writer.
+ * ground rule 3). Storing queues the writer. Its asks of the session end by
+ * `asksBy`, its action's deadline (core/model.ts `asksDeadline`).
  */
 export async function judgeAndStore(
   ctx: ActionCtx,
   source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader },
-  heard: HeardThread[]
+  heard: HeardThread[],
+  asksBy: number
 ): Promise<HeardResult> {
   const { account, workspace, reader } = source
   // The classifier reads only what the rules keep, so no read is spent on a post they would drop anyway.
   const posts: HeardThread[] = await ctx.runQuery(internal.internal.replies.ruledIn, { accountId: account._id, posts: heard })
   const examples: ClassifierExample[] = await ctx.runQuery(internal.internal.replies.examplesOf, { accountId: account._id })
-  const reads = await classifierProvider(ctx).classify(
+  const reads = await classifierProvider(ctx, asksBy).classify(
     // A thread's title is half of what it asks, so the classifier reads both.
     classifyBriefOf(
       account,
@@ -167,7 +171,7 @@ export async function judgeAndStore(
   const met = judged
     .filter(({ post, fit }) => fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)).kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
-  const { unread } = await readCommunityRules(ctx, { account, reader }, met)
+  const { unread } = await readCommunityRules(ctx, { account, reader }, met, asksBy)
   const kept = judged
     .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
     .map(({ post, fit }) => ({ post, fit }))
@@ -344,13 +348,13 @@ export const writingContext = internalQuery({
 export const writeReplies = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<{ drafts: number; skipped: number }> => {
+    const llm = llmProvider(ctx, asksDeadline(Date.now()))
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
-    const llm = llmProvider(ctx)
     const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const readDiscussion = platformReader(placeOf(account)).discussion
     const outcome = { drafts: 0, skipped: 0 }
-    // On the session, one reply a run, so every ask fits in the action's ten minutes (core/model.ts `repliesPerWrite`).
+    // On the session, one reply a run, so its asks fit in the action's time (core/model.ts `repliesPerWrite`).
     const heard = context.heard.slice(0, repliesPerWrite(providersMode(), context.heard.length))
     // The week grows with each draft this run writes, so a run of drafts cannot pass the dial together.
     let week = context.week

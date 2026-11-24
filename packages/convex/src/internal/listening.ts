@@ -8,6 +8,7 @@ import { sameCommunity } from '../core/communities'
 import type { PlatformReader } from '../providers/platforms'
 import { readCommunityRules } from './communities'
 import { judgeAndStore, type HeardResult } from './replies'
+import { asksDeadline } from '../core/model'
 
 /**
  * Listening through the extension (ADR 0009, decision 4): a listen job that
@@ -71,10 +72,10 @@ export function extensionReader(account: Doc<'accounts'>, read: SubredditRead): 
  * the pass: with no Claude session, the pass's own ask fails it once, rather
  * than two asks each waiting out the session within one action.
  */
-export async function keepRulesRead(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead): Promise<void> {
+export async function keepRulesRead(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead, asksBy: number): Promise<void> {
   if (read.rules === null) return
   // Rules that cannot be classified now are read again by the next pass that brings them.
-  await readCommunityRules(ctx, { account, reader: extensionReader(account, read) }, [read.subreddit])
+  await readCommunityRules(ctx, { account, reader: extensionReader(account, read) }, [read.subreddit], asksBy)
 }
 
 /**
@@ -97,14 +98,15 @@ export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
 export const hear = internalAction({
   args: { accountId: v.id('accounts'), requestId: v.id('requests') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
+    const asksBy = asksDeadline(Date.now())
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
     const request = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
     const read = { subreddit: request.ask.subreddit, rules: request.answer.rules }
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
     const heard = request.answer.posts.filter((post) => !known.has(post.externalId)).map(heardFromReddit)
-    const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard)
-    await keepRulesRead(ctx, account, read)
+    const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy)
+    await keepRulesRead(ctx, account, read, asksBy)
     return result
   },
 })

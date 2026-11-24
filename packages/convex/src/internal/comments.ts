@@ -19,6 +19,7 @@ import { cannotRead, platformReader, type PlatformComment, type PlatformReader }
 import { listens } from '../core/budget'
 import { extensionReader, keepRulesRead } from './listening'
 import { judgeAndStore, type HeardResult } from './replies'
+import { asksDeadline } from '../core/model'
 
 /**
  * The researcher's comment poll (docs/plan.md, slice 6): the comments under
@@ -28,6 +29,7 @@ import { judgeAndStore, type HeardResult } from './replies'
 export const poll = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<CommentsHeard> => {
+    const asksBy = asksDeadline(Date.now())
     const accountId = args.accountId
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
     const reader = platformReader(placeOf(account))
@@ -41,7 +43,7 @@ export const poll = internalAction({
     // A comment is said where the item it answers is, when its reader does not say (a forum's post names no category).
     const whereSaid = new Map(items.map((item) => [item.externalId, item.community]))
     const heard = read.map((comment) => ({ comment, itemCommunity: whereSaid.get(comment.parentId) ?? null }))
-    return storeAndAnswer(ctx, { account, workspace, reader }, heard)
+    return storeAndAnswer(ctx, { account, workspace, reader }, heard, asksBy)
   },
 })
 
@@ -54,6 +56,7 @@ export const poll = internalAction({
 export const hear = internalAction({
   args: { accountId: v.id('accounts'), requestId: v.id('requests') },
   handler: async (ctx, args): Promise<CommentsHeard> => {
+    const asksBy = asksDeadline(Date.now())
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     const { ask, answer } = await ctx.runQuery(internal.internal.comments.answeredRead, { requestId: args.requestId })
     const read = { subreddit: ask.subreddit, rules: answer.rules }
@@ -72,8 +75,8 @@ export const hear = internalAction({
         },
         itemCommunity: null,
       }))
-    const result = await storeAndAnswer(ctx, { account, workspace, reader: extensionReader(account, read) }, heard)
-    await keepRulesRead(ctx, account, read)
+    const result = await storeAndAnswer(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy)
+    await keepRulesRead(ctx, account, read, asksBy)
     return result
   },
 })
@@ -91,7 +94,8 @@ type CommentsHeard = { comments: number; drafting: HeardResult | null }
 async function storeAndAnswer(
   ctx: ActionCtx,
   source: { account: Doc<'accounts'>; workspace: Doc<'workspaces'>; reader: PlatformReader },
-  read: { comment: PlatformComment; itemCommunity: string | null }[]
+  read: { comment: PlatformComment; itemCommunity: string | null }[],
+  asksBy: number
 ): Promise<CommentsHeard> {
   const { account } = source
   const heard = read
@@ -100,7 +104,7 @@ async function storeAndAnswer(
   await ctx.runMutation(internal.internal.comments.store, { accountId: account._id, heard, mock: providersMode() === 'mock' })
   if (!listens(account)) return { comments: heard.length, drafting: null }
   const unanswered: HeardComment[] = await ctx.runQuery(internal.internal.comments.unanswered, { accountId: account._id })
-  const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, source, unanswered)
+  const drafting = unanswered.length === 0 ? null : await judgeAndStore(ctx, source, unanswered, asksBy)
   return { comments: heard.length, drafting }
 }
 

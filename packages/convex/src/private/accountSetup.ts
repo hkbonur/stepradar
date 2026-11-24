@@ -19,6 +19,7 @@ import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { forumValidator, platformValidator } from '../lib/validators'
 import { llmProvider } from '../providers/llm'
+import { asksDeadline } from '../core/model'
 import { forumAt } from '../providers/platforms'
 
 /**
@@ -89,11 +90,12 @@ export const checkForum = action({
 export const propose = action({
   args: identityFields,
   handler: async (ctx, args): Promise<AccountProposal> => {
+    const llm = llmProvider(ctx, asksDeadline(Date.now()))
     const context = await ctx.runQuery(internal.private.accountSetup.proposalContext, {})
     const identity = identityOf(args)
     const problems = namedAccountProblems(identity, context.roster)
     if (problems.length > 0) throw refusal(problems.join(' '))
-    return llmProvider(ctx).proposeAccount({
+    return llm.proposeAccount({
       platform: identity.platform,
       placeName: placeLabel(identity),
       handle: identity.handle,

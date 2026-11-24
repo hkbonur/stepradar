@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { ProvidersMode } from '../lib/env'
 import { refusal } from '../lib/errors'
+import { ACTION_LIMIT_MS } from './jobs'
 
 /**
  * The operator's Claude session as the language model (ADR 0010, decision
@@ -55,26 +56,34 @@ export async function sessionStatus(
   return { listening: seen || working, lastSeenAt: session?.lastSeenAt ?? null, waiting: (await of('queued')).length }
 }
 
-const NO_SESSION = 'No Claude session answered within'
+/** The refusal of an ask no session answered within its action's time (providers/llm/session.ts), with what to do. */
+export const NO_SESSION_REFUSAL = `Claude Code did not answer in time: run ${LISTEN_COMMAND} with Stepradar's plugin installed.`
 
-/** The refusal of an ask no session answered in time (providers/llm/session.ts), with what to do. */
-export function noSessionRefusal(minutes: number): string {
-  return `${NO_SESSION} ${minutes} minutes: run ${LISTEN_COMMAND} in Claude Code with Stepradar's plugin.`
-}
-
-/** Whether a job failed for want of a session (`noSessionRefusal`): the inbox's session blocker says so, not one of the job's own. */
+/** Whether a job failed for want of a session (NO_SESSION_REFUSAL): the inbox's session blocker says so, not one of the job's own. */
 export function failedForNoSession(error: string): boolean {
-  return error.startsWith(NO_SESSION)
+  return error === NO_SESSION_REFUSAL
 }
 
 /** How long an action waits on the session for one ask (providers/llm/session.ts); an ask older than that waits for nobody. */
 export const MODEL_ASK_WAIT_MS = 8 * 60_000
 
 /**
+ * How long an action's asks of the session may take in all, from its start:
+ * a minute short of the action limit, since one reply takes several asks
+ * (classify, write, judge, write again, judge again) and the action must
+ * still fail its job itself rather than be stopped.
+ */
+const ACTION_ASKS_MS = ACTION_LIMIT_MS - 60_000
+
+/** When the asks of an action that starts at `now` must be answered by: every ask it makes waits until then at most. */
+export function asksDeadline(now: number): number {
+  return now + ACTION_ASKS_MS
+}
+
+/**
  * How many replies one writer run drafts: all it was given on the mock, one
- * on the session, since a reply takes up to four asks (a draft, its judge,
- * and once more with the problems named) and an action runs ten minutes at
- * most.
+ * on the session, since a reply takes up to five asks and they all share the
+ * action's time (`asksDeadline`).
  */
 export function repliesPerWrite(mode: ProvidersMode, heard: number): number {
   return mode === 'real' ? Math.min(1, heard) : heard
