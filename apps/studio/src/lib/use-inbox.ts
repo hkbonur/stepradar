@@ -13,8 +13,8 @@ export type InboxItem = Inbox['items'][number]
 /**
  * The inbox (core/inbox.ts) at the studio's clock, a minute at a time. The
  * sidebar, the inbox page and an account's page read it with the same
- * arguments, so they share one subscription and never count differently;
- * the last answer stays while the next minute's loads.
+ * arguments, so they share one subscription and read the same answer; the
+ * last answer stays while the next minute's loads.
  */
 export function useInbox(): Inbox | undefined {
   const now = useNow(INBOX_CLOCK_MS)

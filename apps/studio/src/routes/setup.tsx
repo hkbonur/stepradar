@@ -21,6 +21,7 @@ import {
   currentStep,
   readSkipped,
   stepAfter,
+  stepBefore,
   stepState,
   writeSkipped,
   type SetupFacts,
@@ -92,7 +93,7 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
     const state = stepState(candidate, facts, skipped)
     return { step: candidate, state, reachable: index <= reachUpTo || state !== 'todo' }
   })
-  const previous = steps[at - 1]
+  const previous = stepBefore(steps, step, facts, skipped)
   const onBack = previous === undefined ? undefined : () => setOpened(previous)
   const next = () => setOpened(stepAfter(steps, step, facts, skipped))
   const skip = (what: Skippable) => {

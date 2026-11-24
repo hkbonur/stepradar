@@ -63,17 +63,33 @@ export function currentStep(steps: readonly SetupStep[], facts: SetupFacts, skip
 }
 
 /**
- * The step Continue opens after `step`: the next of `steps`, except that the
- * extension, where it comes after the account (Add account), is for that
- * account's sake only, so it is passed over once it needs nothing: connected
- * already, or the account is on a forum. `facts` already name the account
- * when it was just created.
+ * Whether Continue and Back pass over a step: the extension, where it comes
+ * after the account (Add account), is for that account's sake only, so it is
+ * passed over once it needs nothing: connected already, or the account is on
+ * a forum.
  */
+function passedOver(steps: readonly SetupStep[], candidate: SetupStep, facts: SetupFacts, skipped: readonly Skippable[]): boolean {
+  if (candidate !== 'extension' || steps.indexOf('extension') < steps.indexOf('account')) return false
+  return stepState(candidate, facts, skipped) !== 'todo'
+}
+
+/** The step Continue opens after `step`: the next of `steps` not passed over. `facts` already name an account just created. */
 export function stepAfter(steps: readonly SetupStep[], step: SetupStep, facts: SetupFacts, skipped: readonly Skippable[]): SetupStep {
-  const following = steps.slice(steps.indexOf(step) + 1)
-  const forAccount = (candidate: SetupStep) => candidate === 'extension' && steps.indexOf('account') < steps.indexOf('extension')
-  const next = following.find((candidate) => !forAccount(candidate) || stepState(candidate, facts, skipped) === 'todo')
+  const next = steps.slice(steps.indexOf(step) + 1).find((candidate) => !passedOver(steps, candidate, facts, skipped))
   return next ?? step
+}
+
+/** The step Back opens from `step`: the one before it not passed over; none from the first. */
+export function stepBefore(
+  steps: readonly SetupStep[],
+  step: SetupStep,
+  facts: SetupFacts,
+  skipped: readonly Skippable[]
+): SetupStep | undefined {
+  return steps
+    .slice(0, steps.indexOf(step))
+    .reverse()
+    .find((candidate) => !passedOver(steps, candidate, facts, skipped))
 }
 
 const SKIPPED_KEY = 'setup-skipped'
