@@ -2,6 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
+import { LISTEN_COMMAND } from '@stepradar/shared'
 import { ClaudeCodeCommands } from '@/components/claude-code'
 import { ExtensionCard } from '@/components/extension-card'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
@@ -36,17 +37,23 @@ function SettingsPage() {
 /** The product the accounts promote. */
 function WorkspaceForm() {
   const workspace = useQuery(api.private.workspace.get, {})
+  const session = useInbox()?.status.session
   if (workspace === undefined) return <Skeleton className="h-40" />
   // The root sends a first run to the setup, so this page never shows without a workspace.
   if (workspace === null) return null
-  return <ProductForm saved={productDraft(workspace)} />
+  // A proposal asks the session, which in real mode waits minutes for one that does not listen; the fields stay the operator's.
+  const cannotPropose =
+    session?.needed === true && !session.listening
+      ? `Proposals come from Claude Code: run ${LISTEN_COMMAND} in it, or fill these in yourself.`
+      : undefined
+  return <ProductForm saved={productDraft(workspace)} cannotPropose={cannotPropose} />
 }
 
 /**
  * The product's fields, saved together. "Saved" stays until the next edit;
  * what Stepradar kept (trimmed, the website with its scheme) refills the form.
  */
-function ProductForm(props: { saved: ProductDraft }) {
+function ProductForm(props: { saved: ProductDraft; cannotPropose: string | undefined }) {
   const update = useMutation(api.private.workspace.update)
   const savedKey = Object.values(props.saved).join('\u0000')
   const [draft, setDraft] = React.useState(props.saved)
@@ -78,7 +85,12 @@ function ProductForm(props: { saved: ProductDraft }) {
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
       <ProductFields value={draft} onChange={patch} invalid={problems.map((problem) => problem.field)} />
-      <ProfileFields value={draft} onChange={patch} invalid={problems.map((problem) => problem.field)} />
+      <ProfileFields
+        value={draft}
+        onChange={patch}
+        invalid={problems.map((problem) => problem.field)}
+        cannotPropose={props.cannotPropose}
+      />
       <ul aria-live="polite" className="space-y-1 text-xs text-signal-red-deep">
         {problems.map((problem) => (
           <li key={problem.message}>{problem.message}</li>
