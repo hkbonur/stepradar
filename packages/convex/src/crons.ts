@@ -2,8 +2,9 @@ import { cronJobs } from 'convex/server'
 import { internal } from './_generated/api'
 
 /**
- * The account's clock. Everything here fans out per active account through
- * internal/schedule.ts, so a paused account is skipped at the source.
+ * The account's clock. The agents' work fans out per active account through
+ * internal/schedule.ts, so a paused account is skipped at the source; the
+ * upkeep (internal/upkeep.ts) runs across every account.
  */
 const crons = cronJobs()
 
@@ -16,5 +17,7 @@ crons.interval('read comments', { minutes: 10 }, internal.internal.schedule.poll
 // On Reddit the extension reads them in the operator's Chrome, a page per reply, so every three hours; a comment stays
 // worth answering for two days (shared REPLY_FRESH_MS).
 crons.interval('read comments on Reddit', { hours: 3 }, internal.internal.schedule.redditComments, {})
+// A job whose action Convex stopped at its time limit stays running for good unless something fails it.
+crons.interval('fail jobs stopped at the time limit', { minutes: 15 }, internal.internal.upkeep.failStuckJobs, {})
 
 export default crons

@@ -1,7 +1,8 @@
 import type { JobStatus } from '@stepradar/shared'
 import { z } from 'zod'
 import type { Doc, Id } from '../_generated/dataModel'
-import type { QueryCtx } from '../_generated/server'
+import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { markFailed } from '../jobs/queue'
 
 type Reader = { db: QueryCtx['db'] }
 
@@ -27,6 +28,31 @@ export async function workingAccountIds(ctx: Reader): Promise<Set<Id<'accounts'>
     }
   }
   return ids
+}
+
+/** How long Convex lets one action run: a job still running past it lost its action, which nothing will finish. */
+export const ACTION_LIMIT_MS = 10 * 60_000
+
+/** How long past the action limit a running job is taken as stopped: room for the dispatcher's own writes around the action. */
+const STOPPED_MARGIN_MS = 5 * 60_000
+
+/** Why a job its action outlived failed, as the inbox shows it. */
+const STOPPED_AT_LIMIT = 'It ran longer than the 10 minutes one run may take, so it was stopped: the next run tries again.'
+
+/**
+ * Fails every job still running past the action limit and its margin: its
+ * action was stopped, so nothing else would ever mark it, and the account
+ * would look busy for good. A refusal, so the inbox shows it with Retry.
+ * Returns how many it failed.
+ */
+export async function failStoppedJobs(ctx: MutationCtx, now: number): Promise<number> {
+  const running = await ctx.db
+    .query('jobs')
+    .withIndex('by_status', (q) => q.eq('status', 'running'))
+    .collect()
+  const stopped = running.filter((job) => now - (job.startedAt ?? job.createdAt) > ACTION_LIMIT_MS + STOPPED_MARGIN_MS)
+  for (const job of stopped) await markFailed(ctx, job._id, { error: STOPPED_AT_LIMIT, refused: true })
+  return stopped.length
 }
 
 const heardSchema = z.object({ read: z.number(), kept: z.number(), switchers: z.number().optional() })
