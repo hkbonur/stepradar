@@ -9,7 +9,7 @@ Stepradar finds people who may become customers of the operator's product and dr
 
 ## Read
 
-1. Call `inbox`. The blockers come first: things only the operator can do before Stepradar goes on. Say each one plainly, with its command where it names one.
+1. Call `inbox`. The blockers come first: things only the operator can do before Stepradar goes on. Say each one plainly, with its command where it names one; the rest (a token in Settings, subreddits on an account's page) are done in the studio.
 2. Then what waits, the one going stale soonest first. Each line starts with an id; keep it, since every other tool takes one.
 3. For a reply draft worth a closer look, call `reply` with its id: it returns the thread whole, what the judge found it adds, and the draft.
 4. Summarize for the operator in a few lines: what is worth answering first and why. Do not repeat every line back.
