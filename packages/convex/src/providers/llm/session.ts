@@ -2,7 +2,7 @@ import { fieldsWrong } from '@stepradar/shared'
 import { z } from 'zod'
 import { internal } from '../../_generated/api'
 import type { ActionCtx } from '../../_generated/server'
-import { MODEL_ASK_WAIT_MS } from '../../core/model'
+import { MODEL_ASK_WAIT_MS, noSessionRefusal } from '../../core/model'
 import { refusal } from '../../lib/errors'
 import type { Model } from './model'
 
@@ -37,9 +37,7 @@ export function sessionModel(ctx: ModelCtx, timing = TIMING): Model {
         return parsed.data
       }
       await ctx.runMutation(internal.internal.model.giveUp, { id, error: 'nobody answered in time' })
-      throw refusal(
-        `No Claude session answered within ${Math.round(timing.waitMs / 60_000)} minutes: run /stepradar:listen in Claude Code with Stepradar's plugin.`
-      )
+      throw refusal(noSessionRefusal(Math.round(timing.waitMs / 60_000)))
     },
   }
 }

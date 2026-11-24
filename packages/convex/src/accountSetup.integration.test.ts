@@ -183,13 +183,12 @@ describe('account setup', () => {
       account: await ctx.db.get(accountId),
       replies: (await ctx.db.query('replies').collect()).filter((row) => row.accountId === accountId).length,
       memories: (await ctx.db.query('memories').collect()).filter((row) => row.accountId === accountId).length,
-      checklist: (await ctx.db.query('checklistItems').collect()).filter((row) => row.accountId === accountId).length,
       jobs: (await ctx.db.query('jobs').collect()).filter((row) => row.accountId === accountId).length,
       dropped: (await ctx.db.query('droppedThreads').collect()).filter((row) => row.accountId === accountId).length,
       requests: (await ctx.db.query('requests').collect()).filter((row) => row.accountId === accountId).length,
       other: await ctx.db.get(other._id),
     }))
-    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, checklist: 0, jobs: 0, dropped: 0, requests: 0 })
+    expect(left).toMatchObject({ account: null, replies: 0, memories: 0, jobs: 0, dropped: 0, requests: 0 })
     expect(left.other).not.toBeNull()
     await expect(t.mutation(api.private.accounts.remove, { accountId })).rejects.toThrow('This account is already deleted.')
   })
@@ -262,15 +261,6 @@ describe('account setup', () => {
     await expect(t.mutation(api.private.accounts.update, { accountId, ...settings, repliesPerDay: 21 })).rejects.toThrow(
       'Replies per day is 0 to 20.'
     )
-  })
-
-  it('opens no checklist item for a new account', async () => {
-    const t = await withProduct()
-    await proposeAndCreate(t, NORA)
-    const openItems = async () => (await t.query(api.private.checklist.list, {})).filter((item) => item.status === 'open')
-    expect(await openItems()).toEqual([])
-    await t.finishAllScheduledFunctions(() => {})
-    expect(await openItems()).toEqual([])
   })
 
   it('refuses an account without a niche or a tone', async () => {

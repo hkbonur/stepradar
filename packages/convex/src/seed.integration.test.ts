@@ -8,18 +8,21 @@ afterEach(() => {
 })
 
 describe('the demo seed', () => {
-  it('fills Today with drafts, a comment with its answer and a switcher, writes the thread it heard, and resets to nothing', async () => {
+  it('fills the inbox with drafts, a comment with its answer and a switcher, writes the thread it heard, and resets to nothing', async () => {
     const t = setup()
     await t.mutation(internal.internal.seed.run, {})
     // Run again on a seeded backend: the demo is there already, so nothing is added.
     await t.mutation(internal.internal.seed.run, {})
     await t.finishAllScheduledFunctions(() => {})
-    const today = await t.query(api.private.today.view, { now: Date.now() })
-    expect(today.comments.total).toBe(1)
-    expect(today.comments.shown[0]?.answer.kind).toBe('draft')
-    expect(today.switchers.total).toBe(1)
-    // Ada's four drafts, and the thread Max heard, which the writer drafted on first run.
-    expect(today.drafts.total).toBe(5)
+    const inbox = await t.query(api.private.inbox.view, { now: Date.now() })
+    const of = (kind: string) => inbox.items.filter((item) => item.kind === kind)
+    expect(of('comment').map((item) => item.kind === 'comment' && item.answer)).toEqual(['draft'])
+    expect(of('switcher')).toHaveLength(1)
+    // Ada's four drafts, and the thread Max heard, which the writer drafted on first run; the comment's answer shows with it.
+    expect(of('reply')).toHaveLength(5)
+    // The demo runs in mock mode, where nothing waits on a session or the extension.
+    expect(inbox.blockers).toEqual([])
+    expect(inbox.count).toBe(inbox.items.length)
     const ada = await seededAda(t)
     expect((await t.query(api.private.memory.list, { accountId: ada._id }))?.map((entry) => entry.kind).sort()).toEqual([
       'fact',

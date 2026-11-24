@@ -7,7 +7,6 @@ import { replySummary } from '../core/replies'
 import { assertAffiliation, deleteAccountPage } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { waitingCount, waitingOn } from '../core/waiting'
 import { capabilitiesOf, platformReader } from '../providers/platforms'
 import { communitiesOf, sameCommunity } from '../core/communities'
 import { LISTENS_IN_MAX, placeOf, subredditName } from '@stepradar/shared'
@@ -26,21 +25,8 @@ export const list = query({
   handler: async (ctx) => {
     const accounts = await ctx.db.query('accounts').collect()
     const working = await workingAccountIds(ctx)
-    const out = []
-    for (const account of accounts) {
-      const waiting = await waitingOn(ctx, account)
-      out.push({
-        ...account,
-        working: working.has(account._id),
-        counts: {
-          replyDrafts: waiting.replyDrafts,
-          checklist: waiting.checklist.length,
-          // The sidebar's mark (core `waitingCount`).
-          waitingTotal: waitingCount(waiting),
-        },
-      })
-    }
-    return out.sort((a, b) => a.createdAt - b.createdAt)
+    // What waits on each is the inbox's to count (core/inbox.ts), so the sidebar and the inbox never disagree.
+    return accounts.map((account) => ({ ...account, working: working.has(account._id) })).sort((a, b) => a.createdAt - b.createdAt)
   },
 })
 
@@ -59,8 +45,6 @@ export const get = query({
     const communities = await communitiesOf(ctx, account._id)
     return {
       account,
-      // What waits on the operator (core `waitingOn`), as the side column's Waits on you lists it.
-      waiting: await waitingOn(ctx, account),
       jobs: jobs.map(jobRowOf),
       // The last sweep, what it did, and how many threads the classifier dropped this week (core/dropped.ts).
       listening: await listeningOf(ctx, account._id, Date.now()),

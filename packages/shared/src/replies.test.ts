@@ -191,7 +191,7 @@ describe('a draft that waits', () => {
   })
 })
 
-describe('Today', () => {
+describe('draftRank', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
 
   it('ranks a draft by its fit, weighed by the freshness left in its thread, and one with no posting time by its fit alone', () => {

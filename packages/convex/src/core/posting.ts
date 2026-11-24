@@ -63,6 +63,20 @@ async function postedToday(ctx: Reader, accountId: Id<'accounts'>, community: st
   )
 }
 
+/**
+ * Why Submit cannot post a reply, or null when it can: only on Reddit,
+ * through the extension, and only a reply to a thread in a subreddit. The
+ * studio offers Post to Reddit where this is null, and Submit refuses with
+ * these words where it is not.
+ */
+export function whyNoSubmit(account: Doc<'accounts'>, reply: Pick<Doc<'replies'>, 'inReplyTo' | 'thread'>): string | null {
+  if (!readsThroughExtension(account)) return 'Stepradar posts only on Reddit, through its extension: post this one yourself.'
+  // The extension posts in the thread's own box; an answer to a comment belongs under it, which only the operator places.
+  if (!reply.inReplyTo.startsWith('t3_')) return 'Stepradar posts only a reply to a thread: answer a comment yourself.'
+  if (reply.thread.community === null) return 'This thread is in no subreddit, so the extension cannot post to it.'
+  return null
+}
+
 /** The operator approves a draft, as they edited it: the extension posts it as a comment on its thread. */
 export async function submitReply(
   ctx: MutationCtx,
@@ -75,11 +89,10 @@ export async function submitReply(
   if (reply.status !== 'draft') throw refusal('Only a draft waiting for you can be posted.')
   const account = await ctx.db.get(reply.accountId)
   if (!account) throw new Error(`account ${reply.accountId} not found`)
-  if (!readsThroughExtension(account)) throw refusal('Stepradar posts only on Reddit, through its extension: post this one yourself.')
-  // The extension posts in the thread's own box; an answer to a comment belongs under it, which only the operator places.
-  if (!reply.inReplyTo.startsWith('t3_')) throw refusal('Stepradar posts only a reply to a thread: answer a comment yourself.')
+  const cannot = whyNoSubmit(account, reply)
+  if (cannot !== null) throw refusal(cannot)
   const community = reply.thread.community
-  if (community === null) throw refusal('This thread is in no subreddit, so the extension cannot post to it.')
+  if (community === null) throw new Error(`reply ${reply._id} has no subreddit past whyNoSubmit`)
   const latest = (await postRequestsOf(ctx, account._id)).find((request) => request.ask.replyId === reply._id)
   if (latest?.status.kind === 'queued' || latest?.status.kind === 'claimed') throw refusal('Stepradar is posting it already.')
   const text = args.text.trim()
@@ -119,14 +132,21 @@ export async function postingStates(
   ctx: Reader,
   account: Doc<'accounts'>
 ): Promise<{ submits: boolean; posting: Record<string, PostingState> }> {
+  return { submits: readsThroughExtension(account), posting: await postingByReply(ctx, account._id) }
+}
+
+/** Where each reply the account submitted stands, by the reply's id, from its latest request to post. */
+export async function postingByReply(ctx: Reader, accountId: Id<'accounts'>): Promise<Record<string, PostingState>> {
   const posting: Record<string, PostingState> = {}
-  for (const request of await postRequestsOf(ctx, account._id)) {
+  const seen = new Set<string>()
+  for (const request of await postRequestsOf(ctx, accountId)) {
     const replyId = request.ask.replyId
-    if (replyId in posting) continue
+    if (seen.has(replyId)) continue
+    seen.add(replyId)
     const state = stateOf(request)
     if (state !== null) posting[replyId] = state
   }
-  return { submits: readsThroughExtension(account), posting }
+  return posting
 }
 
 /** What the studio says of the latest request to post a reply; nothing once it went out as approved. */

@@ -125,7 +125,7 @@ describe('the comments under the operator’s Reddit replies', () => {
     expect(jobs.find((job) => job.kind === 'poll_comments')).toMatchObject({ status: 'done' })
     // The subreddit's rules came with the answer, so the next ask does not ask for them.
     expect(await t.run((ctx) => ctx.db.query('communities').first())).toMatchObject({ name: 'n8n', rulesText: '1. Be kind.' })
-    expect((await t.query(api.private.today.view, { now: Date.now() })).comments.total).toBe(1)
+    expect((await t.query(api.private.inbox.view, { now: Date.now() })).items.filter((item) => item.kind === 'comment')).toHaveLength(1)
 
     await answerRead()
     expect(await t.run((ctx) => ctx.db.query('comments').collect())).toHaveLength(1)

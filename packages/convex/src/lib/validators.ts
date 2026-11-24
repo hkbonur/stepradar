@@ -1,7 +1,6 @@
 import { v, type Validator } from 'convex/values'
 import {
   AGENT_ROLES,
-  CHECKLIST_STATUSES,
   JOB_KIND_LIST,
   JOB_STATUSES,
   MEMORY_KINDS,
@@ -39,7 +38,6 @@ export const forumValidator = v.object({ origin: v.string(), name: v.string(), s
 export const agentRoleValidator = literals(AGENT_ROLES)
 export const jobStatusValidator = literals(JOB_STATUSES)
 export const jobKindValidator = literals(JOB_KIND_LIST)
-export const checklistStatusValidator = literals(CHECKLIST_STATUSES)
 export const memoryKindValidator = literals(MEMORY_KINDS)
 export const replyOriginValidator = literals(REPLY_ORIGINS)
 /** Where a found thread came from (shared `FoundOrigin`). */
@@ -130,9 +128,6 @@ export const accountItemValidator = v.object({
   url: v.union(v.string(), v.null()),
   community: v.union(v.string(), v.null()),
 })
-
-/** What a checklist item's button does: link a page the operator reads and acts on by hand (the studio opens it in a new tab). */
-export const checklistActionValidator = v.object({ kind: v.literal('visit'), url: v.string() })
 
 /** What the extension is asked to do (shared `RequestAsk`), by kind. */
 export const requestAskValidator = v.union(

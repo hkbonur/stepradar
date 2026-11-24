@@ -47,9 +47,9 @@ export function jobOutcome(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>)
   const skipped = skippedSchema.safeParse(job.result)
   if (skipped.success) return { kind: 'skipped', why: skipped.data.skipped }
   if (job.kind === 'listen') {
-    const heard = heardSchema.safeParse(job.result)
-    if (!heard.success) return { kind: 'none' }
-    const { read, kept, switchers = 0 } = heard.data
+    const heard = sweepOf(job)
+    if (heard === null) return { kind: 'none' }
+    const { read, kept, switchers } = heard
     const stuck = switchers > 0 ? `, ${switchers} stuck with a competitor` : ''
     return { kind: 'did', line: `read ${read} new ${plural(read, 'thread', 'threads')}, kept ${kept}${stuck}` }
   }
@@ -59,6 +59,14 @@ export function jobOutcome(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>)
     return { kind: 'did', line: `${written.data.drafts} drafted, ${written.data.skipped} passed on` }
   }
   return { kind: 'none' }
+}
+
+/** What a finished sweep read and kept; null for any other job, and for a sweep that read nothing itself (it asked the extension). */
+export function sweepOf(job: Pick<Doc<'jobs'>, 'kind' | 'status' | 'result'>): { read: number; kept: number; switchers: number } | null {
+  if (job.kind !== 'listen' || job.status !== 'done') return null
+  const heard = heardSchema.safeParse(job.result)
+  if (!heard.success) return null
+  return { read: heard.data.read, kept: heard.data.kept, switchers: heard.data.switchers ?? 0 }
 }
 
 /** A job as the job lists show it: the row and what it did (`jobOutcome`). */

@@ -38,10 +38,8 @@ export type AccountRef = ReturnType<typeof accountRefOf>
 export type AccountFields = Omit<Doc<'accounts'>, '_id' | '_creationTime' | 'workspaceId' | 'paused' | 'createdAt'>
 
 /**
- * A new account in the workspace, its first checklist items
- * (core/checklist.ts), and on a platform that reads it only once the
- * operator lets it, the item that asks. A handle taken on its platform, or
- * on its forum, is refused: the handle and the place name the account.
+ * A new account in the workspace. A handle taken on its platform, or on its
+ * forum, is refused: the handle and the place name the account.
  */
 export async function createAccount(ctx: MutationCtx, workspace: Doc<'workspaces'>, fields: AccountFields): Promise<Doc<'accounts'>> {
   assertRepliesPerDay(fields.repliesPerDay)
@@ -76,7 +74,6 @@ const ACCOUNT_ROWS = [
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('accountItems').withIndex('by_account_posted', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('memories').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('communities').withIndex('by_account_name', (q) => q.eq('accountId', id)),
-  (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('checklistItems').withIndex('by_account_status', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('jobs').withIndex('by_account', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('droppedThreads').withIndex('by_account_dropped', (q) => q.eq('accountId', id)),
   (ctx: MutationCtx, id: Id<'accounts'>) => ctx.db.query('requests').withIndex('by_account_status', (q) => q.eq('accountId', id)),

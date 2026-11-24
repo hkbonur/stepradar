@@ -171,8 +171,8 @@ describe('the comment poll', () => {
     await poll(t, account)
     expect((await t.run((ctx) => ctx.db.query('comments').collect())).map((row) => row.status)).toContain('new')
     expect((await t.run((ctx) => ctx.db.query('replies').collect())).filter((reply) => reply.origin !== 'search')).toEqual([])
-    // No answer is coming, so the comment waits on the operator, and the sidebar counts it.
-    const [row] = await t.query(api.private.accounts.list, {})
-    expect(row?.counts.waitingTotal).toBe(1)
+    // No answer is coming, so the comment waits in the inbox for the operator's own words.
+    const inbox = await t.query(api.private.inbox.view, { now: Date.now() })
+    expect(inbox.items.map((item) => (item.kind === 'comment' ? item.answer : item.kind))).toEqual(['replies_off'])
   })
 })

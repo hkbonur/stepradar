@@ -1,0 +1,356 @@
+import { JOB_KIND_LABELS, JOB_KIND_LIST, REPLY_FRESH_MS, accountInWords, handleOf, placeOf, profileLink, staleAt } from '@stepradar/shared'
+import type { Doc, Id } from '../_generated/dataModel'
+import type { QueryCtx } from '../_generated/server'
+import { accountRefOf, type AccountRef } from './accounts'
+import { listens } from './budget'
+import { extensionStatus } from './extension'
+import { sweepOf } from './jobs'
+import { LISTEN_COMMAND, failedForNoSession, sessionStatus } from './model'
+import { postingByReply, whyNoSubmit, type PostingState } from './posting'
+import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
+import { readsThroughExtension } from './requests'
+import { providersMode } from '../lib/env'
+
+/**
+ * The inbox (CONTEXT.md, "Inbox"), the operator's first page: what only they
+ * can do before Stepradar goes on (the blockers, each closing by itself once
+ * Stepradar sees the step taken), then one list across accounts of the reply
+ * drafts, the comments with their drafted answers and the switchers, the one
+ * going stale soonest first; and the status of what Stepradar works with.
+ * The list carries what a row shows; the open item reads the rest by its id
+ * (`inboxItem`).
+ */
+
+type Reader = { db: QueryCtx['db'] }
+
+/** How long the extension may go without asking for work before the inbox says so: it asks every minute while Chrome runs. */
+export const EXTENSION_SEEN_MS = 15 * 60_000
+
+/** How many of an account's newest jobs of one kind are read for the last one that finished. */
+const JOBS_READ = 10
+
+/** Something only the operator can do before Stepradar can go on (CONTEXT.md, "Blocker"), in words, with what to do. */
+export type Blocker =
+  | { kind: 'session'; title: string; text: string; command: string }
+  | { kind: 'extension'; title: string; text: string }
+  | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
+
+/** Where a waiting comment's answer stands: drafted, being drafted, or not coming, since the account's replies are off or it is paused. */
+export type CommentAnswerKind = 'draft' | 'drafting' | 'replies_off' | 'paused'
+
+/** What every row of the list shows: whose, where, what, and when it was found and goes stale (null where nothing goes stale). */
+interface Row {
+  account: AccountRef
+  community: string | null
+  title: string
+  summary: string | null
+  createdAt: number
+  staleAt: number | null
+}
+
+export type InboxItem =
+  | (Row & { kind: 'reply'; id: Id<'replies'>; posting: PostingState['kind'] | null })
+  | (Row & { kind: 'comment'; id: Id<'comments'>; answer: CommentAnswerKind })
+  | (Row & { kind: 'switcher'; id: Id<'switchers'> })
+
+export async function inboxView(ctx: Reader, now: number) {
+  const accounts = await ctx.db.query('accounts').collect()
+  const items: InboxItem[] = []
+  for (const account of accounts) items.push(...(await accountItems(ctx, account)))
+  items.push(...(await switcherItems(ctx, accounts)))
+  // Soonest stale first, then the oldest; what never goes stale after everything that does.
+  items.sort((a, b) => (a.staleAt ?? Infinity) - (b.staleAt ?? Infinity) || a.createdAt - b.createdAt)
+  const session = await sessionStatus(ctx, now)
+  const extension = await extensionStatus(ctx)
+  // The accounts whose Reddit reads wait on the extension: the ones it reads for and that are not paused.
+  const onExtension = accounts.filter((account) => !account.paused && readsThroughExtension(account))
+  const blockers = [
+    ...sessionBlocker(session, await failedJobs(ctx, accounts)),
+    ...extensionBlocker(extension.lastClaimAt, extension.tokenMadeAt, onExtension, now),
+    ...(await jobBlockers(ctx, accounts)),
+  ]
+  return {
+    blockers,
+    items,
+    status: {
+      extension: { needed: onExtension.length > 0, paired: extension.tokenMadeAt !== null, lastSeenAt: extension.lastClaimAt },
+      // Only real mode asks the session anything; the tests and the demo seed run on the mock.
+      session: { needed: providersMode() === 'real', listening: session.listening, lastSeenAt: session.lastSeenAt },
+      lastSweep: await lastSweep(ctx, accounts),
+    },
+    count: blockers.length + items.length,
+  }
+}
+
+/** The account's reply drafts and waiting comments as rows; a comment's drafted answer shows with its comment, not on its own. */
+async function accountItems(ctx: Reader, account: Doc<'accounts'>): Promise<InboxItem[]> {
+  const ref = accountRefOf(account)
+  const drafts = await repliesWithStatus(ctx, account._id, 'draft')
+  const posting = await postingByReply(ctx, account._id)
+  const comments = await ctx.db
+    .query('comments')
+    .withIndex('by_account_status', (q) => q.eq('accountId', account._id).eq('status', 'new'))
+    .collect()
+  const rows: InboxItem[] = []
+  const answers = new Set<Id<'replies'>>()
+  for (const comment of comments) {
+    const answer = await answerOf(ctx, account, comment)
+    if (answer !== null) answers.add(answer._id)
+    rows.push({
+      kind: 'comment',
+      id: comment._id,
+      account: ref,
+      community: comment.community ?? null,
+      title: comment.text,
+      summary: null,
+      answer: commentAnswerKind(account, answer),
+      createdAt: comment.postedAt,
+      // A drafted answer goes stale as any draft does; without one, the comment is let go once it is too old to answer.
+      staleAt: answer?.status === 'draft' ? staleAt(answer, account.platform) : comment.postedAt + REPLY_FRESH_MS.comment,
+    })
+  }
+  for (const reply of drafts) {
+    if (answers.has(reply._id)) continue
+    rows.push({
+      kind: 'reply',
+      id: reply._id,
+      account: ref,
+      community: reply.thread.community,
+      title: reply.thread.title ?? reply.thread.text,
+      summary: reply.judgeNote ?? null,
+      posting: posting[reply._id]?.kind ?? null,
+      createdAt: reply.writtenAt ?? reply.heardAt,
+      staleAt: staleAt(reply, account.platform),
+    })
+  }
+  return rows
+}
+
+/** The reply answering a comment, if one was heard for it. */
+function answerOf(ctx: Reader, account: Doc<'accounts'>, comment: Doc<'comments'>): Promise<Doc<'replies'> | null> {
+  return ctx.db
+    .query('replies')
+    .withIndex('by_account_target', (q) => q.eq('accountId', account._id).eq('inReplyTo', comment.externalId))
+    .first()
+}
+
+function commentAnswerKind(account: Doc<'accounts'>, answer: Doc<'replies'> | null): CommentAnswerKind {
+  if (answer?.status === 'draft') return 'draft'
+  if (answer !== null) return 'drafting'
+  if (account.paused) return 'paused'
+  if (!listens(account)) return 'replies_off'
+  return 'drafting'
+}
+
+/** The people stuck with a competitor who wait for the operator; nothing makes one stale. */
+async function switcherItems(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<InboxItem[]> {
+  const byId = new Map(accounts.map((account) => [account._id, account]))
+  const waiting = await ctx.db
+    .query('switchers')
+    .withIndex('by_status', (q) => q.eq('status', 'new'))
+    .collect()
+  return waiting.map((switcher) => {
+    const account = byId.get(switcher.accountId)
+    if (account === undefined) throw new Error(`switcher ${switcher._id} has no account`)
+    return {
+      kind: 'switcher',
+      id: switcher._id,
+      account: accountRefOf(account),
+      community: switcher.community,
+      title: `${handleOf({ platform: account.platform, handle: switcher.author.handle })} is stuck with ${switcher.stuckWith.competitor}`,
+      summary: switcher.stuckWith.problem,
+      createdAt: switcher.foundAt,
+      staleAt: null,
+    }
+  })
+}
+
+/**
+ * The latest finished job of each kind for each account that is not paused,
+ * when it failed: a failure later work of its kind did not replace. A paused
+ * account runs nothing, so its failure would never close.
+ */
+async function failedJobs(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<{ job: Doc<'jobs'>; account: Doc<'accounts'> }[]> {
+  const failed = []
+  for (const account of accounts) {
+    if (account.paused) continue
+    for (const kind of JOB_KIND_LIST) {
+      const jobs = await ctx.db
+        .query('jobs')
+        .withIndex('by_account_kind', (q) => q.eq('accountId', account._id).eq('kind', kind))
+        .order('desc')
+        .take(JOBS_READ)
+      const latest = jobs.find((job) => job.status === 'done' || job.status === 'failed')
+      if (latest?.status === 'failed') failed.push({ job: latest, account })
+    }
+  }
+  return failed
+}
+
+/**
+ * No session listens while the agents need one: asks wait for it, or a job
+ * failed since nobody answered in time. Closes once a session listens.
+ */
+function sessionBlocker(
+  session: { listening: boolean; lastSeenAt: number | null; waiting: number },
+  failed: { job: Doc<'jobs'> }[]
+): Blocker[] {
+  if (session.listening) return []
+  // Only what failed since a session was last seen: one seen after it closed this.
+  const gaveUp = failed.filter(
+    ({ job }) => failedForNoSession(job.error ?? '') && (job.finishedAt ?? job.createdAt) > (session.lastSeenAt ?? 0)
+  ).length
+  if (session.waiting === 0 && gaveUp === 0) return []
+  const what =
+    session.waiting > 0
+      ? `${session.waiting} ${session.waiting === 1 ? 'ask of the agents waits' : 'asks of the agents wait'} to be answered`
+      : 'the last work waited for an answer and stopped'
+  return [
+    {
+      kind: 'session',
+      title: 'Claude Code is not listening',
+      text: `No Claude session answers for Stepradar, so ${what}. Run this in Claude Code:`,
+      command: LISTEN_COMMAND,
+    },
+  ]
+}
+
+/**
+ * The extension is needed and not there: never paired, or silent past
+ * EXTENSION_SEEN_MS. Closes once it asks for work again.
+ */
+function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null, onExtension: Doc<'accounts'>[], now: number): Blocker[] {
+  const [first] = onExtension
+  if (first === undefined) return []
+  const handles = onExtension.map((account) => handleOf(account))
+  const who = handles.length === 1 ? handles.join('') : `${handles.slice(0, -1).join(', ')} and ${handles.at(-1)}`
+  if (tokenMadeAt === null || lastClaimAt === null) {
+    return [
+      {
+        kind: 'extension',
+        title: 'The Chrome extension is not connected',
+        text: `${who} ${onExtension.length === 1 ? 'reads' : 'read'} Reddit through it, so nothing is read there yet. Make its token in Settings and paste it into the extension.`,
+      },
+    ]
+  }
+  if (now - lastClaimAt <= EXTENSION_SEEN_MS) return []
+  return [
+    {
+      kind: 'extension',
+      title: 'The Chrome extension has gone quiet',
+      text: `It has not asked for work in over ${EXTENSION_SEEN_MS / 60_000} minutes, so Reddit sweeps wait. Open Chrome, signed in to Reddit as ${handleOf(first)}.`,
+    },
+  ]
+}
+
+/** A job that failed with a refusal, whose words say what to do; a failure for want of a session is the session's blocker. */
+async function jobBlockers(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<Blocker[]> {
+  return (await failedJobs(ctx, accounts))
+    .filter(({ job }) => job.refused === true && !failedForNoSession(job.error ?? ''))
+    .map(({ job, account }) => ({
+      kind: 'job',
+      title: `${JOB_KIND_LABELS[job.kind]} failed for ${accountInWords(account)}`,
+      text: job.error ?? 'It failed without saying why.',
+      jobId: job._id,
+      accountId: account._id,
+    }))
+}
+
+/** The newest sweep across the accounts that read something, with what it read and kept; null before the first. */
+async function lastSweep(ctx: Reader, accounts: Doc<'accounts'>[]) {
+  let newest: { at: number; account: AccountRef; read: number; kept: number } | null = null
+  for (const account of accounts) {
+    const jobs = await ctx.db
+      .query('jobs')
+      .withIndex('by_account_kind', (q) => q.eq('accountId', account._id).eq('kind', 'listen'))
+      .order('desc')
+      .take(JOBS_READ)
+    for (const job of jobs) {
+      const sweep = sweepOf(job)
+      if (sweep === null) continue
+      const at = job.finishedAt ?? job.createdAt
+      if (newest === null || at > newest.at) newest = { at, account: accountRefOf(account), read: sweep.read, kept: sweep.kept }
+      break
+    }
+  }
+  return newest
+}
+
+/** How the operator posts a draft: Post to Reddit, with where its last Submit stands, or by hand and say so. */
+export type PostWay = { kind: 'submit'; state: PostingState | null } | { kind: 'by_hand' }
+
+/** A draft as the open item shows it: the row, and how it goes out. */
+async function draftOf(ctx: Reader, account: Doc<'accounts'>, reply: Doc<'replies'>, now: number) {
+  const [row] = replyRowsOf([reply], now)
+  if (row === undefined) throw new Error(`reply ${reply._id} has no row`)
+  const post: PostWay =
+    whyNoSubmit(account, reply) === null
+      ? { kind: 'submit', state: (await postingByReply(ctx, account._id))[reply._id] ?? null }
+      : { kind: 'by_hand' }
+  return { reply: row, post }
+}
+
+/** A comment's answer as the open item shows it: the draft and how it goes out, or why none waits. */
+export type CommentAnswer =
+  | { kind: 'draft'; reply: ReplyRow; post: PostWay }
+  | { kind: 'drafting' }
+  | { kind: 'replies_off' }
+  | { kind: 'paused' }
+
+async function commentAnswerOf(ctx: Reader, account: Doc<'accounts'>, answer: Doc<'replies'> | null, now: number): Promise<CommentAnswer> {
+  const kind = commentAnswerKind(account, answer)
+  if (kind !== 'draft') return { kind }
+  if (answer === null) throw new Error('a drafted answer with no reply')
+  return { kind, ...(await draftOf(ctx, account, answer, now)) }
+}
+
+/** Which item the open pane reads (`inboxItem`). */
+export type ItemRef =
+  | { kind: 'reply'; id: Id<'replies'> }
+  | { kind: 'comment'; id: Id<'comments'> }
+  | { kind: 'switcher'; id: Id<'switchers'> }
+
+/**
+ * One item of the list, whole, for the open pane: a draft with its thread
+ * and how it goes out; a comment with its answer; a switcher with their post
+ * and where to write to them. Null once it no longer waits.
+ */
+export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
+  switch (ref.kind) {
+    case 'reply': {
+      const reply = await ctx.db.get(ref.id)
+      if (reply === null || reply.status !== 'draft') return null
+      const account = await accountOf(ctx, reply.accountId)
+      return { kind: 'reply' as const, account: accountRefOf(account), ...(await draftOf(ctx, account, reply, now)) }
+    }
+    case 'comment': {
+      const comment = await ctx.db.get(ref.id)
+      if (comment === null || comment.status !== 'new') return null
+      const account = await accountOf(ctx, comment.accountId)
+      return {
+        kind: 'comment' as const,
+        account: accountRefOf(account),
+        comment,
+        answer: await commentAnswerOf(ctx, account, await answerOf(ctx, account, comment), now),
+      }
+    }
+    case 'switcher': {
+      const switcher = await ctx.db.get(ref.id)
+      if (switcher === null || switcher.status !== 'new') return null
+      const account = await accountOf(ctx, switcher.accountId)
+      return {
+        kind: 'switcher' as const,
+        account: accountRefOf(account),
+        switcher,
+        who: handleOf({ platform: account.platform, handle: switcher.author.handle }),
+        profileUrl: profileLink(placeOf(account), switcher.author.handle),
+      }
+    }
+  }
+}
+
+async function accountOf(ctx: Reader, accountId: Id<'accounts'>): Promise<Doc<'accounts'>> {
+  const account = await ctx.db.get(accountId)
+  if (account === null) throw new Error(`account ${accountId} not found`)
+  return account
+}

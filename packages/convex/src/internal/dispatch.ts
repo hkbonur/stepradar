@@ -38,19 +38,20 @@ export const runJob = internalAction({
       const result = await run(ctx, job)
       await ctx.runMutation(internal.internal.dispatch.setDone, { jobId: args.jobId, result })
     } catch (error) {
-      await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, error: failureOf(error) })
+      await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, ...failureOf(error) })
     }
   },
 })
 
 /**
  * What a failed job says: a refusal's own words (lib/errors.ts), which an
- * action called from here wraps in "Uncaught ConvexError" and its stack; any
- * other error's message as it is, since that is a bug the operator reads raw.
+ * action called from here wraps in "Uncaught ConvexError" and its stack, and
+ * that it is one, so the inbox shows it as a blocker; any other error's
+ * message as it is, since that is a bug the operator reads raw.
  */
-function failureOf(error: unknown): string {
-  if (error instanceof ConvexError && typeof error.data === 'string') return error.data
-  return error instanceof Error ? error.message : String(error)
+function failureOf(error: unknown): { error: string; refused: boolean } {
+  if (error instanceof ConvexError && typeof error.data === 'string') return { error: error.data, refused: true }
+  return { error: error instanceof Error ? error.message : String(error), refused: false }
 }
 
 export const getJob = internalQuery({
@@ -69,8 +70,8 @@ export const setDone = internalMutation({
 })
 
 export const setFailed = internalMutation({
-  args: { jobId: v.id('jobs'), error: v.string() },
-  handler: async (ctx, args) => markFailed(ctx, args.jobId, args.error),
+  args: { jobId: v.id('jobs'), error: v.string(), refused: v.boolean() },
+  handler: async (ctx, args) => markFailed(ctx, args.jobId, { error: args.error, refused: args.refused }),
 })
 
 /** Retry a failed job: a fresh row of the same kind for the same account, so the audit trail keeps the failure. */

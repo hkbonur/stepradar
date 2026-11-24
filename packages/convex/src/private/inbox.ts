@@ -1,0 +1,28 @@
+import { v } from 'convex/values'
+import { query } from '../_generated/server'
+import { inboxItem, inboxView } from '../core/inbox'
+
+/**
+ * The inbox (core/inbox.ts), at the studio's clock: the studio reads it
+ * again every minute, so a blocker that waits on time (a session or the
+ * extension gone quiet) opens and closes, and the drafts' freshness keeps
+ * up, where the backend's own clock would only be read again when a row
+ * changes.
+ */
+export const view = query({
+  args: { now: v.number() },
+  handler: async (ctx, args) => inboxView(ctx, args.now),
+})
+
+/** One item of the inbox, whole, for the open pane; null once it no longer waits. */
+export const item = query({
+  args: {
+    item: v.union(
+      v.object({ kind: v.literal('reply'), id: v.id('replies') }),
+      v.object({ kind: v.literal('comment'), id: v.id('comments') }),
+      v.object({ kind: v.literal('switcher'), id: v.id('switchers') })
+    ),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => inboxItem(ctx, args.item, args.now),
+})

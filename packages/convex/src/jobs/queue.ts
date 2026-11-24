@@ -28,9 +28,9 @@ export async function markRunning(ctx: MutationCtx, jobId: Id<'jobs'>): Promise<
 }
 
 export async function markDone(ctx: MutationCtx, jobId: Id<'jobs'>, result: unknown): Promise<void> {
-  await ctx.db.patch(jobId, { status: 'done', result, finishedAt: Date.now(), error: undefined })
+  await ctx.db.patch(jobId, { status: 'done', result, finishedAt: Date.now(), error: undefined, refused: undefined })
 }
 
-export async function markFailed(ctx: MutationCtx, jobId: Id<'jobs'>, error: string): Promise<void> {
-  await ctx.db.patch(jobId, { status: 'failed', error, finishedAt: Date.now() })
+export async function markFailed(ctx: MutationCtx, jobId: Id<'jobs'>, failure: { error: string; refused: boolean }): Promise<void> {
+  await ctx.db.patch(jobId, { status: 'failed', ...failure, finishedAt: Date.now() })
 }

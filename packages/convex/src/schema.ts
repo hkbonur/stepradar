@@ -3,12 +3,10 @@ import { v } from 'convex/values'
 import {
   postedValidator,
   agentRoleValidator,
-  checklistActionValidator,
   heardFitValidator,
   stuckWithValidator,
   switcherStatusValidator,
   selfPromotionValidator,
-  checklistStatusValidator,
   commentStatusValidator,
   jobKindValidator,
   jobStatusValidator,
@@ -228,18 +226,6 @@ export default defineSchema({
     rulesReadAt: v.number(),
   }).index('by_account_name', ['accountId', 'name']),
 
-  checklistItems: defineTable({
-    accountId: v.id('accounts'),
-    title: v.string(),
-    why: v.string(),
-    status: checklistStatusValidator,
-    action: v.optional(checklistActionValidator),
-    createdAt: v.number(),
-    doneAt: v.optional(v.number()),
-  })
-    .index('by_status', ['status'])
-    .index('by_account_status', ['accountId', 'status']),
-
   jobs: defineTable({
     kind: jobKindValidator,
     role: agentRoleValidator,
@@ -247,6 +233,9 @@ export default defineSchema({
     accountId: v.id('accounts'),
     result: v.optional(v.any()),
     error: v.optional(v.string()),
+    // The error is a refusal (lib/errors.ts): its words say what the operator can do, so the inbox shows it as a blocker.
+    // Absent on a job that failed with a bug, and on every job failed before slice 60.
+    refused: v.optional(v.boolean()),
     attempts: v.number(),
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
@@ -284,5 +273,11 @@ export default defineSchema({
     tokenHash: v.string(),
     createdAt: v.number(),
     lastClaimAt: v.optional(v.number()),
+  }),
+
+  // The operator's Claude session (ADR 0010, decision 2): one row, holding when its plugin last asked for an ask or
+  // answered one, so the inbox can say whether a session listens (core/model.ts).
+  session: defineTable({
+    lastSeenAt: v.number(),
   }),
 })

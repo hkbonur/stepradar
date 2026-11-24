@@ -289,13 +289,13 @@ const TABLES = {
   memories: true,
   communities: true,
   comments: true,
-  checklistItems: true,
   jobs: true,
   droppedThreads: true,
   requests: true,
   extension: true,
   studio: true,
   modelRequests: true,
+  session: true,
 } satisfies Record<TableNames, true>
 
 /**
