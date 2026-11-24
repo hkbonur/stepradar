@@ -17,7 +17,7 @@ import { providersMode } from '../lib/env'
 import { heardCommentValidator } from '../lib/validators'
 import { cannotRead, platformReader, type PlatformComment, type PlatformReader } from '../providers/platforms'
 import { listens } from '../core/budget'
-import { readByExtension } from './listening'
+import { extensionReader, keepRulesRead } from './listening'
 import { judgeAndStore, type HeardResult } from './replies'
 
 /**
@@ -56,7 +56,7 @@ export const hear = internalAction({
   handler: async (ctx, args): Promise<CommentsHeard> => {
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     const { ask, answer } = await ctx.runQuery(internal.internal.comments.answeredRead, { requestId: args.requestId })
-    const reader = await readByExtension(ctx, account, { subreddit: ask.subreddit, rules: answer.rules })
+    const read = { subreddit: ask.subreddit, rules: answer.rules }
     const items = new Set(ask.items.map((item) => item.externalId))
     const heard = answer.replies
       .filter((reply) => items.has(reply.parentId))
@@ -72,7 +72,9 @@ export const hear = internalAction({
         },
         itemCommunity: null,
       }))
-    return storeAndAnswer(ctx, { account, workspace, reader }, heard)
+    const result = await storeAndAnswer(ctx, { account, workspace, reader: extensionReader(account, read) }, heard)
+    await keepRulesRead(ctx, account, read)
+    return result
   },
 })
 

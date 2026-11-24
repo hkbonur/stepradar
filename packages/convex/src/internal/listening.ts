@@ -51,7 +51,7 @@ interface SubredditRead {
  * request asked for them and the extension could read them. Any other
  * community's rules are unread, so its posts wait for a sweep that reads them.
  */
-function extensionReader(account: Doc<'accounts'>, read: SubredditRead): PlatformReader {
+export function extensionReader(account: Doc<'accounts'>, read: SubredditRead): PlatformReader {
   return {
     platform: account.platform,
     name: 'extension',
@@ -65,15 +65,16 @@ function extensionReader(account: Doc<'accounts'>, read: SubredditRead): Platfor
 }
 
 /**
- * Reddit's reader for what the extension read, once the rules it brought are
- * kept: every answer that brings them stores them, whatever is kept of its
- * posts or replies, so a thread dropped there can be drafted all the same.
+ * Keeps the rules the extension brought, whatever its pass kept of the posts
+ * or replies, so a thread dropped there can be drafted all the same; a no-op
+ * when the pass kept something there and read them already. It runs after
+ * the pass: with no Claude session, the pass's own ask fails it once, rather
+ * than two asks each waiting out the session within one action.
  */
-export async function readByExtension(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead): Promise<PlatformReader> {
-  const reader = extensionReader(account, read)
-  // Rules that cannot be classified now are read again by the pass that keeps a post there (internal/replies.ts).
-  if (read.rules !== null) await readCommunityRules(ctx, { account, reader }, [read.subreddit])
-  return reader
+export async function keepRulesRead(ctx: ActionCtx, account: Doc<'accounts'>, read: SubredditRead): Promise<void> {
+  if (read.rules === null) return
+  // Rules that cannot be classified now are read again by the next pass that brings them.
+  await readCommunityRules(ctx, { account, reader: extensionReader(account, read) }, [read.subreddit])
 }
 
 /**
@@ -99,9 +100,11 @@ export const hear = internalAction({
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
     const request = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
-    const reader = await readByExtension(ctx, account, { subreddit: request.ask.subreddit, rules: request.answer.rules })
+    const read = { subreddit: request.ask.subreddit, rules: request.answer.rules }
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
     const heard = request.answer.posts.filter((post) => !known.has(post.externalId)).map(heardFromReddit)
-    return judgeAndStore(ctx, { account, workspace, reader }, heard)
+    const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard)
+    await keepRulesRead(ctx, account, read)
+    return result
   },
 })
