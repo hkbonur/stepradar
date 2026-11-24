@@ -35,7 +35,7 @@ async function rosterOf(ctx: QueryCtx): Promise<{ sponsorName: string; sponsorPi
 }
 
 /**
- * What the flow starts from: the roster so far, its names and handles, and
+ * What the flow starts from: the roster so far, its handles and places, and
  * the product a proposal names; null before the first-run setup, which the
  * studio sends the operator to.
  */

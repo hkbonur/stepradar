@@ -52,7 +52,7 @@ const PARTS: Part[] = ['who', 'profile', 'replies']
 
 const PART_LABELS: Record<Part, string> = {
   who: 'Which account',
-  profile: 'How it sounds',
+  profile: 'What it talks about',
   replies: 'How often it replies',
 }
 
