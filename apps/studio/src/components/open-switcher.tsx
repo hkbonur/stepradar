@@ -108,8 +108,8 @@ function VoicePicker(props: {
 }) {
   const id = React.useId()
   return (
-    <span className="flex items-center gap-2 text-[13px]">
-      <label htmlFor={id} className="text-ash">
+    <span className="flex w-full items-center gap-2 text-[13px] sm:w-auto">
+      <label htmlFor={id} className="shrink-0 text-ash">
         In the tone of
       </label>
       <select
@@ -119,7 +119,7 @@ function VoicePicker(props: {
           const voice = props.voices.find((candidate) => candidate._id === event.target.value)
           if (voice !== undefined) props.onChange(voice._id)
         }}
-        className="h-9 rounded-lg border border-fog bg-paper px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ash"
+        className="h-9 min-w-0 flex-1 rounded-lg border border-fog bg-paper px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ash sm:flex-none"
       >
         {props.voices.map((voice) => (
           <option key={voice._id} value={voice._id}>
