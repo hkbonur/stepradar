@@ -66,9 +66,102 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   })
 }
 
+/**
+ * What Stepradar needs on this machine, each checked before anything runs
+ * and said in one line with where to get it. Node and pnpm stop the install;
+ * Claude Code and Chrome only warn, since the studio runs without them and
+ * says what waits (a forum-only operator never needs Chrome).
+ */
+interface Need {
+  name: string
+  /** The version found, an empty string when found with none to show, or null when missing. */
+  found: () => string | null
+  required: boolean
+  why: string
+  get: string
+}
+
+/** The version a command prints, or null when it is not on the PATH or fails. */
+function versionOf(command: string): string | null {
+  const result = spawnSync(command, ['--version'], { encoding: 'utf8' })
+  if (result.error !== undefined || result.status !== 0) return null
+  return result.stdout.trim().split(/\s+/)[0] ?? ''
+}
+
+function major(version: string | null): number {
+  return version === null ? 0 : Number(version.replace(/^v/, '').split('.')[0])
+}
+
+/** Chrome where each system installs it; on a system this does not know, it is taken as there. */
+function chromeFound(): string | null {
+  if (process.platform === 'darwin') {
+    const apps = ['/Applications', path.join(process.env.HOME ?? '', 'Applications')]
+    return apps.some((folder) => fs.existsSync(path.join(folder, 'Google Chrome.app'))) ? '' : null
+  }
+  if (process.platform === 'linux') {
+    return ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].some((name) => versionOf(name) !== null) ? '' : null
+  }
+  return ''
+}
+
+const NEEDS: Need[] = [
+  {
+    name: 'Node 24',
+    found: () => (major(process.versions.node) >= 24 ? process.versions.node : null),
+    required: true,
+    why: `This is Node ${process.versions.node}; Stepradar needs 24.`,
+    get: 'https://nodejs.org (or `nvm use`, which reads .nvmrc)',
+  },
+  {
+    name: 'pnpm 11',
+    found: () => {
+      const version = versionOf('pnpm')
+      return major(version) >= 11 ? version : null
+    },
+    required: true,
+    why: 'Stepradar installs and runs with pnpm 11.',
+    get: 'https://pnpm.io/installation (or `corepack enable`)',
+  },
+  {
+    name: 'Claude Code',
+    found: () => versionOf('claude'),
+    required: false,
+    why: 'Stepradar thinks with your own Claude Code session: nothing is read or written until it listens.',
+    get: 'https://claude.com/claude-code',
+  },
+  {
+    name: 'Google Chrome',
+    found: chromeFound,
+    required: false,
+    why: 'Stepradar reads and posts on Reddit through its extension in your Chrome. Skip it if you only use forums.',
+    get: 'https://www.google.com/chrome',
+  },
+]
+
+/** Says what is there and what is missing; stops the install when something it cannot run without is missing. */
+function checkNeeds(): void {
+  console.log('\n▸ Checking what Stepradar needs')
+  let stop = false
+  for (const need of NEEDS) {
+    const version = need.found()
+    if (version !== null) {
+      console.log(`  ✓ ${need.name}${version === '' ? '' : ` (${version})`}`)
+      continue
+    }
+    console.log(`  ${need.required ? '✗' : '!'} ${need.name} is missing. ${need.why}\n    Get it: ${need.get}`)
+    if (need.required) stop = true
+  }
+  if (stop) throw new Error('\nInstall what is marked ✗ above, then run `pnpm stepradar` again.')
+}
+
 async function main(): Promise<void> {
+  checkNeeds()
   const fresh = !fs.existsSync(envLocal)
-  if (fresh) step('Making a local backend (no Convex account needed)', 'pnpm', ['exec', 'convex', 'dev', '--once', '--typecheck', 'disable'], { cwd: convexRoot, env: ANONYMOUS })
+  if (fresh)
+    step('Making a local backend (no Convex account needed)', 'pnpm', ['exec', 'convex', 'dev', '--once', '--typecheck', 'disable'], {
+      cwd: convexRoot,
+      env: ANONYMOUS,
+    })
   const env = readEnvLocal()
   const anonymous = env.CONVEX_DEPLOYMENT?.startsWith('anonymous:') === true
   const convexUrl = env.VITE_CONVEX_URL ?? 'http://127.0.0.1:3220'
@@ -79,14 +172,21 @@ async function main(): Promise<void> {
   step('Building the Claude Code plugin', 'pnpm', ['--filter', '@stepradar/mcp', 'build'])
 
   console.log('\n▸ Running the backend')
-  keep('pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], { cwd: convexRoot, env: anonymous ? ANONYMOUS : {} })
+  keep('pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], {
+    cwd: convexRoot,
+    env: anonymous ? ANONYMOUS : {},
+  })
   await waitForHttp(`${convexUrl}/version`)
-  if (fresh) step('Reading real platforms, not mock data', 'pnpm', ['exec', 'convex', 'env', 'set', 'PROVIDERS_MODE', 'real'], { cwd: convexRoot, env: ANONYMOUS })
+  if (fresh)
+    step('Reading real platforms, not mock data', 'pnpm', ['exec', 'convex', 'env', 'set', 'PROVIDERS_MODE', 'real'], {
+      cwd: convexRoot,
+      env: ANONYMOUS,
+    })
 
   console.log('\n▸ Running the studio')
-  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers. Either is
-  // told the folder it runs from, so its plugin command names it (apps/studio/src/lib/plugin-install.ts).
-  const studioEnv = { VITE_STEPRADAR_REPO: repoRoot, ...(env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}) }
+  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers. The studio
+  // knows the folder it runs from itself (apps/studio/vite.config.ts).
+  const studioEnv = env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}
   keep('pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], { cwd: path.join(repoRoot, 'apps', 'studio'), env: studioEnv })
 
   console.log(`
