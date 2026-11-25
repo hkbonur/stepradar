@@ -1,0 +1,123 @@
+import { api } from '@stepradar/convex/_generated/api'
+import { EXTENSION_SEEN_MS, LISTEN_COMMAND } from '@stepradar/shared'
+import { createFileRoute } from '@tanstack/react-router'
+import { useQuery } from 'convex/react'
+import type React from 'react'
+import { CopyCommand } from '@/components/copy-button'
+import { DraftSteps } from '@/components/draft-guide'
+import { Card, PageHeader, Skeleton } from '@/components/ui'
+
+export const Route = createFileRoute('/help')({ component: HelpPage })
+
+/**
+ * How it works (DESIGN.md, Help): one page an operator new to Stepradar
+ * reads once and comes back to. What it does and does not do, a day in five
+ * steps, how to work a draft, what the status strip and the blockers mean,
+ * and the words the studio uses (CONTEXT.md), in plain sentences.
+ */
+function HelpPage() {
+  const workspace = useQuery(api.private.workspace.get, {})
+  if (workspace === undefined) return <Skeleton className="h-96 max-w-[52rem] rounded-xl" />
+  // The root sends every page to the setup until the product exists.
+  if (workspace === null) return null
+  const sponsor = workspace.sponsorName
+  return (
+    <div className="max-w-[52rem]">
+      <PageHeader title="How Stepradar works" />
+      <div className="space-y-6 text-graphite">
+        <Card title="What it does">
+          <div className="max-w-[65ch] space-y-3">
+            <p>
+              Stepradar finds people on Reddit and on product forums who may need {sponsor}: someone asking for a tool, weighing one, or
+              stuck with a competitor. For each, Claude drafts a reply in your account’s voice, and a judge reads it before you do.
+            </p>
+            <p>
+              It never posts on its own. Every word that goes out is one you approved, from your own account. It never likes, votes, follows
+              or joins, and a draft that names {sponsor} says that you build it.
+            </p>
+          </div>
+        </Card>
+
+        <Card title="A day with Stepradar">
+          <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 marker:font-mono marker:text-ash">
+            <li>Every hour it looks in the subreddits and forums each account listens in, and searches Reddit for your product’s words.</li>
+            <li>
+              Claude, in your own Claude Code session, reads each new thread and keeps only those with someone who may need {sponsor}.
+            </li>
+            <li>
+              For each thread it keeps, Claude writes a reply in the account’s tone. A judge reads it and passes on a weak one, with why.
+            </li>
+            <li>The draft waits in your inbox with Claude’s brief. You change what you like, then post it.</li>
+            <li>Stepradar finds what went out, reads the comments under it, and drafts an answer to each.</li>
+          </ol>
+        </Card>
+
+        <Card title="Working a draft">
+          <div className="max-w-[65ch]">
+            <DraftSteps sponsor={sponsor} />
+          </div>
+        </Card>
+
+        <Card title="The line at the bottom of the inbox" description="What Stepradar works with, a dot each.">
+          <dl className="max-w-[65ch] space-y-3">
+            <Term name="Chrome extension">
+              Reads Reddit and posts what you approve, in your own Chrome, signed in to Reddit. Green: it asked for work in the last{' '}
+              {EXTENSION_SEEN_MS / 60_000} minutes. Amber: an account needs it and it is not connected or has gone quiet. Pair it in
+              Settings.
+            </Term>
+            <Term name="Claude Code">
+              Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
+            </Term>
+            <Term name="Last sweep">When Stepradar last looked for threads, for which account, how many it read and how many it kept.</Term>
+            <Term name="Listen now">Looks now instead of at the next hour.</Term>
+          </dl>
+        </Card>
+
+        <Card title="When something waits on you" description="Shown at the top of the inbox until it is cleared, then gone by itself.">
+          <dl className="max-w-[65ch] space-y-3">
+            <Term name="Claude Code is not listening">
+              Nothing is read or written until a session listens. Run this in Claude Code and leave it running:
+              <span className="mt-2 block">
+                <CopyCommand command={LISTEN_COMMAND} />
+              </span>
+            </Term>
+            <Term name="The Chrome extension is not connected, or has gone quiet">
+              Open Chrome, signed in to Reddit as the account. If it was never paired, make its token in Settings and paste it into the
+              extension’s options.
+            </Term>
+            <Term name="An account listens in no subreddit, or listens nowhere">
+              Open the account’s page and add where it listens, or pause it.
+            </Term>
+            <Term name="Something failed">The reason is in its own words, with Retry.</Term>
+          </dl>
+        </Card>
+
+        <Card title="The words it uses">
+          <dl className="max-w-[65ch] space-y-3">
+            <Term name="Account">One of your own accounts on one platform, such as u/name on Reddit or @name on a forum.</Term>
+            <Term name="Draft">A reply Claude wrote and the judge passed, waiting for you to post it or skip it.</Term>
+            <Term name="Brief">Claude’s read of a draft: what the thread asks, what the rules allow, its call and a few alternatives.</Term>
+            <Term name="Comment">Someone answered what you posted. Stepradar drafts an answer for you.</Term>
+            <Term name="Switcher">
+              Someone stuck with a competitor. You write to them yourself, by hand; Stepradar drafts a message only when you ask.
+            </Term>
+            <Term name="Community">A subreddit or a forum’s category an account listens in, with its rules read.</Term>
+            <Term name="Rules and facts">
+              On an account’s page: what the writer must always or never do, and what is true of you or {sponsor}, read before every reply.
+            </Term>
+            <Term name="Blocker">Something only you can do before Stepradar can go on.</Term>
+          </dl>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function Term(props: { name: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="font-medium text-ink">{props.name}</dt>
+      <dd className="mt-0.5">{props.children}</dd>
+    </div>
+  )
+}

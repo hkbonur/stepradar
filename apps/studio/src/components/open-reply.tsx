@@ -18,6 +18,7 @@ import { MetaLine, OpenTitle, Said, type ItemActions, type Open } from './open-i
 import { PostedLinkField } from './posted-link-field'
 import { PostToReddit, SkipWhyPicker, answering } from './reply-actions'
 import { DraftChat } from './draft-chat'
+import { FirstDraftGuide } from './draft-guide'
 import type { SessionState } from './open-item-parts'
 import { BriefCall, BriefFolds } from './reply-brief'
 import { Button, Collapsible, ErrorLine, SavedNote, Textarea } from './ui'
@@ -50,6 +51,7 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
   }
   return (
     <>
+      <FirstDraftGuide sponsor={props.open.sponsorName} />
       <div className="flex flex-col gap-1.5">
         <MetaLine
           parts={[
