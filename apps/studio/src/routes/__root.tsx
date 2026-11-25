@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { GearSixIcon, PlusIcon, TrayIcon } from '@phosphor-icons/react'
+import { GearSixIcon, PlusIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
@@ -16,6 +16,7 @@ import { useInbox, type Inbox } from '@/lib/use-inbox'
 // shows two selections at once.
 const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
 const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
+const HELP = { to: '/help', label: 'How it works', icon: QuestionIcon, exact: false } as const
 
 type AccountRow = FunctionReturnType<typeof api.private.accounts.list>[number]
 
@@ -82,7 +83,8 @@ function Sidebar(props: {
         <NavItem item={INBOX} count={inbox?.count ?? 0} collapsed={props.collapsed} />
       </nav>
       <AccountRoster collapsed={props.collapsed} inbox={inbox} />
-      <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
+      <nav aria-label="Help and settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
+        <NavItem item={HELP} count={0} collapsed={props.collapsed} />
         <NavItem item={SETTINGS} count={0} collapsed={props.collapsed} />
       </nav>
     </aside>
@@ -90,7 +92,7 @@ function Sidebar(props: {
 }
 
 /** A nav entry: icon and name when open, the icon alone on the rail, where a count of what waits shrinks to an amber dot. */
-function NavItem(props: { item: typeof INBOX | typeof SETTINGS; count: number; collapsed: boolean }) {
+function NavItem(props: { item: typeof INBOX | typeof SETTINGS | typeof HELP; count: number; collapsed: boolean }) {
   const ItemIcon = props.item.icon
   const name = props.count > 0 ? `${props.item.label}, ${props.count} waiting` : props.item.label
   return (

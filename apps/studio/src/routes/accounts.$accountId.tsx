@@ -22,9 +22,10 @@ export const Route = createFileRoute('/accounts/$accountId')({ component: Accoun
 
 /**
  * One account's page (DESIGN.md, Account page), top to bottom: who it is with
- * what waits in the inbox for it, Pause and the menu that deletes it; then its
- * profile, where it listens, its rules and facts, what it posted, and,
- * folded, the threads it read and did not keep.
+ * what waits in the inbox for it, Pause and the menu that deletes it; then
+ * what is working, where it listens with what each place found and what it
+ * posted; then, folded, how it writes (its profile, rules and facts) and the
+ * threads it read and did not keep.
  */
 function AccountPage() {
   const params = Route.useParams()
@@ -35,10 +36,14 @@ function AccountPage() {
     <div className="max-w-[52rem]">
       <AccountHeader account={data.account} working={data.working} />
       <div className="space-y-6">
-        <ProfileCard account={data.account} />
         <WhereItListens account={data.account} communities={data.communities} searches={data.searches} />
-        <MemoryCard accountId={data.account._id} />
         <PostedCard account={data.account} />
+        <Collapsible summary="How it writes" meta="Niche, tone, affiliation line, rules and facts">
+          <div className="space-y-6 pt-3">
+            <ProfileCard account={data.account} />
+            <MemoryCard accountId={data.account._id} />
+          </div>
+        </Collapsible>
         <ReadNotKept account={data.account} />
       </div>
     </div>

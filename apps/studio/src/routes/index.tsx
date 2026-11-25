@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { BlockerRow, ItemRow, KIND_LABELS } from '@/components/inbox-list'
 import { InboxStatus } from '@/components/inbox-status'
 import { OpenItem } from '@/components/open-item'
+import { QuietInbox } from '@/components/quiet-inbox'
 import type { ItemActions } from '@/components/open-item-parts'
 import { Button, Empty, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
@@ -120,9 +121,7 @@ function InboxPage() {
       {inbox === undefined && <InboxSkeleton />}
       {inbox !== undefined && inbox.count === 0 && (
         <div className="flex-1 px-4 py-5 sm:px-6">
-          <div className="max-w-xl">
-            <Empty>The listener looks for threads every hour; what it finds waits here, the one going stale soonest first.</Empty>
-          </div>
+          <QuietInbox lastSweep={inbox.status.lastSweep} now={now} />
         </div>
       )}
       {inbox !== undefined && inbox.count > 0 && (
