@@ -99,23 +99,16 @@ export const SPONSOR_DIAL = 0.1
 
 const HOUR_MS = 3_600_000
 
-/** How old a thread may be to still get an answer: a found thread goes cold within the day, a comment keeps two. */
+/**
+ * How old a thread may be to still get an answer. A found thread keeps three
+ * days on every platform (ADR 0007, amended 2026-11-24): the person who asked
+ * for a tool is told of each answer and still reads it days later, and a
+ * search for a buyer's words finds few posts in any one day. A comment keeps two.
+ */
 export const REPLY_FRESH_MS = {
   comment: 48 * HOUR_MS,
-  search: 12 * HOUR_MS,
+  search: 72 * HOUR_MS,
 } as const satisfies Record<ReplyOrigin, number>
-
-/**
- * A forum topic is answered over days, not hours, and a quiet forum lists a
- * few a day, so a topic found there stays worth answering for three days
- * (ADR 0007): someone asking for a tool there still reads the answers.
- */
-export const FORUM_SEARCH_FRESH_MS = 72 * HOUR_MS
-
-/** How long a found thread stays worth answering on `platform`, which is also how far back the listener searches. */
-export function searchFreshMs(platform: Platform): number {
-  return platform === 'forum' ? FORUM_SEARCH_FRESH_MS : REPLY_FRESH_MS.search
-}
 
 /** Where a found thread came from: the listener's search on the platform. */
 export type FoundOrigin = Extract<ReplyOrigin, 'search'>
@@ -123,17 +116,10 @@ export type FoundOrigin = Extract<ReplyOrigin, 'search'>
 /**
  * How long the listener remembers a found thread the classifier dropped
  * (CONTEXT.md, "Dropped thread"), so it reads each one once: for as long as
- * the search still looks back to it, and a day more, since a forum's search
- * filters by the day.
+ * the search still looks back to it (REPLY_FRESH_MS.search), and a day more,
+ * since a forum's search filters by the day.
  */
-export function droppedKeepMs(platform: Platform): number {
-  return searchFreshMs(platform) + 24 * HOUR_MS
-}
-
-/** How long a thread from `origin` stays worth answering on `platform` (REPLY_FRESH_MS, `searchFreshMs`). */
-export function replyFreshMs(origin: ReplyOrigin, platform: Platform): number {
-  return origin === 'search' ? searchFreshMs(platform) : REPLY_FRESH_MS[origin]
-}
+export const DROPPED_KEEP_MS = REPLY_FRESH_MS.search + 24 * HOUR_MS
 
 /**
  * Written first and outside the day's reply budget: what the operator asked
@@ -147,21 +133,16 @@ export function answersFirst(reply: { operatorAsked: boolean; origin: ReplyOrigi
 /**
  * How much a waiting draft deserves the operator's next minute, from 0 to 1:
  * the classifier's score, which says how likely its author is to need the
- * sponsor, weighed by how much of the thread's freshness is left on its
- * platform (`replyFreshMs`). A thread with no posting time keeps its whole
- * score.
+ * sponsor, weighed by how much of the thread's freshness is left
+ * (REPLY_FRESH_MS). A thread with no posting time keeps its whole score.
  */
-export function draftRank(
-  reply: { origin: ReplyOrigin; fit: HeardFit; thread: { postedAt: number | null } },
-  platform: Platform,
-  now: number
-): number {
-  const fresh = replyFreshMs(reply.origin, platform)
+export function draftRank(reply: { origin: ReplyOrigin; fit: HeardFit; thread: { postedAt: number | null } }, now: number): number {
+  const fresh = REPLY_FRESH_MS[reply.origin]
   if (reply.thread.postedAt === null) return reply.fit.score
   return reply.fit.score * Math.max(0, 1 - (now - reply.thread.postedAt) / fresh)
 }
 
-/** A draft nobody posted within a day answers a conversation that moved on, so it is skipped as stale. */
+/** The least a draft waits before it goes stale, even on a thread past its freshness (`staleAt`). */
 export const DRAFT_STALE_MS = 24 * HOUR_MS
 
 /**
@@ -180,13 +161,13 @@ type WaitingTimes = { heardAt: number; writtenAt?: number; openedAt?: number }
  * When a reply that waits goes stale: OPENED_DRAFT_STALE_MS after the
  * operator last opened it, else DRAFT_STALE_MS after it was written (or
  * heard when it was not written yet), or when its thread stops being worth
- * answering on `platform` (`replyFreshMs`), whichever comes later: a forum
- * topic found on its first day keeps its draft for its three days.
+ * answering (REPLY_FRESH_MS), whichever comes later: a thread found on its
+ * first day keeps its draft for its three days.
  */
-export function staleAt(reply: WaitingTimes & { origin: ReplyOrigin; thread: { postedAt: number | null } }, platform: Platform): number {
+export function staleAt(reply: WaitingTimes & { origin: ReplyOrigin; thread: { postedAt: number | null } }): number {
   if (reply.openedAt !== undefined) return reply.openedAt + OPENED_DRAFT_STALE_MS
   const waited = (reply.writtenAt ?? reply.heardAt) + DRAFT_STALE_MS
-  const fresh = replyFreshMs(reply.origin, platform)
+  const fresh = REPLY_FRESH_MS[reply.origin]
   if (reply.thread.postedAt === null) return waited
   return Math.max(waited, reply.thread.postedAt + fresh)
 }
@@ -327,19 +308,19 @@ export function keptDiscussion(posts: readonly DiscussionPost[]): DiscussionPost
 /**
  * The rules before the classifier reads a heard post: the account's own
  * posts, threads it answered or passed on, threads past their freshness
- * on the platform (`replyFreshMs`), and found posts that offer or seek work
+ * (REPLY_FRESH_MS), and found posts that offer or seek work
  * (`offersWork`) are dropped. Reach decides nothing: a
  * customer with a score of four is still a customer, and a stranger's thread that
  * names the sponsor is the likeliest customer of all (ADR 0007).
  */
 export function heardVerdict(
   post: HeardThread,
-  context: { platform: Platform; accountHandle: string; answered: ReadonlySet<string>; now: number }
+  context: { accountHandle: string; answered: ReadonlySet<string>; now: number }
 ): HeardVerdict {
   if (sameHandle(post.author.handle, context.accountHandle)) return { kind: 'drop', reason: 'the account wrote it' }
   if (context.answered.has(post.externalId)) return { kind: 'drop', reason: 'already answered or passed on' }
   if (foundByListener(post.origin) && offersWork(post)) return { kind: 'drop', reason: OFFERS_WORK_REASON }
-  const fresh = replyFreshMs(post.origin, context.platform)
+  const fresh = REPLY_FRESH_MS[post.origin]
   if (context.now - post.postedAt > fresh) return { kind: 'drop', reason: 'too old to answer' }
   return { kind: 'keep' }
 }

@@ -83,7 +83,7 @@ export async function testListener(query: SearchQuery): Promise<FoundThread[]> {
   for (let index = 0; index < 4; index += 1) {
     const term = termAt(index)
     // The fourth found post is too old to answer.
-    const hoursAgo = index === 3 ? 20 : 1 + index * 2
+    const hoursAgo = index === 3 ? 80 : 1 + index * 2
     posts.push(redditPost(seed, 2 + index, pick(FOUND, seed + index)(term), { hoursAgo, author: pick(AUTHORS, seed + index), term }))
   }
   const big = pick(AUTHORS, 2)

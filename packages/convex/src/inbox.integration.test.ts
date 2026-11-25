@@ -104,7 +104,7 @@ describe('the inbox', () => {
     const other = await t.run((ctx) => insertAccount(ctx, { handle: 'iris_ships', platform: 'reddit' }))
     const commentId = await t.run((ctx) => insertComment(ctx, reddit, 'c-1', NOW - HOUR))
     const answer = await t.run((ctx) => insertDraft(ctx, reddit, { inReplyTo: 'c-1', origin: 'comment', hoursAgo: 1 }))
-    // Stale a day after it was written: the one written five hours ago goes first.
+    // Stale when its thread stops taking answers, three days after it was posted: the older thread goes first.
     const fresh = await t.run((ctx) => insertDraft(ctx, reddit, { inReplyTo: 't3_f1', origin: 'search', hoursAgo: 1 }))
     const older = await t.run((ctx) => insertDraft(ctx, other, { inReplyTo: 't3_f2', origin: 'search', hoursAgo: 6, writtenHoursAgo: 5 }))
     // Opened, so it keeps a week for its link.
@@ -127,10 +127,10 @@ describe('the inbox', () => {
     )
 
     const inbox = await t.query(api.private.inbox.view, { now: Date.now() })
-    // The comment's answer shows with its comment, not on its own; what never goes stale comes last.
-    expect(inbox.items.map((item) => item.id)).toEqual([older, fresh, commentId, opened, switcherId])
-    expect(inbox.items[0]).toMatchObject({ kind: 'reply', summary: 'It names the cap nobody gave.', community: 'n8n', posting: null })
-    expect(inbox.items[2]).toMatchObject({ kind: 'comment', answer: 'draft', title: 'Which queue?' })
+    // The comment's answer shows with its comment, not on its own, and goes stale in two days; what never goes stale comes last.
+    expect(inbox.items.map((item) => item.id)).toEqual([commentId, older, fresh, opened, switcherId])
+    expect(inbox.items[1]).toMatchObject({ kind: 'reply', summary: 'It names the cap nobody gave.', community: 'n8n', posting: null })
+    expect(inbox.items[0]).toMatchObject({ kind: 'comment', answer: 'draft', title: 'Which queue?' })
     expect(inbox.items[4]).toMatchObject({ kind: 'switcher', title: 'u/dana_ops is stuck with Typeform', staleAt: null })
     expect(inbox.count).toBe(5)
 

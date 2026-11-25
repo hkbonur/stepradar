@@ -1,4 +1,4 @@
-import { accountInWords, placeOf, queriesOfSweep, redditSearchQueries, searchFreshMs } from '@stepradar/shared'
+import { REPLY_FRESH_MS, accountInWords, placeOf, queriesOfSweep, redditSearchQueries } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -26,7 +26,7 @@ export const LISTEN_SEARCH_LIMIT = 10
  */
 export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<void> {
   const subreddits = account.listensIn ?? []
-  const since = now - searchFreshMs('reddit')
+  const since = now - REPLY_FRESH_MS.search
   const known = [...new Set([...(await droppedIds(ctx, account._id, now)), ...(await answeredSince(ctx, account._id, since))])]
   const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
   for (const subreddit of subreddits) {

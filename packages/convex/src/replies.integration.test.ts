@@ -1,4 +1,4 @@
-import { DRAFT_STALE_MS, asksAboutSponsor, namesSponsor } from '@stepradar/shared'
+import { DRAFT_STALE_MS, REPLY_FRESH_MS, asksAboutSponsor, namesSponsor } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
@@ -260,7 +260,7 @@ describe('engagement on Reddit', () => {
     ])
   })
 
-  it('passes on a draft and a heard post nobody touched within a day', async () => {
+  it('passes on a draft and a heard post nobody touched while their thread took answers', async () => {
     const t = setup()
     const account = await onReddit(t)
     await setBudget(t, account, 1)
@@ -269,7 +269,7 @@ describe('engagement on Reddit', () => {
     expect(before.waiting).toHaveLength(1)
     expect(before.beingWritten.length).toBeGreaterThan(0)
 
-    vi.setSystemTime(Date.now() + DRAFT_STALE_MS + WINDOW_MS)
+    vi.setSystemTime(Date.now() + REPLY_FRESH_MS.search + WINDOW_MS)
     await listenNow(t, account)
     const after = await view(t, account)
     const stale = after.skipped.filter((reply) => reply.skipReason?.startsWith('Went stale'))

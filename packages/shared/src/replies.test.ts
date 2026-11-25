@@ -8,7 +8,6 @@ import {
   draftRank,
   staleAt,
   REPLY_FRESH_MS,
-  FORUM_SEARCH_FRESH_MS,
   heardVerdict,
   namesSponsor,
   replyProblems,
@@ -38,7 +37,7 @@ function heard(overrides: Partial<HeardThread> = {}): HeardThread {
   }
 }
 
-const CONTEXT = { platform: 'reddit' as const, accountHandle: 'ada_builds', answered: new Set<string>(), now: NOW }
+const CONTEXT = { accountHandle: 'ada_builds', answered: new Set<string>(), now: NOW }
 
 describe('what the listener keeps', () => {
   it('keeps a recent post', () => {
@@ -55,13 +54,12 @@ describe('what the listener keeps', () => {
     expect(heardVerdict(heard({ author: { handle: 'tomtries', name: 'Tom' }, reach: 40 }), CONTEXT)).toEqual({ kind: 'keep' })
   })
 
-  it('keeps a forum topic for three days, where a found post elsewhere goes cold in hours', () => {
-    const forum = { ...CONTEXT, platform: 'forum' as const }
-    expect(heardVerdict(heard({ postedAt: NOW - 2 * 24 * HOUR }), forum)).toEqual({ kind: 'keep' })
-    expect(heardVerdict(heard({ postedAt: NOW - FORUM_SEARCH_FRESH_MS - 1 }), forum).kind).toBe('drop')
+  it('keeps a found thread for three days: its author still reads the answers (ADR 0007)', () => {
+    expect(heardVerdict(heard({ postedAt: NOW - 2 * 24 * HOUR }), CONTEXT)).toEqual({ kind: 'keep' })
+    expect(heardVerdict(heard({ postedAt: NOW - 3 * 24 * HOUR - 1 }), CONTEXT).kind).toBe('drop')
   })
 
-  it('keeps a comment with no reach, and for longer than a found post', () => {
+  it('keeps a comment with no reach', () => {
     const comment = heard({ origin: 'comment', author: { handle: 'tomtries', name: 'tomtries' }, reach: null, postedAt: NOW - 20 * HOUR })
     expect(heardVerdict(comment, CONTEXT)).toEqual({ kind: 'keep' })
   })
@@ -70,7 +68,6 @@ describe('what the listener keeps', () => {
     expect(heardVerdict(heard({ text: "Has anyone tried formstep's forms?" }), CONTEXT)).toEqual({ kind: 'keep' })
     expect(namesSponsor("Has anyone tried formstep's forms?", 'Formstep')).toBe(true)
     expect(namesSponsor('Formsteps are hard', 'Formstep')).toBe(false)
-    expect(DRAFT_STALE_MS).toBeGreaterThan(REPLY_FRESH_MS.search)
   })
 })
 
@@ -172,16 +169,12 @@ describe('a draft that waits', () => {
     writtenAt: NOW - HOUR,
   }
 
-  it('goes stale a day after it was written, or a week after the operator opened it', () => {
-    expect(staleAt(written, 'reddit')).toBe(NOW - HOUR + DRAFT_STALE_MS)
-    expect(staleAt({ ...written, writtenAt: undefined, heardAt: NOW }, 'reddit')).toBe(NOW + DRAFT_STALE_MS)
-    expect(staleAt({ ...written, openedAt: NOW }, 'reddit')).toBe(NOW + OPENED_DRAFT_STALE_MS)
-  })
-
-  it('keeps a forum topic draft while the topic still takes answers, and one with no posting time a day', () => {
-    expect(staleAt(written, 'forum')).toBe(NOW - 3 * HOUR + FORUM_SEARCH_FRESH_MS)
-    expect(staleAt({ ...written, thread: { postedAt: NOW - 70 * HOUR } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
-    expect(staleAt({ ...written, thread: { postedAt: null } }, 'forum')).toBe(NOW - HOUR + DRAFT_STALE_MS)
+  it('keeps a draft while its thread still takes answers, a day after it was written at least, a week once opened', () => {
+    expect(staleAt(written)).toBe(NOW - 3 * HOUR + REPLY_FRESH_MS.search)
+    expect(staleAt({ ...written, thread: { postedAt: NOW - 70 * HOUR } })).toBe(NOW - HOUR + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, thread: { postedAt: null } })).toBe(NOW - HOUR + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, writtenAt: undefined, heardAt: NOW, thread: { postedAt: null } })).toBe(NOW + DRAFT_STALE_MS)
+    expect(staleAt({ ...written, openedAt: NOW })).toBe(NOW + OPENED_DRAFT_STALE_MS)
   })
 
   it('asks for its link two days after the operator opened it, while it waits', () => {
@@ -196,12 +189,10 @@ describe('draftRank', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
 
   it('ranks a draft by its fit, weighed by the freshness left in its thread, and one with no posting time by its fit alone', () => {
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, 'reddit', NOW)).toBe(0.8)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, 'reddit', NOW)).toBeCloseTo(0.4)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, 'reddit', NOW)).toBe(0)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, 'reddit', NOW)).toBe(0.8)
-    // A forum topic keeps its freshness for days.
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - FORUM_SEARCH_FRESH_MS / 2 } }, 'forum', NOW)).toBeCloseTo(0.4)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, NOW)).toBe(0.8)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, NOW)).toBeCloseTo(0.4)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, NOW)).toBe(0)
+    expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, NOW)).toBe(0.8)
   })
 })
 

@@ -173,7 +173,7 @@ export default defineSchema({
     // The comments read with it, as a reply keeps them, so a reply drafted anyway reads them too; absent where none were read.
     discussion: v.optional(v.array(discussionPostValidator)),
     droppedAt: v.number(),
-    // Until when the listener leaves it unread (shared `droppedKeepMs`); the next store of the account deletes it after.
+    // Until when the listener leaves it unread (shared `DROPPED_KEEP_MS`); the next store of the account deletes it after.
     keepUntil: v.number(),
     mock: v.boolean(),
   })

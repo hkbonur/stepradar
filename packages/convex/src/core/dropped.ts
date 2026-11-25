@@ -1,4 +1,4 @@
-import { droppedKeepMs, type DiscussionPost, type HeardFit, type ReplyThread } from '@stepradar/shared'
+import { DROPPED_KEEP_MS, type DiscussionPost, type HeardFit, type ReplyThread } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -8,7 +8,7 @@ import { threadHasReply } from './replies'
 /**
  * Dropped threads (CONTEXT.md, "Dropped thread"): the found threads the
  * classifier read and kept no reply for. The listener remembers each one
- * for a while (shared `droppedKeepMs`), so a thread is read and judged
+ * for a while (shared `DROPPED_KEEP_MS`), so a thread is read and judged
  * once, not every hour; the account's page lists them with why, and the
  * operator can draft a reply anyway.
  */
@@ -57,7 +57,7 @@ export async function storeDropped(
     const fields = {
       ...read,
       droppedAt: args.now,
-      keepUntil: args.now + droppedKeepMs(account.platform),
+      keepUntil: args.now + DROPPED_KEEP_MS,
       mock: args.mock,
     }
     // A row past its time that this store did not get to is read again like a new one, and kept anew.

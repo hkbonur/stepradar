@@ -156,8 +156,8 @@ describe('dropped threads', () => {
       })
     })
     expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, Date.now()))])).toEqual(['t3_abc1'])
-    // On Reddit a found thread is searched for twelve hours; it is remembered a day past that.
-    const later = Date.now() + 37 * 3_600_000
+    // A found thread is searched for three days; it is remembered a day past that.
+    const later = Date.now() + 97 * 3_600_000
     expect(await t.run(async (ctx) => [...(await droppedIds(ctx, account._id, later))])).toEqual([])
     await t.run(async (ctx) => {
       await storeDropped(ctx, account, [], { now: later, mock: true })

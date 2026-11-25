@@ -10,7 +10,7 @@ import {
   profileSearchTerms,
   repliesLeft,
   replyProblems,
-  searchFreshMs,
+  REPLY_FRESH_MS,
   placeOf,
   placeLabel,
   type DiscussionPost,
@@ -121,7 +121,7 @@ export const listen = internalAction({
     // The threads dropped before are not read again (core/dropped.ts): a reader that reads a found thread whole skips them first.
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId }))
     // A found thread is fresh for less long than a comment, so the search looks only that far back: older ones would crowd out what can be answered.
-    const query = { since: Date.now() - searchFreshMs(account.platform), sponsorName: workspace.sponsorName, niche: account.niche, known }
+    const query = { since: Date.now() - REPLY_FRESH_MS.search, sponsorName: workspace.sponsorName, niche: account.niche, known }
     // What is new where the account takes part (a forum's new topics; a reader that searches by words asks nothing here),
     // then the sponsor's own name and what its profile adds: a thread that asks about the sponsor, names a competitor or
     // says a search term (ADR 0007). Only the profile's names are said to the writer.
@@ -387,7 +387,7 @@ export const writingContext = internalQuery({
         (reply) =>
           !answersFirst(reply) && fitVerdict(reply.fit, reply.origin, asksAboutSponsor(reply.thread, workspace.sponsorName)).kind === 'keep'
       )
-      .sort((a, b) => draftRank(b, account.platform, now) - draftRank(a, account.platform, now))
+      .sort((a, b) => draftRank(b, now) - draftRank(a, now))
     const heard = [
       ...first.slice(0, REPLY_WRITES_PER_RUN),
       ...rest.slice(0, Math.min(Math.max(0, REPLY_WRITES_PER_RUN - first.length), left)),

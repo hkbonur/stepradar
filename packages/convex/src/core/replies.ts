@@ -236,7 +236,7 @@ export async function ruledHeard(
   const answered = await readBefore(ctx, account, found, now)
   for (const post of posts)
     if (!foundByListener(post.origin) && (await hasReplyTo(ctx, account._id, post.externalId))) answered.add(post.externalId)
-  const context = { platform: account.platform, accountHandle: account.handle, answered, now }
+  const context = { accountHandle: account.handle, answered, now }
   return posts.map((post) => ({ post, verdict: heardVerdict(post, context) }))
 }
 
@@ -247,7 +247,7 @@ export async function ruledHeard(
  * the writer spends the reply budget by it (shared `draftRank`). Of the found
  * posts the likeliest customers are kept first (ADR 0007), at most
  * REPLY_SEARCH_PER_SWEEP a sweep; a comment under the account's item is
- * always kept. Drafts nobody posted within a day go stale first.
+ * always kept. Drafts nobody posted while their thread took answers go stale first (shared `staleAt`).
  */
 export async function storeHeard(
   ctx: MutationCtx,
@@ -329,7 +329,7 @@ async function skipStale(ctx: MutationCtx, account: Doc<'accounts'>, now: number
   let stale = 0
   for (const status of ['heard', 'draft'] as const) {
     for (const reply of await repliesWithStatus(ctx, account._id, status)) {
-      if (now <= staleAt(reply, account.platform)) continue
+      if (now <= staleAt(reply)) continue
       await moveReply(ctx, reply, { type: 'stale' })
       stale += 1
     }
