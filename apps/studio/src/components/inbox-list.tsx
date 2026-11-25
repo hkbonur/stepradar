@@ -52,6 +52,7 @@ function BlockerAction(props: { blocker: Blocker }) {
         </LinkButton>
       )
     case 'subreddits':
+    case 'unreadable':
       return (
         <LinkButton to="/accounts/$accountId" params={{ accountId: blocker.accountId }} size="sm">
           Open its page

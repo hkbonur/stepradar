@@ -27,6 +27,7 @@ import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
 import { readsThroughExtension } from './requests'
 import { workspaceOf } from './workspace'
 import { providersMode } from '../lib/env'
+import { cannotRead, platformReader } from '../providers/platforms'
 
 /**
  * The inbox (CONTEXT.md, "Inbox"), the operator's first page: what only they
@@ -48,6 +49,7 @@ export type Blocker =
   | { kind: 'session'; title: string; text: string; command: string }
   | { kind: 'extension'; title: string; text: string }
   | { kind: 'subreddits'; title: string; text: string; accountId: Id<'accounts'> }
+  | { kind: 'unreadable'; title: string; text: string; accountId: Id<'accounts'> }
   | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
   | { kind: 'community'; title: string; text: string; site: CompetitorSite }
 
@@ -94,6 +96,7 @@ export async function inboxView(ctx: Reader, now: number) {
     ]),
     ...extensionBlocker(extension.lastClaimAt, extension.tokenMadeAt, onExtension, now),
     ...subredditBlockers(onExtension),
+    ...unreadableBlockers(accounts),
     ...jobBlockers(failed),
     ...passBlockers(passes),
   ]
@@ -135,7 +138,7 @@ async function accountItems(ctx: Reader, account: Doc<'accounts'>, now: number):
       answer: commentAnswerKind(account, answer),
       createdAt: comment.postedAt,
       // A drafted answer goes stale as any draft does; without one, the comment is let go once it is too old to answer.
-      staleAt: answer?.status === 'draft' ? staleAt(answer, account.platform) : comment.postedAt + REPLY_FRESH_MS.comment,
+      staleAt: answer?.status === 'draft' ? staleAt(answer) : comment.postedAt + REPLY_FRESH_MS.comment,
     })
   }
   for (const reply of drafts) {
@@ -150,7 +153,7 @@ async function accountItems(ctx: Reader, account: Doc<'accounts'>, now: number):
       summary: reply.judgeNote ?? null,
       posting: posting[reply._id]?.kind ?? null,
       createdAt: reply.writtenAt ?? reply.heardAt,
-      staleAt: staleAt(reply, account.platform),
+      staleAt: staleAt(reply),
     })
   }
   return rows
@@ -319,6 +322,23 @@ function subredditBlockers(onExtension: Doc<'accounts'>[]): Blocker[] {
       kind: 'subreddits',
       title: `${handleOf(account)} listens in no subreddit yet`,
       text: 'Add the subreddits it listens in on its page. Until then the extension only searches Reddit for your product profile’s words.',
+      accountId: account._id,
+    }))
+}
+
+/**
+ * An account that listens where no reader can search (a forum that is not
+ * Discourse): the hourly sweep skips it without a job, so without this
+ * blocker it would listen nowhere and say nothing.
+ */
+function unreadableBlockers(accounts: Doc<'accounts'>[]): Blocker[] {
+  return accounts
+    .filter((account) => !account.paused && listens(account) && !readsThroughExtension(account))
+    .filter((account) => platformReader(placeOf(account)).search === undefined)
+    .map((account) => ({
+      kind: 'unreadable',
+      title: `${handleOf(account)} listens nowhere`,
+      text: `${cannotRead(placeOf(account), 'search')} Pause the account on its page, or add one on a forum Stepradar reads.`,
       accountId: account._id,
     }))
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { handleOf } from '@stepradar/shared'
 import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
@@ -275,6 +276,27 @@ describe('the inbox blockers', () => {
     expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ status: 'failed', refused: true })
     const [blocker] = (await t.query(api.private.inbox.view, { now: Date.now() })).blockers
     expect(blocker).toMatchObject({ kind: 'job', jobId, title: 'Match failed for u/ada_automates' })
+  })
+
+  it('says when an account listens on a forum no reader can search, until it is paused', async () => {
+    const t = setup()
+    const account = await t.run((ctx) =>
+      insertAccount(ctx, {
+        platform: 'forum',
+        forum: { name: 'community.zapier.com', origin: 'https://community.zapier.com', software: 'other' },
+      })
+    )
+    const blockers = async () => (await t.query(api.private.inbox.view, { now: Date.now() })).blockers
+    expect(await blockers()).toEqual([
+      {
+        kind: 'unreadable',
+        title: `${handleOf(account)} listens nowhere`,
+        text: 'Stepradar cannot read threads to answer or learn from on community.zapier.com yet. Pause the account on its page, or add one on a forum Stepradar reads.',
+        accountId: account._id,
+      },
+    ])
+    await t.run((ctx) => ctx.db.patch(account._id, { paused: true }))
+    expect(await blockers()).toEqual([])
   })
 
   it('says when the extension a Reddit account reads through is not connected, or has gone quiet', async () => {

@@ -329,7 +329,7 @@ function InboxList(props: {
 /** One key per blocker: a job's, an account's, a competitor community's, or the one session or extension blocker. */
 function blockerKey(blocker: Inbox['blockers'][number]): string {
   if (blocker.kind === 'job') return blocker.jobId
-  if (blocker.kind === 'subreddits') return `subreddits-${blocker.accountId}`
+  if (blocker.kind === 'subreddits' || blocker.kind === 'unreadable') return `${blocker.kind}-${blocker.accountId}`
   if (blocker.kind === 'community') return `community-${blocker.site}`
   return blocker.kind
 }
