@@ -41,7 +41,7 @@ Where an account lives: `reddit` or `forum`. Each has its own platform reader. H
 _Avoid_: network, site, channel.
 
 **Forum**:
-A product's community forum, such as the n8n Community, where an account is the operator's username: the `forum` platform. Every forum is its own site, so a forum account names its forum, and its links and its handle are read against that forum: one username on two forums is two accounts. A forum on Discourse is read the way any visitor reads it; a forum on other software, such as the Zapier Community, is run by hand. A forum's categories are its communities.
+A product's community forum, such as the n8n Community, where an account is the operator's username: the `forum` platform. Every forum is its own site, so a forum account names its forum, and its links and its handle are read against that forum: one username on two forums is two accounts. A forum on Discourse or on Gainsight inSided (the Zapier Community) is read the way any visitor reads it, and only where its robots.txt lets every visitor read: on inSided its new topics, never a search by words, and not the account's own posts, so the operator gives the link to what they posted there. A forum on other software is run by hand. A forum's categories are its communities.
 _Avoid_: board, community (that is one of its categories), Discourse (that is the software).
 
 **Place**:
@@ -133,7 +133,7 @@ Where an account takes part: a subreddit, or a forum's category. A community has
 _Avoid_: group, channel, sub (fine casually); forum names the platform, not one of its categories.
 
 **Listener**:
-The researcher's sweep, every hour, of an account's communities for threads with a customer in them: on Reddit, the newest posts of each listed subreddit and a search of Reddit for the product profile's words, read by the extension; on a forum on Discourse, its new topics and a search for the sponsor's name and the words of the product profile. The classifier reads each thread (Fit), with its first comments where the extension read them, with the account's last threads the operator posted a reply to, or skipped as not a customer, as examples; at most three found threads a sweep are kept, and none is heard twice. A found thread the classifier drops is remembered (Dropped thread), so a sweep reads only what is new.
+The researcher's sweep, every hour, of an account's communities for threads with a customer in them: on Reddit, the newest posts of each listed subreddit and a search of Reddit for the product profile's words, read by the extension; on a forum on Discourse, its new topics and a search for the sponsor's name and the words of the product profile; on a forum on inSided, its new topics only. The classifier reads each thread (Fit), with its first comments where the extension read them, with the account's last threads the operator posted a reply to, or skipped as not a customer, as examples; at most three found threads a sweep are kept, and none is heard twice. A found thread the classifier drops is remembered (Dropped thread), so a sweep reads only what is new.
 _Avoid_: monitor, scraper, crawler, social listening (fine casually).
 
 **Switcher**:
