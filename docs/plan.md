@@ -745,6 +745,47 @@ Asked on a reply draft in the studio: talk with Claude here, see a summary of th
 - [x] The plugin's `reply` tool shows the brief's call; the listen skill names the new asks. No protocol bump.
 - [x] ADR 0012, ADR 0008's status, `CONTEXT.md` (Brief, Draft chat, Discussion), `DESIGN.md` (Inbox), `PRODUCT.md` (Capabilities, Principle 6, Surfaces).
 
+### Slice 66: targeting that finds the people who buy (operator, 2026-11-24)
+
+Read live on 2026-11-24, the first day `listenCounts` counted, so one day of counts: 80 threads read, 3 kept. Reddit's search asked "Tally alternative" unquoted and brought game patch notes (r/LeaksDBD) and a trading portfolio; the buyer phrases ("client intake form", "missing client documents") found nothing new within 12 hours. The n8n and Make accounts read 18 and kept none; the Zapier account never ran a job, since community.zapier.com is no Discourse forum and the sweep skipped it without a word. None of the 27 drafts ever written went out: about ten were dropped when ADR 0007 kept only customers, three went stale unopened, several were judged a loose fit, and the operator's own skips said "not a customer" twice in six.
+
+- [x] Each competitor is asked as four phrases in quotes (`"X alternative"`, `"alternative to X"`, `"X vs"`, `"switch from X"`), so a competitor named with a common word brings no unrelated posts. Six competitors and eight terms make 33 queries, asked four a sweep: each within nine hours, inside the 12 hours a search looks back.
+- [x] A found Reddit thread stays worth answering for three days, as a forum topic did (operator, 2026-11-24; ADR 0007, decision 5 amended): the search and each subreddit's read look three days back, a dropped thread is remembered four, and a draft goes stale when its thread stops taking answers. `FORUM_SEARCH_FRESH_MS`, `searchFreshMs`, `replyFreshMs` and `droppedKeepMs` go; `REPLY_FRESH_MS` and `DROPPED_KEEP_MS` stand for them, and `staleAt`, `draftRank` and `heardVerdict` no longer take the platform.
+- [x] An account that listens where no reader can search (a forum that is not Discourse) is a blocker, "<handle> listens nowhere", with its page, until it is paused (core/inbox.ts `unreadableBlockers`); before, the hourly sweep skipped it without a job and nothing said so.
+- [ ] Check after a week (from 2026-12-01): each query's read and kept on the account page; whether the three forum accounts kept anyone (the operator keeps them running until then).
+- [ ] The account page says where customers were found and where nobody was, and proposes what to try: a subreddit a kept search hit came from, offered to add; a community read 20 times with none kept, offered to drop (the note exists; make it one click).
+
+### Slice 67: someone else can install it (operator, 2026-11-24)
+
+The operator wants others to run Stepradar on their own machine and understand it without reading the code.
+
+- [ ] `pnpm stepradar` checks what it needs before it starts (Node 24, pnpm 11, Chrome, Claude Code on the path) and says in one line each what is missing and how to get it, instead of failing in a stack trace.
+- [ ] The setup and Settings show the plugin's install commands and the extension's folder with the absolute path of this install, not `./` and `apps/extension/dist` (left from slice 61); each command says where to paste it.
+- [ ] The README opens with "Get started" for someone who is not a developer: what Stepradar does in three lines, what they need, the one command, what they will see next, and what it costs (their Claude subscription; nothing posts on its own). The layout and the docs move under it.
+- [ ] Walked from a fresh clone on a second machine, or a fresh user account, start to first draft, timing each step and noting every place a newcomer stops.
+
+### Slice 68: plain words on every screen (operator, 2026-11-24)
+
+Read on the studio 2026-11-24: "sweep", "kept", "listener", "rules read", "affiliation line", "niche", "Read, not kept", "Replies a day … counted from midnight on your computer". Precise for the build, opaque for a newcomer.
+
+- [ ] One copy pass over the studio with a word list agreed first (`$grill-me-docs` against `CONTEXT.md`): what the code calls a term stays, what the screen says becomes everyday words ("Checked 10 places 12 minutes ago, nothing new for you"; "How you say you built it"; "Can't mention Formstep here").
+- [ ] Each field's help shrinks to one short line, with an example in place of a definition; the long ones fold under "What is this?".
+- [ ] The setup's step rail numbers every step, done or not (today a done step shows a check and the numbers skip it).
+
+### Slice 69: the studio guides (operator, 2026-11-24)
+
+- [ ] The empty inbox says what Stepradar is doing and what to expect: when it last looked and where, how many threads it read today and why none waits, when it looks next, and one thing to try (add a place, a search term) when a week found nothing.
+- [ ] A first draft opened shows, once, what each part is for: the brief, the call, Use this, the chat, Post to Reddit or Copy and post by hand.
+- [ ] The account page leads with what is working (where customers were found, what went out, who answered) and folds the profile, rules and facts under "How it writes".
+- [ ] A help link in the sidebar opens one page: what Stepradar does and does not do, the loop in five steps, what each blocker means and how to clear it.
+- [ ] Walked as a newcomer on a seeded worktree deployment at 1440 and 390 wide, with the open reply, the setup's six steps and every empty state seen.
+
+### Slice 70: drafts are seen before they go stale (operator decision, 2026-11-24)
+
+Three drafts went stale on 2026-11-16 with nobody having opened the studio that day. PRODUCT.md says the studio sends no notifications.
+
+- [ ] A daily summary from the plugin in Claude Code (operator's choice, 2026-11-24): what waits and what goes stale today, said once a day by the listening session. The studio still sends no notifications.
+
 ### Later
 
 - [x] Evergreen threads that rank on a search engine, found with a `site:` search for the profile's terms (proposed, slice 32): slice 43.
@@ -838,6 +879,7 @@ Roughly a quarter of today's code is deleted. Most of the rest is renamed or gen
 - Slice 64: done (0fb4094 the communities, their pass, the switchers with no account, the inbox and Settings; 07a5a4d Typeform's conversations read, an article passed over; ba7ba8d and 3a0e4b2 the docs and ADR 0011; then the tone picker on a phone). Built in a worktree against its own local deployment, without the `$cleanup` pass and the review. Against the brief: a pass is no job, since a job works for one account; its last outcome stays on the community (`lastPass`), which the inbox reads for its blocker and Settings for its line, and Retry reads it again. The counts come from the remembered questions, not `listenCounts`, which belongs to an account. Draft a message on a switcher with no account takes an account's tone, rules and affiliation line rather than a plain voice, so the operator's rules still hold. Typeform is read on the server too: `/activity/recent` as it opens (its robots.txt disallows `?sort=`), and each topic's JSON (`QAPage` for a question, `DiscussionForumPosting` for a conversation; an article is passed over) with the post's HTML; no extension request was needed. Jotform's robots.txt lets any visitor read `/answers/` but disallows it for AI crawlers by name; ADR 0011 leaves that to the operator. A live pass of Jotform's answers on the worktree deployment, its ask answered by hand, read five questions (a card that would not update, data lost after a logout, an outage of submissions and workflows, a question on what Workflows can do, a plan limit) and kept none; answered by hand, it proves the reader and the pass, not the bar; the Typeform reader is proven on its fixtures only (a question and a conversation), and no pass ran against it live. The live workspace's rows fit the schema as they are; both communities start off there until the operator turns them on, and the plugin and the extension are rebuilt for protocol 5. Seen in the studio at 1440 and 390 wide on the seeded worktree deployment. Left: only the asker's first post is read, not their later answers under it; Jotform is read three listing pages deep at most and Typeform one; a site's markup change fails its pass with the page named, and its fixtures are the only check of the parsers.
 
 - Slice 65: done (3ffd6eb the discussion kept; 33f2459 the brief; 789d4c5 the draft chat; 82de57e the studio; 4c7055d the seed; 33d9047 the plugin; f1a962f the docs; then the brief taken out of its card and the writer's time to brief tested). Built in a worktree against its own local deployment, without the `$cleanup` pass and the review. Against the brief: a comment's answer gets no brief and no chat, so the writer spends no ask on one no screen shows; a brief is stale when the editor holds another draft than the one it read, not on a clock; an ask the operator makes runs off a scheduled action, not a job, so it fails in place rather than as a red blocker. A real-mode round trip on the worktree's deployment, answered by hand through `private/model:claim` and `answer`: a brief came back as "Ask a question first" with two variants, and a chat message about naming Formstep came back with a question and a revised draft. A forum reply's kept discussion is proven by type only (the mock forum reader reads none).
+- Slice 66: in part (operator, 2026-11-24). Reddit's search asks each competitor as four quoted phrases (shared `redditSearchQueries`), 33 queries for the live profile, each asked within nine hours. A found thread stays worth answering for three days on Reddit too (ADR 0007, decision 5 amended): `REPLY_FRESH_MS.search` is 72 hours, `DROPPED_KEEP_MS` four days, and a draft goes stale when its thread stops taking answers or a day after it was written, whichever is later; `FORUM_SEARCH_FRESH_MS`, `searchFreshMs`, `replyFreshMs` and `droppedKeepMs` go, and `staleAt`, `draftRank` and `heardVerdict` lose their platform. The test listener's too-old post is 80 hours old (was 20). An account on a forum no reader searches is a blocker. Pushed to the live workspace; the first sweeps after it read up to ten older posts per subreddit, a one-off of extra page reads in Chrome and extra asks of the session. No schema change, no protocol change, no extension or plugin rebuild (the extension takes the query strings as given). Left: the week's check from 2026-12-01 (each query's counts, the forum accounts); the account page's add and drop offers; whether quoted phrases find anything on old.reddit is unproven, since Reddit was not opened by hand.
 
 #### Left for later
 
