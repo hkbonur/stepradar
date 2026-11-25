@@ -10,8 +10,10 @@ export function ClaudeCodeCommands() {
     <ol className="space-y-4 text-sm">
       <li className="space-y-2">
         <p>
-          <span className="font-medium">{PLUGIN_INSTALL.named ? 'Install the plugin, once:' : 'Install the plugin, once,'}</span>
-          {!PLUGIN_INSTALL.named && <span className="text-graphite"> from the folder Stepradar is in:</span>}
+          <span className="font-medium">Install the plugin, once,</span>
+          <span className="text-graphite">
+            {PLUGIN_INSTALL.named ? ' in a terminal:' : ' in a terminal, from the folder Stepradar is in:'}
+          </span>
         </p>
         {PLUGIN_INSTALL.commands.map((command) => (
           <CopyCommand key={command} command={command} />

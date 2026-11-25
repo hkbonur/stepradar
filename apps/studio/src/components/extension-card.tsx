@@ -2,10 +2,14 @@ import { api } from '@stepradar/convex/_generated/api'
 import { useAction, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { CopyButton } from '@/components/copy-button'
+import { CopyButton, CopyCommand } from '@/components/copy-button'
 import { Button, Card, ErrorLine, Mono, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
+import { extensionFolder, stepradarFolder } from '@/lib/plugin-install'
+
+/** The built extension's folder on this machine, to load unpacked. */
+export const EXTENSION_FOLDER = extensionFolder(stepradarFolder())
 
 /** The extension as the backend reports it: whether a token was made, when it last asked for work, and where it calls. */
 type ExtensionStatus = FunctionReturnType<typeof api.private.extension.status>
@@ -25,10 +29,13 @@ export function ExtensionCard() {
       title="Chrome extension"
       description="Reads the subreddits your Reddit accounts listen in, and posts the replies you approve, in your own Chrome."
     >
-      <p className="mb-4 text-sm text-graphite">
-        Load <Mono>apps/extension/dist</Mono> unpacked in <Mono>chrome://extensions</Mono> (Developer mode on), then paste this address and
-        a token into its options.
-      </p>
+      <div className="mb-4 space-y-2 text-sm text-graphite">
+        <p>
+          In <Mono>chrome://extensions</Mono>, turn on Developer mode, choose Load unpacked and pick this folder, then paste this address
+          and a token into its options.
+        </p>
+        <CopyCommand command={EXTENSION_FOLDER} what="the folder" />
+      </div>
       {status === undefined && <Skeleton className="h-24" />}
       {status !== undefined && (
         <ExtensionPairing status={status}>

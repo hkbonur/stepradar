@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pluginInstall } from './plugin-install'
+import { extensionFolder, pluginInstall } from './plugin-install'
 
 describe('pluginInstall', () => {
   it('names the folder Stepradar is in when it is known', () => {
@@ -20,5 +20,13 @@ describe('pluginInstall', () => {
       commands: ['claude plugin marketplace add ./', 'claude plugin install stepradar@stepradar'],
       named: false,
     })
+  })
+})
+
+describe('extensionFolder', () => {
+  it('names the built extension in the folder Stepradar is in, or relative to it', () => {
+    expect(extensionFolder('/Users/ada/git/stepradar')).toBe('/Users/ada/git/stepradar/apps/extension/dist')
+    expect(extensionFolder('/Users/ada/git/stepradar/')).toBe('/Users/ada/git/stepradar/apps/extension/dist')
+    expect(extensionFolder(null)).toBe('apps/extension/dist')
   })
 })

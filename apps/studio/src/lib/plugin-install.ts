@@ -1,8 +1,8 @@
 /**
  * What installs Stepradar's plugin in Claude Code: its marketplace, which is
- * the folder Stepradar is in, then the plugin. `pnpm stepradar` tells the
- * studio that folder (VITE_STEPRADAR_REPO); a studio run any other way names
- * `./`, to run from that folder.
+ * the folder Stepradar is in, then the plugin. The studio served on the
+ * operator's machine knows that folder (VITE_STEPRADAR_REPO, set by
+ * vite.config.ts); a build for hosting names `./`, to run from that folder.
  */
 export interface PluginInstall {
   commands: readonly [string, string]
@@ -24,7 +24,12 @@ function shellWord(path: string): string {
   return `'${path.replaceAll("'", `'\\''`)}'`
 }
 
-/** The folder `pnpm stepradar` passed the studio, or null when it was run without it. */
+/** Where the built extension is, to load unpacked in Chrome: in the folder Stepradar is in, or relative to it. */
+export function extensionFolder(repo: string | null): string {
+  return repo === null ? 'apps/extension/dist' : `${repo.replace(/\/$/, '')}/apps/extension/dist`
+}
+
+/** The folder Stepradar is in, as the served studio knows it, or null in a build for hosting. */
 export function stepradarFolder(): string | null {
   const repo: unknown = import.meta.env.VITE_STEPRADAR_REPO
   return typeof repo === 'string' && repo.trim() !== '' ? repo.trim() : null
