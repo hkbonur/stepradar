@@ -12,13 +12,15 @@ Stepradar finds people who may become customers of the operator's product and dr
 1. Call `inbox`. The blockers come first: things only the operator can do before Stepradar goes on. Say each one plainly, with its command where it names one; the rest (a token in Settings, subreddits on an account's page) are done in the studio.
 2. Then what waits, the one going stale soonest first. Each line starts with an id; keep it, since every other tool takes one.
 3. For a reply draft worth a closer look, call `reply` with its id: it returns the thread whole, what the judge found it adds, and the draft.
-4. Summarize for the operator in a few lines: what is worth answering first and why. Do not repeat every line back.
+4. When the operator asks what the writer passed on, call `accounts` for the ids, then `passed_replies` with an account's id: the threads its listener kept this week that the writer or the judge passed on, with why.
+5. Summarize for the operator in a few lines: what is worth answering first and why. Do not repeat every line back.
 
 ## Act, only when the operator says so
 
 - `skip_reply` with `why`: `not_a_customer` when nobody there could become a customer (it teaches the classifier), else `wrong_place`, `already_answered` or `other`.
 - `let_go_comment`, `let_go_switcher`: no answer is coming.
 - `listen_now`: an account's sweep, now.
+- `draft_anyway` with a reply id from `passed_replies`: the writer drafts the thread it passed on, and the draft waits in the inbox.
 
 ## Never
 

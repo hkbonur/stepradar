@@ -229,16 +229,69 @@ type DroppedRow = NonNullable<FunctionReturnType<typeof api.private.replies.drop
 /**
  * What the listener read and did not keep this week (CONTEXT.md, Dropped
  * thread), folded: each thread with why, and Draft a reply where the listener
- * got it wrong. The thread leaves the list as the writer starts, so a line
- * above the list says where its draft will wait.
+ * got it wrong. Beside it, the threads it kept that the writer or the judge
+ * passed on, with Draft anyway. A thread leaves its list as the writer
+ * starts, so a line above the list says where its draft will wait.
  */
 function ReadNotKept(props: { account: Doc<'accounts'> }) {
   const dropped = useQuery(api.private.replies.dropped, { accountId: props.account._id })
+  const passed = useQuery(api.private.replies.passed, { accountId: props.account._id })
+  const draftDropped = useAction(api.private.replies.draftDropped)
+  const draftAnyway = useMutation(api.private.replies.draftAnyway)
+  const { platform } = props.account
+  return (
+    <>
+      {dropped !== undefined && dropped !== null && (
+        <ThreadsFold summary="Read, not kept" empty="Nothing read and dropped in the last 7 days." count={dropped.length}>
+          {(onDrafting) =>
+            dropped.map((row) => (
+              <ThreadLine
+                key={row._id}
+                thread={row.thread}
+                platform={platform}
+                when={`dropped ${relativeTime(row.droppedAt)}`}
+                reason={row.reason}
+                action="Draft a reply"
+                onDraft={() => draftDropped({ droppedId: row._id })}
+                onDrafting={onDrafting}
+              />
+            ))
+          }
+        </ThreadsFold>
+      )}
+      {passed !== undefined && passed !== null && (
+        <ThreadsFold summary="Passed by the writer" empty="The writer passed on nothing in the last 7 days." count={passed.length}>
+          {(onDrafting) =>
+            passed.map((row) => (
+              <ThreadLine
+                key={row._id}
+                thread={row.thread}
+                platform={platform}
+                when={`passed ${relativeTime(row.passedAt)}`}
+                reason={row.reason}
+                action="Draft anyway"
+                onDraft={() => draftAnyway({ replyId: row._id })}
+                onDrafting={onDrafting}
+              />
+            ))
+          }
+        </ThreadsFold>
+      )}
+    </>
+  )
+}
+
+/** One folded list of the last week's threads with a polite line above it that says where a draft asked for will wait. */
+function ThreadsFold(props: {
+  summary: string
+  empty: string
+  count: number
+  children: (onDrafting: (message: string) => void) => React.ReactNode
+}) {
   const [said, setSaid] = React.useState<string | null>(null)
-  if (dropped === undefined || dropped === null) return null
   return (
     <Card flush>
-      <Collapsible summary="Read, not kept" count={dropped.length} meta="Last 7 days" inset>
+      <Collapsible summary={props.summary} count={props.count} meta="Last 7 days" inset>
         <div aria-live="polite" className="card-x empty:hidden">
           {said !== null && (
             <p className="pt-3">
@@ -246,29 +299,31 @@ function ReadNotKept(props: { account: Doc<'accounts'> }) {
             </p>
           )}
         </div>
-        {dropped.length === 0 && <p className="card-x py-4 text-sm text-ash">Nothing read and dropped in the last 7 days.</p>}
-        {dropped.length > 0 && (
-          <ul className="divide-y divide-mist">
-            {dropped.map((row) => (
-              <DroppedLine key={row._id} row={row} platform={props.account.platform} onDrafting={setSaid} />
-            ))}
-          </ul>
-        )}
+        {props.count === 0 && <p className="card-x py-4 text-sm text-ash">{props.empty}</p>}
+        {props.count > 0 && <ul className="divide-y divide-mist">{props.children(setSaid)}</ul>}
       </Collapsible>
     </Card>
   )
 }
 
-function DroppedLine(props: { row: DroppedRow; platform: Platform; onDrafting: (message: string) => void }) {
-  const draft = useAction(api.private.replies.draftDropped)
+/** A thread read this week, where it was and when, why nothing waits for it, and the button that asks the writer for a draft. */
+function ThreadLine(props: {
+  thread: DroppedRow['thread']
+  platform: Platform
+  when: string
+  reason: string
+  action: string
+  onDraft: () => Promise<unknown>
+  onDrafting: (message: string) => void
+}) {
   const [state, setState] = React.useState<FormState>({ status: 'idle' })
-  const { row } = props
-  const who = answering(row.thread, props.platform)
+  const { thread } = props
+  const who = answering(thread, props.platform)
   const send = async () => {
     if (state.status === 'saving') return
     setState({ status: 'saving' })
     try {
-      await draft({ droppedId: row._id })
+      await props.onDraft()
       props.onDrafting(`The writer is drafting a reply to ${who}. It waits in the inbox once written.`)
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
@@ -278,17 +333,19 @@ function DroppedLine(props: { row: DroppedRow; platform: Platform; onDrafting: (
     <li className="card-x flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-xs text-ash">
-          {row.thread.community === null ? 'Dropped' : `${communityLabel(props.platform, row.thread.community)} · dropped`}{' '}
-          {relativeTime(row.droppedAt)}
+          {thread.community === null
+            ? `${props.when.charAt(0).toUpperCase()}${props.when.slice(1)}`
+            : `${communityLabel(props.platform, thread.community)} · ${props.when}`}
         </p>
-        <OutLink href={row.thread.url} label="the thread">
-          {row.thread.title ?? row.thread.text}
+        <OutLink href={thread.url} label="the thread">
+          {thread.title ?? thread.text}
         </OutLink>
-        <p className="text-[13px] text-ash">{row.reason}</p>
+        <p className="text-[13px] text-ash">{props.reason}</p>
         {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       </div>
       <Button size="sm" busy={state.status === 'saving'} onClick={() => void send()} className="self-start">
-        Draft a reply<span className="sr-only"> to {who}</span>
+        {props.action}
+        <span className="sr-only"> to {who}</span>
       </Button>
     </li>
   )

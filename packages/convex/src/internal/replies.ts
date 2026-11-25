@@ -12,7 +12,6 @@ import {
   replyProblems,
   REPLY_FRESH_MS,
   placeOf,
-  placeLabel,
   type DiscussionPost,
   type HeardFit,
   type HeardThread,
@@ -35,6 +34,7 @@ import {
   ruledHeard,
   threadHasReply,
   classifierExamples,
+  goneReason,
 } from '../core/replies'
 import { communityOf, disclosureOf, replyBriefOf, writerInputsOf, type WriterInputs } from '../core/writing'
 import { workspaceOf } from '../core/workspace'
@@ -429,7 +429,7 @@ export const writeReplies = internalAction({
       const shown = discussion === null || discussion === 'unread' ? null : keptDiscussion(discussion)
       const written: WrittenReply =
         discussion === null
-          ? { kind: 'skip', reason: `The thread is gone from ${placeLabel(placeOf(account))}.` }
+          ? { kind: 'skip', reason: goneReason(placeOf(account)) }
           : await writeOne(
               llm,
               replyBriefOf(context, reply, community, disclosure, discussion === 'unread' ? null : discussion),

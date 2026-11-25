@@ -2,7 +2,7 @@ import { communityLabel, placeOf } from '@stepradar/shared'
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { mutation, query, action } from '../_generated/server'
-import { markReplyPosted, openReply, skipReply } from '../core/replies'
+import { draftAnyway as draftPassedAnyway, markReplyPosted, openReply, passedSince, skipReply } from '../core/replies'
 import { droppedSince } from '../core/dropped'
 import { refusal } from '../lib/errors'
 import { skipWhyValidator } from '../lib/validators'
@@ -25,6 +25,29 @@ export const dropped = query({
     if (!account) return null
     const rows = await droppedSince(ctx, account._id, Date.now() - DROPPED_SHOWN_MS)
     return rows.map((row) => ({ _id: row._id, thread: row.thread, reason: row.reason, droppedAt: row.droppedAt }))
+  },
+})
+
+/**
+ * The found threads the writer or the judge passed on in the last
+ * DROPPED_SHOWN_MS, newest first, with why: kept by the listener, so the
+ * operator may want a reply all the same (core `passedByWriter`).
+ */
+export const passed = query({
+  args: { accountId: v.id('accounts') },
+  handler: async (ctx, args) => {
+    const account = await ctx.db.get(args.accountId)
+    if (!account) return null
+    const rows = await passedSince(ctx, account._id, Date.now() - DROPPED_SHOWN_MS)
+    return rows.map((row) => ({ _id: row._id, thread: row.thread, reason: row.skipReason, passedAt: row.writtenAt }))
+  },
+})
+
+/** The operator wants a reply to a thread the writer or the judge passed on: the writer answers it, first and outside the budget. */
+export const draftAnyway = mutation({
+  args: { replyId: v.id('replies') },
+  handler: async (ctx, args): Promise<void> => {
+    await draftPassedAnyway(ctx, args.replyId, Date.now())
   },
 })
 

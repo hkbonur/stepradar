@@ -786,6 +786,15 @@ Three drafts went stale on 2026-11-16 with nobody having opened the studio that 
 
 - [ ] A daily summary from the plugin in Claude Code (operator's choice, 2026-11-24): what waits and what goes stale today, said once a day by the listening session. The studio still sends no notifications.
 
+### Slice 71: a kept thread reaches the operator (operator, 2026-11-25)
+
+Read live on 2026-11-25: in 24 hours the classifier dropped 196 threads and kept one, r/nocode "form that turns into a signed PDF" (fit 0.7: a client intake form whose answers fill a service agreement the client signs, weighing Tally and another tool). The writer passed, since the thread "already lists the all-in-one and split options", and the operator never saw it.
+
+- [x] On a found thread the listener kept, the writer passes only where its rules or the community's forbid an answer, or the author plainly settled the question (accepted an answer, said it is solved); a thread that lists options without settling the author's choice gets help choosing for their case, or the one question the choice turns on (providers/llm `passInstruction`, `discussionInstruction`). An answer to a comment passes as before when it has nothing to add; the judge is unchanged.
+- [x] Draft anyway: a found thread the writer or the judge passed on (core `passedByWriter`: skipped from heard, written with no text, neither stale nor gone) goes back to heard as one the operator asked for (`asked`, now with the time it is heard anew and no written time), and the writer is queued (`private.replies.draftAnyway`); it is written first and outside the budget, kept with the judge's doubt said.
+- [x] The account page's Passed by the writer, beside Read, not kept: the last 7 days (`private.replies.passed`), each with its community, when, the title linked out, the reason and Draft anyway. The plugin's `passed_replies` and `draft_anyway`; no protocol bump.
+- [x] `CONTEXT.md` (Reply), `DESIGN.md` (Account page), `PRODUCT.md` (Surfaces).
+
 ### Later
 
 - [x] Evergreen threads that rank on a search engine, found with a `site:` search for the profile's terms (proposed, slice 32): slice 43.
