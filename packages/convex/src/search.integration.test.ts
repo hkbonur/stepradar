@@ -53,7 +53,7 @@ function found(id: string, text: string, fields: Record<string, unknown> = {}) {
     score: 2,
     community: 'smallbusiness',
     discussion: [],
-    query: 'Jotform alternative',
+    query: '"Jotform alternative"',
     ...fields,
   }
 }
@@ -124,7 +124,7 @@ describe('searching Reddit through the extension', () => {
     expect(community).toMatchObject({ name: 'smallbusiness', rulesText: '1. Be kind.' })
     const page = await t.query(api.private.accounts.get, { accountId: account._id })
     expect(page?.searches).toEqual([
-      { query: 'Jotform alternative', count: { read: 1, kept: 1 } },
+      { query: '"Jotform alternative"', count: { read: 1, kept: 1 } },
       { query: '"client portal"', count: { read: 1, kept: 0 } },
     ])
     // Found by the search, not by a sweep of the subreddit: r/n8n read nothing.

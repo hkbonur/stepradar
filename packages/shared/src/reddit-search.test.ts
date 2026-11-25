@@ -4,19 +4,21 @@ import { SEARCH_QUERIES_PER_SWEEP, queriesOfSweep, redditSearchQueries, redditSe
 const PROFILE = { competitors: ['Jotform', 'Content Snare'], searchTerms: ['client portal', 'intake'] }
 
 describe('redditSearchQueries', () => {
-  it('asks the sponsor’s name, each competitor as someone leaving it, then each term, phrases in quotes', () => {
+  it('asks the sponsor’s name, each competitor as someone leaving it as one quoted phrase, then each term, phrases in quotes', () => {
     expect(redditSearchQueries('Formstep', PROFILE).map((query) => query.q)).toEqual([
       'Formstep',
-      'Jotform alternative',
-      'Jotform vs',
+      '"Jotform alternative"',
+      '"alternative to Jotform"',
+      '"Jotform vs"',
       '"switch from Jotform"',
-      '"Content Snare" alternative',
-      '"Content Snare" vs',
+      '"Content Snare alternative"',
+      '"alternative to Content Snare"',
+      '"Content Snare vs"',
       '"switch from Content Snare"',
       '"client portal"',
       'intake',
     ])
-    expect(redditSearchQueries('Formstep', PROFILE)[4]).toEqual({ q: '"Content Snare" alternative', name: 'Content Snare' })
+    expect(redditSearchQueries('Formstep', PROFILE)[5]).toEqual({ q: '"Content Snare alternative"', name: 'Content Snare' })
   })
 })
 

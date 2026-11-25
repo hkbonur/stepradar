@@ -22,6 +22,18 @@ function phrase(name: string): string {
 }
 
 /**
+ * The words of someone choosing or leaving a competitor, each asked as one
+ * phrase in quotes: unquoted, Reddit matches the words anywhere, and a
+ * competitor named with a common word ("Tally") brings game patch notes.
+ */
+const LEAVING = [
+  (name: string) => `${name} alternative`,
+  (name: string) => `alternative to ${name}`,
+  (name: string) => `${name} vs`,
+  (name: string) => `switch from ${name}`,
+]
+
+/**
  * Every query the profile makes, in a fixed order: the sponsor's own name,
  * each competitor with the words of someone choosing or leaving it, then
  * each search term. The words are the operator's, never Stepradar's own.
@@ -29,11 +41,7 @@ function phrase(name: string): string {
 export function redditSearchQueries(sponsorName: string, profile: SponsorProfile): SearchQuery[] {
   return [
     { q: phrase(sponsorName), name: sponsorName },
-    ...profile.competitors.flatMap((competitor) => [
-      { q: `${phrase(competitor)} alternative`, name: competitor },
-      { q: `${phrase(competitor)} vs`, name: competitor },
-      { q: `"switch from ${competitor.trim()}"`, name: competitor },
-    ]),
+    ...profile.competitors.flatMap((competitor) => LEAVING.map((words) => ({ q: `"${words(competitor.trim())}"`, name: competitor }))),
     ...profile.searchTerms.map((term) => ({ q: phrase(term), name: term })),
   ]
 }
