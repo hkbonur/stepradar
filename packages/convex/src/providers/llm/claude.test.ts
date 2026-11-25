@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import { claudeLlm } from './claude'
 import type { Model, ModelAsk } from './model'
-import type { BriefAsk, DraftChatAsk } from './types'
+import type { BriefAsk, DraftChatAsk, ReplyBrief } from './types'
 
 /** A model that records what it was asked and answers with `output`, checked against the ask's schema as the session's is. */
 function recording(output: unknown): { model: Model; asks: ModelAsk<z.ZodType>[] } {
@@ -100,5 +100,53 @@ describe('the draft chat, asked of the session', () => {
     expect(asks[0]?.prompt).toContain('Operator: Can we mention Formstep?\nYou: Not here: the rules forbid it.')
     expect(asks[0]?.prompt).toContain('<operator>\nMake it shorter.\n</operator>')
     expect(answer).toEqual({ message: 'Here it is.', questions: ['Which tool today?'], draft: null })
+  })
+})
+
+describe('the writer, asked of the session', () => {
+  const REPLY: ReplyBrief = {
+    account: ASK.account,
+    platform: 'reddit',
+    origin: 'search',
+    thread: { ...ASK.thread, title: 'Form that turns into a signed PDF?', text: 'Tally, or a form tool plus a signing tool?' },
+    sponsorName: 'Formstep',
+    sponsorPitch: ASK.sponsorPitch,
+    affiliationLine: ASK.affiliationLine,
+    mayNameSponsor: false,
+    names: null,
+    community: ASK.community,
+    operatorAsked: false,
+    memory: ASK.memory,
+    posted: [],
+    discussion: [{ author: 'opsjoe', text: 'Either an all-in-one tool or Tally plus a signing tool works.', accepted: false }],
+    problems: [],
+  }
+  const written = async (brief: ReplyBrief) => {
+    const { model, asks } = recording({ skip: false, reason: '', text: 'Pick the one that signs in place.' })
+    await claudeLlm(model).writeReply(brief)
+    return asks[0]?.prompt ?? ''
+  }
+
+  it('passes on a found thread only where a rule forbids an answer or the author settled it, and helps them choose among options', async () => {
+    const prompt = await written(REPLY)
+    expect(prompt).toContain("only when one of your rules or the community's rules says not to answer it")
+    expect(prompt).toContain('they accepted an answer, or said it is solved')
+    expect(prompt).toContain("A thread that lists options without settling the author's choice is not settled")
+    expect(prompt).toContain('help the author choose among the options it gives, for their case')
+    expect(prompt).not.toContain('nothing worth adding')
+    expect(prompt).not.toContain('you have nothing to add, pass on the thread')
+  })
+
+  it('still passes under a comment when it has nothing worth adding', async () => {
+    const prompt = await written({ ...REPLY, origin: 'comment' })
+    expect(prompt).toContain('when one of your rules says not to answer it, or when you have nothing worth adding')
+    expect(prompt).toContain('When it is already answered well and you have nothing to add, pass on the thread.')
+    expect(prompt).not.toContain('The listener kept this thread')
+  })
+
+  it('answers what the operator asked for', async () => {
+    const prompt = await written({ ...REPLY, operatorAsked: true })
+    expect(prompt).toContain('Your operator asked you to answer this thread, so answer it: skip is false.')
+    expect(prompt).not.toContain('Pass on it')
   })
 })
