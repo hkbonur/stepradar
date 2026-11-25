@@ -26,10 +26,14 @@ export function redditPostOf(url: string): string | null {
   return post === undefined ? null : `t3_${post}`
 }
 
+/** An inSided topic's link: its category and its slug, each ending in its id (`/how-do-i-3/form-retries-54071`). */
+const INSIDED_TOPIC = /^\/[a-z0-9-]+-\d+\/[a-z0-9-]*?-?(\d+)\/?$/
+
 /**
  * A link on the account's forum: on Discourse a topic (`/t/<slug>/<id>`) or
  * a post in it (`/t/<slug>/<id>/<number>`), the topic's first post being the
- * topic (shared `discourseItemId`); on other software, which is read by
+ * topic (shared `discourseItemId`); on inSided a topic by its category and
+ * slug, and a reply in it by `?postid=`; on other software, which is read by
  * hand, the page itself, by its path, query and fragment, which may name
  * one post of a thread.
  */
@@ -41,6 +45,12 @@ function forumLink(forum: Forum, url: string): string | null {
     return null
   }
   if (page.origin !== forum.origin) return null
+  if (forum.software === 'insided') {
+    const topic = INSIDED_TOPIC.exec(page.pathname)?.[1]
+    if (topic === undefined) return null
+    const reply = page.searchParams.get('postid')
+    return discourseItemId(Number(topic), reply !== null && /^\d+$/.test(reply) ? Number(reply) : 1)
+  }
   if (forum.software === 'other') {
     const path = page.pathname.replace(/\/+$/, '')
     return path === '' ? null : `${path}${page.search}${page.hash}`

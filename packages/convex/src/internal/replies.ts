@@ -12,6 +12,7 @@ import {
   replyProblems,
   REPLY_FRESH_MS,
   placeOf,
+  placeLabel,
   type DiscussionPost,
   type HeardFit,
   type HeardThread,
@@ -51,7 +52,15 @@ import {
 import { droppedIds, droppedOf, replyFromDropped, storeDropped, type DroppedRead } from '../core/dropped'
 import { countHeard } from '../core/listenCounts'
 import { storeSwitchers } from '../core/switchers'
-import { cannotRead, platformReader, type FoundThread, type PlatformReader, type SearchQuery } from '../providers/platforms'
+import {
+  cannotRead,
+  forumAt,
+  platformReader,
+  readsForumAgain,
+  type FoundThread,
+  type PlatformReader,
+  type SearchQuery,
+} from '../providers/platforms'
 import { searchTermGroups } from '../providers/platforms/found'
 import { llmProvider, type ReplyBrief, type ReplyDraft } from '../providers/llm'
 import type { LlmProvider } from '../providers/llm/types'
@@ -106,14 +115,30 @@ async function sweepSearch(
  */
 export type HeardResult = HeardOutcome & { rulesUnread: UnreadCommunity[]; read: number; dropped: number; switchers: number }
 
+/**
+ * The account as its sweep reads it: a forum on other software is looked at
+ * again (providers/platforms `readsForumAgain`), and kept as the software
+ * found when a reader reads it now; null while it is still none a reader
+ * reads.
+ */
+async function forumReadAgain(ctx: ActionCtx, account: Doc<'accounts'>): Promise<Doc<'accounts'> | null> {
+  if (account.forum === undefined || !readsForumAgain(account)) return account
+  const forum = await forumAt(account.forum.origin)
+  if (forum.software === 'other') return null
+  await ctx.runMutation(internal.internal.data.setForum, { accountId: account._id, forum })
+  return { ...account, forum }
+}
+
 /** The listener's sweep: what is new where the account takes part and what is said in the words of the sponsor's profile, kept where it is worth answering. Comments come through the comment poll (internal/comments.ts). */
 export const listen = internalAction({
   args: { accountId: v.id('accounts') },
   handler: async (ctx, args): Promise<HeardResult | { skipped: string }> => {
     const asksBy = asksDeadline(Date.now())
     const accountId = args.accountId
-    const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
-    if (!listens(account)) return { skipped: 'replies are off' }
+    const { account: stored, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    if (!listens(stored)) return { skipped: 'replies are off' }
+    const account = await forumReadAgain(ctx, stored)
+    if (account === null) return { skipped: `${placeLabel(placeOf(stored))} runs forum software Stepradar cannot read yet` }
     const reader = platformReader(placeOf(account))
     const search = reader.search
     if (!search) throw refusal(cannotRead(placeOf(account), 'search'))

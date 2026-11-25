@@ -3,14 +3,23 @@ import type { Platform } from './platforms'
 /**
  * Forums (CONTEXT.md, "Forum"): a product's community forum, such as the n8n
  * Community, where a forum account is the operator's username. A forum that
- * runs on Discourse is read through its public JSON, with no key; any other
- * forum software runs by hand: nothing reads it, and the operator gives the
- * link to what they posted.
+ * runs on Discourse is read through its public JSON, and one on Gainsight
+ * inSided (the Zapier Community) through the pages a visitor reads, both
+ * with no key; any other forum software runs by hand: nothing reads it, and
+ * the operator gives the link to what they posted.
  */
 
-/** What runs a forum, as the setup finds it: Discourse, which a reader reads, or other software, read by hand. */
-export const FORUM_SOFTWARE = ['discourse', 'other'] as const
+/** What runs a forum, as the setup or a sweep finds it: Discourse or inSided, which a reader reads, or other software, read by hand. */
+export const FORUM_SOFTWARE = ['discourse', 'insided', 'other'] as const
 export type ForumSoftware = (typeof FORUM_SOFTWARE)[number]
+
+/** What a sweep reads on each forum software, as the account's page says it. */
+export const FORUM_SWEEP_WORDS: Record<ForumSoftware, string> = {
+  discourse: 'The listener reads the latest threads every hour, and searches them for your product profile’s words.',
+  insided:
+    'The listener reads the new topics every hour. It does not search them for your product profile’s words: the forum asks visitors not to search it.',
+  other: 'Stepradar cannot read this forum’s software yet, so the listener reads nothing here.',
+}
 
 /** The forum a forum account takes part on: its https origin, its name as the forum gives it, and what runs it. */
 export interface Forum {
@@ -49,9 +58,10 @@ export function forumHost(forum: Pick<Forum, 'origin'>): string {
 }
 
 /**
- * A Discourse item as Stepradar names it, from what its links say: a topic
+ * A forum item as Stepradar names it, on Discourse and inSided alike, from what its links say: a topic
  * by its id, which is its first post, and a reply by the topic's id and the
- * reply's number in it ("296315/4"). A reply answers the item its number
+ * reply's number in it ("296315/4"). On inSided the number is the reply's
+ * public id (`?postid=` in its link). A reply answers the item its number
  * points at, or the topic.
  */
 export function discourseItemId(topicId: number, postNumber: number): string {

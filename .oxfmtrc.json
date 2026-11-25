@@ -12,6 +12,7 @@
   "ignorePatterns": [
     "apps/form-builder/src/routeTree.gen.ts",
     "packages/convex/src/_generated",
-    "packages/convex/src/providers/competitors/fixtures"
+    "packages/convex/src/providers/competitors/fixtures",
+    "packages/convex/src/providers/platforms/fixtures"
   ]
 }

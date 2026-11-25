@@ -4,6 +4,7 @@ import { internalMutation, internalQuery } from '../_generated/server'
 import { internal } from '../_generated/api'
 import { deleteAccountPage as deleteAccountPageRule } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
+import { forumValidator } from '../lib/validators'
 
 /**
  * Internal reads that more than one agent module uses, and the pages of an
@@ -18,6 +19,14 @@ export const getAccount = internalQuery({
     if (!account) throw new Error(`account ${args.accountId} not found`)
     const workspace = await workspaceOf(ctx, account)
     return { account, workspace }
+  },
+})
+
+/** The forum a sweep found the account's forum to be, now that a reader reads its software (providers/platforms `readsForumAgain`). */
+export const setForum = internalMutation({
+  args: { accountId: v.id('accounts'), forum: forumValidator },
+  handler: async (ctx, args): Promise<void> => {
+    await ctx.db.patch(args.accountId, { forum: args.forum })
   },
 })
 
