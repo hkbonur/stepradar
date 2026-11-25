@@ -74,59 +74,73 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
  */
 interface Need {
   name: string
-  /** The version found, an empty string when found with none to show, or null when missing. */
-  found: () => string | null
+  found: () => Found
   required: boolean
   why: string
   get: string
 }
 
-/** The version a command prints, or null when it is not on the PATH or fails. */
+/** What a check saw: there (with its version when it has one to show), missing (with an older version when one is there), or not checkable here. */
+type Found = { kind: 'found'; version: string | null } | { kind: 'missing'; version: string | null } | { kind: 'unchecked' }
+
+/**
+ * The version a command prints, or null when it is not on the PATH, fails or
+ * hangs. On Windows pnpm and claude are .cmd scripts, which only a shell runs.
+ */
 function versionOf(command: string): string | null {
-  const result = spawnSync(command, ['--version'], { encoding: 'utf8' })
+  const result = spawnSync(command, ['--version'], { encoding: 'utf8', timeout: 5000, shell: process.platform === 'win32' })
   if (result.error !== undefined || result.status !== 0) return null
-  return result.stdout.trim().split(/\s+/)[0] ?? ''
+  return result.stdout.trim().split(/\s+/)[0] ?? null
 }
 
-function major(version: string | null): number {
-  return version === null ? 0 : Number(version.replace(/^v/, '').split('.')[0])
+function major(version: string): number {
+  return Number(version.replace(/^v/, '').split('.')[0])
 }
 
-/** Chrome where each system installs it; on a system this does not know, it is taken as there. */
-function chromeFound(): string | null {
+/** A tool at `least` a major version: found, missing, or missing with the older version that is there. */
+function atLeast(version: string | null, least: number): Found {
+  if (version !== null && major(version) >= least) return { kind: 'found', version }
+  return { kind: 'missing', version }
+}
+
+/** Chrome where macOS and Linux install it; another system is not checked. */
+function chromeFound(): Found {
   if (process.platform === 'darwin') {
-    const apps = ['/Applications', path.join(process.env.HOME ?? '', 'Applications')]
-    return apps.some((folder) => fs.existsSync(path.join(folder, 'Google Chrome.app'))) ? '' : null
+    const home = process.env.HOME
+    const apps = home === undefined ? ['/Applications'] : ['/Applications', path.join(home, 'Applications')]
+    const there = apps.some((folder) => fs.existsSync(path.join(folder, 'Google Chrome.app')))
+    return there ? { kind: 'found', version: null } : { kind: 'missing', version: null }
   }
   if (process.platform === 'linux') {
-    return ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].some((name) => versionOf(name) !== null) ? '' : null
+    const there = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].some((name) => versionOf(name) !== null)
+    return there ? { kind: 'found', version: null } : { kind: 'missing', version: null }
   }
-  return ''
+  return { kind: 'unchecked' }
 }
 
 const NEEDS: Need[] = [
   {
     name: 'Node 24',
-    found: () => (major(process.versions.node) >= 24 ? process.versions.node : null),
+    found: () => atLeast(process.versions.node, 24),
     required: true,
-    why: `This is Node ${process.versions.node}; Stepradar needs 24.`,
+    why: 'Stepradar runs on Node 24.',
     get: 'https://nodejs.org (or `nvm use`, which reads .nvmrc)',
   },
   {
     name: 'pnpm 11',
-    found: () => {
-      const version = versionOf('pnpm')
-      return major(version) >= 11 ? version : null
-    },
+    found: () => atLeast(versionOf('pnpm'), 11),
     required: true,
     why: 'Stepradar installs and runs with pnpm 11.',
     get: 'https://pnpm.io/installation (or `corepack enable`)',
   },
   {
     name: 'Claude Code',
-    found: () => versionOf('claude'),
+    found: () => {
+      const version = versionOf('claude')
+      return version === null ? { kind: 'missing', version: null } : { kind: 'found', version }
+    },
     required: false,
-    why: 'Stepradar thinks with your own Claude Code session: nothing is read or written until it listens.',
+    why: 'Stepradar thinks with your own Claude Code session: nothing is judged or drafted until it listens.',
     get: 'https://claude.com/claude-code',
   },
   {
@@ -143,12 +157,17 @@ function checkNeeds(): void {
   console.log('\n▸ Checking what Stepradar needs')
   let stop = false
   for (const need of NEEDS) {
-    const version = need.found()
-    if (version !== null) {
-      console.log(`  ✓ ${need.name}${version === '' ? '' : ` (${version})`}`)
+    const found = need.found()
+    if (found.kind === 'found') {
+      console.log(`  ✓ ${need.name}${found.version === null ? '' : ` (${found.version})`}`)
       continue
     }
-    console.log(`  ${need.required ? '✗' : '!'} ${need.name} is missing. ${need.why}\n    Get it: ${need.get}`)
+    if (found.kind === 'unchecked') {
+      console.log(`  ? ${need.name}: not checked on this system. ${need.why}`)
+      continue
+    }
+    const older = found.version === null ? 'is missing' : `is needed; ${found.version} is installed`
+    console.log(`  ${need.required ? '✗' : '!'} ${need.name} ${older}. ${need.why}\n    Get it: ${need.get}`)
     if (need.required) stop = true
   }
   if (stop) throw new Error('\nInstall what is marked ✗ above, then run `pnpm stepradar` again.')
@@ -192,14 +211,12 @@ async function main(): Promise<void> {
   console.log(`
 Stepradar runs at http://localhost:${STUDIO_PORT}. Ctrl+C stops it; your data stays.
 
-Left to do by hand, once:
-  1. Chrome: chrome://extensions, Developer mode, Load unpacked: ${path.join(repoRoot, 'apps', 'extension', 'dist')}
-     In its options, Stepradar's address is ${site} already; the token comes from the studio's Settings.
-  2. Claude Code: claude plugin marketplace add ${/^[\w./~-]+$/.test(repoRoot) ? repoRoot : `'${repoRoot}'`}
-                  claude plugin install stepradar@stepradar
-     (After an update: claude plugin update stepradar@stepradar, so it takes the new build and address.)
-     Then run /stepradar:listen and keep it running: it answers for Stepradar's agents, the setup's
-     proposals among them. /stepradar:inbox goes through what waits.
+Open it in Chrome: the setup walks you through the rest, Claude Code's plugin and the Chrome
+extension among it, with each command and folder to copy.
+
+After an update (git pull, pnpm install, pnpm stepradar), run in a terminal:
+  claude plugin update stepradar@stepradar
+so Claude Code takes the new plugin.
 `)
 }
 

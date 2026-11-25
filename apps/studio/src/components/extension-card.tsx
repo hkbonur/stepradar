@@ -6,10 +6,7 @@ import { CopyButton, CopyCommand } from '@/components/copy-button'
 import { Button, Card, ErrorLine, Mono, Skeleton } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
-import { extensionFolder, stepradarFolder } from '@/lib/plugin-install'
-
-/** The built extension's folder on this machine, to load unpacked. */
-export const EXTENSION_FOLDER = extensionFolder(stepradarFolder())
+import { EXTENSION_FOLDER } from '@/lib/plugin-install'
 
 /** The extension as the backend reports it: whether a token was made, when it last asked for work, and where it calls. */
 type ExtensionStatus = FunctionReturnType<typeof api.private.extension.status>
@@ -34,7 +31,7 @@ export function ExtensionCard() {
           In <Mono>chrome://extensions</Mono>, turn on Developer mode, choose Load unpacked and pick this folder, then paste this address
           and a token into its options.
         </p>
-        <CopyCommand command={EXTENSION_FOLDER} what="the folder" />
+        <ExtensionFolder />
       </div>
       {status === undefined && <Skeleton className="h-24" />}
       {status !== undefined && (
@@ -114,4 +111,16 @@ export function ExtensionPairing(props: { status: ExtensionStatus; children?: Re
       )}
     </div>
   )
+}
+
+/** The folder to pick in Load unpacked: its full path with Copy, or where it is when the studio knows no folder. */
+export function ExtensionFolder() {
+  if (EXTENSION_FOLDER === null) {
+    return (
+      <p>
+        It is <Mono>apps/extension/dist</Mono> in the folder Stepradar is in.
+      </p>
+    )
+  }
+  return <CopyCommand command={EXTENSION_FOLDER} what="the folder" />
 }

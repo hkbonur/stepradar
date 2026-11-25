@@ -1,8 +1,7 @@
 import { api } from '@stepradar/convex/_generated/api'
 import { extensionSeen } from '@stepradar/shared'
 import { useQuery } from 'convex/react'
-import { CopyCommand } from '@/components/copy-button'
-import { EXTENSION_FOLDER, ExtensionPairing } from '@/components/extension-card'
+import { ExtensionFolder, ExtensionPairing } from '@/components/extension-card'
 import { Button, Mono, Skeleton } from '@/components/ui'
 import { relativeTime } from '@/lib/format'
 import { LiveCheck, QuietButton, StepCard } from './setup-frame'
@@ -47,7 +46,7 @@ export function ExtensionStep(props: {
         </li>
         <li className="space-y-2">
           <p>Choose Load unpacked, then this folder. On a Mac, ⌘⇧G in the folder picker takes a pasted path.</p>
-          <CopyCommand command={EXTENSION_FOLDER} what="the folder" />
+          <ExtensionFolder />
         </li>
         <li>Make a token, then paste it with this address into the extension’s options.</li>
       </ol>

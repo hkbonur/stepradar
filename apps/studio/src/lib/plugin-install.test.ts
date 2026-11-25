@@ -24,9 +24,9 @@ describe('pluginInstall', () => {
 })
 
 describe('extensionFolder', () => {
-  it('names the built extension in the folder Stepradar is in, or relative to it', () => {
+  it('names the built extension in the folder Stepradar is in, and none in a build for hosting', () => {
     expect(extensionFolder('/Users/ada/git/stepradar')).toBe('/Users/ada/git/stepradar/apps/extension/dist')
     expect(extensionFolder('/Users/ada/git/stepradar/')).toBe('/Users/ada/git/stepradar/apps/extension/dist')
-    expect(extensionFolder(null)).toBe('apps/extension/dist')
+    expect(extensionFolder(null)).toBeNull()
   })
 })

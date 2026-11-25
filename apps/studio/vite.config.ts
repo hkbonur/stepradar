@@ -5,8 +5,8 @@ import designInBrowser from 'design-in-browser/vite'
 import path from 'node:path'
 import { defineConfig } from 'vite'
 
-/** The folder Stepradar is in, two levels over this file, unless the environment names another (VITE_STEPRADAR_REPO). */
-const REPO = process.env.VITE_STEPRADAR_REPO ?? path.resolve(import.meta.dirname, '..', '..')
+/** The folder Stepradar is in, two levels over this file, unless the shell's environment names another (VITE_STEPRADAR_REPO). */
+const REPO = process.env.VITE_STEPRADAR_REPO || path.resolve(import.meta.dirname, '..', '..')
 
 export default defineConfig(({ command }) => ({
   plugins: [designInBrowser(), tailwindcss(), tanstackRouter({ autoCodeSplitting: true }), react({ compiler: true })],

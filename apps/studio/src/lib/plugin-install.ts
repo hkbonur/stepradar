@@ -24,9 +24,9 @@ function shellWord(path: string): string {
   return `'${path.replaceAll("'", `'\\''`)}'`
 }
 
-/** Where the built extension is, to load unpacked in Chrome: in the folder Stepradar is in, or relative to it. */
-export function extensionFolder(repo: string | null): string {
-  return repo === null ? 'apps/extension/dist' : `${repo.replace(/\/$/, '')}/apps/extension/dist`
+/** Where the built extension is, to load unpacked in Chrome; null in a build for hosting, which knows no folder. */
+export function extensionFolder(repo: string | null): string | null {
+  return repo === null ? null : `${repo.replace(/\/$/, '')}/apps/extension/dist`
 }
 
 /** The folder Stepradar is in, as the served studio knows it, or null in a build for hosting. */
@@ -34,3 +34,6 @@ export function stepradarFolder(): string | null {
   const repo: unknown = import.meta.env.VITE_STEPRADAR_REPO
   return typeof repo === 'string' && repo.trim() !== '' ? repo.trim() : null
 }
+
+/** The built extension's folder on this machine, to load unpacked; null in a build for hosting. */
+export const EXTENSION_FOLDER = extensionFolder(stepradarFolder())
