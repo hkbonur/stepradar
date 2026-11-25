@@ -203,7 +203,7 @@ async function seedListenCounts(ctx: MutationCtx, accountId: Id<'accounts'>, now
     { daysAgo: 6, place: { kind: 'community', name: 'n8n' }, read: 17, kept: 2 },
     { daysAgo: 1, place: { kind: 'community', name: 'automation' }, read: 14, kept: 0 },
     { daysAgo: 9, place: { kind: 'community', name: 'automation' }, read: 13, kept: 0 },
-    { daysAgo: 0, place: { kind: 'search', query: 'Typeform alternative' }, read: 8, kept: 1 },
+    { daysAgo: 0, place: { kind: 'search', query: '"Typeform alternative"' }, read: 8, kept: 1 },
     { daysAgo: 2, place: { kind: 'search', query: '"client intake form"' }, read: 5, kept: 0 },
     { daysAgo: 3, place: { kind: 'search', query: '"switch from Jotform"' }, read: 2, kept: 0 },
   ]

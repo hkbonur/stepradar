@@ -1,6 +1,7 @@
-import { DAY_MS, LISTEN_COUNTS_DAYS, type ListenCount, type ListenPlace } from '@stepradar/shared'
-import type { Id } from '../_generated/dataModel'
+import { DAY_MS, LISTEN_COUNTS_DAYS, keptNothing, type ListenCount, type ListenPlace } from '@stepradar/shared'
+import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { accountRefOf, type AccountRef } from './accounts'
 import { sameCommunity } from './communities'
 
 /**
@@ -59,12 +60,19 @@ export async function countHeard(
   }
 }
 
-/** What the listener read and kept in each place over the last LISTEN_COUNTS_DAYS: each community by name, each search query. */
+/**
+ * What the listener read and kept in each place over the last LISTEN_COUNTS_DAYS: each community by name, each search
+ * query, and the first day counted, since counting began with slice 63 and an account counts from its first sweep.
+ */
 export async function listenCountsOf(
   ctx: Reader,
   accountId: Id<'accounts'>,
   now: number
-): Promise<{ communities: { name: string; count: ListenCount }[]; searches: { query: string; count: ListenCount }[] }> {
+): Promise<{
+  since: number | null
+  communities: { name: string; count: ListenCount }[]
+  searches: { query: string; count: ListenCount }[]
+}> {
   const rows = await ctx.db
     .query('listenCounts')
     .withIndex('by_account_day', (q) => q.eq('accountId', accountId).gt('day', dayOf(now) - LISTEN_COUNTS_DAYS * DAY_MS))
@@ -76,9 +84,53 @@ export async function listenCountsOf(
     else known.count = { read: known.count.read + row.read, kept: known.count.kept + row.kept }
   }
   return {
+    since: rows.reduce<number | null>((first, row) => (first === null || row.day < first ? row.day : first), null),
     communities: summed.flatMap(({ place, count }) => (place.kind === 'community' ? [{ name: place.name, count }] : [])),
     searches: summed
       .flatMap(({ place, count }) => (place.kind === 'search' ? [{ query: place.query, count }] : []))
       .sort((a, b) => b.count.read - a.count.read),
+  }
+}
+
+/** A place where the listener read, with the account it read for. */
+interface PlaceCount {
+  account: AccountRef
+  place: ListenPlace
+  count: ListenCount
+}
+
+/** How many places the empty inbox names as having found someone, or as having found nobody. */
+const PLACES_NAMED = 3
+
+/**
+ * What the listener did for the accounts that listen, for the empty inbox
+ * to say in words: what it read and kept since counting began, where it
+ * found someone, and where it read often and found nobody (shared
+ * `keptNothing`). Only what the counts show; nothing is proposed.
+ */
+export async function listeningSummary(ctx: Reader, accounts: Doc<'accounts'>[], now: number) {
+  const listening = accounts.filter((account) => !account.paused)
+  let since: number | null = null
+  const places: PlaceCount[] = []
+  for (const account of listening) {
+    const counts = await listenCountsOf(ctx, account._id, now)
+    if (counts.since !== null && (since === null || counts.since < since)) since = counts.since
+    const ref = accountRefOf(account)
+    for (const { name, count } of counts.communities) places.push({ account: ref, place: { kind: 'community', name }, count })
+    for (const { query, count } of counts.searches) places.push({ account: ref, place: { kind: 'search', query }, count })
+  }
+  return {
+    accounts: listening.length,
+    since,
+    read: places.reduce((sum, { count }) => sum + count.read, 0),
+    kept: places.reduce((sum, { count }) => sum + count.kept, 0),
+    found: places
+      .filter(({ count }) => count.kept > 0)
+      .sort((a, b) => b.count.kept - a.count.kept)
+      .slice(0, PLACES_NAMED),
+    quiet: places
+      .filter(({ count }) => keptNothing(count))
+      .sort((a, b) => b.count.read - a.count.read)
+      .slice(0, PLACES_NAMED),
   }
 }
