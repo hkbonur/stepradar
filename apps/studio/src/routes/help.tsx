@@ -1,11 +1,11 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { LISTEN_COMMAND } from '@stepradar/shared'
+import { EXTENSION_SEEN_MS, LISTEN_COMMAND } from '@stepradar/shared'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type React from 'react'
 import { CopyCommand } from '@/components/copy-button'
 import { DraftSteps } from '@/components/draft-guide'
-import { Card, PageHeader } from '@/components/ui'
+import { Card, PageHeader, Skeleton } from '@/components/ui'
 
 export const Route = createFileRoute('/help')({ component: HelpPage })
 
@@ -17,7 +17,10 @@ export const Route = createFileRoute('/help')({ component: HelpPage })
  */
 function HelpPage() {
   const workspace = useQuery(api.private.workspace.get, {})
-  const sponsor = workspace?.sponsorName ?? 'your product'
+  if (workspace === undefined) return <Skeleton className="h-96 max-w-[52rem] rounded-xl" />
+  // The root sends every page to the setup until the product exists.
+  if (workspace === null) return null
+  const sponsor = workspace.sponsorName
   return (
     <div className="max-w-[52rem]">
       <PageHeader title="How Stepradar works" />
@@ -58,13 +61,14 @@ function HelpPage() {
         <Card title="The line at the bottom of the inbox" description="What Stepradar works with, a dot each.">
           <dl className="max-w-[65ch] space-y-3">
             <Term name="Chrome extension">
-              Reads Reddit and posts what you approve, in your own Chrome, signed in to Reddit. Green: it asked for work in the last few
-              minutes. Amber: an account needs it and it is not connected or has gone quiet. Pair it in Settings.
+              Reads Reddit and posts what you approve, in your own Chrome, signed in to Reddit. Green: it asked for work in the last{' '}
+              {EXTENSION_SEEN_MS / 60_000} minutes. Amber: an account needs it and it is not connected or has gone quiet. Pair it in
+              Settings.
             </Term>
             <Term name="Claude Code">
               Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
             </Term>
-            <Term name="Last look">When Stepradar last looked for threads, for which account, how many it read and how many it kept.</Term>
+            <Term name="Last sweep">When Stepradar last looked for threads, for which account, how many it read and how many it kept.</Term>
             <Term name="Listen now">Looks now instead of at the next hour.</Term>
           </dl>
         </Card>

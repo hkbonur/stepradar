@@ -2,8 +2,9 @@ import React from 'react'
 import { Button } from './ui'
 
 /**
- * How to work a reply draft, in three steps (DESIGN.md, Inbox): shown once
- * over the first draft the operator opens, and on the help page for good.
+ * How to work a reply draft, in three steps (DESIGN.md, Inbox): shown over
+ * the reply drafts the operator opens until they press Got it, and on the
+ * help page for good.
  * The words name what the open reply shows: Claude's call, the reply box,
  * the alternatives and the chat, Post to Reddit or I posted it.
  */
@@ -21,7 +22,7 @@ export function DraftSteps(props: { sponsor: string }) {
       </li>
       <li>
         <span className="font-medium text-ink">Post it from your own account.</span> On Reddit, Post to Reddit posts exactly what you
-        approved. On a forum, Copy it, post it there by hand, then press I posted it. Skip it when it is not worth posting.
+        approved. On a forum, Copy it, post it there by hand, then press I posted it. Skip… passes on one not worth posting, with why.
       </li>
     </ol>
   )
@@ -39,10 +40,7 @@ function seen(): boolean {
   }
 }
 
-/**
- * The three steps over the first draft the operator opens, until Got it;
- * the help page keeps them for good.
- */
+/** The three steps over each reply draft the operator opens, until Got it; the help page keeps them for good. */
 export function FirstDraftGuide(props: { sponsor: string }) {
   const [shown, setShown] = React.useState(() => !seen())
   if (!shown) return null

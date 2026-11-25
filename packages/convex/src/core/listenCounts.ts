@@ -62,7 +62,7 @@ export async function countHeard(
 
 /**
  * What the listener read and kept in each place over the last LISTEN_COUNTS_DAYS: each community by name, each search
- * query, and the first day counted, since counting began with slice 63 and an account counts from its first sweep.
+ * query, and the oldest day still counted: the first one, while counting began within the window.
  */
 export async function listenCountsOf(
   ctx: Reader,
@@ -103,25 +103,38 @@ interface PlaceCount {
 const PLACES_NAMED = 3
 
 /**
+ * Since when the counts run: the first day counted while it is inside the
+ * window, else the whole window, since older days are forgotten; none
+ * before the first sweep counted anything.
+ */
+type Counted = { kind: 'since'; day: number } | { kind: 'window'; days: number } | { kind: 'none' }
+
+function countedFrom(first: number | null, now: number): Counted {
+  if (first === null) return { kind: 'none' }
+  if (first <= dayOf(now) - (LISTEN_COUNTS_DAYS - 1) * DAY_MS) return { kind: 'window', days: LISTEN_COUNTS_DAYS }
+  return { kind: 'since', day: first }
+}
+
+/**
  * What the listener did for the accounts that listen, for the empty inbox
- * to say in words: what it read and kept since counting began, where it
+ * to say in words: what it read and kept over the counts' window, where it
  * found someone, and where it read often and found nobody (shared
  * `keptNothing`). Only what the counts show; nothing is proposed.
  */
 export async function listeningSummary(ctx: Reader, accounts: Doc<'accounts'>[], now: number) {
   const listening = accounts.filter((account) => !account.paused)
-  let since: number | null = null
+  let first: number | null = null
   const places: PlaceCount[] = []
   for (const account of listening) {
     const counts = await listenCountsOf(ctx, account._id, now)
-    if (counts.since !== null && (since === null || counts.since < since)) since = counts.since
+    if (counts.since !== null && (first === null || counts.since < first)) first = counts.since
     const ref = accountRefOf(account)
     for (const { name, count } of counts.communities) places.push({ account: ref, place: { kind: 'community', name }, count })
     for (const { query, count } of counts.searches) places.push({ account: ref, place: { kind: 'search', query }, count })
   }
   return {
     accounts: listening.length,
-    since,
+    counted: countedFrom(first, now),
     read: places.reduce((sum, { count }) => sum + count.read, 0),
     kept: places.reduce((sum, { count }) => sum + count.kept, 0),
     found: places

@@ -206,7 +206,7 @@ describe('what the listener read and kept in each place', () => {
       })
     })
     const summary = await t.query(api.private.listening.summary, { now: NOW })
-    expect(summary).toMatchObject({ accounts: 1, since: today - 10 * DAY_MS, read: 33, kept: 1 })
+    expect(summary).toMatchObject({ accounts: 1, counted: { kind: 'since', day: today - 10 * DAY_MS }, read: 33, kept: 1 })
     expect(summary.found).toEqual([
       { account: expect.objectContaining({ _id: account._id }), place: { kind: 'search', query: 'intake' }, count: { read: 3, kept: 1 } },
     ])
@@ -219,12 +219,29 @@ describe('what the listener read and kept in each place', () => {
     ])
   })
 
+  it('counts over the whole window once its first day is forgotten', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const t = setup()
+    const account = await redditAccount(t)
+    const today = NOW - (NOW % DAY_MS)
+    await t.run((ctx) =>
+      ctx.db.insert('listenCounts', {
+        accountId: account._id,
+        day: today - 29 * DAY_MS,
+        place: { kind: 'community', name: 'n8n' },
+        read: 2,
+        kept: 0,
+      })
+    )
+    expect((await t.query(api.private.listening.summary, { now: NOW })).counted).toEqual({ kind: 'window', days: 30 })
+  })
+
   it('says nothing was counted while no account has swept', async () => {
     const t = setup()
     await redditAccount(t)
     expect(await t.query(api.private.listening.summary, { now: Date.now() })).toEqual({
       accounts: 1,
-      since: null,
+      counted: { kind: 'none' },
       read: 0,
       kept: 0,
       found: [],

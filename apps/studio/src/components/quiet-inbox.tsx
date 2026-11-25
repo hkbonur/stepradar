@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { communityLabel, handleOf, plural } from '@stepradar/shared'
+import { DAY_MS, communityLabel, handleOf, plural } from '@stepradar/shared'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -13,22 +13,25 @@ type PlaceCount = Summary['found'][number]
 /**
  * The inbox when nothing waits (DESIGN.md, Inbox): what Stepradar is doing
  * instead of one line, so an operator new to it knows it works and what to
- * expect. When it last looked, what it read and kept since counting began,
+ * expect. When it last looked, what it read and kept in the last 30 days,
  * where it found someone, and where it read often and found nobody, with
  * that account's page. Only what the counts show; it proposes no new place.
  */
 export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now: number }) {
-  const summary = useQuery(api.private.listening.summary, { now: props.now })
+  // The counts move by the day, so the query's argument does too: a clock that ticks every minute would run it again each time.
+  const summary = useQuery(api.private.listening.summary, { now: props.now - (props.now % DAY_MS) })
   const workspace = useQuery(api.private.workspace.get, {})
   if (summary === undefined || workspace === undefined) return <Skeleton className="h-48 max-w-xl rounded-xl" />
-  const sponsor = workspace?.sponsorName ?? 'your product'
+  // The root sends every page to the setup until the product exists, so the inbox never shows without one.
+  if (workspace === null) return null
+  const sponsor = workspace.sponsorName
   const several = summary.accounts > 1
   return (
     <div className="max-w-xl">
       <Card title="What Stepradar is doing">
         <div className="space-y-3 text-graphite">
           <p>{lookLine(summary.accounts, props.lastSweep, props.now)}</p>
-          {summary.since !== null && <p>{countLine(summary, summary.since, sponsor)}</p>}
+          {summary.counted.kind !== 'none' && <p>{countLine(summary, summary.counted, sponsor)}</p>}
           {summary.found.length > 0 && (
             <p>
               It found someone in <Places places={summary.found} several={several} detail={(count) => `${count.kept} kept`} />.
@@ -37,7 +40,7 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
           {summary.quiet.length > 0 && (
             <p>
               Read often, nobody found yet: <Places places={summary.quiet} several={several} detail={(count) => `${count.read} read`} />. If
-              that stays so, drop it on the account’s page.
+              that stays so, change where it listens on the account’s page, or the search terms in Settings.
             </p>
           )}
           <p className="text-ash">
@@ -64,9 +67,10 @@ function lookLine(accounts: number, lastSweep: Inbox['status']['lastSweep'], now
   return `${every}. It last looked ${relativeTime(lastSweep.at, now)}, for ${handleOf(lastSweep.account)}.`
 }
 
-/** What it read and kept since the first day counted, in the sponsor's name. */
-function countLine(summary: Summary, since: number, sponsor: string): string {
-  const read = `Since ${formatDate(since)} it has read ${summary.read} ${plural(summary.read, 'thread', 'threads')}`
+/** What it read and kept since the first day counted, or over the whole window, in the sponsor's name. */
+function countLine(summary: Summary, counted: Exclude<Summary['counted'], { kind: 'none' }>, sponsor: string): string {
+  const when = counted.kind === 'since' ? `Since ${formatDate(counted.day)}` : `In the last ${counted.days} days`
+  const read = `${when} it has read ${summary.read} ${plural(summary.read, 'thread', 'threads')}`
   if (summary.kept === 0) return `${read}; none had someone who may need ${sponsor} yet.`
   return `${read} and kept ${summary.kept} with someone who may need ${sponsor}.`
 }
