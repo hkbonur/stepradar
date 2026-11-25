@@ -2,7 +2,7 @@ import { REPLY_FRESH_MS, accountInWords, placeOf, queriesOfSweep, redditSearchQu
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
-import { cannotRead, platformReader } from '../providers/platforms'
+import { cannotRead, platformReader, readsForumAgain } from '../providers/platforms'
 import { listens } from './budget'
 import { communitiesOf, communitiesToRead } from './communities'
 import { workspaceOf } from './workspace'
@@ -70,7 +70,9 @@ export async function startSweep(
     await askToListen(ctx, account, now)
     return { kind: 'started' }
   }
-  if (!platformReader(placeOf(account)).search) return { kind: 'cannot', why: cannotRead(placeOf(account), 'search') }
+  // A forum on other software is looked at again by the listen job, which reads it if its software is one a reader reads now.
+  if (!platformReader(placeOf(account)).search && !readsForumAgain(account))
+    return { kind: 'cannot', why: cannotRead(placeOf(account), 'search') }
   await enqueueJob(ctx, { kind: 'listen', accountId: account._id })
   return { kind: 'started' }
 }

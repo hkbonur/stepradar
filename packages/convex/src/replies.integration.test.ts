@@ -260,6 +260,50 @@ describe('engagement on Reddit', () => {
     ])
   })
 
+  it('lists a thread the judge passed on, and drafts it anyway when the operator asks, with the judge’s doubt said', async () => {
+    const t = setup()
+    const account = await onReddit(t)
+    await setBudget(t, account, 1)
+    await t.run(async (ctx) => {
+      await insertHeard(ctx, account, 'weak', HEARD_FIT.score, `What should I do? ${MOCK_WEAK_THREADS.always}`)
+    })
+    await t.action(internal.internal.replies.writeReplies, { accountId: account._id })
+    const passed = await t.query(api.private.replies.passed, { accountId: account._id })
+    expect(passed).toMatchObject([{ reason: 'The judge found it not worth posting: Answer the question the thread asks.' }])
+    const [row] = passed ?? []
+    if (!row) throw new Error('the judge passed on nothing')
+    // A day later, past what the budget allows today: the operator's ask is written first, and goes stale from now.
+    vi.setSystemTime(Date.now() + DRAFT_STALE_MS + 60_000)
+    await t.run(async (ctx) => insertHeard(ctx, account, 'other'))
+    await t.action(internal.internal.replies.writeReplies, { accountId: account._id })
+
+    await t.mutation(api.private.replies.draftAnyway, { replyId: row._id })
+    await t.finishAllScheduledFunctions(() => {})
+    const after = await view(t, account)
+    const drafted = after.waiting.find((reply) => reply._id === row._id)
+    expect(drafted).toMatchObject({
+      status: 'draft',
+      operatorAsked: true,
+      judgeNote: 'The judge still doubts it: Answer the question the thread asks.',
+    })
+    expect(await t.query(api.private.replies.passed, { accountId: account._id })).toEqual([])
+  })
+
+  it('drafts anyway only what the writer or the judge passed on, never a draft the operator skipped', async () => {
+    const t = setup()
+    const account = await onReddit(t)
+    await setBudget(t, account, 20)
+    await t.run(async (ctx) => insertHeard(ctx, account, 'good'))
+    await t.action(internal.internal.replies.writeReplies, { accountId: account._id })
+    const [draft] = (await view(t, account)).waiting
+    if (!draft) throw new Error('the writer drafted nothing')
+    await t.mutation(api.private.replies.skip, { replyId: draft._id, why: 'not_a_customer' })
+    expect(await t.query(api.private.replies.passed, { accountId: account._id })).toEqual([])
+    await expect(t.mutation(api.private.replies.draftAnyway, { replyId: draft._id })).rejects.toThrow(
+      /Only a thread the writer or the judge passed on/
+    )
+  })
+
   it('passes on a draft and a heard post nobody touched while their thread took answers', async () => {
     const t = setup()
     const account = await onReddit(t)

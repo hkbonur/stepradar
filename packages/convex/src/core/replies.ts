@@ -16,6 +16,7 @@ import {
   asksForLink,
   itemTextOf,
   placeOf,
+  placeLabel,
   foundPosted,
   saidPosted,
   wentOutAt,
@@ -38,6 +39,7 @@ import { dayKey, instantAt } from './dates'
 import { commentWaits, followAnswer } from './comments'
 import { workspaceOf } from './workspace'
 import { droppedIds } from './dropped'
+import { enqueueJob } from '../jobs/queue'
 
 /**
  * Replies (shared replies.ts): what the listener keeps, what becomes
@@ -76,6 +78,14 @@ export async function postedLately(ctx: Reader, accountId: Id<'accounts'>): Prom
 
 const STALE_REASON = 'Went stale: nobody posted it while the thread still took answers.'
 
+/** How a writer's pass on a thread its platform no longer shows begins: nothing is left to draft there. */
+const GONE_REASON = 'The thread is gone from'
+
+/** The writer's pass on a thread its platform no longer shows. */
+export function goneReason(place: PlatformPlace): string {
+  return `${GONE_REASON} ${placeLabel(place)}.`
+}
+
 /** A reply's moves, each an event of the shared table (REPLY_EVENTS) with the fields it carries. */
 type ReplyEvent =
   | { type: 'written'; text: string; note: string; at: number }
@@ -84,7 +94,7 @@ type ReplyEvent =
   | { type: 'posted'; text: string; posted: Posted }
   | { type: 'matched'; item: AccountItem }
   | { type: 'skipped'; why: SkipWhy | undefined }
-  | { type: 'asked' }
+  | { type: 'asked'; at: number }
 
 function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
   switch (event.type) {
@@ -104,7 +114,16 @@ function replyFields(event: ReplyEvent): Partial<Doc<'replies'>> {
         skipWhy: event.why,
       }
     case 'asked':
-      return { operatorAsked: true, skipReason: undefined, skipWhy: undefined, text: '', judgeNote: undefined }
+      // Heard anew, so it is written first and goes stale from now, and no budget counts the pass it was.
+      return {
+        operatorAsked: true,
+        skipReason: undefined,
+        skipWhy: undefined,
+        text: '',
+        judgeNote: undefined,
+        heardAt: event.at,
+        writtenAt: undefined,
+      }
   }
 }
 
@@ -439,6 +458,46 @@ export async function letGoOfComment(ctx: MutationCtx, commentId: Id<'comments'>
   if (answer?.status === 'draft') await moveReply(ctx, answer, { type: 'skipped', why: undefined })
   if (answer?.status === 'heard') await moveReply(ctx, answer, { type: 'passed', reason: 'You let the comment go.', at: now })
   await ctx.db.patch(commentId, { status: 'let_go' })
+}
+
+/**
+ * Whether the writer or the judge passed on a found thread the listener kept
+ * (CONTEXT.md, Reply): the pass is the one move from heard to skipped that
+ * stamps when it was written and leaves no text (core `passed`), unlike a
+ * draft the operator skipped or that went stale. One whose thread is gone
+ * has nothing left to draft.
+ */
+export function passedByWriter(reply: Doc<'replies'>): reply is PassedReply {
+  if (reply.status !== 'skipped' || !foundByListener(reply.origin)) return false
+  if (reply.text !== '' || reply.writtenAt === undefined) return false
+  return reply.skipReason !== undefined && reply.skipReason !== STALE_REASON && !reply.skipReason.startsWith(GONE_REASON)
+}
+
+/** A reply the writer or the judge passed on, with why and when. */
+type PassedReply = Doc<'replies'> & { skipReason: string; writtenAt: number }
+
+/** The found threads the writer or the judge passed on since a time, newest first: what the account's page offers to draft anyway. */
+export async function passedSince(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<PassedReply[]> {
+  const written = await ctx.db
+    .query('replies')
+    .withIndex('by_account_written', (q) => q.eq('accountId', accountId).gte('writtenAt', since))
+    .order('desc')
+    .collect()
+  return written.filter(passedByWriter)
+}
+
+/**
+ * The operator wants a reply to a found thread the writer or the judge
+ * passed on (`passedByWriter`): it is heard again as one they asked for,
+ * written first and outside the day's budget, and kept with the judge's
+ * doubt said (internal/replies.ts `writeOne`). The community's rules were
+ * read when the listener kept it.
+ */
+export async function draftAnyway(ctx: MutationCtx, replyId: Id<'replies'>, now: number): Promise<void> {
+  const reply = await replyOf(ctx, replyId)
+  if (!passedByWriter(reply)) throw refusal('Only a thread the writer or the judge passed on can be drafted anyway.')
+  await moveReply(ctx, reply, { type: 'asked', at: now })
+  await enqueueJob(ctx, { kind: 'write_replies', accountId: reply.accountId })
 }
 
 /** The operator passes on a draft. */

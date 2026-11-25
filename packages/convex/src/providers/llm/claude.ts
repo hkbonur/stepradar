@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   asksAboutSponsor,
+  foundByListener,
   SWITCHER_MESSAGE_LIMIT,
   type AccountProposal,
   type DiscussionPost,
@@ -120,7 +121,7 @@ export function claudeLlm(model: Model): LlmProvider {
         prompt: [
           `Write a reply on ${brief.account.placeName} to this thread${threadPlace(brief)}. ${ORIGIN_CONTEXT[brief.origin]}`,
           threadBlock(brief.thread),
-          discussionInstruction(brief.discussion),
+          discussionInstruction(brief.discussion, brief.origin),
           namedInstruction(brief),
           REPLY_QUALITY,
           brief.community === null
@@ -131,9 +132,7 @@ export function claudeLlm(model: Model): LlmProvider {
           memoryInstruction(brief.memory),
           replySponsorInstruction(brief),
           'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.',
-          brief.operatorAsked
-            ? 'Your operator asked you to answer this thread, so answer it: skip is false.'
-            : 'Pass on the thread (skip true, with a one-sentence reason in your own words) when one of your rules says not to answer it, or when you have nothing worth adding. Otherwise skip is false and the reason is empty.',
+          passInstruction(brief),
           'Choose how to answer from what the thread needs: name the fix, when the thread gives enough to name it; ask one question back, when the answer turns on a detail it leaves out. Never claim an experience, a client or a result that your tone and memory do not give you.',
           'Make it as long as the answer needs and no longer: usually two to five sentences.',
           // Many subreddits and forums remove machine-written text, so a draft is a full reply the operator rewrites (docs/plan.md, ground rule 6).
@@ -346,11 +345,38 @@ function discussionBlock(discussion: DiscussionPost[]): string {
   return `<discussion>\n${posts.join('\n---\n')}\n</discussion>`
 }
 
-/** What the discussion already holds, so the reply repeats none of it. */
-function discussionInstruction(discussion: DiscussionPost[] | null): string {
+/**
+ * What the discussion already holds, so the reply repeats none of it. Under a
+ * comment the writer passes when it has nothing to add; on a found thread
+ * the listener kept, only when the author settled it (`passInstruction`), so
+ * a thread that lists options gets help choosing among them.
+ */
+function discussionInstruction(discussion: DiscussionPost[] | null, origin: ReplyOrigin): string {
   if (discussion === null) return 'You were not shown what others already answered in the thread.'
   if (discussion.length === 0) return 'Nobody has answered the thread yet.'
-  return `What the discussion already holds besides the post you answer, oldest first. Repeat none of it: add what is missing, or say where an answer goes wrong and why. When it is already answered well and you have nothing to add, pass on the thread.\n${discussionBlock(discussion)}`
+  const add = foundByListener(origin)
+    ? 'Repeat none of it: add what is missing, say where an answer goes wrong and why, or help the author choose among the options it gives, for their case.'
+    : 'Repeat none of it: add what is missing, or say where an answer goes wrong and why. When it is already answered well and you have nothing to add, pass on the thread.'
+  return `What the discussion already holds besides the post you answer, oldest first. ${add}\n${discussionBlock(discussion)}`
+}
+
+/**
+ * When the writer may pass on a thread. One the operator asked for is
+ * answered. A found thread the listener kept has someone the sponsor may
+ * help (ADR 0007), so the writer passes only where a rule forbids an answer
+ * or the author settled the question: a thread that weighs options is still
+ * open. Under a comment, it passes when it has nothing worth adding.
+ */
+function passInstruction(brief: Pick<ReplyBrief, 'operatorAsked' | 'origin'>): string {
+  if (brief.operatorAsked) return 'Your operator asked you to answer this thread, so answer it: skip is false.'
+  if (!foundByListener(brief.origin))
+    return 'Pass on the thread (skip true, with a one-sentence reason in your own words) when one of your rules says not to answer it, or when you have nothing worth adding. Otherwise skip is false and the reason is empty.'
+  return [
+    'The listener kept this thread because its author may need help now, so answer it.',
+    "Pass on it (skip true, with a one-sentence reason in your own words) only when one of your rules or the community's rules says not to answer it, or when the author plainly settled their question: they accepted an answer, or said it is solved.",
+    "A thread that lists options without settling the author's choice is not settled: help them choose for their case, or ask the one detail the choice turns on.",
+    'Otherwise skip is false and the reason is empty.',
+  ].join(' ')
 }
 
 /** What makes a reply worth the operator's time to post; the judge reads the draft against the same bar (REPLY_JUDGE_SYSTEM). */

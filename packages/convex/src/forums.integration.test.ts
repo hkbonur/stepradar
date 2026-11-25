@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import { cannotRead } from './providers/platforms'
@@ -39,6 +40,58 @@ describe('a forum account', () => {
     expect(await t.query(internal.internal.replies.searchedCommunitiesOf, { accountId: account._id })).toEqual(
       communities.map((community) => community.name)
     )
+  })
+
+  it('listens on an inSided forum in its new topics, and says nothing is unreadable', async () => {
+    const t = setup()
+    const forum = { ...ZAPIER_FORUM, software: 'insided' as const }
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum, handle: 'ada' }))
+    await t.mutation(api.private.replies.listenNow, { accountId: account._id })
+    await t.finishAllScheduledFunctions(() => {})
+    const replies = await t.run((ctx) => ctx.db.query('replies').collect())
+    expect(replies.length).toBeGreaterThan(0)
+    expect(replies.every((reply) => reply.names === undefined)).toBe(true)
+    const { blockers } = await t.query(api.private.inbox.view, { now: Date.now() })
+    expect(blockers.filter((blocker) => blocker.kind === 'unreadable')).toEqual([])
+  })
+
+  it('looks again at a forum it could not read, and keeps it as inSided once its sweep finds it so', async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    // Long after the saved page's topics, so the sweep finds nothing new to ask the session about.
+    // Its timeouts are faked too, so the reader's three seconds between pages pass at once.
+    vi.useFakeTimers({ now: Date.parse('2027-02-01T00:00:00Z'), toFake: ['Date', 'setTimeout'], shouldAdvanceTime: true })
+    const recent = readFileSync(new URL('./providers/platforms/fixtures/insided-recent.html', import.meta.url), 'utf8')
+    const pages: Record<string, string> = {
+      'https://community.zapier.com/robots.txt': 'User-agent: *\nDisallow: /members/\nDisallow: sort=\nDisallow: search?q=',
+      'https://community.zapier.com/activity/recent': recent,
+    }
+    const asked: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        asked.push(String(input))
+        const page = pages[String(input)]
+        return page === undefined ? new Response('not found', { status: 404 }) : new Response(page)
+      })
+    )
+    try {
+      const t = setup()
+      const forum = { ...ZAPIER_FORUM, name: 'community.zapier.com' }
+      const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', forum, handle: 'ada' }))
+      const unreadable = async () =>
+        (await t.query(api.private.inbox.view, { now: Date.now() })).blockers.filter((blocker) => blocker.kind === 'unreadable')
+      expect(await unreadable()).toHaveLength(1)
+      await t.mutation(api.private.replies.listenNow, { accountId: account._id })
+      await t.finishAllScheduledFunctions(vi.runAllTimers)
+      expect((await t.run((ctx) => ctx.db.get(account._id)))?.forum).toEqual({ ...ZAPIER_FORUM, software: 'insided' })
+      expect(await unreadable()).toEqual([])
+      expect(asked).toContain('https://community.zapier.com/site/basic-info.json')
+      expect(asked.filter((url) => url.includes('/members/') || url.includes('sort=') || url.includes('search?q='))).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      vi.useRealTimers()
+    }
   })
 
   it('leaves every step on a forum Stepradar cannot read to the operator', async () => {

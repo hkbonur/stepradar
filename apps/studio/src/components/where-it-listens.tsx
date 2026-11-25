@@ -1,12 +1,12 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
 import {
+  FORUM_SWEEP_WORDS,
   LISTENS_IN_MAX,
   LISTEN_COUNTS_DAYS,
   SELF_PROMOTION_LABELS,
   communityLabel,
   keptNothing,
-  placeLabel,
   placeOf,
   plural,
   type ListenCount,
@@ -41,7 +41,8 @@ type ListenState = { status: 'idle' } | { status: 'sending' } | { status: 'done'
 export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities; searches: Searches }) {
   const listenNow = useMutation(api.private.replies.listenNow)
   const [listen, setListen] = React.useState<ListenState>({ status: 'idle' })
-  const reddit = props.account.platform === 'reddit'
+  const place = placeOf(props.account)
+  const reddit = place.platform === 'reddit'
   const send = async () => {
     if (listen.status === 'sending') return
     setListen({ status: 'sending' })
@@ -56,9 +57,9 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
     <Card
       title="Where it listens"
       description={
-        reddit
+        place.platform === 'reddit'
           ? `Stepradar's extension reads each subreddit every hour, in your Chrome, ${LISTENS_IN_MAX} at most.`
-          : `The listener reads the latest threads on ${placeLabel(placeOf(props.account))} every hour.`
+          : FORUM_SWEEP_WORDS[place.forum.software]
       }
       actions={
         <Button size="sm" busy={listen.status === 'sending'} onClick={() => void send()}>

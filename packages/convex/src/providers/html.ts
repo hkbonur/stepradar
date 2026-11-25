@@ -30,3 +30,11 @@ export function htmlText(html: string): string {
 function codePoint(point: number, entity: string): string {
   return Number.isInteger(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity
 }
+
+/** A text of at most `max` characters, cut at a word and marked as cut. */
+export function cutShort(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const end = cut.lastIndexOf(' ')
+  return `${cut.slice(0, end > 0 ? end : max).trimEnd()}…`
+}

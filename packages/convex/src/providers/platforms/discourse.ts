@@ -1,7 +1,7 @@
 import { discourseItemId, discourseItemOf, forumHost, type DiscussionPost, type Forum, type AccountItem } from '@stepradar/shared'
 import { z } from 'zod'
 import { refusal } from '../../lib/errors'
-import { htmlText } from '../html'
+import { cutShort, htmlText } from '../html'
 import { rankFound } from './found'
 import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
 
@@ -460,14 +460,6 @@ async function repliesTo(read: (path: string) => Promise<unknown>, item: { topic
   if (post === null) return []
   const page = await read(`/posts/${post.id}/replies.json`)
   return page === null ? [] : repliesSchema.parse(page)
-}
-
-/** A text of at most `max` characters, cut at a word and marked as cut. */
-function cutShort(text: string, max: number): string {
-  if (text.length <= max) return text
-  const cut = text.slice(0, max)
-  const end = cut.lastIndexOf(' ')
-  return `${cut.slice(0, end > 0 ? end : max).trimEnd()}…`
 }
 
 /** Whether a text says a name as written, whatever its case: as whole words, not inside another. */

@@ -4,6 +4,7 @@ import { parsePostedLink, redditPostOf } from './platform-links'
 
 const N8N: Forum = { origin: 'https://community.n8n.io', name: 'n8n Community', software: 'discourse' }
 const ZAPIER: Forum = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' }
+const ZAPIER_INSIDED: Forum = { ...ZAPIER, software: 'insided' }
 
 describe('reading a link on each platform', () => {
   it("reads the id a Reddit item has, a comment's rather than its post's", () => {
@@ -33,6 +34,21 @@ describe('reading a link on each platform', () => {
     )
     for (const other of ['https://forum.example.com/t/webhook-retries/296315', 'https://community.n8n.io/latest', 'community.n8n.io/t/a/1'])
       expect(parsePostedLink(forum, other)).toEqual({ kind: 'invalid', problem: 'That is no link to your item on n8n Community.' })
+  })
+})
+
+describe('reading a link on an inSided forum', () => {
+  it('reads a topic by the id its slug ends in, and a reply in it by its postid', () => {
+    const forum = { platform: 'forum', forum: ZAPIER_INSIDED } as const
+    const topic = 'https://community.zapier.com/troubleshooting-99/why-is-my-friend-missing-stripe-fields-54071'
+    expect(parsePostedLink(forum, topic)).toMatchObject({ externalId: '54071' })
+    expect(parsePostedLink(forum, `${topic}?postid=206782#post206782`)).toMatchObject({ externalId: '54071/206782' })
+    for (const other of [
+      'https://community.zapier.com/how-do-i-3',
+      'https://community.zapier.com/members/ada-72672',
+      `https://example.com/a-1/b-2`,
+    ])
+      expect(parsePostedLink(forum, other).kind).toBe('invalid')
   })
 })
 

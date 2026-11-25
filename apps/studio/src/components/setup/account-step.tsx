@@ -303,7 +303,7 @@ function NewAccount(props: {
   )
 }
 
-/** What Stepradar reads of the forum found at the address: a Discourse forum is read, any other is not. */
+/** What Stepradar reads of the forum found at the address: a Discourse or an inSided forum is read, any other is not. */
 function ForumRead(props: { forum: Forum }) {
   if (props.forum.software === 'discourse') {
     return (
@@ -312,5 +312,17 @@ function ForumRead(props: { forum: Forum }) {
       </p>
     )
   }
-  return <p className="text-sm text-signal-red-deep">Stepradar cannot read {props.forum.name}: it reads forums that run on Discourse.</p>
+  if (props.forum.software === 'insided') {
+    return (
+      <p className="text-sm text-graphite">
+        {props.forum.name} runs on inSided, so Stepradar reads its new topics. It cannot see what you post there: give the link when you
+        mark a reply posted.
+      </p>
+    )
+  }
+  return (
+    <p className="text-sm text-signal-red-deep">
+      Stepradar cannot read {props.forum.name}: it reads forums that run on Discourse or inSided.
+    </p>
+  )
 }
