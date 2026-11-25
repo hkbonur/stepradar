@@ -28,7 +28,7 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
       <Card title="What Stepradar is doing">
         <div className="space-y-3 text-graphite">
           <p>{lookLine(summary.accounts, props.lastSweep, props.now)}</p>
-          {summary.since !== null && <p>{countLine(summary, sponsor)}</p>}
+          {summary.since !== null && <p>{countLine(summary, summary.since, sponsor)}</p>}
           {summary.found.length > 0 && (
             <p>
               It found someone in <Places places={summary.found} several={several} detail={(count) => `${count.kept} kept`} />.
@@ -65,9 +65,8 @@ function lookLine(accounts: number, lastSweep: Inbox['status']['lastSweep'], now
 }
 
 /** What it read and kept since the first day counted, in the sponsor's name. */
-function countLine(summary: Summary, sponsor: string): string {
-  const since = summary.since === null ? '' : `Since ${formatDate(summary.since)}`
-  const read = `${since} it has read ${summary.read} ${plural(summary.read, 'thread', 'threads')}`
+function countLine(summary: Summary, since: number, sponsor: string): string {
+  const read = `Since ${formatDate(since)} it has read ${summary.read} ${plural(summary.read, 'thread', 'threads')}`
   if (summary.kept === 0) return `${read}; none had someone who may need ${sponsor} yet.`
   return `${read} and kept ${summary.kept} with someone who may need ${sponsor}.`
 }
