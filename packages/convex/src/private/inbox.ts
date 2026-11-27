@@ -1,6 +1,7 @@
 import { v } from 'convex/values'
-import { query } from '../_generated/server'
+import { mutation, query } from '../_generated/server'
 import { inboxItem, inboxView } from '../core/inbox'
+import { takeDailySummary } from '../core/summary'
 
 /**
  * The inbox (core/inbox.ts), at the studio's clock: the studio reads it
@@ -25,4 +26,14 @@ export const item = query({
     now: v.number(),
   },
   handler: async (ctx, args) => inboxItem(ctx, args.item, args.now),
+})
+
+/**
+ * The daily summary for the listening session (core/summary.ts): the inbox
+ * once a day on the operator's clock, with when the day ends; null when it
+ * was said today already, or before the setup made the workspace.
+ */
+export const takeSummary = mutation({
+  args: {},
+  handler: async (ctx) => takeDailySummary(ctx, Date.now()),
 })

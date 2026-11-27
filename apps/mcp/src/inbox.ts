@@ -58,3 +58,30 @@ export function inboxText(inbox: InboxText): string {
   ]
   return lines.length === 0 ? 'Nothing waits on the operator.' : lines.join('\n').trim()
 }
+
+/** The daily summary as the backend hands it (core/summary.ts): the inbox, each item with when it goes stale, and when the operator's day ends. */
+export interface DailySummary {
+  blockers: InboxText['blockers']
+  items: readonly (InboxText['items'][number] & { staleAt: number | null })[]
+  endOfDay: number
+}
+
+/**
+ * What the listening session tells the operator once a day (slice 70): how
+ * much waits and how much goes stale before the day ends, then the inbox in
+ * words, and where to go through it.
+ */
+export function dailySummaryText(summary: DailySummary): string {
+  const waiting = summary.blockers.length + summary.items.length
+  const stale = summary.items.filter((item) => item.staleAt !== null && item.staleAt < summary.endOfDay).length
+  const head =
+    waiting === 0
+      ? 'Nothing waits on you today.'
+      : `${waiting} ${waiting === 1 ? 'waits' : 'wait'} on you${stale === 0 ? '' : `; ${stale} ${stale === 1 ? 'goes' : 'go'} stale today`}.`
+  return [
+    "Stepradar's daily summary. Tell the operator this in a few lines, then call model_wait again.",
+    '',
+    head,
+    ...(waiting === 0 ? [] : [inboxText(summary), '', 'Open the studio, or run /stepradar:inbox to go through it here.']),
+  ].join('\n')
+}

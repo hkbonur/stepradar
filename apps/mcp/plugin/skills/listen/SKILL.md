@@ -17,6 +17,8 @@ Stepradar's agents (the classifier, the writer, the judge) ask a language model 
    - Each ask stands alone. Carry nothing from one ask into the next.
 4. Call `model_wait` again, until the operator says stop.
 
+Once a day, on the operator's clock, `model_wait` returns Stepradar's daily summary instead of an ask: what waits in the inbox and what goes stale today. Tell the operator in a few lines (how much waits, what goes stale today, the one or two that matter most), then call `model_wait` again. It is the only time this skill speaks unasked.
+
 Answer promptly: an agent waits on each ask. Do not explain the answers in chat; one line every few asks is enough ("answered 4: 3 threads read, 1 reply written").
 
 If this session's context grows long over many asks, hand each ask to a subagent with its system prompt, prompt and schema, and pass its JSON to `model_answer`.

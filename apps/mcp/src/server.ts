@@ -9,7 +9,7 @@ import { SKIP_WHYS, STEPRADAR_PROTOCOL, accountInWords, verdictLabel } from '@st
 import { ConvexHttpClient } from 'convex/browser'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
-import { inboxText } from './inbox'
+import { dailySummaryText, inboxText } from './inbox'
 
 /**
  * Stepradar's MCP server (ADR 0009): the operator's Claude session reads
@@ -216,10 +216,13 @@ server.registerTool(
   'model_wait',
   {
     description:
-      "Wait for the next ask Stepradar's agents have of a language model, which your Claude session answers. Returns what it is for, the prompt and the JSON schema the answer must fit; answer it with model_answer.",
+      "Wait for the next ask Stepradar's agents have of a language model, which your Claude session answers. Returns what it is for, the prompt and the JSON schema the answer must fit; answer it with model_answer. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
   },
   () =>
     answer(async () => {
+      // Once a day on the operator's clock, the first wait says what waits in the inbox instead (core/summary.ts).
+      const summary = await stepradar.mutation(api.private.inbox.takeSummary, {})
+      if (summary !== null) return dailySummaryText(summary)
       for (const until = Date.now() + WAIT_MS; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS))) {
         const ask = await stepradar.mutation(api.private.model.claim, {})
         if (ask === null) continue

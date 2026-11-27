@@ -354,5 +354,7 @@ export default defineSchema({
   // answered one, so the inbox can say whether a session listens (core/model.ts).
   session: defineTable({
     lastSeenAt: v.number(),
+    // When the session last said the daily summary to the operator (core/summary.ts); absent before the first.
+    summarySaidAt: v.optional(v.number()),
   }),
 })

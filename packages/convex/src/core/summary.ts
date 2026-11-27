@@ -1,0 +1,25 @@
+import type { MutationCtx } from '../_generated/server'
+import { dayKey, instantAt } from './dates'
+import { inboxView } from './inbox'
+
+/**
+ * The daily summary (slice 70): once a day on the operator's clock, the
+ * listening session tells them what waits in the inbox and what goes stale
+ * before the day ends, so a draft is seen before it goes stale. The studio
+ * still sends no notifications; this is said in Claude Code, where the
+ * operator already is. The first ask of a new day takes it and marks it said;
+ * the rest of that day get none.
+ */
+export async function takeDailySummary(ctx: MutationCtx, now: number) {
+  const workspace = await ctx.db.query('workspaces').first()
+  if (workspace === null) return null
+  const session = await ctx.db.query('session').first()
+  const today = dayKey(now, workspace.timezone)
+  if (session?.summarySaidAt !== undefined && dayKey(session.summarySaidAt, workspace.timezone) === today) return null
+  if (session === null) await ctx.db.insert('session', { lastSeenAt: now, summarySaidAt: now })
+  else await ctx.db.patch(session._id, { summarySaidAt: now })
+  const inbox = await inboxView(ctx, now)
+  // Midnight that ends today on the operator's clock: hour 24 of today rolls over to the next day.
+  const endOfDay = instantAt(today, 24, workspace.timezone)
+  return { blockers: inbox.blockers, items: inbox.items, endOfDay }
+}

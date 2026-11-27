@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inboxText, type InboxText } from '../src/inbox'
+import { dailySummaryText, inboxText, type InboxText } from '../src/inbox'
 
 const ONUR = { platform: 'reddit', handle: 'onur' } as const
 
@@ -64,5 +64,36 @@ describe('inboxText', () => {
 
   it('says when nothing waits', () => {
     expect(inboxText({ blockers: [], items: [] })).toBe('Nothing waits on the operator.')
+  })
+})
+
+describe('dailySummaryText', () => {
+  const END = Date.UTC(2026, 10, 28)
+  const reply = {
+    kind: 'reply',
+    id: 'r1',
+    account: ONUR,
+    place: 'r/n8n',
+    community: 'n8n',
+    title: 'Which form tool?',
+    summary: 'It answers.',
+  } as const
+
+  it('says how much waits and goes stale today, then the inbox and where to go through it', () => {
+    const text = dailySummaryText({
+      blockers: [],
+      items: [
+        { ...reply, staleAt: END - 3_600_000 },
+        { ...reply, id: 'r2', staleAt: END + 3_600_000 },
+      ],
+      endOfDay: END,
+    })
+    expect(text).toContain('2 wait on you; 1 goes stale today.')
+    expect(text).toContain('- r1 · Reply draft · u/onur in r/n8n: "Which form tool?"; It answers.')
+    expect(text).toContain('/stepradar:inbox')
+  })
+
+  it('says nothing waits, and no more, on a quiet day', () => {
+    expect(dailySummaryText({ blockers: [], items: [], endOfDay: END }).split('\n').at(-1)).toBe('Nothing waits on you today.')
   })
 })
