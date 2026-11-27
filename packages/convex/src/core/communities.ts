@@ -1,4 +1,4 @@
-import { COMMUNITY_RULES_TTL_MS, type SelfPromotion } from '@stepradar/shared'
+import { COMMUNITY_RULES_TTL_MS, DAY_MS, LISTEN_COUNTS_DAYS, type SelfPromotion } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 
@@ -87,4 +87,32 @@ export function mixSweep<T extends { externalId: string }>(inOwn: readonly T[], 
   const elsewhere = everywhere.filter((thread) => !inOwn.some((found) => found.externalId === thread.externalId))
   const ownShare = Math.max(Math.ceil(limit / 2), limit - elsewhere.length)
   return [...inOwn.slice(0, ownShare), ...elsewhere].slice(0, limit)
+}
+
+/** How many subreddits the account page offers to add. */
+const OFFERED_MAX = 3
+
+/**
+ * The subreddits a Reddit account does not listen in where its search of
+ * all of Reddit found someone over the last LISTEN_COUNTS_DAYS (a found
+ * thread kept for a reply there), the most found first: the account page
+ * offers to add them. Only what was found; nothing is proposed beyond it.
+ */
+export async function subredditsToOffer(ctx: Reader, account: Doc<'accounts'>, now: number): Promise<{ name: string; found: number }[]> {
+  if (account.platform !== 'reddit') return []
+  const listensIn = account.listensIn ?? []
+  const replies = await ctx.db
+    .query('replies')
+    .withIndex('by_account_target', (q) => q.eq('accountId', account._id))
+    .collect()
+  const offered: { name: string; found: number }[] = []
+  for (const reply of replies) {
+    const name = reply.thread.community
+    if (reply.origin !== 'search' || name === null || reply.heardAt < now - LISTEN_COUNTS_DAYS * DAY_MS) continue
+    if (listensIn.some((listened) => sameCommunity(listened, name))) continue
+    const known = offered.find((entry) => sameCommunity(entry.name, name))
+    if (known === undefined) offered.push({ name, found: 1 })
+    else known.found += 1
+  }
+  return offered.sort((a, b) => b.found - a.found).slice(0, OFFERED_MAX)
 }

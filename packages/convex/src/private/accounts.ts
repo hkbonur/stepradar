@@ -6,7 +6,7 @@ import { workingAccountIds } from '../core/jobs'
 import { deleteAccountPage } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { communitiesOf, listensWhere, sameCommunity } from '../core/communities'
+import { communitiesOf, listensWhere, sameCommunity, subredditsToOffer } from '../core/communities'
 import { listenCountsOf } from '../core/listenCounts'
 import { LISTENS_IN_MAX, PROFILE_TEXT_FIELDS, profileFieldProblem, subredditName, type ProfileTextField } from '@stepradar/shared'
 
@@ -52,7 +52,7 @@ export const get = query({
       // A community the listener read nothing in over the window has read and kept none.
       heard: counts.communities.find((counted) => sameCommunity(counted.name, community.name))?.count ?? { read: 0, kept: 0 },
     }))
-    return { account, working, communities, searches: counts.searches }
+    return { account, working, communities, searches: counts.searches, offered: await subredditsToOffer(ctx, account, Date.now()) }
   },
 })
 

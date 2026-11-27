@@ -34,6 +34,9 @@ export type Communities = AccountPage['communities']
 /** What Reddit's search read and kept, by query, over the same days (core/listenCounts.ts). */
 type Searches = AccountPage['searches']
 
+/** The subreddits search found someone in that the account does not listen in (core/communities.ts `subredditsToOffer`). */
+type Offered = AccountPage['offered']
+
 type ListenState = { status: 'idle' } | { status: 'sending' } | { status: 'done'; message: string } | { status: 'error'; message: string }
 
 /**
@@ -45,7 +48,7 @@ type ListenState = { status: 'idle' } | { status: 'sending' } | { status: 'done'
  * over the last LISTEN_COUNTS_DAYS. Listen now sweeps the account at once
  * instead of at the next hour.
  */
-export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities; searches: Searches }) {
+export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities; searches: Searches; offered: Offered }) {
   const listenNow = useMutation(api.private.replies.listenNow)
   const [listen, setListen] = React.useState<ListenState>({ status: 'idle' })
   const place = placeOf(props.account)
@@ -81,6 +84,7 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
       {reddit && <SubredditsForm accountId={props.account._id} saved={props.account.listensIn ?? []} />}
       <CommunityList account={props.account} communities={props.communities} />
       {reddit && <FoundBySearch searches={props.searches} />}
+      {reddit && props.offered.length > 0 && <OfferedSubreddits account={props.account} offered={props.offered} />}
     </Card>
   )
 }
@@ -209,10 +213,77 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
           </div>
           <p className="mt-0.5 text-xs text-ash">
             {countInWords(community.heard)}
-            {keptNothing(community.heard) && <span className="text-graphite"> · Nobody found here: you could drop it.</span>}
+            {keptNothing(community.heard) && <span className="text-graphite"> · Nobody found here.</span>}
           </p>
+          {keptNothing(community.heard) && listensIn(props.account).some((name) => name === community.name) && (
+            <ListensInButton
+              account={props.account}
+              next={listensIn(props.account).filter((name) => name !== community.name)}
+              label={`Drop ${communityLabel(props.account.platform, community.name)}`}
+              done={`Dropped ${communityLabel(props.account.platform, community.name)}.`}
+            />
+          )}
         </li>
       ))}
     </ul>
+  )
+}
+
+/** The subreddits a Reddit account listens in, as saved. */
+function listensIn(account: Doc<'accounts'>): string[] {
+  return account.listensIn ?? []
+}
+
+/** Where search found someone in a subreddit the account does not listen in, each with Add. */
+function OfferedSubreddits(props: { account: Doc<'accounts'>; offered: Offered }) {
+  return (
+    <section aria-label="Found elsewhere" className="mt-3 border-t border-mist pt-3 text-xs">
+      <h3 className="font-medium text-graphite">Found someone where it does not listen</h3>
+      <p className="mt-0.5 text-ash">Add one to read it every hour, not only when a search happens to find it.</p>
+      <ul className="mt-1.5 space-y-1.5">
+        {props.offered.map((entry) => (
+          <li key={entry.name} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-graphite">
+              {communityLabel('reddit', entry.name)} <span className="text-ash">· {entry.found} found</span>
+            </span>
+            <ListensInButton
+              account={props.account}
+              next={[...listensIn(props.account), entry.name]}
+              label={`Add ${communityLabel('reddit', entry.name)}`}
+              done={`Added ${communityLabel('reddit', entry.name)}.`}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+type ChangeState = { status: 'idle' } | { status: 'saving' } | { status: 'done'; message: string } | { status: 'error'; message: string }
+
+/** One click that saves the account's subreddits as `next`, saying what it did or why it could not. */
+function ListensInButton(props: { account: Doc<'accounts'>; next: string[]; label: string; done: string }) {
+  const setListensIn = useMutation(api.private.accounts.setListensIn)
+  const [state, setState] = React.useState<ChangeState>({ status: 'idle' })
+  const change = async () => {
+    if (state.status === 'saving') return
+    setState({ status: 'saving' })
+    try {
+      await setListensIn({ accountId: props.account._id, communities: props.next })
+      setState({ status: 'done', message: props.done })
+    } catch (caught) {
+      setState({ status: 'error', message: errorMessage(caught) })
+    }
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button size="sm" variant="outline" busy={state.status === 'saving'} onClick={() => void change()}>
+        {props.label}
+      </Button>
+      <span aria-live="polite" className="text-xs">
+        {state.status === 'done' && <SavedNote>{state.message}</SavedNote>}
+        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+      </span>
+    </span>
   )
 }

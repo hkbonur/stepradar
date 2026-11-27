@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import { askToListen } from './core/listening'
-import { insertAccount } from '../test/fixtures'
+import { HEARD_FIT, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 const NOW = Date.UTC(2026, 10, 24, 9, 30)
@@ -216,6 +216,46 @@ describe('what the listener read and kept in each place', () => {
         place: { kind: 'community', name: expect.stringMatching(/^n8n$/i) },
         count: { read: 23, kept: 0 },
       },
+    ])
+  })
+
+  it('offers the subreddits where search found someone and the account does not listen', async () => {
+    const t = setup()
+    const account = await redditAccount(t)
+    const found = (id: string, community: string, origin: 'search' | 'comment' = 'search', daysAgo = 0) =>
+      t.run((ctx) =>
+        ctx.db.insert('replies', {
+          accountId: account._id,
+          origin,
+          inReplyTo: id,
+          thread: {
+            url: `https://www.reddit.com/r/${community}/comments/${id}/`,
+            title: null,
+            text: 'Which intake tool?',
+            postedAt: Date.now(),
+            author: { handle: 'dana', name: 'dana' },
+            reach: 4,
+            community,
+          },
+          fit: HEARD_FIT,
+          status: 'skipped',
+          text: '',
+          operatorAsked: false,
+          heardAt: Date.now() - daysAgo * DAY_MS,
+          mock: true,
+        })
+      )
+    await found('t3_a', 'Accounting')
+    await found('t3_b', 'accounting')
+    await found('t3_c', 'LawFirm')
+    // Listened in already, answered under its own item, or found too long ago: not offered.
+    await found('t3_d', 'N8N')
+    await found('t3_e', 'saas', 'comment')
+    await found('t3_f', 'smallbusiness', 'search', 40)
+    const page = await t.query(api.private.accounts.get, { accountId: account._id })
+    expect(page?.offered).toEqual([
+      { name: 'Accounting', found: 2 },
+      { name: 'LawFirm', found: 1 },
     ])
   })
 
