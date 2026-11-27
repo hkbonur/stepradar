@@ -30,8 +30,8 @@ pnpm stepradar
 
 The studio opens on a setup, one step at a time, each checked as you go:
 
-1. **Your product**: its name, website and what it does in one sentence. Claude proposes its competitors and the words people use for what it does.
-2. **Claude Code**: copy two commands into a terminal to install the plugin, then run `/stepradar:listen` in Claude Code and leave it running. That session does Stepradar's reading and writing.
+1. **Claude Code**: copy two commands into a terminal to install the plugin, then run `/stepradar:listen` in Claude Code and leave it running. That session does Stepradar's reading and writing.
+2. **Your product**: its name, website and what it does in one sentence. Claude proposes its competitors and the words people use for what it does.
 3. **The Chrome extension**: load it in `chrome://extensions` (the studio shows the folder to pick, with Copy) and paste the token the studio gives you into its options; the address is filled in already.
 4. **Your account**: the Reddit or forum account you reply from, and how it speaks.
 5. **Where it listens**: the subreddits, or the forum, where your customers ask.

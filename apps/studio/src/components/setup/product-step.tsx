@@ -17,12 +17,17 @@ import { browserTimezone } from '@/lib/format'
 import { StepCard } from './setup-frame'
 
 /**
- * Step 1, the product (CONTEXT.md, Sponsor): its name, website and pitch,
+ * Step 2, the product (CONTEXT.md, Sponsor): its name, website and pitch,
  * and the competitors and search terms a proposal fills in from the website.
  * Continue makes the workspace, in the timezone of the operator's computer,
  * or saves the product again when the step is opened a second time.
  */
-export function ProductStep(props: { workspace: Doc<'workspaces'> | null; cannotPropose: boolean; onDone: () => void }) {
+export function ProductStep(props: {
+  workspace: Doc<'workspaces'> | null
+  cannotPropose: boolean
+  onBack?: () => void
+  onDone: () => void
+}) {
   const create = useMutation(api.private.workspace.create)
   const update = useMutation(api.private.workspace.update)
   const formId = React.useId()
@@ -52,6 +57,7 @@ export function ProductStep(props: { workspace: Doc<'workspaces'> | null; cannot
     <StepCard
       title="Your product"
       lead="The product you want customers for. Stepradar reads its website once and proposes what to listen for."
+      onBack={props.onBack}
       actions={
         <Button type="submit" form={formId} variant="primary" busy={state.status === 'saving'}>
           Continue
@@ -74,7 +80,9 @@ export function ProductStep(props: { workspace: Doc<'workspaces'> | null; cannot
             onChange={patch}
             invalid={invalid}
             cannotPropose={
-              props.cannotPropose ? 'Proposals come from Claude Code: connect it in the next step, or fill these in yourself.' : undefined
+              props.cannotPropose
+                ? 'Proposals come from Claude Code, which is not listening: run /stepradar:listen in it, or fill these in yourself.'
+                : undefined
             }
           />
         </div>

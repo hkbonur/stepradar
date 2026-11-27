@@ -68,7 +68,7 @@ None to show yet. There are no testimonials, customers, results or benchmarks. T
 
 ## Surfaces
 
-- **Setup** (first run), one step at a time, each checked: the product (name, website, pitch, proposed competitors and search terms), Claude Code (the plugin and a listening session), the Chrome extension, the first account, where it listens, a first listen.
+- **Setup** (first run), one step at a time, each checked: Claude Code (the plugin and a listening session), the product (name, website, pitch, competitors and search terms Claude proposes), the Chrome extension, the first account, where it listens, a first listen.
 - **Inbox** (home): blockers, reply drafts, comments with their drafted answers and switchers, in one list beside the open item, with the extension, the session and the last sweep in a status strip. An open reply shows Claude's brief over the draft and the draft chat under it.
 - **Account**: one page: where it listens with each community's rules and what each found, what it posted in the last 14 days, then folded how it writes (its profile, rules and facts), the threads read and not kept and the ones the writer passed on, each with a way to draft it anyway; pause and delete.
 - **Settings**: the product, the session, the extension and its token.

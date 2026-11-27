@@ -6,7 +6,8 @@ import type { Platform } from '@stepradar/shared'
  * a setup left halfway resumes where it stopped. Only what the operator
  * chose to skip is kept, in the browser (`readSkipped`).
  */
-export const SETUP_STEPS = ['product', 'session', 'extension', 'account', 'listensWhere', 'firstListen'] as const
+// Claude Code comes first, so the product step can ask it to propose the competitors and search terms.
+export const SETUP_STEPS = ['session', 'product', 'extension', 'account', 'listensWhere', 'firstListen'] as const
 export type SetupStep = (typeof SETUP_STEPS)[number]
 
 /**

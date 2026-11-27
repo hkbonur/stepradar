@@ -6,11 +6,13 @@ const CONNECTED: SetupFacts = { ...NOTHING, product: true, sessionSeen: true, ex
 const REDDIT = { platform: 'reddit' as const, listensIn: 0, listened: false }
 
 describe('the setup step', () => {
-  it('opens on the product until there is one', () => {
-    expect(currentStep(SETUP_STEPS, NOTHING, [])).toBe('product')
+  it('opens on Claude Code, then the product, so the product step can ask it for proposals', () => {
+    expect(currentStep(SETUP_STEPS, NOTHING, [])).toBe('session')
+    expect(currentStep(SETUP_STEPS, { ...NOTHING, sessionSeen: true }, [])).toBe('product')
   })
 
   it('waits on Claude Code until a session was seen, or the operator skipped it', () => {
+    expect(currentStep(SETUP_STEPS, NOTHING, ['session'])).toBe('product')
     const product = { ...NOTHING, product: true }
     expect(currentStep(SETUP_STEPS, product, [])).toBe('session')
     expect(currentStep(SETUP_STEPS, product, ['session'])).toBe('extension')
@@ -59,7 +61,9 @@ describe('the setup step', () => {
   })
 
   it('opens every step of the first run in turn, the extension too once it is connected', () => {
-    expect(stepAfter(SETUP_STEPS, 'session', CONNECTED, [])).toBe('extension')
+    expect(stepAfter(SETUP_STEPS, 'session', CONNECTED, [])).toBe('product')
+    expect(stepAfter(SETUP_STEPS, 'product', CONNECTED, [])).toBe('extension')
+    expect(stepBefore(SETUP_STEPS, 'session', CONNECTED, [])).toBeUndefined()
     expect(stepAfter(SETUP_STEPS, 'firstListen', CONNECTED, [])).toBe('firstListen')
     expect(stepBefore(SETUP_STEPS, 'account', CONNECTED, [])).toBe('extension')
   })

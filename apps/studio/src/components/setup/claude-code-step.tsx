@@ -4,7 +4,7 @@ import { relativeTime } from '@/lib/format'
 import { LiveCheck, QuietButton, StepCard } from './setup-frame'
 
 /**
- * Step 2, Claude Code (CONTEXT.md, Session): the plugin and
+ * Step 1, Claude Code (CONTEXT.md, Session), first so the product step can ask it for proposals: the plugin and
  * `/stepradar:listen`, with a live check that waits until a session asked
  * Stepradar for work. Skip for now goes on without one; the inbox's blocker
  * says so while asks wait. Once a session was seen, Continue goes on even

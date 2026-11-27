@@ -159,7 +159,7 @@ function CurrentStep(props: {
   const cannotPropose = progress.session.needed && !progress.session.listening
   switch (props.step) {
     case 'product':
-      return <ProductStep workspace={props.workspace} cannotPropose={cannotPropose} onDone={props.onDone} />
+      return <ProductStep workspace={props.workspace} cannotPropose={cannotPropose} onBack={props.onBack} onDone={props.onDone} />
     case 'session':
       return (
         <ClaudeCodeStep
