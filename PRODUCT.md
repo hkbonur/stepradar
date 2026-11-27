@@ -8,7 +8,7 @@
 
 web
 
-The studio is a web app on localhost, beside a local backend, Stepradar's Chrome extension and a Claude Code plugin, all on the operator's own computer (ADR 0009, 0010). It sends no notifications: the inbox and the plugin say what waits.
+The studio is a web app on localhost, beside a local backend, Stepradar's Chrome extension and a Claude Code plugin, all on the operator's own computer (ADR 0009, 0010). It sends no notifications: the inbox and the plugin say what waits, and once a day the listening Claude Code session tells the operator what waits and what goes stale today.
 
 ## Users
 
