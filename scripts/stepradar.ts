@@ -44,31 +44,40 @@ function readEnvLocal(): Record<string, string> {
  */
 function step(title: string, command: string, args: string[], options: { cwd?: string; env?: Record<string, string> } = {}): void {
   console.log(`\n▸ ${title}`)
-  const result = spawnSync(command, args, { cwd: options.cwd ?? repoRoot, env: { ...process.env, ...options.env }, encoding: 'utf8' })
+  const result = spawnSync(command, args, {
+    cwd: options.cwd ?? repoRoot,
+    env: { ...process.env, ...options.env },
+    encoding: 'utf8',
+    // A prompt still reads the operator's keys; a long build's output still fits.
+    stdio: ['inherit', 'pipe', 'pipe'],
+    maxBuffer: 64 * 1024 * 1024,
+  })
   if (result.status === 0) return
   process.stdout.write(result.stdout ?? '')
   process.stderr.write(result.stderr ?? '')
-  throw new Error(`${title} failed: ${command} ${args.join(' ')} exited ${result.status}`)
+  const why = result.error === undefined ? `exited ${result.status}` : result.error.message
+  throw new Error(`${title} failed: ${command} ${args.join(' ')} ${why}`)
 }
 
 /**
  * The running Convex CLI's lines that say nothing to the operator: its beta
  * notice, update offers, the dashboard it has none of, where to write
- * functions. Its errors and "functions ready" still show.
+ * functions. Each matches its whole known line, so an error that names the
+ * dashboard still shows, and so does "functions ready".
  */
 const CONVEX_NOISE = [
-  /anonymous mode is in beta/,
-  /update is available/,
-  /Changelog:/,
-  /Convex dashboard/,
-  /Write your Convex functions/,
-  /Give us feedback/,
-  /Developing against deployment/,
-  /\[Local\] Port/,
-  /└─ http/,
-  /Convex AI files/,
-  /Preparing Convex functions/,
-  /^\s*$/,
+  /^CONVEX_AGENT_MODE=anonymous mode is in beta/,
+  /^A minor update is available for Convex/,
+  /^Changelog: https:\/\/github\.com\/get-convex/,
+  /^View the Convex dashboard at null$/,
+  /^Write your Convex functions in /,
+  /^Give us feedback at https:\/\/convex\.dev/,
+  /^▌ Developing against deployment:$/,
+  /^▌ \[Local\] Port \d+ • No Convex account/,
+  /^▌ └─ http:\/\/127\.0\.0\.1:\d+$/,
+  /^Convex AI files are not installed/,
+  /^- Preparing Convex functions\.\.\.$/,
+  /^$/,
 ]
 
 /** A line without its terminal colours, to match against CONVEX_NOISE. */
@@ -103,7 +112,7 @@ function keep(command: string, args: string[], options: { cwd: string; env?: Rec
     [child.stderr, process.stderr],
   ] as const) {
     readline.createInterface({ input: stream }).on('line', (line) => {
-      if (!noise.some((pattern) => pattern.test(plain(line)))) out.write(`${line}\n`)
+      if (!noise.some((pattern) => pattern.test(plain(line).trim()))) out.write(`${line}\n`)
     })
   }
   children.push(child)

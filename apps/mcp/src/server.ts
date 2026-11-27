@@ -221,8 +221,11 @@ server.registerTool(
   () =>
     answer(async () => {
       // Once a day on the operator's clock, the first wait says what waits in the inbox instead (core/summary.ts).
-      const summary = await stepradar.mutation(api.private.inbox.takeSummary, {})
-      if (summary !== null) return dailySummaryText(summary)
+      const summary = await stepradar.query(api.private.inbox.dailySummary, { now: Date.now() })
+      if (summary !== null) {
+        await stepradar.mutation(api.private.inbox.summarySaid, {})
+        return dailySummaryText(summary)
+      }
       for (const until = Date.now() + WAIT_MS; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS))) {
         const ask = await stepradar.mutation(api.private.model.claim, {})
         if (ask === null) continue

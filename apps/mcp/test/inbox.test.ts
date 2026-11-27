@@ -85,15 +85,22 @@ describe('dailySummaryText', () => {
       items: [
         { ...reply, staleAt: END - 3_600_000 },
         { ...reply, id: 'r2', staleAt: END + 3_600_000 },
+        // Stale already: it waits, but no longer goes stale today.
+        { ...reply, id: 'r3', staleAt: END - 20 * 3_600_000 },
       ],
+      now: END - 10 * 3_600_000,
       endOfDay: END,
     })
-    expect(text).toContain('2 wait on you; 1 goes stale today.')
+    expect(text).toContain('3 wait on you; 1 goes stale today.')
     expect(text).toContain('- r1 · Reply draft · u/onur in r/n8n: "Which form tool?"; It answers.')
     expect(text).toContain('/stepradar:inbox')
   })
 
   it('says nothing waits, and no more, on a quiet day', () => {
-    expect(dailySummaryText({ blockers: [], items: [], endOfDay: END }).split('\n').at(-1)).toBe('Nothing waits on you today.')
+    expect(
+      dailySummaryText({ blockers: [], items: [], now: END - 1, endOfDay: END })
+        .split('\n')
+        .at(-1)
+    ).toBe('Nothing waits on you today.')
   })
 })

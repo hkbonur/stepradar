@@ -175,25 +175,27 @@ describe('the daily summary', () => {
     vi.useRealTimers()
   })
 
-  it('is taken once a day on the operator’s clock, with what waits and when the day ends', async () => {
+  it('is due once a day on the operator’s clock, with what waits and when the day ends, until marked said', async () => {
     // 09:00 in Oslo, the fixtures' timezone.
     const morning = instantAt('2026-11-27', 9, TIMEZONE)
     vi.useFakeTimers({ now: morning, toFake: ['Date'] })
     const t = setup()
-    expect(await t.mutation(api.private.inbox.takeSummary, {})).toBeNull()
+    const due = () => t.query(api.private.inbox.dailySummary, { now: Date.now() })
+    expect(await due()).toBeNull()
 
     await t.run((ctx) => insertAccount(ctx, { platform: 'reddit' }))
-    const first = await t.mutation(api.private.inbox.takeSummary, {})
-    expect(first).toMatchObject({ items: [], endOfDay: instantAt('2026-11-28', 0, TIMEZONE) })
-    expect(first?.blockers).toEqual(expect.any(Array))
+    expect(await due()).toMatchObject({ items: [], now: morning, endOfDay: instantAt('2026-11-28', 0, TIMEZONE) })
+    // Read but not marked: still due.
+    expect(await due()).not.toBeNull()
+    await t.mutation(api.private.inbox.summarySaid, {})
 
     // Later the same day: said already.
     vi.setSystemTime(instantAt('2026-11-27', 23, TIMEZONE))
-    expect(await t.mutation(api.private.inbox.takeSummary, {})).toBeNull()
+    expect(await due()).toBeNull()
 
     // Past midnight in Oslo, a new day.
     vi.setSystemTime(instantAt('2026-11-28', 0, TIMEZONE) + 60_000)
     expect(dayKey(Date.now(), TIMEZONE)).toBe('2026-11-28')
-    expect(await t.mutation(api.private.inbox.takeSummary, {})).not.toBeNull()
+    expect(await due()).not.toBeNull()
   })
 })

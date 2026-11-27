@@ -59,10 +59,11 @@ export function inboxText(inbox: InboxText): string {
   return lines.length === 0 ? 'Nothing waits on the operator.' : lines.join('\n').trim()
 }
 
-/** The daily summary as the backend hands it (core/summary.ts): the inbox, each item with when it goes stale, and when the operator's day ends. */
+/** The daily summary as the backend hands it (core/summary.ts): the inbox, each item with when it goes stale, the time it was read and when the operator's day ends. */
 export interface DailySummary {
   blockers: InboxText['blockers']
   items: readonly (InboxText['items'][number] & { staleAt: number | null })[]
+  now: number
   endOfDay: number
 }
 
@@ -73,7 +74,10 @@ export interface DailySummary {
  */
 export function dailySummaryText(summary: DailySummary): string {
   const waiting = summary.blockers.length + summary.items.length
-  const stale = summary.items.filter((item) => item.staleAt !== null && item.staleAt < summary.endOfDay).length
+  // Not yet stale, and stale before midnight: what the operator can still save today.
+  const stale = summary.items.filter(
+    (item) => item.staleAt !== null && item.staleAt > summary.now && item.staleAt < summary.endOfDay
+  ).length
   const head =
     waiting === 0
       ? 'Nothing waits on you today.'
