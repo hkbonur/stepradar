@@ -12,6 +12,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -36,11 +37,44 @@ function readEnvLocal(): Record<string, string> {
   return out
 }
 
-/** Runs a command to its end, or stops the install with what failed. */
+/**
+ * Runs a command to its end, quietly: a build's or the Convex CLI's own lines
+ * mean nothing to the operator, so they are shown only when the command fails,
+ * with what failed.
+ */
 function step(title: string, command: string, args: string[], options: { cwd?: string; env?: Record<string, string> } = {}): void {
   console.log(`\n▸ ${title}`)
-  const result = spawnSync(command, args, { cwd: options.cwd ?? repoRoot, env: { ...process.env, ...options.env }, stdio: 'inherit' })
-  if (result.status !== 0) throw new Error(`${title} failed: ${command} ${args.join(' ')} exited ${result.status}`)
+  const result = spawnSync(command, args, { cwd: options.cwd ?? repoRoot, env: { ...process.env, ...options.env }, encoding: 'utf8' })
+  if (result.status === 0) return
+  process.stdout.write(result.stdout ?? '')
+  process.stderr.write(result.stderr ?? '')
+  throw new Error(`${title} failed: ${command} ${args.join(' ')} exited ${result.status}`)
+}
+
+/**
+ * The running Convex CLI's lines that say nothing to the operator: its beta
+ * notice, update offers, the dashboard it has none of, where to write
+ * functions. Its errors and "functions ready" still show.
+ */
+const CONVEX_NOISE = [
+  /anonymous mode is in beta/,
+  /update is available/,
+  /Changelog:/,
+  /Convex dashboard/,
+  /Write your Convex functions/,
+  /Give us feedback/,
+  /Developing against deployment/,
+  /\[Local\] Port/,
+  /└─ http/,
+  /Convex AI files/,
+  /Preparing Convex functions/,
+  /^\s*$/,
+]
+
+/** A line without its terminal colours, to match against CONVEX_NOISE. */
+function plain(line: string): string {
+  // oxlint-disable-next-line no-control-regex -- the escape character is what a colour code starts with.
+  return line.replace(/\u001b\[[0-9;]*m/g, '')
 }
 
 async function waitForHttp(url: string, timeoutMs = 120_000): Promise<void> {
@@ -56,8 +90,23 @@ async function waitForHttp(url: string, timeoutMs = 120_000): Promise<void> {
 }
 
 const children: ChildProcess[] = []
-function keep(command: string, args: string[], options: { cwd: string; env?: Record<string, string> }): void {
-  children.push(spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: 'inherit' }))
+/** Runs a command for as long as Stepradar runs; with `noise`, the lines it matches are left out of the terminal. */
+function keep(command: string, args: string[], options: { cwd: string; env?: Record<string, string>; noise?: readonly RegExp[] }): void {
+  const noise = options.noise
+  if (noise === undefined) {
+    children.push(spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: 'inherit' }))
+    return
+  }
+  const child = spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ['inherit', 'pipe', 'pipe'] })
+  for (const [stream, out] of [
+    [child.stdout, process.stdout],
+    [child.stderr, process.stderr],
+  ] as const) {
+    readline.createInterface({ input: stream }).on('line', (line) => {
+      if (!noise.some((pattern) => pattern.test(plain(line)))) out.write(`${line}\n`)
+    })
+  }
+  children.push(child)
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
@@ -194,6 +243,7 @@ async function main(): Promise<void> {
   keep('pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], {
     cwd: convexRoot,
     env: anonymous ? ANONYMOUS : {},
+    noise: CONVEX_NOISE,
   })
   await waitForHttp(`${convexUrl}/version`)
   if (fresh)
@@ -205,7 +255,7 @@ async function main(): Promise<void> {
   console.log('\n▸ Running the studio')
   // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers. The studio
   // knows the folder it runs from itself (apps/studio/vite.config.ts).
-  const studioEnv = env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}
+  const studioEnv: Record<string, string> = env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}
   keep('pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], { cwd: path.join(repoRoot, 'apps', 'studio'), env: studioEnv })
 
   console.log(`
