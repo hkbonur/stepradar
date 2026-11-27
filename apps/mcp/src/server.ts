@@ -7,6 +7,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import { SKIP_WHYS, STEPRADAR_PROTOCOL, accountInWords, verdictLabel } from '@stepradar/shared'
 import { ConvexHttpClient } from 'convex/browser'
+import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
 import { dailySummaryText, inboxText } from './inbox'
@@ -208,15 +209,51 @@ server.registerTool(
     })
 )
 
-/** How long model_wait waits for an ask before it says none came, so the session calls it again. */
-const WAIT_MS = 50_000
+/**
+ * How long model_wait waits for an ask before it says none came, so the
+ * session calls it again. Each empty wait costs the session a turn that
+ * reads its whole context again, so it waits as long as it can while
+ * staying under the 5-minute prompt cache: asks are still picked up within
+ * WAIT_POLL_MS, since the backend is asked that often.
+ */
+const WAIT_MS = 240_000
 const WAIT_POLL_MS = 2_000
+
+/**
+ * How many asks one wait hands over at most. A sweep asks in bursts, and
+ * the session answers a batch through parallel subagents in one turn; each
+ * claimed ask must be answered within the backend's CLAIM_MS (5 minutes)
+ * or it is taken back.
+ */
+const BATCH_MAX = 6
+
+type Ask = NonNullable<FunctionReturnType<typeof api.private.model.claim>>
+
+/**
+ * The asks this server claimed and not yet answered, by id. model_wait hands
+ * the session only their ids, and each subagent reads its own ask with
+ * model_read: the ask's text never enters the listening session's context,
+ * which every later turn reads again.
+ */
+const claimed = new Map<string, Ask>()
+
+/** The asks one wait hands over: the first that came, then any others already waiting, up to BATCH_MAX. */
+async function claimBatch(first: Ask): Promise<Ask[]> {
+  const asks = [first]
+  while (asks.length < BATCH_MAX) {
+    const ask = await stepradar.mutation(api.private.model.claim, {})
+    if (ask === null) break
+    asks.push(ask)
+  }
+  for (const ask of asks) claimed.set(ask.id, ask)
+  return asks
+}
 
 server.registerTool(
   'model_wait',
   {
     description:
-      "Wait for the next ask Stepradar's agents have of a language model, which your Claude session answers. Returns what it is for, the prompt and the JSON schema the answer must fit; answer it with model_answer. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
+      "Wait up to 4 minutes for the next asks Stepradar's agents have of a language model, which your Claude session answers. Returns the ids of one or more asks: hand each id to its own subagent, which reads the ask with model_read and answers it with model_answer. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
   },
   () =>
     answer(async () => {
@@ -227,17 +264,39 @@ server.registerTool(
         return dailySummaryText(summary)
       }
       for (const until = Date.now() + WAIT_MS; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS))) {
-        const ask = await stepradar.mutation(api.private.model.claim, {})
-        if (ask === null) continue
+        const first = await stepradar.mutation(api.private.model.claim, {})
+        if (first === null) continue
+        const asks = await claimBatch(first)
         return [
-          `Ask ${ask.id}: ${ask.purpose}.`,
-          'Do what the system prompt says, as that agent. Answer through model_answer with JSON that fits the schema, and nothing else.',
-          `<system>\n${ask.system}\n</system>`,
-          `<prompt>\n${ask.prompt}\n</prompt>`,
-          `<schema>\n${ask.schema}\n</schema>`,
-        ].join('\n\n')
+          `${asks.length} ${asks.length === 1 ? 'ask' : 'asks'}:`,
+          ...asks.map((ask) => `- ${ask.id} (${ask.purpose})`),
+          '',
+          'Start one subagent per ask, all in parallel, each with its id, as the listen skill says. Then call model_wait again at once: the subagents answer on their own.',
+        ].join('\n')
       }
       return 'No ask came. Call model_wait again to keep answering.'
+    })
+)
+
+server.registerTool(
+  'model_read',
+  {
+    description:
+      'Read an ask model_wait claimed, by its id: the system prompt of the agent to act as, the prompt to work on, and the JSON schema the answer must fit. For the subagent that answers it.',
+    inputSchema: { id: z.string() },
+  },
+  ({ id }) =>
+    answer(async () => {
+      const ask = claimed.get(id)
+      if (ask === undefined)
+        throw new Error(`Ask ${id} is not one this session holds: it was answered, or the plugin restarted. Call model_wait for the next.`)
+      return [
+        `Ask ${ask.id}: ${ask.purpose}.`,
+        'Do what the system prompt says, as that agent. Answer through model_answer with this id and JSON that fits the schema, and nothing else.',
+        `<system>\n${ask.system}\n</system>`,
+        `<prompt>\n${ask.prompt}\n</prompt>`,
+        `<schema>\n${ask.schema}\n</schema>`,
+      ].join('\n\n')
     })
 )
 
@@ -250,7 +309,8 @@ server.registerTool(
   ({ id, output }) =>
     answer(async () => {
       await stepradar.mutation(api.private.model.answer, { id: id as Id<'modelRequests'>, output })
-      return `Answered ${id}. Call model_wait for the next.`
+      claimed.delete(id)
+      return `Answered ${id}.`
     })
 )
 
@@ -263,6 +323,7 @@ server.registerTool(
   ({ id, why }) =>
     answer(async () => {
       await stepradar.mutation(api.private.model.decline, { id: id as Id<'modelRequests'>, why })
+      claimed.delete(id)
       return `Declined ${id}.`
     })
 )
