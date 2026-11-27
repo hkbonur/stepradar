@@ -120,7 +120,7 @@ function RowTime(props: { item: InboxItem; now: number }) {
 function rowSummary(item: InboxItem): string | null {
   if (item.kind !== 'comment') return item.summary
   if (item.answer === 'draft') return 'Answer drafted'
-  if (item.answer === 'drafting') return 'The writer is drafting its answer'
+  if (item.answer === 'drafting') return 'Claude is drafting an answer'
   return 'No answer coming: answer it yourself, or let it go'
 }
 

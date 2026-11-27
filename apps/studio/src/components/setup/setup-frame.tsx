@@ -1,5 +1,4 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { CheckIcon, MinusIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
@@ -110,7 +109,7 @@ function StepButton(props: {
   )
 }
 
-/** A step's mark: a check once done, a dash once skipped, else its number, in ink while it is the current one. */
+/** A step's mark: always its number, so the steps count without a gap; green once done, ink while it is the current one. */
 function StepMark(props: { number: number; state: StepState; current: boolean }) {
   return (
     <span
@@ -122,9 +121,7 @@ function StepMark(props: { number: number; state: StepState; current: boolean })
         'ring-2 ring-ink ring-offset-2 ring-offset-canvas md:ring-0 md:ring-offset-0': props.current,
       })}
     >
-      {props.state === 'done' && !props.current && <CheckIcon size={12} weight="bold" />}
-      {props.state === 'skipped' && !props.current && <MinusIcon size={12} weight="bold" />}
-      {(props.state === 'todo' || props.current) && props.number}
+      {props.number}
     </span>
   )
 }

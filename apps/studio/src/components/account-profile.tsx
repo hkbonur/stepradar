@@ -8,15 +8,14 @@ import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 
 /** The niche field's hint, on the setup and on the profile: the classifier judges every thread against the niche, so it names readers' topics, not the sponsor. */
-export const NICHE_HINT =
-  'What the account talks about and who it talks to, in its readers\' words ("n8n workflows for agencies, for the people who run them"), not the sponsor\'s name.'
+export const NICHE_HINT = 'In their words, not your product’s name. Example: "n8n workflows for agencies, and the people who run them".'
 
 /** The tone field's hint, on the setup and on the profile. */
-export const TONE_HINT = 'Who the account is and how it speaks. What it must never say goes in a rule.'
+export const TONE_HINT = 'Example: "A freelance builder. Short, plain, no hype." What it must never say goes in a rule.'
 
 /** The reply budget field's hint: zero turns the listener off for the account. */
 export function repliesPerDayHint(repliesPerDay: number): string {
-  return repliesPerDay === 0 ? 'Off: listens to nobody' : 'Drafts for you to post, counted from midnight on your computer'
+  return repliesPerDay === 0 ? 'Off: it looks for nobody' : 'The most drafts it writes for you each day.'
 }
 
 /**
@@ -26,7 +25,7 @@ export function repliesPerDayHint(repliesPerDay: number): string {
  */
 export function ProfileCard(props: { account: Doc<'accounts'> }) {
   return (
-    <Card title="Profile" description="What the listener and the writer read for this account.">
+    <Card title="Profile" description="What Stepradar looks for and how Claude writes, for this account.">
       <AccountProfileFields account={props.account} />
     </Card>
   )
@@ -39,7 +38,7 @@ export function AccountProfileFields(props: { account: Doc<'accounts'> }) {
   return (
     <div className="space-y-5">
       <ProfileField
-        label="Niche"
+        label="Who it talks to"
         kind="line"
         saved={props.account.niche}
         hint={() => NICHE_HINT}
@@ -53,10 +52,10 @@ export function AccountProfileFields(props: { account: Doc<'accounts'> }) {
         save={(text) => update({ accountId, tone: text })}
       />
       <ProfileField
-        label="Affiliation line"
+        label="How it says you build it"
         kind="line"
         saved={props.account.affiliationLine}
-        hint={() => 'Said as written in every draft that names your product.'}
+        hint={() => 'Said word for word in every draft that names your product. Example: "I build this, so weigh that."'}
         save={(text) => update({ accountId, affiliationLine: text })}
       />
       <ProfileField

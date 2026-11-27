@@ -111,7 +111,7 @@ export function FirstListenStep(props: {
           </div>
         )}
         {lines.some((line) => line.key === 'kept') && (
-          <p className="text-[13px] text-ash">Most threads have no customer in them. One or two kept is a good first listen.</p>
+          <p className="text-[13px] text-ash">Most threads have no customer in them. One or two found is a good first listen.</p>
         )}
         {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       </div>
@@ -148,9 +148,9 @@ function firstListenLines(account: SetupAccount): Line[] {
             tone: 'done' as const,
             text: (
               <>
-                Read <span className="tabular">{read}</span> {plural(read, 'thread', 'threads')}, kept{' '}
+                Read <span className="tabular">{read}</span> {plural(read, 'thread', 'threads')}, found{' '}
                 <span className="tabular">{kept}</span>.
-                {kept > 0 && ' What it kept waits in your inbox, with a drafted reply once written.'}
+                {kept > 0 && ' What it found waits in your inbox, with a drafted reply once written.'}
               </>
             ),
           },

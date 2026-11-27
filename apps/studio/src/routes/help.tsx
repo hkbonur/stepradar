@@ -68,7 +68,10 @@ function HelpPage() {
             <Term name="Claude Code">
               Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
             </Term>
-            <Term name="Last sweep">When Stepradar last looked for threads, for which account, how many it read and how many it kept.</Term>
+            <Term name="Last looked">
+              When Stepradar last looked for threads, for which account, how many it read, and how many it found with someone who may need{' '}
+              {sponsor}.
+            </Term>
             <Term name="Listen now">Looks now instead of at the next hour.</Term>
           </dl>
         </Card>
@@ -101,7 +104,10 @@ function HelpPage() {
             <Term name="Switcher">
               Someone stuck with a competitor. You write to them yourself, by hand; Stepradar drafts a message only when you ask.
             </Term>
-            <Term name="Community">A subreddit or a forum’s category an account listens in, with its rules read.</Term>
+            <Term name="Community">
+              A subreddit or a forum’s category an account listens in. Stepradar reads its rules, and never names {sponsor} where they
+              forbid it.
+            </Term>
             <Term name="Rules and facts">
               On an account’s page: what the writer must always or never do, and what is true of you or {sponsor}, read before every reply.
             </Term>

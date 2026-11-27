@@ -34,7 +34,7 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
           {summary.counted.kind !== 'none' && <p>{countLine(summary, summary.counted, sponsor)}</p>}
           {summary.found.length > 0 && (
             <p>
-              It found someone in <Places places={summary.found} several={several} detail={(count) => `${count.kept} kept`} />.
+              It found someone in <Places places={summary.found} several={several} detail={(count) => `${count.kept} found`} />.
             </p>
           )}
           {summary.quiet.length > 0 && (
@@ -72,7 +72,7 @@ function countLine(summary: Summary, counted: Exclude<Summary['counted'], { kind
   const when = counted.kind === 'since' ? `Since ${formatDate(counted.day)}` : `In the last ${counted.days} days`
   const read = `${when} it has read ${summary.read} ${plural(summary.read, 'thread', 'threads')}`
   if (summary.kept === 0) return `${read}; none had someone who may need ${sponsor} yet.`
-  return `${read} and kept ${summary.kept} with someone who may need ${sponsor}.`
+  return `${read} and found ${summary.kept} with someone who may need ${sponsor}.`
 }
 
 /** Places in a sentence, each linking to its account's page, with the account named when there are several. */

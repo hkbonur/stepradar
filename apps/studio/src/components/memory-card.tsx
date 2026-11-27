@@ -25,7 +25,7 @@ export function MemoryCard(props: { accountId: Id<'accounts'> }) {
     <Card
       title="Rules and facts"
       count={entries?.length}
-      description="What the writer reads before every reply and every message to a switcher."
+      description="What Claude reads before every reply and every message to a switcher."
     >
       <AddForm accountId={props.accountId} onAdded={(kind) => setSaid(`Added the ${kind}.`)} />
       <div aria-live="polite" className="mt-2 empty:mt-0">
@@ -33,7 +33,7 @@ export function MemoryCard(props: { accountId: Id<'accounts'> }) {
       </div>
       {entries === undefined && <Skeleton className="mt-4 h-24" />}
       {entries !== undefined && entries !== null && entries.length === 0 && (
-        <p className="mt-4 text-sm text-ash">No rule or fact yet. The writer keeps to the tone alone.</p>
+        <p className="mt-4 text-sm text-ash">No rule or fact yet. Claude keeps to the tone alone.</p>
       )}
       {entries !== undefined && entries !== null && entries.length > 0 && (
         <ul className="mt-4 divide-y divide-mist border-t border-mist">
@@ -92,7 +92,7 @@ function AddForm(props: { accountId: Id<'accounts'>; onAdded: (kind: MemoryKind)
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={textId} className="text-xs font-medium text-graphite">
-            {kind === 'rule' ? 'What the writer must always or never do' : 'What the account should know'}
+            {kind === 'rule' ? 'What Claude must always or never do' : 'What the account should know'}
           </label>
           <Input
             id={textId}

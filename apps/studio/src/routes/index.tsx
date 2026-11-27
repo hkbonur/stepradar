@@ -336,8 +336,8 @@ function blockerKey(blocker: Inbox['blockers'][number]): string {
 /** What the list says when no item shows: under a filter, under blockers, or with nothing at all. */
 function emptyLine(kind: Kind | undefined, filtered: boolean, blocked: boolean): string {
   if (filtered) return `No ${kind === undefined ? 'item' : KIND_LABELS[kind].toLowerCase()} waits here.`
-  if (blocked) return 'Nothing else waits on you. Once the blockers above are cleared, what the listener finds shows here.'
-  return 'Nothing waits on you. The listener looks for threads every hour; what it finds shows here.'
+  if (blocked) return 'Nothing else waits on you. Once the blockers above are cleared, what Stepradar finds shows here.'
+  return 'Nothing waits on you. Stepradar looks for threads every hour; what it finds shows here.'
 }
 
 /** Whether a row is the open item: the one the operator opened, or the one open by default beside the list. */

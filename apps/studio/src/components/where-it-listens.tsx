@@ -4,12 +4,12 @@ import {
   FORUM_SWEEP_WORDS,
   LISTENS_IN_MAX,
   LISTEN_COUNTS_DAYS,
-  SELF_PROMOTION_LABELS,
   communityLabel,
   keptNothing,
   placeOf,
   plural,
   type ListenCount,
+  type SelfPromotion,
 } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -18,6 +18,13 @@ import { Button, Card, ErrorLine, Input, SavedNote, type SaveState } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
+
+/** What a community's rules say of naming your own product, in the operator's words (shared SELF_PROMOTION). */
+const MENTION_WORDS = {
+  allowed: 'Can mention your product',
+  forbidden: 'Can’t mention your product',
+  unknown: 'Rules don’t say',
+} as const satisfies Record<SelfPromotion, string>
 
 type AccountPage = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>
 
@@ -81,7 +88,7 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
 /** What the listener read and kept in a place over the last LISTEN_COUNTS_DAYS, in words. */
 function countInWords(count: ListenCount): string {
   if (count.read === 0) return `Nothing read in ${LISTEN_COUNTS_DAYS} days`
-  return `Read ${count.read}, kept ${count.kept} in ${LISTEN_COUNTS_DAYS} days`
+  return `Read ${count.read}, found ${count.kept} in ${LISTEN_COUNTS_DAYS} days`
 }
 
 /**
@@ -94,14 +101,14 @@ function FoundBySearch(props: { searches: Searches }) {
     <section aria-label="Found by search" className="mt-1 border-t border-mist pt-3 text-xs">
       <h3 className="font-medium text-graphite">Found by search</h3>
       <p className="mt-0.5 text-ash">
-        Each sweep also searches all of Reddit for a few of your product profile’s words, in turn.
+        Each hour it also searches all of Reddit for a few of your competitors and search terms, in turn.
         {props.searches.length === 0 && ' Nothing found yet.'}
       </p>
       {props.searches.length > 0 && (
         <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
           {props.searches.map((search) => (
             <li key={search.query} className="min-w-0 text-ash">
-              <span className="font-mono text-graphite">{search.query}</span> · {search.count.read} read, {search.count.kept} kept
+              <span className="font-mono text-graphite">{search.query}</span> · {search.count.read} read, {search.count.kept} found
             </li>
           ))}
         </ul>
@@ -181,7 +188,7 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
 export function CommunityList(props: { account: Doc<'accounts'>; communities: Communities }) {
   if (props.communities.length === 0) {
     if (props.account.platform === 'reddit') return null
-    return <p className="text-sm text-ash">No category yet. The listener lists each one it meets, with what its rules say.</p>
+    return <p className="text-sm text-ash">No category yet. Stepradar lists each one it meets, with what its rules say.</p>
   }
   return (
     <ul
@@ -192,17 +199,17 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
         <li key={community.name} className="py-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-sm">
             <span className="min-w-0 truncate font-medium">{communityLabel(props.account.platform, community.name)}</span>
-            {community.rules.kind === 'unread' && <span className="text-xs text-ash">Rules not read yet</span>}
+            {community.rules.kind === 'unread' && <span className="text-xs text-ash">Rules not checked yet</span>}
             {community.rules.kind === 'read' && (
               <span className="text-xs text-ash" title={community.rules.reason}>
-                Rules read {relativeTime(community.rules.at)} ·{' '}
-                <span className="text-graphite">{SELF_PROMOTION_LABELS[community.rules.selfPromotion]}</span>
+                Rules checked {relativeTime(community.rules.at)} ·{' '}
+                <span className="text-graphite">{MENTION_WORDS[community.rules.selfPromotion]}</span>
               </span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-ash">
             {countInWords(community.heard)}
-            {keptNothing(community.heard) && <span className="text-graphite"> · No customer found here: you could drop it.</span>}
+            {keptNothing(community.heard) && <span className="text-graphite"> · Nobody found here: you could drop it.</span>}
           </p>
         </li>
       ))}

@@ -38,7 +38,7 @@ function AccountPage() {
       <div className="space-y-6">
         <WhereItListens account={data.account} communities={data.communities} searches={data.searches} />
         <PostedCard account={data.account} />
-        <Collapsible summary="How it writes" meta="Niche, tone, affiliation line, rules and facts">
+        <Collapsible summary="How it writes" meta="Who it talks to, tone, rules and facts">
           <div className="space-y-6 pt-3">
             <ProfileCard account={data.account} />
             <MemoryCard accountId={data.account._id} />
@@ -247,7 +247,7 @@ function ReadNotKept(props: { account: Doc<'accounts'> }) {
   return (
     <>
       {dropped !== undefined && dropped !== null && (
-        <ThreadsFold summary="Read, not kept" empty="Nothing read and dropped in the last 7 days." count={dropped.length}>
+        <ThreadsFold summary="Read, nobody found" empty="Nothing read and passed over in the last 7 days." count={dropped.length}>
           {(onDrafting) =>
             dropped.map((row) => (
               <ThreadLine
@@ -265,7 +265,7 @@ function ReadNotKept(props: { account: Doc<'accounts'> }) {
         </ThreadsFold>
       )}
       {passed !== undefined && passed !== null && (
-        <ThreadsFold summary="Passed by the writer" empty="The writer passed on nothing in the last 7 days." count={passed.length}>
+        <ThreadsFold summary="Passed on by Claude" empty="Claude passed on nothing in the last 7 days." count={passed.length}>
           {(onDrafting) =>
             passed.map((row) => (
               <ThreadLine

@@ -201,3 +201,20 @@ _Avoid_: scraper, client, API (fine as the mechanism).
 **Pause**:
 The operator's kill switch on an account: nothing listens or drafts for it until it is resumed. Nothing is lost.
 _Avoid_: disable, stop, archive, mute.
+
+## Screen words
+
+The studio's screens say some things in everyday words where the code keeps the term above (slice 68, 2026-11-27). The glossary terms (account, draft, reply, comment, switcher, community, rule, fact, blocker, inbox) are said as they are.
+
+| In code and docs | On screen |
+| --- | --- |
+| sweep, listen | look ("Last looked", "Not looked yet") |
+| kept (by the classifier) | found ("read 25, found 1") |
+| dropped thread | read, nobody found |
+| the listener | Stepradar |
+| the writer, the classifier | Claude |
+| niche | Who it talks to |
+| affiliation line | How it says you build it |
+| rules read; self-promotion allowed, forbidden, unknown | rules checked; can mention your product, can’t mention your product, rules don’t say |
+
+_Avoid_ on screen: sweep, kept, listener, writer, niche, affiliation line, self-promotion.

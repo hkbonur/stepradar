@@ -13,7 +13,7 @@ type OpenCommentData = Extract<Open, { kind: 'comment' }>
 
 /** Why no answer waits for a comment, and what the operator can do. */
 const NO_ANSWER: Record<Exclude<OpenCommentData['answer']['kind'], 'draft'>, string> = {
-  drafting: 'The writer is drafting its answer; it shows here once the judge has read it.',
+  drafting: 'Claude is drafting an answer; it shows here once the judge has read it.',
   replies_off: 'Replies are off for this account, so no answer is drafted: answer it in your own words, or let it go.',
   paused: 'The account is paused, so no answer is drafted: answer it in your own words, or let it go.',
 }

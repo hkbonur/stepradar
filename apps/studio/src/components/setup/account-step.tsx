@@ -277,15 +277,15 @@ function NewAccount(props: {
               </>
             )}
           </div>
-          <Field label="Niche" hint={NICHE_HINT}>
+          <Field label="Who it talks to" hint={NICHE_HINT}>
             <Input value={draft.niche} onChange={(event) => patch({ niche: event.target.value })} />
           </Field>
           <Field label="Tone" hint={TONE_HINT}>
             <Textarea value={draft.tone} onChange={(event) => patch({ tone: event.target.value })} className="min-h-20" />
           </Field>
           <Field
-            label="Affiliation line"
-            hint={`How the account says that you build ${props.sponsorName}, said as written in every draft that names it.`}
+            label="How it says you build it"
+            hint={`Said word for word in every draft that names ${props.sponsorName}. Example: "I build ${props.sponsorName}, so weigh that."`}
           >
             <Input value={draft.affiliationLine} onChange={(event) => patch({ affiliationLine: event.target.value })} />
           </Field>

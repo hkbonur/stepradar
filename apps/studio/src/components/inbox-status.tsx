@@ -53,8 +53,8 @@ export function InboxStatus(props: { status: Inbox['status']; now: number; accou
       </span>
       <span className="tabular">
         {sweep === null
-          ? 'No sweep yet'
-          : `Last sweep ${formatDateTime(sweep.at)} · ${handleOf(sweep.account)} · read ${sweep.read} ${plural(sweep.read, 'thread', 'threads')}, kept ${sweep.kept}`}
+          ? 'Not looked yet'
+          : `Last looked ${formatDateTime(sweep.at)} · ${handleOf(sweep.account)} · read ${sweep.read} ${plural(sweep.read, 'thread', 'threads')}, found ${sweep.kept}`}
       </span>
       <ListenNow accountId={props.accountId} />
     </footer>
