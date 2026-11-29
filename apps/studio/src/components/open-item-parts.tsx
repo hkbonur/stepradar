@@ -65,7 +65,7 @@ export function Said(props: { who: string; children: React.ReactNode }) {
   )
 }
 
-/** Whether Claude Code answers for Stepradar, as the inbox's status strip reads it. */
+/** Whether Claude Code answers for Stepradar, as the sidebar's foot reads it. */
 export type SessionState = Inbox['status']['session']
 
 /**

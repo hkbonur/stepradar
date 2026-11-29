@@ -7,7 +7,7 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { z } from 'zod'
 import { BlockerRow, ItemRow, KIND_LABELS } from '@/components/inbox-list'
-import { InboxStatus } from '@/components/inbox-status'
+import { ActivityFeed } from '@/components/activity-feed'
 import { OpenItem } from '@/components/open-item'
 import { QuietInbox } from '@/components/quiet-inbox'
 import type { ItemActions } from '@/components/open-item-parts'
@@ -115,50 +115,69 @@ function InboxPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh">
-      <InboxHeader inbox={inbox} items={ofAccount} search={search} accounts={accounts ?? []} accountId={accountId} now={now} />
-      <SaidLine said={said} onUndo={undo} />
-      {inbox === undefined && <InboxSkeleton />}
-      {inbox !== undefined && inbox.count === 0 && (
-        <div className="flex-1 px-4 py-5 sm:px-6">
-          <QuietInbox lastSweep={inbox.status.lastSweep} now={now} />
-        </div>
-      )}
-      {inbox !== undefined && inbox.count > 0 && (
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <section
-            aria-label="What waits on you"
-            className={cn(
-              // Relative, so a visually hidden label positions inside the pane and never stretches the page under the status strip.
-              'relative flex min-h-0 flex-col border-mist bg-paper lg:w-[19rem] lg:shrink-0 lg:overflow-y-auto lg:border-r xl:w-[21rem] 2xl:w-[25rem]',
-              {
-                'hidden lg:flex': chosen !== undefined,
-              }
-            )}
-          >
-            <InboxList
-              inbox={inbox}
-              visible={visible}
-              open={open === undefined ? null : { id: open.id, chosen: chosen !== undefined }}
-              kind={search.kind}
-              filtered={search.kind !== undefined || accountId !== null}
-              now={now}
-            />
-          </section>
-          <div
-            className={cn('@container relative min-w-0 flex-1 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:py-6 2xl:px-8', {
-              'hidden lg:block': chosen === undefined,
-            })}
-          >
-            {open !== undefined && (
-              <div className="max-w-[52rem]">
-                <OpenItem key={open.id} item={open} focus={arrived === open.id} actions={actionsFor(open)} session={inbox.status.session} />
-              </div>
-            )}
+    // A container, so Activity takes its column when the page is wide enough, with the sidebar open or folded.
+    <div className="@container/page flex min-h-dvh lg:h-dvh">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <InboxHeader inbox={inbox} items={ofAccount} search={search} accounts={accounts ?? []} accountId={accountId} now={now} />
+        <SaidLine said={said} onUndo={undo} />
+        {inbox === undefined && <InboxSkeleton />}
+        {inbox !== undefined && inbox.count === 0 && (
+          <div className="flex-1 px-4 py-5 sm:px-6">
+            <QuietInbox lastSweep={inbox.status.lastSweep} now={now} />
           </div>
-        </div>
-      )}
-      {inbox !== undefined && <InboxStatus status={inbox.status} now={now} accountId={accountId} />}
+        )}
+        {inbox !== undefined && inbox.count > 0 && (
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <section
+              aria-label="What waits on you"
+              className={cn(
+                // Relative, so a visually hidden label positions inside the pane and never stretches the page under the status strip.
+                'relative flex min-h-0 flex-col border-mist bg-paper lg:w-[19rem] lg:shrink-0 lg:overflow-y-auto lg:border-r xl:w-[21rem] 2xl:w-[25rem]',
+                {
+                  'hidden lg:flex': chosen !== undefined,
+                }
+              )}
+            >
+              <InboxList
+                inbox={inbox}
+                visible={visible}
+                open={open === undefined ? null : { id: open.id, chosen: chosen !== undefined }}
+                kind={search.kind}
+                filtered={search.kind !== undefined || accountId !== null}
+                now={now}
+              />
+            </section>
+            <div
+              className={cn('@container relative min-w-0 flex-1 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:py-6 2xl:px-8', {
+                'hidden lg:block': chosen === undefined,
+              })}
+            >
+              {open !== undefined && (
+                <div className="max-w-[52rem]">
+                  <OpenItem
+                    key={open.id}
+                    item={open}
+                    focus={arrived === open.id}
+                    actions={actionsFor(open)}
+                    session={inbox.status.session}
+                  />
+                </div>
+              )}
+              {/* Only blockers wait: what Stepradar is doing takes the pane beside them. */}
+              {open === undefined && visible.length === 0 && !(search.kind !== undefined || accountId !== null) && (
+                <QuietInbox lastSweep={inbox.status.lastSweep} now={now} />
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      {/* Beside the inbox where the open item keeps its width; below that, the sidebar's Activity leads to its page. */}
+      <aside
+        aria-label="Activity"
+        className="hidden w-[19rem] shrink-0 flex-col border-l border-mist bg-paper @min-[70rem]/page:flex @min-[80rem]/page:w-[21rem]"
+      >
+        <ActivityFeed layout="column" accountId={accountId} />
+      </aside>
     </div>
   )
 }

@@ -141,6 +141,90 @@
   --tint-deep: var(--color-note-blue-deep);
 }
 
+/*
+ * Activity's timeline (components/activity-feed.tsx): a mist rule with a dot per row, as the status strip's dots were.
+ * Fog for what ran, field green for what runs now, hollow smoke for what runs next, amber for what waits on the operator,
+ * red for what failed. A dot is ringed in paper so the rule breaks around it.
+ */
+@layer components {
+  .timeline {
+    position: relative;
+  }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 3.5px;
+    top: 12px;
+    bottom: 12px;
+    width: 1px;
+    background: var(--color-mist);
+  }
+  .timeline-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    padding: 5px 0 5px 20px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--color-graphite);
+  }
+  .timeline-row::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 10.5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--color-fog);
+    outline: 3px solid var(--color-paper);
+  }
+  .timeline-now {
+    color: var(--color-ink);
+  }
+  .timeline-now::before {
+    background: var(--color-field-green);
+  }
+  .timeline-now > .timeline-time {
+    color: var(--color-field-green-deep);
+  }
+  /* Held: at work but stopped on something another line names (the session away), so amber without the amber words. */
+  .timeline-held::before {
+    background: var(--color-alert-amber);
+  }
+  .timeline-next::before {
+    background: var(--color-paper);
+    border: 1.5px solid var(--color-smoke);
+  }
+  .timeline-waits > span:first-child {
+    font-weight: 500;
+    color: var(--color-alert-amber-deep);
+  }
+  .timeline-waits::before {
+    background: var(--color-alert-amber);
+  }
+  .timeline-failed > span:first-child {
+    font-weight: 500;
+    color: var(--color-signal-red-deep);
+  }
+  .timeline-failed::before {
+    background: var(--color-signal-red);
+  }
+  /* A line that arrived while the page was open: in once, from just above, out of a field-green wash. */
+  .timeline-arrive {
+    animation: timeline-arrive 360ms var(--ease-out-quint) both;
+  }
+}
+
+@keyframes timeline-arrive {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+    background: var(--color-field-green-soft);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

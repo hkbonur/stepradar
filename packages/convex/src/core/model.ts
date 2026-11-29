@@ -13,7 +13,7 @@ import { ACTION_LIMIT_MS } from './jobs'
  * taken back after CLAIM_MS.
  */
 
-const CLAIM_MS = 5 * 60_000
+export const CLAIM_MS = 5 * 60_000
 
 /**
  * How recently the session must have asked for an ask, or answered one, to

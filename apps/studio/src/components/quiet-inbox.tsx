@@ -63,7 +63,7 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
 function lookLine(accounts: number, lastSweep: Inbox['status']['lastSweep'], now: number): string {
   if (accounts === 0) return 'Every account is paused, so Stepradar looks nowhere. Resume one on its page.'
   const every = `Stepradar looks for threads every hour for your ${accounts} ${plural(accounts, 'account', 'accounts')}`
-  if (lastSweep === null) return `${every}. It has not looked yet: Listen now, below, starts the first look.`
+  if (lastSweep === null) return `${every}. It has not looked yet: Listen now, in Activity, starts the first look.`
   return `${every}. It last looked ${relativeTime(lastSweep.at, now)}, for ${handleOf(lastSweep.account)}.`
 }
 

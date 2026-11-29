@@ -182,6 +182,10 @@ _Avoid_: Today (its old name), dashboard, home, feed.
 Something only the operator can do before Stepradar can go on, shown at the top of the inbox: no session listening while threads wait, the extension not seen, a Reddit account that listens in no subreddit, a job or a competitor community's read that failed with what to do. A blocker closes by itself once Stepradar sees the step taken.
 _Avoid_: checklist item (that was its own page), todo, task, ticket, alert.
 
+**Activity**:
+What Stepradar's agents do behind the scenes, beside the inbox and on its own page: what runs now (a job, a read the extension holds, an ask Claude Code answers), what runs next and when, and what ran today, a line per sweep of an account with what it read and whom it kept. It only shows; what the operator must do is a blocker in the inbox. Its Today is the day so far, never the inbox.
+_Avoid_: log, history, timeline (fine for its look), jobs (that is one kind of line in it).
+
 **Job**:
 One unit of work a cron, an agent or the operator queued: a kind, the account it works for, the role that owns it, and a status (`queued`, `running`, `done`, `failed`). Every job runs on the backend. Jobs are the audit trail of what an account's agents did.
 _Avoid_: task, action, run, step.

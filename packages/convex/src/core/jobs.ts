@@ -30,6 +30,12 @@ export async function workingAccountIds(ctx: Reader): Promise<Set<Id<'accounts'>
   return ids
 }
 
+/**
+ * Jobs of one account this far apart or closer belong to one run: a sweep's
+ * places come back from the extension within minutes, an hour from the next.
+ */
+export const RUN_GAP_MS = 20 * 60_000
+
 /** How long Convex lets one action run: a job still running past it lost its action, which nothing will finish. */
 export const ACTION_LIMIT_MS = 10 * 60_000
 

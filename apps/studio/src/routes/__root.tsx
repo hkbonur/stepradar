@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { GearSixIcon, PlusIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
+import { GearSixIcon, PlusIcon, PulseIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
@@ -7,14 +7,18 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { studioKey } from '@/lib/studio-key'
 import { AccountMark, accountState } from '@/components/account-mark'
+import { useActivity } from '@/components/activity-feed'
+import { Health } from '@/components/health'
 import { Alert, Mono, Skeleton } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { browserTimezone } from '@/lib/format'
 import { useInbox, type Inbox } from '@/lib/use-inbox'
+import { useNow } from '@/lib/use-now'
 
 // `exact`: an account's page lights up the account's row instead, so the section stays dark there and the sidebar never
 // shows two selections at once.
 const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
+const ACTIVITY = { to: '/activity', label: 'Activity', icon: PulseIcon, exact: false } as const
 const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
 const HELP = { to: '/help', label: 'How it works', icon: QuestionIcon, exact: false } as const
 
@@ -47,6 +51,8 @@ function Sidebar(props: {
   overlay?: { onClose: () => void }
 }) {
   const inbox = useInbox()
+  const activity = useActivity()
+  const now = useNow(60_000)
   return (
     // Sticky rather than a scroll container of its own: the page keeps window scroll, which the router resets on navigation.
     <aside
@@ -79,22 +85,46 @@ function Sidebar(props: {
         </button>
         {!props.collapsed && <span className="font-semibold tracking-tight">Stepradar</span>}
       </div>
-      <nav aria-label="Inbox" className="flex shrink-0 flex-col gap-0.5 px-2">
+      <nav aria-label="Inbox and activity" className="flex shrink-0 flex-col gap-0.5 px-2">
         <NavItem item={INBOX} count={inbox?.count ?? 0} collapsed={props.collapsed} />
+        <NavItem item={ACTIVITY} count={0} dot={activity.view?.state ?? 'idle'} collapsed={props.collapsed} />
       </nav>
       <AccountRoster collapsed={props.collapsed} inbox={inbox} />
       <nav aria-label="Help and settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
         <NavItem item={HELP} count={0} collapsed={props.collapsed} />
         <NavItem item={SETTINGS} count={0} collapsed={props.collapsed} />
       </nav>
+      {/* What Stepradar works with, once the status strip under the inbox: the extension and the session, a dot each. */}
+      {inbox !== undefined && (
+        <div className="shrink-0 px-2 pb-3">
+          <Health status={inbox.status} now={now} collapsed={props.collapsed} />
+        </div>
+      )}
     </aside>
   )
 }
 
-/** A nav entry: icon and name when open, the icon alone on the rail, where a count of what waits shrinks to an amber dot. */
-function NavItem(props: { item: typeof INBOX | typeof SETTINGS | typeof HELP; count: number; collapsed: boolean }) {
+/** Activity's dot: field green while the agents work, amber while something waits on the operator, none while idle. */
+const ACTIVITY_DOTS = {
+  working: { dot: 'bg-field-green', words: 'working now' },
+  waits: { dot: 'bg-alert-amber', words: 'waits on you' },
+} as const
+
+/**
+ * A nav entry: icon and name when open, the icon alone on the rail, where a
+ * count of what waits shrinks to an amber dot; Activity carries its state as a
+ * dot instead of a count.
+ */
+function NavItem(props: {
+  item: typeof INBOX | typeof ACTIVITY | typeof SETTINGS | typeof HELP
+  count: number
+  dot?: 'working' | 'waits' | 'idle'
+  collapsed: boolean
+}) {
   const ItemIcon = props.item.icon
-  const name = props.count > 0 ? `${props.item.label}, ${props.count} waiting` : props.item.label
+  const dot = props.dot === undefined || props.dot === 'idle' ? null : ACTIVITY_DOTS[props.dot]
+  const name =
+    props.count > 0 ? `${props.item.label}, ${props.count} waiting` : dot !== null ? `${props.item.label}, ${dot.words}` : props.item.label
   return (
     <Link
       to={props.item.to}
@@ -104,7 +134,7 @@ function NavItem(props: { item: typeof INBOX | typeof SETTINGS | typeof HELP; co
       })}
       activeProps={{ className: 'bg-hairline-strong text-ink font-medium' }}
       title={props.collapsed ? name : undefined}
-      aria-label={props.collapsed ? name : undefined}
+      aria-label={props.collapsed || dot !== null ? name : undefined}
     >
       {(state) => (
         <>
@@ -113,8 +143,12 @@ function NavItem(props: { item: typeof INBOX | typeof SETTINGS | typeof HELP; co
             {props.collapsed && props.count > 0 && (
               <span aria-hidden className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-alert-amber ring-2 ring-paper" />
             )}
+            {props.collapsed && dot !== null && (
+              <span aria-hidden className={cn('absolute -top-0.5 -right-0.5 size-1.5 rounded-full ring-2 ring-paper', dot.dot)} />
+            )}
           </span>
           {!props.collapsed && <span className="truncate">{props.item.label}</span>}
+          {!props.collapsed && dot !== null && <span aria-hidden className={cn('ml-auto size-2 rounded-full', dot.dot)} />}
           {!props.collapsed && props.count > 0 && (
             <span className="tabular ml-auto rounded-full bg-alert-amber/20 px-1.5 font-mono text-[11px] text-graphite">{props.count}</span>
           )}
