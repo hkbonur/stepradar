@@ -30,6 +30,10 @@ _Avoid_: client, advertiser, brand.
 What a search asks for, kept on the workspace beside the sponsor's pitch: the sponsor's **competitors** (other products that do the same job, by name) and its **search terms** (what people call what it does, one to three words each). A thread rarely says a pitch's words, so a search asks for both with the sponsor's own name, in a query of its own with its own limit. The writer proposes both from the product and its website, read once and never stored; the operator edits them, and either list may stay empty. A platform or tool the sponsor plugs into is no competitor: a thread there names it every time. The classifier does not read the profile: it knows a competitor's thread from the pitch.
 _Avoid_: profile on its own (an account's profile is its page on its platform), keywords, ICP, lead.
 
+**Searches**:
+What an account on Reddit, X or LinkedIn asks of its site's search, a few each hourly sweep in turn: the sponsor's name always, then the product profile's queries (each competitor as someone leaving it, each search term), or the account's own, written in that site's search words (quotes, OR, a site's filters) and asked as written. Claude proposes them from the product, its website, the account's niche and what each search read and found; the operator edits them before they are saved, and can go back to the product profile's. A forum account searches by the product profile.
+_Avoid_: keywords, queries (fine in code), filters.
+
 ## Accounts
 
 **Account**:

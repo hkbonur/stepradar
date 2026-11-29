@@ -29,3 +29,8 @@ The capture could read the pages' structure but not hand out their HTML, so the 
 - X's search counts likes in the label; LinkedIn shows no exact count past what its button says, so reach there is a rough number.
 - A post's discussion (the replies under it) is not read, so the writer is told it was not shown the answers, as on a Reddit post found before slice 63.
 - An install with an older extension fails each X or LinkedIn search until the extension is reloaded.
+
+## Amendment, 2026-11-29: an account's own searches
+
+Decision 1's "nothing to fill in" and decision 2's "the same profile queries" are amended (docs/plan.md, slice 75). Over the first days the profile's queries kept no one on X or LinkedIn: what a quoted competitor phrase finds there is mostly other products' adverts, and a search term alone finds vendors and job ads. Each account on Reddit, X or LinkedIn may keep its own searches, written in its site's search words (X's `-filter:links` and `lang:`, LinkedIn's `AND`, `OR`, `NOT`), asked as written after the sponsor's name; while it keeps none it asks the profile's. Claude proposes them per site from the product, its website and what each search read and found, and the operator saves them. The extension's request is unchanged: it was always a list of queries, so no protocol bump.
+

@@ -37,8 +37,8 @@ export interface ProfileProposal {
 
 /** How many entries each list of the profile holds, and how long one may be. */
 export const SPONSOR_PROFILE_LIMITS = {
-  competitors: { count: 6, length: 40 },
-  searchTerms: { count: 8, length: 40 },
+  competitors: { count: 8, length: 40 },
+  searchTerms: { count: 12, length: 40 },
 } as const satisfies Record<keyof SponsorProfile, { count: number; length: number }>
 
 /** The profile's lists, in form order. */

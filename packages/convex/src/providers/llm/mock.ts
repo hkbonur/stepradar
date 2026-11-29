@@ -5,6 +5,7 @@ import {
   type AccountProposal,
   type ReplyOrigin,
   fitSponsorProfile,
+  fitProposedSearches,
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
@@ -15,6 +16,7 @@ import type {
   LlmProvider,
   ProfileBrief,
   ProposalBrief,
+  SearchesBrief,
   ReplyBrief,
   ReplyDraft,
   SwitcherMessageBrief,
@@ -64,6 +66,20 @@ export const mockLlm: LlmProvider = {
   async proposeProfile(brief) {
     return profileFor(brief)
   },
+  async proposeSearches(brief) {
+    return searchesFor(brief)
+  },
+}
+
+/** Mock searches, deterministic from the profile: someone leaving each competitor, then each term asked for. */
+function searchesFor(brief: SearchesBrief): string[] {
+  return fitProposedSearches(
+    [
+      ...brief.profile.competitors.map((competitor) => `"alternative to ${competitor}"`),
+      ...brief.profile.searchTerms.map((term) => `"${term}" recommend`),
+    ],
+    brief.sponsorName
+  )
 }
 
 /** How a mock reply opens, by where its thread came from. */

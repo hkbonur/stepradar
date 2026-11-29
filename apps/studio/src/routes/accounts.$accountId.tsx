@@ -36,7 +36,7 @@ function AccountPage() {
     <div className="max-w-[52rem]">
       <AccountHeader account={data.account} working={data.working} />
       <div className="space-y-6">
-        <WhereItListens account={data.account} communities={data.communities} searches={data.searches} offered={data.offered} />
+        <WhereItListens account={data.account} communities={data.communities} asked={data.asked} offered={data.offered} />
         <PostedCard account={data.account} />
         <Collapsible summary="How it writes" meta="Who it talks to, tone, rules and facts">
           <div className="space-y-6 pt-3">

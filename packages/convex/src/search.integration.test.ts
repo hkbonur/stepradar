@@ -123,9 +123,9 @@ describe('searching Reddit through the extension', () => {
     expect(reply).toMatchObject({ inReplyTo: 't3_keep1', names: 'Jotform', thread: { community: 'smallbusiness' } })
     expect(community).toMatchObject({ name: 'smallbusiness', rulesText: '1. Be kind.' })
     const page = await t.query(api.private.accounts.get, { accountId: account._id })
-    expect(page?.searches).toEqual([
-      { query: '"Jotform alternative"', count: { read: 1, kept: 1 } },
-      { query: '"client portal"', count: { read: 1, kept: 0 } },
+    expect(page?.asked.filter((asked) => asked.count.read > 0)).toEqual([
+      { query: '"Jotform alternative"', count: { read: 1, kept: 1 }, always: false },
+      { query: '"client portal"', count: { read: 1, kept: 0 }, always: false },
     ])
     // Found by the search, not by a sweep of the subreddit: r/n8n read nothing.
     expect(page?.communities).toEqual([expect.objectContaining({ name: 'n8n', heard: { read: 0, kept: 0 } })])
@@ -184,12 +184,15 @@ describe('what the listener read and kept in each place', () => {
       await count(today - 40 * DAY_MS, { kind: 'community', name: 'n8n' }, 50, 9)
       await count(today - DAY_MS, { kind: 'search', query: 'intake' }, 3, 1)
       await count(today, { kind: 'search', query: 'Jotform vs' }, 7, 0)
+      await ctx.db.patch(account._id, { searches: ['Jotform vs', 'intake'] })
     })
     const page = await t.query(api.private.accounts.get, { accountId: account._id })
     expect(page?.communities).toEqual([expect.objectContaining({ name: 'n8n', heard: { read: 23, kept: 0 } })])
-    expect(page?.searches).toEqual([
-      { query: 'Jotform vs', count: { read: 7, kept: 0 } },
-      { query: 'intake', count: { read: 3, kept: 1 } },
+    // Each query asked now, in the sweeps' order, the sponsor's name first: one never counted read nothing.
+    expect(page?.asked).toEqual([
+      { query: 'Formstep', count: { read: 0, kept: 0 }, always: true },
+      { query: 'Jotform vs', count: { read: 7, kept: 0 }, always: false },
+      { query: 'intake', count: { read: 3, kept: 1 }, always: false },
     ])
 
     // The empty inbox reads the same counts across the accounts that listen: since when, where it found someone, where

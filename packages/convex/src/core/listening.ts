@@ -1,4 +1,4 @@
-import { REPLY_FRESH_MS, accountInWords, isFeedPlatform, placeOf, queriesOfSweep, profileSearchQueries } from '@stepradar/shared'
+import { REPLY_FRESH_MS, accountInWords, accountSearchQueries, isFeedPlatform, placeOf, queriesOfSweep } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -17,8 +17,9 @@ export const LISTEN_SEARCH_LIMIT = 10
  * Asks the extension to read each subreddit the account listens in: its new
  * posts within the platform's freshness, none dropped or answered before, and its rules
  * where they were never read or not this week. Then it asks for a search of
- * all of Reddit by the product profile's next few queries (shared
- * `queriesOfSweep`), with the same posts known and the subreddits whose
+ * all of Reddit by the account's next few queries (shared
+ * `accountSearchQueries`, `queriesOfSweep`): its own searches, or the
+ * product profile's while it has none, with the same posts known and the subreddits whose
  * rules are fresh. The search goes on while the operator lists no
  * subreddit, since the sponsor's name always makes a query. A subreddit, or
  * a search, already asked for and not yet answered is not asked twice
@@ -29,7 +30,7 @@ export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, no
   const since = now - REPLY_FRESH_MS.search
   const known = [...new Set([...(await droppedIds(ctx, account._id, now)), ...(await answeredSince(ctx, account._id, since))])]
   const { sponsorName, sponsorProfile } = await workspaceOf(ctx, account)
-  const queries = queriesOfSweep(profileSearchQueries(sponsorName, sponsorProfile), now).map((query) => query.q)
+  const queries = queriesOfSweep(accountSearchQueries(sponsorName, sponsorProfile, account.searches), now).map((query) => query.q)
   // X and LinkedIn have no communities to read: only their search, by the same queries (ADR 0013).
   if (isFeedPlatform(account.platform)) {
     const kind = account.platform === 'x' ? ('search_x' as const) : ('search_linkedin' as const)

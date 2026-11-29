@@ -16,6 +16,7 @@ import {
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
+import { AccountSearches, type Asked } from './account-searches'
 import { Button, Card, ErrorLine, Input, SavedNote, type SaveState } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
@@ -33,9 +34,6 @@ type AccountPage = NonNullable<FunctionReturnType<typeof api.private.accounts.ge
 /** Where the account listens, each community with its rules as read (core/communities.ts `listensWhere`) and what was read and kept there. */
 export type Communities = AccountPage['communities']
 
-/** What Reddit's search read and kept, by query, over the same days (core/listenCounts.ts). */
-type Searches = AccountPage['searches']
-
 /** The subreddits search found someone in that the account does not listen in (core/communities.ts `subredditsToOffer`). */
 type Offered = AccountPage['offered']
 
@@ -43,14 +41,15 @@ type ListenState = { status: 'idle' } | { status: 'sending' } | { status: 'done'
 
 /**
  * Where an account listens (DESIGN.md, Account page): on Reddit the
- * subreddits the operator names, which the extension reads every hour, and
- * what its search of all of Reddit found; on a forum the categories the
- * listener met. Each community says whether its rules were read, when, and
- * what they say of self-promotion, and what the listener read and kept there
- * over the last LISTEN_COUNTS_DAYS. Listen now sweeps the account at once
- * instead of at the next hour.
+ * subreddits the operator names, which the extension reads every hour; on
+ * Reddit, X and LinkedIn what the site's search asks for and what each query
+ * found (`AccountSearches`), which the operator edits or has Claude propose;
+ * on a forum the categories the listener met. Each community says whether
+ * its rules were read, when, and what they say of self-promotion, and what
+ * the listener read and kept there over the last LISTEN_COUNTS_DAYS. Listen
+ * now sweeps the account at once instead of at the next hour.
  */
-export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities; searches: Searches; offered: Offered }) {
+export function WhereItListens(props: { account: Doc<'accounts'>; communities: Communities; asked: Asked; offered: Offered }) {
   const listenNow = useMutation(api.private.replies.listenNow)
   const [listen, setListen] = React.useState<ListenState>({ status: 'idle' })
   const place = placeOf(props.account)
@@ -81,7 +80,7 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
       </div>
       {reddit && <SubredditsForm accountId={props.account._id} saved={props.account.listensIn ?? []} />}
       <CommunityList account={props.account} communities={props.communities} />
-      {place.platform !== 'forum' && <FoundBySearch place={place} searches={props.searches} />}
+      {place.platform !== 'forum' && <AccountSearches account={props.account} site={place.platform} asked={props.asked} />}
       {reddit && props.offered.length > 0 && <OfferedSubreddits account={props.account} offered={props.offered} />}
     </Card>
   )
@@ -104,34 +103,6 @@ function listeningWords(place: PlatformPlace): string {
 function countInWords(count: ListenCount): string {
   if (count.read === 0) return `Nothing read in ${LISTEN_COUNTS_DAYS} days`
   return `Read ${count.read}, found ${count.kept} in ${LISTEN_COUNTS_DAYS} days`
-}
-
-/**
- * What the site's search found (Reddit's, X's, LinkedIn's), by query, read
- * and kept over the same days as the communities: a query that found a
- * customer is worth keeping in the product profile.
- */
-function FoundBySearch(props: { place: Exclude<PlatformPlace, { platform: 'forum' }>; searches: Searches }) {
-  return (
-    <section aria-label="Found by search" className="mt-1 border-t border-mist pt-3 text-xs">
-      <h3 className="font-medium text-graphite">Found by search</h3>
-      <p className="mt-0.5 text-ash">
-        {props.place.platform === 'reddit'
-          ? 'Each hour it also searches all of Reddit for a few of your competitors and search terms, in turn.'
-          : `Each hour it searches ${placeLabel(props.place)} for a few of your competitors and search terms, in turn.`}
-        {props.searches.length === 0 && ' Nothing found yet.'}
-      </p>
-      {props.searches.length > 0 && (
-        <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1">
-          {props.searches.map((search) => (
-            <li key={search.query} className="min-w-0 text-ash">
-              <span className="font-mono text-graphite">{search.query}</span> · {search.count.read} read, {search.count.kept} found
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
 }
 
 /**
@@ -191,7 +162,7 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
         </Button>
       </div>
       <span id={`${id}-hint`} className="text-xs text-ash">
-        Names, r/name or links, separated by commas.
+        Names, r/name or links, separated by commas: {props.saved.length} of {LISTENS_IN_MAX}.
       </span>
       <div aria-live="polite">
         {state.status === 'saved' && <SavedNote>{state.message}</SavedNote>}
@@ -225,18 +196,22 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-ash">
-            {countInWords(community.heard)}
-            {keptNothing(community.heard) && <span className="text-graphite"> · Nobody found here.</span>}
-          </p>
-          {keptNothing(community.heard) && listensIn(props.account).some((name) => name === community.name) && (
-            <ListensInButton
-              account={props.account}
-              next={listensIn(props.account).filter((name) => name !== community.name)}
-              label={`Drop ${communityLabel(props.account.platform, community.name)}`}
-              done={`Dropped ${communityLabel(props.account.platform, community.name)}.`}
-            />
-          )}
+          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="text-xs text-ash">
+              {countInWords(community.heard)}
+              {keptNothing(community.heard) && <span className="text-graphite"> · Nobody found here.</span>}
+            </p>
+            {listensIn(props.account).some((name) => name === community.name) && (
+              <ListensInButton
+                account={props.account}
+                next={listensIn(props.account).filter((name) => name !== community.name)}
+                label={keptNothing(community.heard) ? 'Drop' : 'Remove'}
+                labelFor={communityLabel(props.account.platform, community.name)}
+                done={`Dropped ${communityLabel(props.account.platform, community.name)}.`}
+                variant={keptNothing(community.heard) ? 'outline' : 'ghost'}
+              />
+            )}
+          </div>
         </li>
       ))}
     </ul>
@@ -260,12 +235,18 @@ function OfferedSubreddits(props: { account: Doc<'accounts'>; offered: Offered }
             <span className="text-graphite">
               {communityLabel('reddit', entry.name)} <span className="text-ash">· {entry.found} found</span>
             </span>
-            <ListensInButton
-              account={props.account}
-              next={[...listensIn(props.account), entry.name]}
-              label={`Add ${communityLabel('reddit', entry.name)}`}
-              done={`Added ${communityLabel('reddit', entry.name)}.`}
-            />
+            {listensIn(props.account).length < LISTENS_IN_MAX ? (
+              <ListensInButton
+                account={props.account}
+                next={[...listensIn(props.account), entry.name]}
+                label="Add"
+                labelFor={communityLabel('reddit', entry.name)}
+                done={`Added ${communityLabel('reddit', entry.name)}.`}
+                variant="outline"
+              />
+            ) : (
+              <span className="text-ash">It listens in {LISTENS_IN_MAX} already: remove one to add this.</span>
+            )}
           </li>
         ))}
       </ul>
@@ -275,8 +256,15 @@ function OfferedSubreddits(props: { account: Doc<'accounts'>; offered: Offered }
 
 type ChangeState = { status: 'idle' } | { status: 'saving' } | { status: 'done'; message: string } | { status: 'error'; message: string }
 
-/** One click that saves the account's subreddits as `next`, saying what it did or why it could not. */
-function ListensInButton(props: { account: Doc<'accounts'>; next: string[]; label: string; done: string }) {
+/** One click that saves the account's subreddits as `next`, saying what it did or why it could not. `labelFor` names the subreddit to a screen reader. */
+function ListensInButton(props: {
+  account: Doc<'accounts'>
+  next: string[]
+  label: string
+  labelFor: string
+  done: string
+  variant: 'outline' | 'ghost'
+}) {
   const setListensIn = useMutation(api.private.accounts.setListensIn)
   const [state, setState] = React.useState<ChangeState>({ status: 'idle' })
   const change = async () => {
@@ -291,8 +279,9 @@ function ListensInButton(props: { account: Doc<'accounts'>; next: string[]; labe
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" busy={state.status === 'saving'} onClick={() => void change()}>
+      <Button size="sm" variant={props.variant} busy={state.status === 'saving'} onClick={() => void change()}>
         {props.label}
+        <span className="sr-only"> {props.labelFor}</span>
       </Button>
       <span aria-live="polite" className="text-xs">
         {state.status === 'done' && <SavedNote>{state.message}</SavedNote>}

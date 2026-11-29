@@ -42,7 +42,7 @@ function HelpPage() {
           <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 marker:font-mono marker:text-ash">
             <li>
               Every hour it looks in the subreddits and forums each account listens in, and searches Reddit, X and LinkedIn for your
-              product’s words.
+              product’s words, or the searches you set on the account’s page.
             </li>
             <li>
               Claude, in your own Claude Code session, reads each new thread and keeps only those with someone who may need {sponsor}.

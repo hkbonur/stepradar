@@ -5,6 +5,7 @@ import type {
   Platform,
   ReplyOrigin,
   ReplyThread,
+  SitePlatform,
   SponsorProduct,
   SponsorProfile,
   StuckWith,
@@ -201,6 +202,19 @@ export interface ProfileBrief extends SponsorProduct {
   page: string | null
 }
 
+/**
+ * What Claude reads to propose an account's own searches of its site
+ * (shared `accountSearchQueries`), at setup and on the account's page.
+ */
+export interface SearchesBrief extends ProfileBrief {
+  platform: SitePlatform
+  profile: SponsorProfile
+  /** What the account talks about and who it talks to: the people a search should find. */
+  niche: string
+  /** What each query the account asks now, then each it asked before, read and found over the counts' days; empty before its first sweep. */
+  asked: { query: string; read: number; kept: number }[]
+}
+
 export interface LlmProvider {
   readonly name: string
   writeReply(brief: ReplyBrief): Promise<ReplyDraft>
@@ -216,4 +230,6 @@ export interface LlmProvider {
   proposeAccount(brief: ProposalBrief): Promise<AccountProposal>
   /** The sponsor's profile, made to fit (shared `fitSponsorProfile`), which the operator edits before it is saved. */
   proposeProfile(brief: ProfileBrief): Promise<SponsorProfile>
+  /** An account's own searches of its site, made to fit (shared `fitProposedSearches`), which the operator edits before they are saved. */
+  proposeSearches(brief: SearchesBrief): Promise<string[]>
 }

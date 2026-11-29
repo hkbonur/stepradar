@@ -2,6 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import { LISTENS_IN_MAX, handleOf, isFeedPlatform, placeLabel, placeOf } from '@stepradar/shared'
 import { useQuery } from 'convex/react'
+import { AccountSearches } from '@/components/account-searches'
 import { Button, Skeleton } from '@/components/ui'
 import { CommunityList, SubredditsForm } from '@/components/where-it-listens'
 import { StepCard } from './setup-frame'
@@ -9,8 +10,9 @@ import { StepCard } from './setup-frame'
 /**
  * Step 5, where the account listens: on Reddit the subreddits, with the
  * account page's form ("Saved 2 subreddits") and each subreddit's rules as
- * read; on a forum what the listener reads there, and on X or LinkedIn what
- * the extension searches for, with nothing to fill in.
+ * read; on Reddit, X and LinkedIn what the site's search asks for, the
+ * account page's section, where Claude proposes searches for the site; on a
+ * forum what the listener reads there, with nothing to fill in.
  */
 export function ListenWhereStep(props: { accountId: Id<'accounts'>; sponsorName: string; onBack?: () => void; onDone: () => void }) {
   const data = useQuery(api.private.accounts.get, { accountId: props.accountId })
@@ -22,7 +24,8 @@ export function ListenWhereStep(props: { accountId: Id<'accounts'>; sponsorName:
     )
   }
   const { account } = data
-  const reddit = account.platform === 'reddit'
+  const place = placeOf(account)
+  const reddit = place.platform === 'reddit'
   const listensIn = account.listensIn ?? []
   return (
     <StepCard
@@ -31,8 +34,8 @@ export function ListenWhereStep(props: { accountId: Id<'accounts'>; sponsorName:
         reddit
           ? `The subreddits ${handleOf(account)} reads, ${LISTENS_IN_MAX} at most. Stepradar reads each one’s rules before it drafts there.`
           : isFeedPlatform(account.platform)
-            ? `Stepradar’s extension searches ${placeLabel(placeOf(account))} every hour, in your Chrome, for what people write about ${props.sponsorName}, its competitors and its search terms. There is nothing to fill in.`
-            : `The listener reads ${placeLabel(placeOf(account))} every hour: its new topics, and what people write about ${props.sponsorName}, its competitors and its search terms. There is nothing to fill in.`
+            ? `Stepradar’s extension searches ${placeLabel(place)} every hour, in your Chrome, for what people write about ${props.sponsorName}, its competitors and its search terms. Propose searches has Claude write some in ${placeLabel(place)}’s own search words; you can change them later on the account’s page.`
+            : `The listener reads ${placeLabel(place)} every hour: its new topics, and what people write about ${props.sponsorName}, its competitors and its search terms. There is nothing to fill in.`
       }
       onBack={props.onBack}
       actions={
@@ -43,6 +46,7 @@ export function ListenWhereStep(props: { accountId: Id<'accounts'>; sponsorName:
     >
       {reddit && <SubredditsForm accountId={account._id} saved={listensIn} />}
       <CommunityList account={account} communities={data.communities} />
+      {place.platform !== 'forum' && <AccountSearches account={account} site={place.platform} asked={data.asked} />}
     </StepCard>
   )
 }

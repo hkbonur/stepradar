@@ -189,7 +189,7 @@ export function ProfileFields(props: {
       </Field>
       <Field
         label="Search terms"
-        hint={`What people call what it does, one to three words each, comma separated, up to ${SPONSOR_PROFILE_LIMITS.searchTerms.count}. Searched as written.`}
+        hint={`What people call what it does, one to three words each, comma separated, up to ${SPONSOR_PROFILE_LIMITS.searchTerms.count}. Searched as written, unless an account keeps its own searches.`}
       >
         <Input
           name="searchTerms"

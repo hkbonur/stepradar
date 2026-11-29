@@ -1,4 +1,4 @@
-import { profileSearchQueries, type HeardThread } from '@stepradar/shared'
+import { accountSearchQueries, type HeardThread } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
@@ -173,11 +173,11 @@ export const hear = internalAction({
     const { answer, rules: read } = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
     // What a search found is counted under its query, and said to the writer by the profile's name it asked about, as on a
-    // forum's search (internal/replies.ts `heardOf`); never the sponsor's own name.
-    const queries = profileSearchQueries(workspace.sponsorName, workspace.sponsorProfile)
+    // forum's search (internal/replies.ts `heardOf`); never the sponsor's own name, nor anything for a search that names none.
+    const queries = accountSearchQueries(workspace.sponsorName, workspace.sponsorProfile, account.searches)
     const nameOf = (query: string | undefined): string | undefined => {
       const name = queries.find((asked) => asked.q === query)?.name
-      return name === workspace.sponsorName ? undefined : name
+      return name === null || name === workspace.sponsorName ? undefined : name
     }
     const { heard, beside } =
       answer.kind === 'search_x' || answer.kind === 'search_linkedin'

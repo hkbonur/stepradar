@@ -40,7 +40,7 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
           {summary.quiet.length > 0 && (
             <p>
               Read often, nobody found yet: <Places places={summary.quiet} several={several} detail={(count) => `${count.read} read`} />. If
-              that stays so, change where it listens on the account’s page, or the search terms in Settings.
+              that stays so, change where it listens or what it searches for on the account’s page.
             </p>
           )}
           <p className="text-ash">

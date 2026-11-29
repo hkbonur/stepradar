@@ -47,11 +47,11 @@ describe("the sponsor's profile", () => {
 
   it('names a list that is too long, an entry that is, and the sponsor among its own competitors', () => {
     const sponsorProfile = {
-      competitors: ['acme', 'B', 'C', 'D', 'E', 'F', 'G'],
+      competitors: ['acme', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
       searchTerms: ['x'.repeat(41)],
     }
     expect(sponsorProblems({ ...FIELDS, sponsorProfile })).toEqual([
-      { field: 'competitors', message: 'Keep to 6 competitors.' },
+      { field: 'competitors', message: 'Keep to 8 competitors.' },
       { field: 'searchTerms', message: 'Keep each search term to 40 characters.' },
       { field: 'competitors', message: 'A competitor is another product: take Acme out.' },
     ])
@@ -65,11 +65,11 @@ describe("the sponsor's profile", () => {
 
   it('makes a proposal fit: the sponsor out of its competitors, an entry too long dropped, each list cut to its count', () => {
     const proposed = {
-      competitors: ['Acme', 'FreshBooks', 'Xero', 'Wave', 'Zoho', 'Sage', 'Bonsai', 'Harvest'],
+      competitors: ['Acme', 'FreshBooks', 'Xero', 'Wave', 'Zoho', 'Sage', 'Bonsai', 'Harvest', 'QuickBooks', 'Invoicely'],
       searchTerms: ['invoicing', 'z'.repeat(41)],
     }
     expect(fitSponsorProfile(proposed, 'acme')).toEqual({
-      competitors: ['FreshBooks', 'Xero', 'Wave', 'Zoho', 'Sage', 'Bonsai'],
+      competitors: ['FreshBooks', 'Xero', 'Wave', 'Zoho', 'Sage', 'Bonsai', 'Harvest', 'QuickBooks'],
       searchTerms: ['invoicing'],
     })
   })
