@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Forum } from './forums'
-import { parsePostedLink, redditPostOf } from './platform-links'
+import { linkedinPostOf, parsePostedLink, profileLink, redditPostOf } from './platform-links'
 
 const N8N: Forum = { origin: 'https://community.n8n.io', name: 'n8n Community', software: 'discourse' }
 const ZAPIER: Forum = { origin: 'https://community.zapier.com', name: 'Zapier Community', software: 'other' }
@@ -77,5 +77,33 @@ describe('parsePostedLink', () => {
       kind: 'invalid',
       problem: 'That is no link to your item on Reddit.',
     })
+  })
+})
+
+describe('links on X and LinkedIn (ADR 0013)', () => {
+  it('names a post on X by its status id, on x.com or twitter.com', () => {
+    expect(parsePostedLink({ platform: 'x' }, 'https://x.com/ada_builds/status/2125643364414488587?s=20')).toEqual({
+      kind: 'link',
+      url: 'https://x.com/ada_builds/status/2125643364414488587?s=20',
+      externalId: '2125643364414488587',
+    })
+    expect(parsePostedLink({ platform: 'x' }, 'https://twitter.com/ada_builds/status/42')).toMatchObject({ externalId: '42' })
+    expect(parsePostedLink({ platform: 'x' }, 'https://x.com/ada_builds')).toMatchObject({ kind: 'invalid' })
+  })
+
+  it('names a LinkedIn post by its urn, from its feed link or its public one', () => {
+    expect(linkedinPostOf('https://www.linkedin.com/feed/update/urn:li:share:7531409129840062521/')).toBe(
+      'urn:li:share:7531409129840062521'
+    )
+    expect(linkedinPostOf('https://www.linkedin.com/posts/ada-lind_forms-intake-activity-7531409129840062521-AbCd')).toBe(
+      'urn:li:activity:7531409129840062521'
+    )
+    expect(parsePostedLink({ platform: 'linkedin' }, 'https://www.linkedin.com/in/ada-lind/')).toMatchObject({ kind: 'invalid' })
+  })
+
+  it('links someone’s page: an X handle, a LinkedIn person or company page', () => {
+    expect(profileLink({ platform: 'x' }, 'mara_builds')).toBe('https://x.com/mara_builds')
+    expect(profileLink({ platform: 'linkedin' }, 'nora-ops-12ab')).toBe('https://www.linkedin.com/in/nora-ops-12ab/')
+    expect(profileLink({ platform: 'linkedin' }, 'company/acme-forms')).toBe('https://www.linkedin.com/company/acme-forms/')
   })
 })

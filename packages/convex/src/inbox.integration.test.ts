@@ -323,6 +323,27 @@ describe('the inbox blockers', () => {
     }
   })
 
+  it('needs the extension for an X or LinkedIn account, and asks it for no subreddit (ADR 0013)', async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    try {
+      const t = setup()
+      await t.run((ctx) => insertAccount(ctx, { platform: 'x', handle: 'ada_builds' }))
+      await t.run((ctx) => insertAccount(ctx, { platform: 'linkedin', handle: 'ada-lind' }))
+      const blockers = async () => (await t.query(api.private.inbox.view, { now: Date.now() })).blockers
+      expect(await blockers()).toEqual([
+        {
+          kind: 'extension',
+          title: 'The Chrome extension is not connected',
+          text: '@ada_builds and in/ada-lind read X and LinkedIn through it, so nothing is read there yet. Make its token in Settings and paste it into the extension.',
+        },
+      ])
+      await t.run((ctx) => ctx.db.insert('extension', { tokenHash: 'h', createdAt: Date.now(), lastClaimAt: Date.now() }))
+      expect(await blockers()).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('says a Reddit account listens in no subreddit, until the operator saves one', async () => {
     vi.stubEnv('PROVIDERS_MODE', 'real')
     try {

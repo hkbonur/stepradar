@@ -16,7 +16,7 @@ One operator per install: a founder or marketer with a product to grow, short on
 
 ## Product Purpose
 
-Stepradar finds the people who may become customers of the operator's product, and drafts what to say to them: signals and drafts, nothing else (ADR 0008). On Reddit and product forums such as the n8n Community it finds the threads where someone has the problem the product solves, and the people stuck with one of its competitors; it drafts a reply in the account's tone that a judge has read, and waits. The operator posts from their own accounts: by hand, or on Reddit with Submit, which has Stepradar's extension post the reply as they approved it. Stepradar then finds what went out, drafts an answer to each comment under it, and lists what waits in the inbox.
+Stepradar finds the people who may become customers of the operator's product, and drafts what to say to them: signals and drafts, nothing else (ADR 0008). On Reddit, X, LinkedIn and product forums such as the n8n Community it finds the threads where someone has the problem the product solves, and the people stuck with one of its competitors; it drafts a reply in the account's tone that a judge has read, and waits. The operator posts from their own accounts: by hand, or on Reddit with Submit, which has Stepradar's extension post the reply as they approved it. Stepradar then finds what went out, drafts an answer to each comment under it, and lists what waits in the inbox.
 
 The business goal: users for the operator's product by being genuinely useful where its customers already ask, without ads and without fake accounts. Anyone can run it for their own product today; accounts, billing and several workspaces come later.
 
@@ -36,7 +36,7 @@ Stepradar posts nothing on its own. It hands the operator a few judged replies a
 - The unit is an account: one of the operator's own accounts on one platform. The sponsor (the operator's product) is stored on the workspace, never written into copy or prompts.
 - Stepradar keeps signals and drafts only: a found thread with a customer in it, answered by a judged reply, and a switcher (ADR 0008). It plans and writes no posts, keeps no reach, clicks or strategy, and has no chat beyond the one on a draft (ADR 0012).
 - Each reply is judged before the operator reads it; a weak one is passed on with the reason. Each draft to a found thread comes with a brief: what the post asks, what the comments say, what the rules allow, Claude's call and a few alternatives; the operator can talk with Claude about the draft before posting (ADR 0012). A posted reply is final: what counts after it went out is whether someone answered it.
-- Two platforms: Reddit, read and posted through Stepradar's extension in the operator's signed-in Chrome, and forums on Discourse, read the way any visitor reads them (ADR 0010).
+- Four platforms: Reddit, read and posted through Stepradar's extension in the operator's signed-in Chrome; X and LinkedIn, searched through the same extension and posted by hand (ADR 0013); and forums on Discourse or inSided, read the way any visitor reads them (ADR 0010).
 - Competitor communities: a competitor's own help forum (Jotform's answers, the Typeform Community), read every four hours as any visitor reads it, only for switchers, whom the operator writes to by hand; nothing is ever answered there (ADR 0011).
 - Undecided: user accounts, billing and several workspaces per install.
 

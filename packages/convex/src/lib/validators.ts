@@ -147,6 +147,9 @@ export const accountItemValidator = v.object({
   community: v.union(v.string(), v.null()),
 })
 
+/** What a search of X or LinkedIn asks (shared `SearchFeedAsk`). */
+const feedAskFields = { queries: v.array(v.string()), since: v.number(), limit: v.number(), known: v.array(v.string()) }
+
 /** What the extension is asked to do (shared `RequestAsk`), by kind. */
 export const requestAskValidator = v.union(
   v.object({
@@ -165,6 +168,8 @@ export const requestAskValidator = v.union(
     known: v.array(v.string()),
     rulesFresh: v.array(v.string()),
   }),
+  v.object({ kind: v.literal('search_x'), ...feedAskFields }),
+  v.object({ kind: v.literal('search_linkedin'), ...feedAskFields }),
   v.object({
     kind: v.literal('read_comments'),
     threadId: v.string(),
@@ -191,6 +196,17 @@ const redditPostFields = {
 }
 const redditPostValidator = v.object(redditPostFields)
 
+/** A post the extension read on X's or LinkedIn's search (shared `FeedPost`). */
+const feedPostValidator = v.object({
+  externalId: v.string(),
+  url: v.string(),
+  text: v.string(),
+  author: threadAuthorValidator,
+  postedAt: v.number(),
+  reach: v.number(),
+  query: v.string(),
+})
+
 /** What the extension answered (shared `RequestAnswer`), checked by `checkRequestAnswer` before it is stored. */
 export const requestAnswerValidator = v.union(
   v.object({ kind: v.literal('read_subreddit'), posts: v.array(redditPostValidator), rules: v.union(v.string(), v.null()) }),
@@ -199,6 +215,8 @@ export const requestAnswerValidator = v.union(
     posts: v.array(v.object({ ...redditPostFields, query: v.string() })),
     rules: v.array(v.object({ subreddit: v.string(), rules: v.string() })),
   }),
+  v.object({ kind: v.literal('search_x'), posts: v.array(feedPostValidator) }),
+  v.object({ kind: v.literal('search_linkedin'), posts: v.array(feedPostValidator) }),
   v.object({
     kind: v.literal('read_comments'),
     replies: v.array(

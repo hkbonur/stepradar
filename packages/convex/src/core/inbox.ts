@@ -4,6 +4,7 @@ import {
   JOB_KIND_LABELS,
   JOB_KIND_LIST,
   LISTEN_COMMAND,
+  PLATFORM_KIND_LABELS,
   REPLY_FRESH_MS,
   accountInWords,
   communityLabel,
@@ -85,7 +86,7 @@ export async function inboxView(ctx: Reader, now: number) {
   items.sort((a, b) => (a.staleAt ?? Infinity) - (b.staleAt ?? Infinity) || a.createdAt - b.createdAt)
   const session = await sessionStatus(ctx, now)
   const extension = await extensionStatus(ctx)
-  // The accounts whose Reddit reads wait on the extension: the ones it reads for and that are not paused.
+  // The accounts whose reads wait on the extension (Reddit, X, LinkedIn): the ones it reads for and that are not paused.
   const onExtension = accounts.filter((account) => !account.paused && readsThroughExtension(account))
   const failed = await failedJobs(ctx, accounts)
   const passes = await failedPasses(ctx)
@@ -282,6 +283,11 @@ function sessionBlocker(
   ]
 }
 
+/** Names in a sentence: "Reddit", "Reddit and X", "Reddit, X and LinkedIn". */
+function inWords(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+}
+
 /**
  * The extension is needed and not there: never paired, or silent past
  * EXTENSION_SEEN_MS. Closes once it asks for work again.
@@ -290,13 +296,14 @@ function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null
   const [first] = onExtension
   if (first === undefined) return []
   const handles = onExtension.map((account) => handleOf(account))
-  const who = handles.length === 1 ? handles.join('') : `${handles.slice(0, -1).join(', ')} and ${handles.at(-1)}`
+  const who = inWords(handles)
+  const sites = inWords([...new Set(onExtension.map((account) => PLATFORM_KIND_LABELS[account.platform]))])
   if (tokenMadeAt === null || lastClaimAt === null) {
     return [
       {
         kind: 'extension',
         title: 'The Chrome extension is not connected',
-        text: `${who} ${onExtension.length === 1 ? 'reads' : 'read'} Reddit through it, so nothing is read there yet. Make its token in Settings and paste it into the extension.`,
+        text: `${who} ${onExtension.length === 1 ? 'reads' : 'read'} ${sites} through it, so nothing is read there yet. Make its token in Settings and paste it into the extension.`,
       },
     ]
   }
@@ -305,7 +312,7 @@ function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null
     {
       kind: 'extension',
       title: 'The Chrome extension has gone quiet',
-      text: `It has not asked for work in over ${EXTENSION_SEEN_MS / 60_000} minutes, so Reddit sweeps wait. Open Chrome, signed in to Reddit as ${handleOf(first)}.`,
+      text: `It has not asked for work in over ${EXTENSION_SEEN_MS / 60_000} minutes, so ${sites} sweeps wait. Open Chrome, signed in to ${PLATFORM_KIND_LABELS[first.platform]} as ${handleOf(first)}.`,
     },
   ]
 }
@@ -316,14 +323,17 @@ function extensionBlocker(lastClaimAt: number | null, tokenMadeAt: number | null
  * the operator saves a subreddit on its page.
  */
 function subredditBlockers(onExtension: Doc<'accounts'>[]): Blocker[] {
-  return onExtension
-    .filter((account) => listens(account) && (account.listensIn ?? []).length === 0)
-    .map((account) => ({
-      kind: 'subreddits',
-      title: `${handleOf(account)} listens in no subreddit yet`,
-      text: 'Add the subreddits it listens in on its page. Until then the extension only searches Reddit for your product profile’s words.',
-      accountId: account._id,
-    }))
+  return (
+    onExtension
+      // Only a Reddit account names its subreddits; X and LinkedIn have none to name (ADR 0013).
+      .filter((account) => account.platform === 'reddit' && listens(account) && (account.listensIn ?? []).length === 0)
+      .map((account) => ({
+        kind: 'subreddits',
+        title: `${handleOf(account)} listens in no subreddit yet`,
+        text: 'Add the subreddits it listens in on its page. Until then the extension only searches Reddit for your product profile’s words.',
+        accountId: account._id,
+      }))
+  )
 }
 
 /**

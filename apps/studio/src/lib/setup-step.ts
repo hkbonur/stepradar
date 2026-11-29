@@ -42,14 +42,15 @@ export function stepState(step: SetupStep, facts: SetupFacts, skipped: readonly 
     case 'extension':
       if (facts.extensionSeen) return 'done'
       if (skipped.includes('extension')) return 'skipped'
-      // The extension reads Reddit only: a forum account needs none.
+      // The extension reads Reddit, X and LinkedIn: a forum account needs none.
       return facts.account?.platform === 'forum' ? 'skipped' : 'todo'
     case 'account':
       return facts.account === null ? 'todo' : 'done'
     case 'listensWhere':
       if (facts.account === null) return 'todo'
-      // A forum account listens on its forum, with nothing to fill in.
-      return facts.account.platform === 'forum' || facts.account.listensIn > 0 ? 'done' : 'todo'
+      // Only a Reddit account names where it listens: a forum account listens on its forum, and one on X or LinkedIn
+      // searches the whole site, with nothing to fill in.
+      return facts.account.platform !== 'reddit' || facts.account.listensIn > 0 ? 'done' : 'todo'
     case 'firstListen':
       return facts.account?.listened === true ? 'done' : 'todo'
   }

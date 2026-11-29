@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Stepradar",
-  "version": "0.1.0",
-  "description": "Reads the subreddits you listen in for Stepradar, in your own Chrome, and posts the replies you approve there.",
+  "version": "0.2.0",
+  "description": "Reads the subreddits you listen in, and searches Reddit, X and LinkedIn, for Stepradar, in your own Chrome, and posts the Reddit replies you approve.",
   "permissions": ["alarms", "scripting", "storage", "tabs"],
-  "host_permissions": ["https://old.reddit.com/*", "http://127.0.0.1/*", "http://localhost/*"],
+  "host_permissions": ["https://old.reddit.com/*", "https://x.com/*", "https://www.linkedin.com/*", "http://127.0.0.1/*", "http://localhost/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
   "action": { "default_title": "Stepradar" }

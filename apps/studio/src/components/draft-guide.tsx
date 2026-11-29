@@ -22,7 +22,8 @@ export function DraftSteps(props: { sponsor: string }) {
       </li>
       <li>
         <span className="font-medium text-ink">Post it from your own account.</span> On Reddit, Post to Reddit posts exactly what you
-        approved. On a forum, Copy it, post it there by hand, then press I posted it. Skip… passes on one not worth posting, with why.
+        approved. On a forum, X or LinkedIn, Copy it, post it there by hand, then press I posted it. Skip… passes on one not worth posting,
+        with why.
       </li>
     </ol>
   )

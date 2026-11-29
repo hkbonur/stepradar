@@ -1,16 +1,18 @@
 import { backend } from './backend'
+import { readLinkedInSearch, readXSearch } from './feed-page'
 import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
-import type { AnswerBody, RequestAsk } from '@stepradar/shared'
-import { postReply, readComments, readSubreddit, searchReddit, type ReadPage, type Tab } from './sweep'
+import { linkedinSearchUrl, xSearchUrl, type AnswerBody, type RequestAsk } from '@stepradar/shared'
+import { postReply, readComments, readSubreddit, searchFeed, searchReddit, type FeedSite, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
  * Stepradar for work and does it: each request reads a subreddit, or
- * Reddit's search, on old.reddit in a tab of a minimized window of its own,
- * a few seconds between pages, and answers with what it read or says why it could not.
- * It posts only a reply the operator approved with Submit in the studio,
- * and never votes or joins anything.
+ * Reddit's search, on old.reddit, or X's or LinkedIn's search (ADR 0013),
+ * in a tab of a minimized window of its own, a few seconds between pages,
+ * and answers with what it read or says why it could not. It posts only a
+ * Reddit reply the operator approved with Submit in the studio, and never
+ * votes, likes, follows or joins anything.
  */
 
 const ALARM = 'claim'
@@ -21,6 +23,11 @@ const PAUSE_JITTER_MS = 2_000
 const FIND_PAUSE_MS = 1_000
 /** How long a page may take to load before it counts as unreadable. */
 const LOAD_TIMEOUT_MS = 30_000
+/** How long X's or LinkedIn's search may take to draw its first result once loaded; a search with none waits it out. */
+const RESULTS_WAIT_MS = 15_000
+
+const X: FeedSite = { name: 'X', searchUrl: xSearchUrl }
+const LINKEDIN: FeedSite = { name: 'LinkedIn', searchUrl: (q) => linkedinSearchUrl(q) }
 
 chrome.runtime.onInstalled.addListener(() => void chrome.alarms.create(ALARM, { periodInMinutes: 1 }))
 chrome.runtime.onStartup.addListener(() => void chrome.alarms.create(ALARM, { periodInMinutes: 1 }))
@@ -81,6 +88,17 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Searched Reddit for ${ask.queries.join(', ')}: ${answer.posts.length} new posts.`)
       return answer
     }
+    case 'search_x':
+    case 'search_linkedin': {
+      const [site, readSite] = ask.kind === 'search_x' ? [X, tab.readX] : [LINKEDIN, tab.readLinkedIn]
+      const readFeed = async (url: string) => {
+        await tab.open(url)
+        return readSite()
+      }
+      const answer = await searchFeed(ask, site, readFeed, pause)
+      await noteOutcome(`Searched ${site.name} for ${ask.queries.join(', ')}: ${answer.posts.length} new posts.`)
+      return answer
+    }
     case 'read_comments': {
       const answer = await readComments(ask, read, pause)
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
@@ -96,7 +114,16 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
 
 /** Where a request reads or posts, as the options page says it. */
 function whereAsked(ask: RequestAsk): string {
-  return ask.kind === 'search_reddit' ? 'in Reddit’s search' : `in r/${ask.subreddit}`
+  switch (ask.kind) {
+    case 'search_reddit':
+      return 'in Reddit’s search'
+    case 'search_x':
+      return 'in X’s search'
+    case 'search_linkedin':
+      return 'in LinkedIn’s search'
+    default:
+      return `in r/${ask.subreddit}`
+  }
 }
 
 function pause(): Promise<void> {
@@ -119,17 +146,19 @@ function readingWindow(): Tab & { close: () => Promise<void> } {
     return tabId
   }
   /** Runs one of page.ts's self-contained functions in the tab. */
-  const run = async <A extends unknown[], R>(func: (...args: A) => R, ...args: A): Promise<R> => {
+  const run = async <A extends unknown[], R>(func: (...args: A) => R, ...args: A): Promise<Awaited<R>> => {
     if (tabId === null) throw new Error('No page is open to run in.')
     const [result] = await chrome.scripting.executeScript({ target: { tabId }, func, args })
     if (result?.result === undefined) throw new Error('Nothing could be read on the page.')
-    return result.result as R
+    return result.result as Awaited<R>
   }
   return {
     open: async (url) => {
       await loaded(() => navigate(url))
     },
     read: () => run(readRedditPage),
+    readX: () => run(readXSearch, RESULTS_WAIT_MS),
+    readLinkedIn: () => run(readLinkedInSearch, RESULTS_WAIT_MS),
     post: (text) => run(postComment, text),
     find: (user, before) => run(findComment, user, before),
     close: async () => {
@@ -157,7 +186,7 @@ function loaded(navigate: () => Promise<number>): Promise<number> {
       if (target === null) completed.add(id)
       else if (id === target) finish(() => resolve(id))
     }
-    const timer = setTimeout(() => finish(() => reject(new Error('Reddit took too long to load.'))), LOAD_TIMEOUT_MS)
+    const timer = setTimeout(() => finish(() => reject(new Error('The page took too long to load.'))), LOAD_TIMEOUT_MS)
     chrome.tabs.onUpdated.addListener(listener)
     navigate().then(
       (id) => {

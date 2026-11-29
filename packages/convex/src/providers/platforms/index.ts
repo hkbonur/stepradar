@@ -6,10 +6,10 @@ import { mockReader } from './mock'
 import { READER_CAPABILITIES, type PlatformReader, type ReaderCapability } from './types'
 
 /**
- * The reader of the account's place. Reddit is read only through the
- * extension (ADR 0010, decision 3): its sweep and a community's rules arrive
- * as requests (core/requests.ts), so the backend's own Reddit reader reads
- * nothing. A forum on Discourse is read through its public JSON, one on
+ * The reader of the account's place. Reddit, X and LinkedIn are read only
+ * through the extension (ADR 0010, decision 3; ADR 0013): a sweep and a
+ * community's rules arrive as requests (core/requests.ts), so the backend's
+ * own reader of those sites reads nothing. A forum on Discourse is read through its public JSON, one on
  * inSided through the pages a visitor reads; one on other software reads
  * nothing: each of its steps is manual.
  */
@@ -19,7 +19,7 @@ export function platformReader(place: PlatformPlace): PlatformReader {
 
 /** The place's real reader whatever the mode. */
 export function realReader(place: PlatformPlace): PlatformReader {
-  if (place.platform === 'reddit') return { platform: 'reddit', name: 'extension' }
+  if (place.platform !== 'forum') return { platform: place.platform, name: 'extension' }
   if (place.forum.software === 'discourse') return discourseReader(place.forum)
   if (place.forum.software === 'insided') return insidedReader(place.forum)
   return { platform: 'forum', name: 'none' }

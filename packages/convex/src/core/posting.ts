@@ -6,7 +6,7 @@ import { communitiesOf, sameCommunity } from './communities'
 import { disclosureProblems } from './disclosure'
 import { tokenHash } from './extension'
 import { markPostedByExtension } from './replies'
-import { POST_TOO_LATE, askExtension, postTooLate, readsThroughExtension } from './requests'
+import { POST_TOO_LATE, askExtension, postTooLate, postsThroughExtension } from './requests'
 import { workspaceOf } from './workspace'
 
 /**
@@ -71,7 +71,7 @@ async function postedToday(ctx: Reader, accountId: Id<'accounts'>, community: st
  * these words where it is not.
  */
 export function whyNoSubmit(account: Doc<'accounts'>, reply: Pick<Doc<'replies'>, 'inReplyTo' | 'thread'>): string | null {
-  if (!readsThroughExtension(account)) return 'Stepradar posts only on Reddit, through its extension: post this one yourself.'
+  if (!postsThroughExtension(account)) return 'Stepradar posts only on Reddit, through its extension: post this one yourself.'
   // The extension posts in the thread's own box; an answer to a comment belongs under it, which only the operator places.
   if (!reply.inReplyTo.startsWith('t3_')) return 'Stepradar posts only a reply to a thread: answer a comment yourself.'
   if (reply.thread.community === null) return 'This thread is in no subreddit, so the extension cannot post to it.'
@@ -139,7 +139,7 @@ export async function postingStates(
   account: Doc<'accounts'>,
   now: number
 ): Promise<{ submits: boolean; posting: Record<string, PostingState> }> {
-  return { submits: readsThroughExtension(account), posting: await postingByReply(ctx, account._id, now) }
+  return { submits: postsThroughExtension(account), posting: await postingByReply(ctx, account._id, now) }
 }
 
 /** Where each reply the account submitted stands, by the reply's id, from its latest request to post. */

@@ -1,4 +1,4 @@
-import { DAY_MS, STEPRADAR_PROTOCOL, redditSearchQueries, type SponsorProfile } from '@stepradar/shared'
+import { DAY_MS, STEPRADAR_PROTOCOL, profileSearchQueries, type SponsorProfile } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
@@ -78,7 +78,7 @@ describe('searching Reddit through the extension', () => {
     )
     if (search?.ask.kind !== 'search_reddit') throw new Error('the sweep searched nothing')
     expect(search.ask.queries).toHaveLength(4)
-    expect(redditSearchQueries('Formstep', PROFILE).map((query) => query.q)).toEqual(expect.arrayContaining(search.ask.queries))
+    expect(profileSearchQueries('Formstep', PROFILE).map((query) => query.q)).toEqual(expect.arrayContaining(search.ask.queries))
     expect(search.ask).toMatchObject({ rulesFresh: ['smallbusiness'], limit: 10, known: [] })
 
     // A search still waiting is not asked twice; the next hour's, once this one is answered, asks the next queries.

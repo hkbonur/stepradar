@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { SEARCH_QUERIES_PER_SWEEP, queriesOfSweep, redditSearchQueries, redditSearchUrl } from './reddit-search'
+import {
+  SEARCH_QUERIES_PER_SWEEP,
+  linkedinSearchUrl,
+  queriesOfSweep,
+  profileSearchQueries,
+  redditSearchUrl,
+  xSearchUrl,
+} from './profile-search'
 
 const PROFILE = { competitors: ['Jotform', 'Content Snare'], searchTerms: ['client portal', 'intake'] }
 
-describe('redditSearchQueries', () => {
+describe('profileSearchQueries', () => {
   it('asks the sponsor’s name, each competitor as someone leaving it as one quoted phrase, then each term, phrases in quotes', () => {
-    expect(redditSearchQueries('Formstep', PROFILE).map((query) => query.q)).toEqual([
+    expect(profileSearchQueries('Formstep', PROFILE).map((query) => query.q)).toEqual([
       'Formstep',
       '"Jotform alternative"',
       '"alternative to Jotform"',
@@ -18,13 +25,13 @@ describe('redditSearchQueries', () => {
       '"client portal"',
       'intake',
     ])
-    expect(redditSearchQueries('Formstep', PROFILE)[5]).toEqual({ q: '"Content Snare alternative"', name: 'Content Snare' })
+    expect(profileSearchQueries('Formstep', PROFILE)[5]).toEqual({ q: '"Content Snare alternative"', name: 'Content Snare' })
   })
 })
 
 describe('queriesOfSweep', () => {
   it('asks a few queries a sweep, in turn, so every one is asked within a few sweeps', () => {
-    const queries = redditSearchQueries('Formstep', PROFILE)
+    const queries = profileSearchQueries('Formstep', PROFILE)
     const asked = [0, 1, 2].map((hour) =>
       queriesOfSweep(queries, Date.UTC(2026, 10, 24) + hour * 3_600_000 + 1_234).map((query) => query.q)
     )
@@ -36,12 +43,26 @@ describe('queriesOfSweep', () => {
   })
 
   it('asks every query each sweep when the profile makes only a few', () => {
-    expect(queriesOfSweep(redditSearchQueries('Formstep', { competitors: [], searchTerms: ['intake'] }), Date.now())).toHaveLength(2)
+    expect(queriesOfSweep(profileSearchQueries('Formstep', { competitors: [], searchTerms: ['intake'] }), Date.now())).toHaveLength(2)
   })
 })
 
 describe('redditSearchUrl', () => {
   it('searches all of old.reddit, newest first', () => {
     expect(redditSearchUrl('"switch from Jotform"')).toBe('https://old.reddit.com/search?q=%22switch+from+Jotform%22&sort=new&t=week')
+  })
+})
+
+describe('X’s and LinkedIn’s search', () => {
+  it('asks X for the latest posts from the day the sweep looks back to', () => {
+    expect(xSearchUrl('"Tally alternative"', Date.UTC(2026, 10, 24, 9, 30))).toBe(
+      'https://x.com/search?q=%22Tally+alternative%22+since%3A2026-11-24&f=live&src=typed_query'
+    )
+  })
+
+  it('asks LinkedIn for the latest posts of the past week', () => {
+    expect(linkedinSearchUrl('"Tally alternative"')).toBe(
+      'https://www.linkedin.com/search/results/content/?keywords=%22Tally+alternative%22&sortBy=%22date_posted%22&datePosted=%22past-week%22'
+    )
   })
 })

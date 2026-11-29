@@ -16,6 +16,7 @@ import {
   type SponsorProfile,
   BRIEF_COUNTS,
   BRIEF_VERDICTS,
+  type Platform,
 } from '@stepradar/shared'
 import type { WriterMemory } from '../../core/memory'
 import type { Model } from './model'
@@ -89,6 +90,18 @@ const sponsorProfileSchema = z.object({
 })
 
 /** Claude as the writer and the judge, on the operator's Claude session (providers/llm/session.ts). */
+/**
+ * How long a reply runs on each platform: a thread's answer on Reddit and a
+ * forum; one post's worth on X, which takes 280 characters and counts a link
+ * as 23; a comment under a post on LinkedIn (ADR 0013).
+ */
+const LENGTH_INSTRUCTION: Record<Platform, string> = {
+  reddit: 'Make it as long as the answer needs and no longer: usually two to five sentences.',
+  forum: 'Make it as long as the answer needs and no longer: usually two to five sentences.',
+  x: 'Keep it to one or two short sentences that fit one post on X, with no link, no hashtags and no call to follow.',
+  linkedin: 'Make it a comment of two to four sentences, with no hashtags and no call to follow or connect.',
+}
+
 export function claudeLlm(model: Model): LlmProvider {
   return {
     name: 'claude',
@@ -134,7 +147,7 @@ export function claudeLlm(model: Model): LlmProvider {
           'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.',
           passInstruction(brief),
           'Choose how to answer from what the thread needs: name the fix, when the thread gives enough to name it; ask one question back, when the answer turns on a detail it leaves out. Never claim an experience, a client or a result that your tone and memory do not give you.',
-          'Make it as long as the answer needs and no longer: usually two to five sentences.',
+          LENGTH_INSTRUCTION[brief.platform],
           // Many subreddits and forums remove machine-written text, so a draft is a full reply the operator rewrites (docs/plan.md, ground rule 6).
           `Write the full reply, at most ${REPLY_LIMITS[brief.platform]} characters, in plain words with no formatting. Your operator rewrites it in their own words before posting, since many communities remove machine-written text.`,
           brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',

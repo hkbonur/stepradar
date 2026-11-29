@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { DAY_MS, communityLabel, handleOf, plural } from '@stepradar/shared'
+import { DAY_MS, PLATFORM_KIND_LABELS, communityLabel, handleOf, plural } from '@stepradar/shared'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -99,5 +99,5 @@ function placeKey(entry: PlaceCount): string {
 /** A community as its platform writes it; a search by its words. */
 function placeWords(entry: PlaceCount): string {
   if (entry.place.kind === 'community') return communityLabel(entry.account.platform, entry.place.name)
-  return `Reddit’s search for ${entry.place.query}`
+  return `${PLATFORM_KIND_LABELS[entry.account.platform]}’s search for ${entry.place.query}`
 }

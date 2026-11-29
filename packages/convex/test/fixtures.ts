@@ -6,6 +6,7 @@ import {
   type Platform,
   type HeardFit,
   type Forum,
+  type PlatformPlace,
 } from '@stepradar/shared'
 import type { Doc, Id } from '../src/_generated/dataModel'
 import type { MutationCtx } from '../src/_generated/server'
@@ -33,8 +34,8 @@ export const HEARD_FIT: HeardFit = {
 export const N8N_FORUM: Forum = { origin: 'https://community.n8n.io', name: 'n8n Community', software: 'discourse' }
 
 /** The account's place: the n8n Community unless the test names another platform or forum. */
-function placeOfFields(fields: { platform?: Platform; forum?: Forum }): { platform: 'reddit' } | { platform: 'forum'; forum: Forum } {
-  if (fields.platform === 'reddit') return { platform: 'reddit' }
+function placeOfFields(fields: { platform?: Platform; forum?: Forum }): PlatformPlace {
+  if (fields.platform !== undefined && fields.platform !== 'forum') return { platform: fields.platform }
   return { platform: 'forum', forum: fields.forum ?? N8N_FORUM }
 }
 
@@ -80,8 +81,25 @@ function postedWhere(account: Doc<'accounts'>, id: number): { thread: string; in
       externalId: `t1_c${id.toString(36)}`,
     }
   }
-  const topic = `${place.forum.origin}/t/webhook-retries/${id}`
-  return { thread: topic, inReplyTo: String(id), posted: `${topic}/2`, externalId: `${id}/2` }
+  if (place.platform === 'forum') {
+    const topic = `${place.forum.origin}/t/webhook-retries/${id}`
+    return { thread: topic, inReplyTo: String(id), posted: `${topic}/2`, externalId: `${id}/2` }
+  }
+  if (place.platform === 'x')
+    return {
+      thread: `https://x.com/someone/status/${id}`,
+      inReplyTo: String(id),
+      posted: `https://x.com/ada/status/${id + 1}`,
+      externalId: String(id + 1),
+    }
+  // On LinkedIn the operator's comment is linked by the post it is under, as LinkedIn's own Copy link gives it.
+  const post = `urn:li:share:${id}`
+  return {
+    thread: `https://www.linkedin.com/feed/update/${post}/`,
+    inReplyTo: post,
+    posted: `https://www.linkedin.com/feed/update/${post}/`,
+    externalId: post,
+  }
 }
 
 /** A reply the operator posted, by its link. */

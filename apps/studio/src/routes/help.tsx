@@ -28,8 +28,8 @@ function HelpPage() {
         <Card title="What it does">
           <div className="max-w-[65ch] space-y-3">
             <p>
-              Stepradar finds people on Reddit and on product forums who may need {sponsor}: someone asking for a tool, weighing one, or
-              stuck with a competitor. For each, Claude drafts a reply in your account’s voice, and a judge reads it before you do.
+              Stepradar finds people on Reddit, X, LinkedIn and product forums who may need {sponsor}: someone asking for a tool, weighing
+              one, or stuck with a competitor. For each, Claude drafts a reply in your account’s voice, and a judge reads it before you do.
             </p>
             <p>
               It never posts on its own. Every word that goes out is one you approved, from your own account. It never likes, votes, follows
@@ -40,7 +40,10 @@ function HelpPage() {
 
         <Card title="A day with Stepradar">
           <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 marker:font-mono marker:text-ash">
-            <li>Every hour it looks in the subreddits and forums each account listens in, and searches Reddit for your product’s words.</li>
+            <li>
+              Every hour it looks in the subreddits and forums each account listens in, and searches Reddit, X and LinkedIn for your
+              product’s words.
+            </li>
             <li>
               Claude, in your own Claude Code session, reads each new thread and keeps only those with someone who may need {sponsor}.
             </li>
@@ -61,9 +64,9 @@ function HelpPage() {
         <Card title="The line at the bottom of the inbox" description="What Stepradar works with, a dot each.">
           <dl className="max-w-[65ch] space-y-3">
             <Term name="Chrome extension">
-              Reads Reddit and posts what you approve, in your own Chrome, signed in to Reddit. Green: it asked for work in the last{' '}
-              {EXTENSION_SEEN_MS / 60_000} minutes. Amber: an account needs it and it is not connected or has gone quiet. Pair it in
-              Settings.
+              Reads Reddit, X and LinkedIn and posts the Reddit replies you approve, in your own Chrome, signed in to each. Green: it asked
+              for work in the last {EXTENSION_SEEN_MS / 60_000} minutes. Amber: an account needs it and it is not connected or has gone
+              quiet. Pair it in Settings.
             </Term>
             <Term name="Claude Code">
               Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
@@ -85,8 +88,8 @@ function HelpPage() {
               </span>
             </Term>
             <Term name="The Chrome extension is not connected, or has gone quiet">
-              Open Chrome, signed in to Reddit as the account. If it was never paired, make its token in Settings and paste it into the
-              extension’s options.
+              Open Chrome, signed in to the account’s site as the account. If it was never paired, make its token in Settings and paste it
+              into the extension’s options.
             </Term>
             <Term name="An account listens in no subreddit, or listens nowhere">
               Open the account’s page and add where it listens, or pause it.
@@ -97,7 +100,9 @@ function HelpPage() {
 
         <Card title="The words it uses">
           <dl className="max-w-[65ch] space-y-3">
-            <Term name="Account">One of your own accounts on one platform, such as u/name on Reddit or @name on a forum.</Term>
+            <Term name="Account">
+              One of your own accounts on one platform, such as u/name on Reddit, @name on X or on a forum, or in/name on LinkedIn.
+            </Term>
             <Term name="Draft">A reply Claude wrote and the judge passed, waiting for you to post it or skip it.</Term>
             <Term name="Brief">Claude’s read of a draft: what the thread asks, what the rules allow, its call and a few alternatives.</Term>
             <Term name="Comment">Someone answered what you posted. Stepradar drafts an answer for you.</Term>

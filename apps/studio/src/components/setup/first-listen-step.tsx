@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { LISTEN_COMMAND, communityLabel, placeLabel, plural } from '@stepradar/shared'
+import { LISTEN_COMMAND, PLATFORM_KIND_LABELS, communityLabel, placeLabel, plural } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import React from 'react'
 import { CopyCommand } from '@/components/copy-button'
@@ -122,8 +122,8 @@ export function FirstListenStep(props: {
 /** What the first listen shows, from what Stepradar has: each subreddit's read, the jobs at work, what they read and kept, and every failure in its words. */
 function firstListenLines(account: SetupAccount): Line[] {
   const reads: Line[] = account.reads.map((read) => {
-    // Null is the search of all of Reddit for the product profile's words that goes with every sweep.
-    const label = read.subreddit === null ? 'Reddit’s search' : communityLabel('reddit', read.subreddit)
+    // Null is the site's search for the product profile's words: with every sweep on Reddit, the whole sweep on X and LinkedIn.
+    const label = read.subreddit === null ? `${PLATFORM_KIND_LABELS[account.platform]}’s search` : communityLabel('reddit', read.subreddit)
     const key = `read-${read.subreddit ?? 'search'}`
     if (read.status === 'failed') return { key, tone: 'failed', text: `${label}: the extension could not read it. ${read.error ?? ''}` }
     const status = READ_STATUS[read.status]

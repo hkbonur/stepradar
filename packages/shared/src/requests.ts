@@ -3,16 +3,18 @@ import { z } from 'zod'
 /**
  * Requests: the work only something outside the backend can do, stored for
  * it to claim once and answer (ADR 0009, decision 3). The extension reads
- * Reddit in the operator's signed-in Chrome, since the backend cannot.
+ * Reddit, X and LinkedIn in the operator's signed-in Chrome, since the backend cannot.
  */
 
 /**
  * The protocol Stepradar's pieces speak: the backend, the studio, the
  * extension and the plugin; each refuses a peer that speaks another (ADR
  * 0009, decision 7). 5 since an inbox item may have no account (a competitor
- * community's switcher, ADR 0011), which an older plugin cannot list.
+ * community's switcher, ADR 0011), which an older plugin cannot list; 6
+ * since the extension searches X and LinkedIn (ADR 0013), which an older
+ * extension cannot.
  */
-export const STEPRADAR_PROTOCOL = 5
+export const STEPRADAR_PROTOCOL = 6
 
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
@@ -93,6 +95,33 @@ const redditReplySchema = z.object({
 
 export type RedditReply = z.infer<typeof redditReplySchema>
 
+/**
+ * A post the extension read on X's or LinkedIn's search (ADR 0013), with the
+ * query that found it first: a post there stands alone, with no title and no
+ * community, and its reach is its likes or reactions as the page showed them.
+ */
+function feedPostSchema(externalId: z.ZodString) {
+  return z.object({
+    externalId,
+    url: z.url(),
+    text: z.string(),
+    author: z.object({ handle: z.string().min(1), name: z.string() }),
+    postedAt: z.number(),
+    reach: z.number().int().nonnegative(),
+    query: z.string(),
+  })
+}
+
+/** A post on X, by its status id. */
+const xPostSchema = feedPostSchema(z.string().regex(/^\d+$/, 'a post on X is named by its status id, all digits'))
+
+/** A post on LinkedIn, by its urn. */
+const linkedinPostSchema = feedPostSchema(
+  z.string().regex(/^urn:li:(?:activity|share|ugcPost):\d+$/, 'a LinkedIn post is named by its urn, urn:li:share:…')
+)
+
+export type FeedPost = z.infer<typeof xPostSchema>
+
 /** What each kind of request is answered with, as the extension sends it. */
 const ANSWER_SCHEMAS = {
   // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
@@ -103,6 +132,10 @@ const ANSWER_SCHEMAS = {
     posts: z.array(redditPostSchema.extend({ query: z.string() })),
     rules: z.array(z.object({ subreddit: z.string(), rules: z.string() })),
   }),
+  // What X's search found for the queries asked, the new posts on each page with the query that found them first.
+  search_x: z.object({ posts: z.array(xPostSchema) }),
+  // What LinkedIn's search of posts found for the queries asked, the same way.
+  search_linkedin: z.object({ posts: z.array(linkedinPostSchema) }),
   // The replies under the operator's comments in one thread, and its subreddit's rules when the request asked for them.
   read_comments: z.object({ replies: z.array(redditReplySchema), rules: z.string().nullable() }),
   // A reply posted as the operator approved it (ADR 0009, decision 5): the comment as Reddit shows it, read back, and
@@ -132,7 +165,7 @@ export interface ReadSubredditAsk {
 }
 
 /**
- * What the extension is asked to search Reddit for (shared reddit-search.ts):
+ * What the extension is asked to search Reddit for (shared profile-search.ts):
  * all of Reddit, by each of `queries`, the posts since `since`, at most
  * `limit` new ones over all queries, none of `known`, each read whole with
  * the rules of its subreddit unless they are among `rulesFresh`.
@@ -143,6 +176,18 @@ export interface SearchRedditAsk {
   limit: number
   known: string[]
   rulesFresh: string[]
+}
+
+/**
+ * What the extension is asked to search X or LinkedIn for (ADR 0013): by
+ * each of `queries` in turn, the posts since `since`, at most `limit` new
+ * ones over all queries, none of `known`, each as its search page shows it.
+ */
+export interface SearchFeedAsk {
+  queries: string[]
+  since: number
+  limit: number
+  known: string[]
 }
 
 /** The answer to a request of `kind`, checked before anything reads it: the answer, or what is wrong with it, field by field. */
@@ -161,6 +206,14 @@ export function checkRequestAnswer(
     }
     case 'search_reddit': {
       const parsed = ANSWER_SCHEMAS.search_reddit.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+    case 'search_x': {
+      const parsed = ANSWER_SCHEMAS.search_x.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+    case 'search_linkedin': {
+      const parsed = ANSWER_SCHEMAS.search_linkedin.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
     case 'read_comments': {
@@ -204,6 +257,8 @@ export interface PostReplyAsk {
 export type RequestAsk =
   | ({ kind: 'read_subreddit' } & ReadSubredditAsk)
   | ({ kind: 'search_reddit' } & SearchRedditAsk)
+  | ({ kind: 'search_x' } & SearchFeedAsk)
+  | ({ kind: 'search_linkedin' } & SearchFeedAsk)
   | ({ kind: 'read_comments' } & ReadCommentsAsk)
   | ({ kind: 'post_reply' } & PostReplyAsk)
 

@@ -29,7 +29,7 @@ export function ExtensionStep(props: {
   return (
     <StepCard
       title="Add the Chrome extension"
-      lead="It reads your subreddits in your signed-in Chrome every hour, and posts a reply only when you press Post to Reddit."
+      lead="It reads your subreddits, and searches Reddit, X and LinkedIn, in your signed-in Chrome every hour. It posts a Reddit reply only when you press Post to Reddit, and posts nothing on X or LinkedIn."
       onBack={props.onBack}
       actions={
         <>

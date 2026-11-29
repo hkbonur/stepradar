@@ -15,7 +15,7 @@ import { sameCommunity } from './communities'
 type Reader = { db: QueryCtx['db'] }
 
 /** How long the extension may hold a request it claimed before it is handed out again. */
-const CLAIM_MS = 10 * 60_000
+export const CLAIM_MS = 10 * 60_000
 
 /** The statuses of a request still in the extension's hands or waiting for them. */
 const OPEN_STATUSES = ['queued', 'claimed'] as const satisfies readonly RequestStatus[]
@@ -41,18 +41,28 @@ async function openRequestsOf(ctx: Reader, accountId: Id<'accounts'>): Promise<D
 }
 
 /**
- * Whether the account reads through the extension (ADR 0009, decision 4): a
- * Reddit account in real mode, since the backend cannot read Reddit. In mock
- * mode the mock reader stands in for it, as for every platform.
+ * Whether the account reads through the extension (ADR 0009, decision 4;
+ * ADR 0013): a Reddit, X or LinkedIn account in real mode, since the backend
+ * cannot read those sites. In mock mode the mock reader stands in for it,
+ * as for every platform.
  */
 export function readsThroughExtension(account: Doc<'accounts'>): boolean {
+  return account.platform !== 'forum' && providersMode() === 'real'
+}
+
+/**
+ * Whether the extension posts the account's replies on Submit (ADR 0009,
+ * decision 5): on Reddit only. On X and LinkedIn it only searches, and the
+ * operator posts by hand (ADR 0013).
+ */
+export function postsThroughExtension(account: Doc<'accounts'>): boolean {
   return account.platform === 'reddit' && providersMode() === 'real'
 }
 
-/** Whether two asks are the same work: one subreddit's sweep, a search of Reddit (one at a time), or the comments read in one thread. */
+/** Whether two asks are the same work: one subreddit's sweep, a search of one site (one at a time), or the comments read in one thread. */
 function sameAsk(a: Doc<'requests'>['ask'], b: RequestAsk): boolean {
   if (a.kind === 'read_subreddit' && b.kind === 'read_subreddit') return sameCommunity(a.subreddit, b.subreddit)
-  if (a.kind === 'search_reddit' && b.kind === 'search_reddit') return true
+  if (a.kind === 'search_reddit' || a.kind === 'search_x' || a.kind === 'search_linkedin') return a.kind === b.kind
   if (a.kind === 'read_comments' && b.kind === 'read_comments') return a.threadId === b.threadId
   return false
 }

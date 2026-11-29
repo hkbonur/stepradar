@@ -1,4 +1,4 @@
-import { PLATFORM_IN_WORDS, type Platform } from './platforms'
+import { PLATFORM_IN_WORDS, X_POST_LIMIT, xLength, type Platform } from './platforms'
 
 /**
  * Replies: the listener finds threads with a customer in them on the
@@ -209,6 +209,8 @@ export interface HeardThread extends ReplyThread {
 export const REACH_LABELS: Record<Platform, string> = {
   reddit: 'points',
   forum: 'likes',
+  x: 'likes',
+  linkedin: 'reactions',
 }
 
 /**
@@ -374,11 +376,13 @@ export function namesSponsor(text: string, sponsorName: string): boolean {
 export const REPLY_LIMITS: Record<Platform, number> = {
   reddit: 10_000,
   forum: 32_000,
+  x: X_POST_LIMIT,
+  linkedin: 1_250,
 }
 
-/** A reply's length as its platform counts it: one per code point. */
-export function replyLength(text: string): number {
-  return [...text].length
+/** A reply's length as its platform counts it: on X a link weighs what X counts it (`xLength`), elsewhere one per code point. */
+export function replyLength(text: string, platform: Platform): number {
+  return platform === 'x' ? xLength(text) : [...text].length
 }
 
 /**
@@ -389,7 +393,7 @@ export function replyLength(text: string): number {
 export function replyProblems(text: string, platform: Platform): string[] {
   const trimmed = text.trim()
   if (trimmed === '') return ['Write the reply.']
-  const length = replyLength(trimmed)
+  const length = replyLength(trimmed, platform)
   const limit = REPLY_LIMITS[platform]
   if (length > limit) return [`A reply on ${PLATFORM_IN_WORDS[platform]} is at most ${limit} characters; this one is ${length}.`]
   return []

@@ -1,4 +1,4 @@
-import { ChatsCircleIcon, RedditLogoIcon } from '@phosphor-icons/react'
+import { ChatsCircleIcon, LinkedinLogoIcon, RedditLogoIcon, XLogoIcon } from '@phosphor-icons/react'
 import type { Platform } from '@stepradar/shared'
 import { cn } from '@/lib/cn'
 
@@ -15,6 +15,8 @@ export function accountState(account: { working: boolean; paused: boolean }): Ac
 const LOGOS: Record<Platform, (props: { size: number }) => React.ReactNode> = {
   reddit: (props) => <RedditLogoIcon size={props.size} weight="bold" />,
   forum: (props) => <ChatsCircleIcon size={props.size} weight="bold" />,
+  x: (props) => <XLogoIcon size={props.size} weight="bold" />,
+  linkedin: (props) => <LinkedinLogoIcon size={props.size} weight="bold" />,
 }
 
 /**

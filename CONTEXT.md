@@ -1,6 +1,6 @@
 # Stepradar
 
-The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, whom it also looks for on that competitor's own help forum, drafts a reply a judge has read, in the account's tone, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and lists what waits in the inbox (ADR 0008). It thinks with the operator's own Claude session (ADR 0010).
+The ubiquitous language of Stepradar. Stepradar finds the people who may become customers of the operator's product, the sponsor, and drafts what to say to them: it listens on Reddit, X, LinkedIn and product forums for the threads where someone has the problem the sponsor solves, and for people stuck with one of its competitors, whom it also looks for on that competitor's own help forum, drafts a reply a judge has read, in the account's tone, and the operator posts it from their own account: by hand, or on Reddit with Submit, which has Stepradar's extension post it as they approved it (ADR 0009). Stepradar then finds what went out, reads the comments under it and drafts their answers, and lists what waits in the inbox (ADR 0008). It thinks with the operator's own Claude session (ADR 0010).
 
 This file is a glossary only: it defines what each term _is_, not how it is implemented. When several words exist for one concept, the canonical word is the heading and the rejected ones are listed under _Avoid_.
 
@@ -37,7 +37,7 @@ One of the operator's own accounts on one platform: its platform, its handle, it
 _Avoid_: persona, profile, bot, channel (fine casually for a platform account, never as the term).
 
 **Platform**:
-Where an account lives: `reddit` or `forum`. Each has its own platform reader. Hacker News, X and LinkedIn are no platforms (ADR 0010).
+Where an account lives: `reddit`, `x`, `linkedin` or `forum`. Each has its own platform reader. Reddit, X and LinkedIn are read only through Stepradar's extension, in the operator's signed-in Chrome; X and LinkedIn only by their search, and the operator posts there by hand (ADR 0013). X and LinkedIn are feeds: a post there is said to its author's followers, in no community, so it has no rules to read. Hacker News is no platform (ADR 0010).
 _Avoid_: network, site, channel.
 
 **Forum**:
@@ -45,7 +45,7 @@ A product's community forum, such as the n8n Community, where an account is the 
 _Avoid_: board, community (that is one of its categories), Discourse (that is the software).
 
 **Place**:
-An account's platform, and for a forum account its one forum: Reddit, the n8n Community. A place holds the communities the account takes part in, and two accounts share a place when they are on one platform, and on forums on the same forum.
+An account's platform, and for a forum account its one forum: Reddit, X, LinkedIn, the n8n Community. A place holds the communities the account takes part in, and two accounts share a place when they are on one platform, and on forums on the same forum.
 _Avoid_: site, host (fine as the mechanism), venue, network.
 
 **Setup**:

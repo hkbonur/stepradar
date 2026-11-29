@@ -156,7 +156,7 @@ export function DraftEditor(props: {
   const [state, setState] = React.useState<DraftState>({ status: 'idle' })
   const id = draftFieldId(reply._id)
   const problems = replyProblems(text, platform)
-  const length = replyLength(text)
+  const length = replyLength(text, platform)
   const limit = REPLY_LIMITS[platform]
   const counted = length >= limit * COUNTER_NEAR
   const linkInvalid = parsePostedLink(props.account, url).kind === 'invalid'

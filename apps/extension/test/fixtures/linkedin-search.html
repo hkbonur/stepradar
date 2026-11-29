@@ -1,0 +1,86 @@
+<!--
+  LinkedIn's search of posts, rebuilt from the structure read off linkedin.com/search/results/content on 2026-11-27
+  (ADR 0013), shown in Norwegian as the operator's LinkedIn was: the same roles, ids, test ids, icon ids and nesting, with
+  made-up people and words. The capture could not hand out the page's own HTML. Each post id's first 41 bits are its time.
+-->
+<head>
+  <title>Søk | LinkedIn</title>
+</head>
+<body>
+  <main>
+    <div data-testid="lazy-column">
+      <div data-display-contents="true">
+        <div id="expandedabcFeedType_" componentkey="expandedabcFeedType_">
+          <div role="listitem" componentkey="update-card-focusabc">
+            <div data-display-contents="true">
+              <div componentkey="abc">
+                <span>Innlegg i feed</span>
+                <span aria-hidden="true"
+                  ><a href="https://www.linkedin.com/company/acme-forms/" aria-haspopup="dialog"
+                    ><figure>
+                      <svg id="company-accent-4" role="img" aria-label="Vis bedrift: Acme Forms">
+                        <g><path d=""></path></g>
+                      </svg></figure></a
+                ></span>
+                <a href="https://www.linkedin.com/company/acme-forms/"><p>Acme Forms</p></a>
+                <p>1 d •</p>
+                <button type="button" aria-label="Følg Acme Forms"><svg id="plus-outline-small"></svg></button>
+                <div
+                  id="translatable-commentary-ZmVlZDp0cmFuc2xhdGU(contentUrnCommentUrn=null, contentUrnGroupPostUrn=null, contentUrnShareUrn=ContentUrnShareUrn(shareId=ContentUrnShareUrn(shareUrn=ShareUrn(shareId=7531409129840062521)))"
+                  componentkey="translatable-commentary-x"
+                >
+                  <p data-testid="expandable-text-box">
+                    Which Tally alternative do you use for client intake? Ours breaks every time a client uploads a file.
+                  </p>
+                  <button data-testid="expandable-text-button" type="button">… mer</button>
+                </div>
+                <button type="button" componentkey="r1" aria-label="Reaksjonsknapptilstand: ingen reaksjon">
+                  <svg id="thumbs-up-outline-feed-compact"></svg><span>7</span>
+                </button>
+                <button type="button" aria-label="Åpne reaksjonsmeny"><svg id="chevron-up-outline-small"></svg></button>
+                <button type="button" componentkey="c1" aria-label="Kommenter">
+                  <svg id="comment-outline-feed-compact"></svg><span>2</span>
+                </button>
+                <button type="button" componentkey="s1" aria-label="Legg ut på nytt">
+                  <svg id="arrows-swap-outline-feed-compact"></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div></div>
+      <div data-display-contents="true">
+        <div role="listitem" componentkey="update-card-focusdef">
+          <div componentkey="def">
+            <span>Innlegg i feed</span>
+            <a href="https://www.linkedin.com/in/nora-ops-12ab/?miniProfileUrn=x"
+              ><div>
+                <p>Nora Ops</p>
+                <p>• 3.+</p>
+                <p>Head of Operations at Brightdesk</p>
+              </div></a
+            >
+            <p>1 md.</p>
+            <div
+              id="translatable-commentary-ZGVm(contentUrnCommentUrn=null, contentUrnGroupPostUrn=null, contentUrnShareUrn=null, contentUrnUgcPostUrn=ContentUrnUgcPostUrn(ugcPostUrn=UgcPostUrn(ugcPostId=7513685251323855526)), detectedLocale=, targetLocale=no)"
+            >
+              <div data-testid="expandable-text-box">
+                Choosing a Tally alternative should not be about price alone. Here is what we looked at.
+              </div>
+            </div>
+            <button type="button" aria-label="Reaksjonsknapptilstand: ingen reaksjon">
+              <svg id="thumbs-up-outline-feed-compact"></svg>
+            </button>
+            <button type="button" aria-label="Kommenter"><svg id="comment-outline-feed-compact"></svg><span>1</span></button>
+          </div>
+        </div>
+      </div>
+      <div data-display-contents="true">
+        <div role="listitem">
+          <div><p>Er disse resultatene nyttige?</p></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>

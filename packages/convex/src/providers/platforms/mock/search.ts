@@ -1,4 +1,4 @@
-import type { Platform } from '@stepradar/shared'
+import { isFeedPlatform, type Platform } from '@stepradar/shared'
 import type { FoundThread, SearchQuery } from '../types'
 
 const HOUR_MS = 3_600_000
@@ -19,6 +19,31 @@ const STORIES: Record<Platform, Story[]> = {
       title: 'What is everyone using to collect documents from clients?',
       summary: 'r/smallbusiness, people complain about chasing emails for PDFs.',
       topics: ['documents', 'customers', 'forms'],
+    },
+  ],
+  // A post on X or LinkedIn has no title: its words are the post.
+  x: [
+    {
+      title: '',
+      summary: 'Anyone have a Typeform alternative that sends the answers straight into an n8n workflow? Webhooks keep timing out.',
+      topics: ['forms', 'n8n', 'webhooks'],
+    },
+    {
+      title: '',
+      summary: 'Chasing three clients for the same onboarding documents again. There has to be a better way than email.',
+      topics: ['documents', 'customers'],
+    },
+  ],
+  linkedin: [
+    {
+      title: '',
+      summary: 'We moved our client intake off Jotform this quarter. What do other agencies use to collect forms and files before kickoff?',
+      topics: ['forms', 'customers', 'documents'],
+    },
+    {
+      title: '',
+      summary: 'Our ops team spends hours a week copying form answers into the CRM. Looking for a tool that plugs into our automations.',
+      topics: ['forms', 'workflows'],
     },
   ],
   forum: [
@@ -53,7 +78,7 @@ export function mockSearch(source: Platform): (query: SearchQuery) => Promise<Fo
     return stories.slice(0, query.limit).map((story, index) => ({
       externalId: kept === null ? `mock-${source}-${index}` : `mock-${source}-kept-${index}`,
       url: `https://example.com/${source}/${index}`,
-      title: story.title,
+      title: story.title === '' ? null : story.title,
       text: story.summary,
       postedAt: now - (6 + index * 24) * HOUR_MS,
       author: { handle: 'mock_author', name: 'mock_author' },
@@ -64,8 +89,9 @@ export function mockSearch(source: Platform): (query: SearchQuery) => Promise<Fo
   }
 }
 
-/** Where a mock story was said: a subreddit named for its topic, a forum's category, or one the search was kept to. */
+/** Where a mock story was said: a subreddit named for its topic, a forum's category, or one the search was kept to; nowhere on X and LinkedIn. */
 function communityOf(source: Platform, kept: string[] | null, index: number, story: Story): string | null {
+  if (isFeedPlatform(source)) return null
   const keptTo = kept?.[index % kept.length]
   if (keptTo !== undefined) return keptTo
   return source === 'reddit' ? (story.topics[0] ?? null) : (FORUM_CATEGORIES[index % FORUM_CATEGORIES.length] ?? null)
@@ -88,6 +114,14 @@ function nicheStories(source: Platform, terms: string[]): Story[] {
         summary: `Most answers point at the same setting.`,
         topics: topics(second),
       },
+    ],
+    x: [
+      { title: '', summary: `Anyone else find ${first} harder than it should be? Looking for what actually works.`, topics: topics(first) },
+      { title: '', summary: `${second} broke again today. What do you all use instead?`, topics: topics(second) },
+    ],
+    linkedin: [
+      { title: '', summary: `A question for my network: how does your team handle ${first}?`, topics: topics(first) },
+      { title: '', summary: `We are rethinking ${second} for next year. Recommendations welcome.`, topics: topics(second) },
     ],
     forum: [
       {

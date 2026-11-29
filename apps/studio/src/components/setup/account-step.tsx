@@ -25,7 +25,15 @@ import { Button, ErrorLine, Field, Input, Skeleton, Textarea } from '@/component
 import { errorMessage } from '@/lib/errors'
 import { StepCard } from './setup-frame'
 
-const PLATFORM_CHOICES: Record<Platform, string> = { reddit: 'Reddit', forum: 'A product forum' }
+const PLATFORM_CHOICES: Record<Platform, string> = { reddit: 'Reddit', x: 'X', linkedin: 'LinkedIn', forum: 'A product forum' }
+
+/** What the handle field asks for on each platform. */
+const HANDLE_LABELS: Record<Platform, string> = {
+  reddit: 'Reddit username',
+  x: 'X handle',
+  linkedin: 'LinkedIn profile',
+  forum: 'Your username there',
+}
 
 const LEAD = 'The account you reply from. Add more later from the sidebar.'
 
@@ -126,7 +134,7 @@ function NewAccount(props: {
   const forum = found !== null && found.address === draft.forumAddress.trim() ? found.forum : null
   // A forum's handle is checked once the forum is found; the backend checks it again either way.
   const identity: AccountIdentity | null =
-    draft.platform === 'reddit' ? { platform: 'reddit', handle } : forum === null ? null : { platform: 'forum', forum, handle }
+    draft.platform !== 'forum' ? { platform: draft.platform, handle } : forum === null ? null : { platform: 'forum', forum, handle }
   const allProblems = [
     ...(draft.platform === 'forum' && draft.forumAddress.trim() === '' ? ['Give the forum’s address.'] : []),
     ...(identity === null ? [] : identityProblems(identity)),
@@ -134,9 +142,9 @@ function NewAccount(props: {
   ]
   const problems = tried ? allProblems : []
 
-  /** The account's place: Reddit, or the forum at the address, found again if the address changed. */
+  /** The account's place: Reddit, X, LinkedIn, or the forum at the address, found again if the address changed. */
   const placeNow = async (): Promise<PlatformPlace> => {
-    if (draft.platform === 'reddit') return { platform: 'reddit' }
+    if (draft.platform !== 'forum') return { platform: draft.platform }
     if (forum !== null) return { platform: 'forum', forum }
     const address = draft.forumAddress.trim()
     const at = await checkForum({ address })
@@ -235,10 +243,7 @@ function NewAccount(props: {
         )}
         {forum !== null && <ForumRead forum={forum} />}
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-          <Field
-            label={draft.platform === 'reddit' ? 'Reddit username' : 'Your username there'}
-            hint={PLATFORM_HANDLES[draft.platform].hint}
-          >
+          <Field label={HANDLE_LABELS[draft.platform]} hint={PLATFORM_HANDLES[draft.platform].hint}>
             <Input value={draft.handle} onChange={(event) => patch({ handle: event.target.value })} autoComplete="username" />
           </Field>
           <Field label="Replies a day" hint={repliesPerDayHint(draft.repliesPerDay)}>

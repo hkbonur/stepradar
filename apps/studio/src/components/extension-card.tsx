@@ -24,7 +24,7 @@ export function ExtensionCard() {
   return (
     <Card
       title="Chrome extension"
-      description="Reads the subreddits your Reddit accounts listen in, and posts the replies you approve, in your own Chrome."
+      description="Reads the subreddits your Reddit accounts listen in, searches Reddit, X and LinkedIn, and posts the Reddit replies you approve, in your own Chrome."
     >
       <div className="mb-4 space-y-2 text-sm text-graphite">
         <p>

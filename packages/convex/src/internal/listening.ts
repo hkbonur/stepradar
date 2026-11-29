@@ -1,4 +1,4 @@
-import { redditSearchQueries, type HeardThread } from '@stepradar/shared'
+import { profileSearchQueries, type HeardThread } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
@@ -16,10 +16,12 @@ import { asksDeadline } from '../core/model'
  * what a reader found (internal/replies.ts `judgeAndStore`).
  */
 
-/** What the extension read for a sweep: one subreddit's new posts, or what Reddit's search found, as stored. */
+/** What the extension read for a sweep: one subreddit's new posts, or what a site's search found (Reddit, X, LinkedIn), as stored. */
 type Answered = Extract<Doc<'requests'>['status'], { kind: 'answered' }>['answer']
-type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' }>
-type ReadPost = ReadPosts['posts'][number]
+type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' | 'search_x' | 'search_linkedin' }>
+type RedditPosts = Extract<ReadPosts, { kind: 'read_subreddit' | 'search_reddit' }>
+type ReadPost = RedditPosts['posts'][number]
+type FeedPost = Extract<ReadPosts, { kind: 'search_x' | 'search_linkedin' }>['posts'][number]
 
 /** A request the extension answered with posts it read, for the listen job that hears them, with the rules it read beside them. */
 export const answeredRequest = internalQuery({
@@ -30,6 +32,8 @@ export const answeredRequest = internalQuery({
     const { ask } = request
     const answer = request.status.answer
     if (answer.kind === 'search_reddit') return { answer, rules: answer.rules }
+    // A post on X or LinkedIn is in no community, so no rules come with it (ADR 0013).
+    if (answer.kind === 'search_x' || answer.kind === 'search_linkedin') return { answer, rules: [] }
     if (ask.kind !== 'read_subreddit' || answer.kind !== 'read_subreddit') throw new Error(`request ${args.requestId} is no sweep`)
     return { answer, rules: answer.rules === null ? [] : [{ subreddit: ask.subreddit, rules: answer.rules }] }
   },
@@ -47,6 +51,27 @@ function heardFromReddit(post: ReadPost, names: string | undefined): HeardThread
     postedAt,
     community,
     reach: score,
+    origin: 'search',
+    ...(names === undefined ? {} : { names }),
+  }
+}
+
+/**
+ * A post the extension read on X's or LinkedIn's search, as the listener
+ * hears it: no title and no community, since it stands alone, and its likes
+ * or reactions for its reach.
+ */
+function heardFromFeed(post: FeedPost, names: string | undefined): HeardThread {
+  const { externalId, url, text, author, postedAt, reach } = post
+  return {
+    externalId,
+    url,
+    title: null,
+    text,
+    author,
+    postedAt,
+    community: null,
+    reach,
     origin: 'search',
     ...(names === undefined ? {} : { names }),
   }
@@ -106,10 +131,38 @@ export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
   }
 }
 
+/** What a search of X or LinkedIn found, as the listener hears it, each post under the query that found it. */
+function heardOnFeed(
+  posts: readonly FeedPost[],
+  known: ReadonlySet<string>,
+  nameOf: (query: string) => string | undefined
+): { heard: HeardThread[]; beside: ReadBeside } {
+  const fresh = posts.filter((post) => !known.has(post.externalId))
+  const queryOf = new Map(fresh.map((post) => [post.externalId, post.query] as const))
+  return { heard: fresh.map((post) => heardFromFeed(post, nameOf(post.query))), beside: { discussion: new Map(), queryOf } }
+}
+
+/** What the extension read on Reddit, as the listener hears it: a search's posts under their query, each with the comments read under it. */
+function heardOnReddit(
+  answer: RedditPosts,
+  known: ReadonlySet<string>,
+  nameOf: (query: string | undefined) => string | undefined
+): { heard: HeardThread[]; beside: ReadBeside } {
+  const posts = answer.posts.filter((post) => !known.has(post.externalId))
+  const queryOf = new Map(answer.kind === 'search_reddit' ? answer.posts.map((post) => [post.externalId, post.query] as const) : [])
+  // A post's comments are kept only where the extension read them: an older extension sent none.
+  const commented = posts.flatMap((post) => (post.discussion === undefined ? [] : [[post.externalId, post.discussion] as const]))
+  return {
+    heard: posts.map((post) => heardFromReddit(post, nameOf(queryOf.get(post.externalId)))),
+    beside: { discussion: new Map(commented), queryOf },
+  }
+}
+
 /**
- * Hears what the extension read: one subreddit's new posts, or what Reddit's
- * search found, judged and kept like a sweep's, each with the comments read
- * under it; a search's threads are counted under the query that found them.
+ * Hears what the extension read: one subreddit's new posts, or what a site's
+ * search found (Reddit, X, LinkedIn), judged and kept like a sweep's, each
+ * Reddit post with the comments read under it; a search's threads are
+ * counted under the query that found them.
  */
 export const hear = internalAction({
   args: { accountId: v.id('accounts'), requestId: v.id('requests') },
@@ -119,19 +172,17 @@ export const hear = internalAction({
     if (!listens(account)) return { skipped: 'replies are off' }
     const { answer, rules: read } = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
-    const posts = answer.posts.filter((post) => !known.has(post.externalId))
-    // What Reddit's search found is counted under its query, and said to the writer by the profile's name it asked about,
-    // as on a forum's search (internal/replies.ts `heardOf`); never the sponsor's own name.
-    const queryOf = new Map(answer.kind === 'search_reddit' ? answer.posts.map((post) => [post.externalId, post.query] as const) : [])
-    const queries = redditSearchQueries(workspace.sponsorName, workspace.sponsorProfile)
-    const namesOf = (post: ReadPost): string | undefined => {
-      const name = queries.find((query) => query.q === queryOf.get(post.externalId))?.name
+    // What a search found is counted under its query, and said to the writer by the profile's name it asked about, as on a
+    // forum's search (internal/replies.ts `heardOf`); never the sponsor's own name.
+    const queries = profileSearchQueries(workspace.sponsorName, workspace.sponsorProfile)
+    const nameOf = (query: string | undefined): string | undefined => {
+      const name = queries.find((asked) => asked.q === query)?.name
       return name === workspace.sponsorName ? undefined : name
     }
-    // A post's comments are kept only where the extension read them: an older extension sent none.
-    const commented = posts.flatMap((post) => (post.discussion === undefined ? [] : [[post.externalId, post.discussion] as const]))
-    const beside: ReadBeside = { discussion: new Map(commented), queryOf }
-    const heard = posts.map((post) => heardFromReddit(post, namesOf(post)))
+    const { heard, beside } =
+      answer.kind === 'search_x' || answer.kind === 'search_linkedin'
+        ? heardOnFeed(answer.posts, known, nameOf)
+        : heardOnReddit(answer, known, nameOf)
     const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy, beside)
     await keepRulesRead(ctx, account, read, asksBy)
     return result

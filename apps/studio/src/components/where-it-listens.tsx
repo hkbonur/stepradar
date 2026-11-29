@@ -6,9 +6,11 @@ import {
   LISTEN_COUNTS_DAYS,
   communityLabel,
   keptNothing,
+  placeLabel,
   placeOf,
   plural,
   type ListenCount,
+  type PlatformPlace,
   type SelfPromotion,
 } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
@@ -66,11 +68,7 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
   return (
     <Card
       title="Where it listens"
-      description={
-        place.platform === 'reddit'
-          ? `Stepradar's extension reads each subreddit every hour, in your Chrome, ${LISTENS_IN_MAX} at most.`
-          : FORUM_SWEEP_WORDS[place.forum.software]
-      }
+      description={listeningWords(place)}
       actions={
         <Button size="sm" busy={listen.status === 'sending'} onClick={() => void send()}>
           Listen now
@@ -83,10 +81,23 @@ export function WhereItListens(props: { account: Doc<'accounts'>; communities: C
       </div>
       {reddit && <SubredditsForm accountId={props.account._id} saved={props.account.listensIn ?? []} />}
       <CommunityList account={props.account} communities={props.communities} />
-      {reddit && <FoundBySearch searches={props.searches} />}
+      {place.platform !== 'forum' && <FoundBySearch place={place} searches={props.searches} />}
       {reddit && props.offered.length > 0 && <OfferedSubreddits account={props.account} offered={props.offered} />}
     </Card>
   )
+}
+
+/** How the account listens, as the card says it: the extension on Reddit, X and LinkedIn, the forum's reader on a forum. */
+function listeningWords(place: PlatformPlace): string {
+  switch (place.platform) {
+    case 'reddit':
+      return `Stepradar's extension reads each subreddit every hour, in your Chrome, ${LISTENS_IN_MAX} at most.`
+    case 'x':
+    case 'linkedin':
+      return `Stepradar's extension searches ${placeLabel(place)} every hour, in your Chrome. A post there is in no community, so there are no rules to read.`
+    case 'forum':
+      return FORUM_SWEEP_WORDS[place.forum.software]
+  }
 }
 
 /** What the listener read and kept in a place over the last LISTEN_COUNTS_DAYS, in words. */
@@ -96,16 +107,18 @@ function countInWords(count: ListenCount): string {
 }
 
 /**
- * What Reddit's search found, by query, read and kept over the same days as
- * the communities: a query that found a customer is worth keeping in the
- * product profile.
+ * What the site's search found (Reddit's, X's, LinkedIn's), by query, read
+ * and kept over the same days as the communities: a query that found a
+ * customer is worth keeping in the product profile.
  */
-function FoundBySearch(props: { searches: Searches }) {
+function FoundBySearch(props: { place: Exclude<PlatformPlace, { platform: 'forum' }>; searches: Searches }) {
   return (
     <section aria-label="Found by search" className="mt-1 border-t border-mist pt-3 text-xs">
       <h3 className="font-medium text-graphite">Found by search</h3>
       <p className="mt-0.5 text-ash">
-        Each hour it also searches all of Reddit for a few of your competitors and search terms, in turn.
+        {props.place.platform === 'reddit'
+          ? 'Each hour it also searches all of Reddit for a few of your competitors and search terms, in turn.'
+          : `Each hour it searches ${placeLabel(props.place)} for a few of your competitors and search terms, in turn.`}
         {props.searches.length === 0 && ' Nothing found yet.'}
       </p>
       {props.searches.length > 0 && (
@@ -191,7 +204,8 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
 /** Each community and what the listener knows of its rules; a forum with none met yet says so. */
 export function CommunityList(props: { account: Doc<'accounts'>; communities: Communities }) {
   if (props.communities.length === 0) {
-    if (props.account.platform === 'reddit') return null
+    // Reddit lists its subreddits above this, and a post on X or LinkedIn is in no community.
+    if (props.account.platform !== 'forum') return null
     return <p className="text-sm text-ash">No category yet. Stepradar lists each one it meets, with what its rules say.</p>
   }
   return (

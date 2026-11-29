@@ -15,7 +15,7 @@ export type SetupAccount = NonNullable<SetupProgress['account']>
 const STEP_LABELS: Record<SetupStep, { title: string; hint: string }> = {
   product: { title: 'Your product', hint: 'Name, website, what it does' },
   session: { title: 'Claude Code', hint: 'The plugin and /stepradar:listen' },
-  extension: { title: 'Chrome extension', hint: 'Reads and posts on Reddit' },
+  extension: { title: 'Chrome extension', hint: 'Reads Reddit, X and LinkedIn' },
   account: { title: 'Your account', hint: 'Who replies, and how' },
   listensWhere: { title: 'Where to listen', hint: 'Subreddits, or your forum' },
   firstListen: { title: 'First listen', hint: 'See what it finds' },
