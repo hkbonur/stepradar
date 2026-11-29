@@ -1,9 +1,11 @@
-import { LISTEN_COMMAND } from '@stepradar/shared'
+import { JOB_KIND_LIST, LISTEN_COMMAND } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { ProvidersMode } from '../lib/env'
 import { refusal } from '../lib/errors'
-import { ACTION_LIMIT_MS } from './jobs'
+import { activeAccounts } from './accounts'
+import { ACTION_LIMIT_MS, RUN_GAP_MS } from './jobs'
+import { enqueueJob } from '../jobs/queue'
 
 /**
  * The operator's Claude session as the language model (ADR 0010, decision
@@ -25,14 +27,69 @@ export const SESSION_SEEN_MS = 2 * 60_000
 /** How often the session's visit is written down: often enough for SESSION_SEEN_MS, rarely enough to leave the inbox's query alone. */
 const SEEN_EVERY_MS = 30_000
 
-/** Notes that the session asked for an ask or answered one (the `session` row), at most every SEEN_EVERY_MS. */
+/**
+ * Notes that the session asked for an ask or answered one (the `session`
+ * row), at most every SEEN_EVERY_MS. A session back after SESSION_SEEN_MS
+ * away finds what waited for it run again (`rerunWhatWaited`), so a thread
+ * the extension read while it was away is read for customers now, not at the
+ * next hourly look.
+ */
 export async function markSessionSeen(ctx: MutationCtx, now: number): Promise<void> {
   const session = await ctx.db.query('session').first()
   if (session === null) {
     await ctx.db.insert('session', { lastSeenAt: now })
+    await rerunWhatWaited(ctx)
     return
   }
-  if (now - session.lastSeenAt >= SEEN_EVERY_MS) await ctx.db.patch(session._id, { lastSeenAt: now })
+  if (now - session.lastSeenAt < SEEN_EVERY_MS) return
+  await ctx.db.patch(session._id, { lastSeenAt: now })
+  if (now - session.lastSeenAt > SESSION_SEEN_MS) await rerunWhatWaited(ctx)
+}
+
+/** How many of an account's newest jobs of one kind are read for the run that waited on the session. */
+const WAITED_READ = 50
+
+/**
+ * Queues again, for every active account and kind, the newest run's jobs
+ * that failed for want of a session (`waitedRun`). A job that heard the
+ * extension hears the same read again, while it is kept (two weeks), so
+ * nothing is read on Reddit twice; the newest read of a place carries the
+ * posts the older ones did, since a post no agent read is never known.
+ * Returns how many it queued.
+ */
+export async function rerunWhatWaited(ctx: MutationCtx): Promise<number> {
+  let queued = 0
+  for (const account of await activeAccounts(ctx)) {
+    for (const kind of JOB_KIND_LIST) {
+      const newestFirst = await ctx.db
+        .query('jobs')
+        .withIndex('by_account_kind', (q) => q.eq('accountId', account._id).eq('kind', kind))
+        .order('desc')
+        .take(WAITED_READ)
+      for (const job of waitedRun(newestFirst)) {
+        if (job.requestId !== undefined && (await ctx.db.get(job.requestId)) === null) continue
+        await enqueueJob(ctx, { kind: job.kind, accountId: job.accountId, requestId: job.requestId })
+        queued += 1
+      }
+    }
+  }
+  return queued
+}
+
+/**
+ * The jobs of the newest run that failed for want of a session, newest
+ * first: those created within RUN_GAP_MS of the newest job. Nothing when the
+ * newest job did not fail so, since something ran after the session left (or
+ * it is already being run again).
+ */
+export function waitedRun(newestFirst: readonly Doc<'jobs'>[]): Doc<'jobs'>[] {
+  const [newest] = newestFirst
+  if (newest === undefined || !waited(newest)) return []
+  return newestFirst.filter((job) => newest.createdAt - job.createdAt <= RUN_GAP_MS && waited(job))
+}
+
+function waited(job: Doc<'jobs'>): boolean {
+  return job.status === 'failed' && failedForNoSession(job.error ?? '')
 }
 
 /**

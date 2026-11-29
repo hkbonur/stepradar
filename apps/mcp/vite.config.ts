@@ -1,14 +1,20 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 
-/** The server as one file the plugin runs with node (plugin/.mcp.json), its dependencies bundled. */
+/**
+ * The server and the Stop hook as files the plugin runs with node
+ * (plugin/.mcp.json, plugin/hooks/hooks.json), their dependencies bundled.
+ */
 export default defineConfig({
   build: {
-    ssr: resolve(import.meta.dirname, 'src/server.ts'),
+    ssr: true,
     outDir: 'plugin/dist',
     emptyOutDir: true,
     target: 'node24',
-    rollupOptions: { output: { entryFileNames: 'server.mjs', format: 'es' } },
+    rollupOptions: {
+      input: { server: resolve(import.meta.dirname, 'src/server.ts'), 'stop-hook': resolve(import.meta.dirname, 'src/stop-hook.ts') },
+      output: { entryFileNames: '[name].mjs', format: 'es' },
+    },
   },
   ssr: { noExternal: true },
 })

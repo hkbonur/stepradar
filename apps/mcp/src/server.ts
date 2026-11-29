@@ -10,6 +10,7 @@ import { ConvexHttpClient } from 'convex/browser'
 import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
+import { heldAsks } from './held-asks'
 import { dailySummaryText, inboxText } from './inbox'
 
 /**
@@ -229,13 +230,7 @@ const BATCH_MAX = 6
 
 type Ask = NonNullable<FunctionReturnType<typeof api.private.model.claim>>
 
-/**
- * The asks this server claimed and not yet answered, by id. model_wait hands
- * the session only their ids, and each subagent reads its own ask with
- * model_read: the ask's text never enters the listening session's context,
- * which every later turn reads again.
- */
-const claimed = new Map<string, Ask>()
+const held = heldAsks<Ask>()
 
 /** The asks one wait hands over: the first that came, then any others already waiting, up to BATCH_MAX. */
 async function claimBatch(first: Ask): Promise<Ask[]> {
@@ -245,15 +240,22 @@ async function claimBatch(first: Ask): Promise<Ask[]> {
     if (ask === null) break
     asks.push(ask)
   }
-  for (const ask of asks) claimed.set(ask.id, ask)
+  held.handOver(asks, Date.now())
   return asks
 }
+
+/** What model_wait says of asks: how many and why, their ids, and the subagents they need. */
+function askList(heading: string, asks: Ask[], then: string): string {
+  return [heading, ...asks.map((ask) => `- ${ask.id} (${ask.purpose})`), '', then].join('\n')
+}
+
+const asksWord = (count: number) => `${count} ${count === 1 ? 'ask' : 'asks'}`
 
 server.registerTool(
   'model_wait',
   {
     description:
-      "Wait up to 4 minutes for the next asks Stepradar's agents have of a language model, which your Claude session answers. Returns the ids of one or more asks: hand each id to its own subagent, which reads the ask with model_read and answers it with model_answer. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
+      "Wait up to 4 minutes for the next asks Stepradar's agents have of a language model, which your Claude session answers. Returns the ids of one or more asks: hand each id to its own subagent, which reads the ask with model_read and answers it with model_answer. It returns early to name asks no subagent has read. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
   },
   () =>
     answer(async () => {
@@ -264,15 +266,22 @@ server.registerTool(
         return dailySummaryText(summary)
       }
       for (const until = Date.now() + WAIT_MS; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS))) {
+        const unread = held.takeUnread(Date.now())
+        if (unread.length > 0) {
+          return askList(
+            `No subagent has read ${asksWord(unread.length)}:`,
+            unread,
+            'None is working on them: start one subagent for each now, all in parallel, as the listen skill says. Then call model_wait again at once.'
+          )
+        }
         const first = await stepradar.mutation(api.private.model.claim, {})
         if (first === null) continue
         const asks = await claimBatch(first)
-        return [
-          `${asks.length} ${asks.length === 1 ? 'ask' : 'asks'}:`,
-          ...asks.map((ask) => `- ${ask.id} (${ask.purpose})`),
-          '',
-          'Start one subagent per ask, all in parallel, each with its id, as the listen skill says. Then call model_wait again at once: the subagents answer on their own.',
-        ].join('\n')
+        return askList(
+          `${asksWord(asks.length)}:`,
+          asks,
+          'Start one subagent per ask, all in parallel, each with its id, as the listen skill says. Then call model_wait again at once: the subagents answer on their own.'
+        )
       }
       return 'No ask came. Call model_wait again to keep answering.'
     })
@@ -287,8 +296,8 @@ server.registerTool(
   },
   ({ id }) =>
     answer(async () => {
-      const ask = claimed.get(id)
-      if (ask === undefined)
+      const ask = held.read(id)
+      if (ask === null)
         throw new Error(`Ask ${id} is not one this session holds: it was answered, or the plugin restarted. Call model_wait for the next.`)
       return [
         `Ask ${ask.id}: ${ask.purpose}.`,
@@ -308,9 +317,10 @@ server.registerTool(
   },
   ({ id, output }) =>
     answer(async () => {
+      if (held.isSettled(id)) return `Ask ${id} is settled already and the first call stands. Do not call model_answer again.`
       await stepradar.mutation(api.private.model.answer, { id: id as Id<'modelRequests'>, output })
-      claimed.delete(id)
-      return `Answered ${id}.`
+      held.settle(id)
+      return `Answered ${id}. This ask is done: do not call model_answer again.`
     })
 )
 
@@ -323,7 +333,7 @@ server.registerTool(
   ({ id, why }) =>
     answer(async () => {
       await stepradar.mutation(api.private.model.decline, { id: id as Id<'modelRequests'>, why })
-      claimed.delete(id)
+      held.settle(id)
       return `Declined ${id}.`
     })
 )
