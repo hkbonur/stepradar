@@ -1,6 +1,6 @@
 # ADR 0007: A found thread is relevant when someone there may become a customer
 
-**Status**: accepted, 2026-11-16
+**Status**: accepted, 2026-11-16. Decision 4 is amended by ADR 0014 (2026-12-04) for backlinks only: once Claude's fit lets one in, they are ordered by Google's position and a traffic rank.
 
 ## Context
 

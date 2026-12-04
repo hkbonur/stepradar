@@ -1,6 +1,6 @@
 # ADR 0008: Signals and drafts, nothing else
 
-**Status**: accepted, 2026-11-17. Narrows ADR 0006 and ADR 0007. Decision 4's "the chat goes" is amended by ADR 0012: a chat comes back on one draft at a time, to improve or question it.
+**Status**: accepted, 2026-11-17. Narrows ADR 0006 and ADR 0007. Decision 4's "the chat goes" is amended by ADR 0012: a chat comes back on one draft at a time, to improve or question it. Decisions 1 and 3 are amended by ADR 0014 (2026-12-04): backlinks, the pages the sponsor's customers read, are kept beside the signals and ordered by Google's position and a traffic rank.
 
 ## Context
 

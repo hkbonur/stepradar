@@ -87,7 +87,7 @@ _Avoid_: quota, limit (fine casually), rate limit.
 ## Drafts
 
 **Draft**:
-Text the writer wrote for the operator to post or send: a reply, in the account's tone, as full text marked "rewrite it in your words", since many communities remove text that reads machine-written; or a message to a switcher. A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
+Text the writer wrote for the operator to post or send: a reply, in the account's tone, as full text marked "rewrite it in your words", since many communities remove text that reads machine-written; or a message to a switcher or to a backlink's site (ADR 0014). A draft waits for the operator, who opens the thread, copies it or rewrites it, and posts it by hand, presses Submit on Reddit, or skips it. Stepradar posts a draft only on Submit, as the operator approved it.
 _Avoid_: suggestion, template, script (that was the video's spoken text).
 
 **Submit**:
@@ -149,8 +149,8 @@ A competitor's own help forum, such as Jotform's answers or the Typeform Communi
 _Avoid_: source, competitor forum (fine in copy), place (that is an account's), community on its own (that is where an account takes part).
 
 **Signal**:
-What Stepradar keeps because it shows a customer: a found thread the listener keeps, answered by a judged reply (while its reply is being written the thread is **heard**), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008).
-_Avoid_: customer (that is the person in it), lead, opportunity, trend, insight, mention.
+What Stepradar keeps because it shows a customer: a found thread the listener keeps, answered by a judged reply (while its reply is being written the thread is **heard**), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008). A backlink is kept beside the signals, not as one (ADR 0014).
+_Avoid_: customer (that is the person in it), lead, opportunity, trend, insight, mention (that is a page naming the sponsor, a kind of backlink).
 
 **Dropped thread**:
 A found thread the classifier read and kept no reply for, with why ("no customer: …"). The listener remembers it for a day past its sweep's freshness, so it is read and judged once, not every hour. The account's page lists the last week's dropped threads with why, and the operator can draft a reply anyway, which the classifier then reads as an example once the reply is posted or skipped. Only the classifier's drop is remembered: a thread held back by rules not yet read or by a sweep's limit, and a comment are read again.
@@ -161,6 +161,30 @@ _Avoid_: rejected, filtered, ignored, discarded.
 **Comment**:
 Someone's answer under one of the account's items, a posted reply or one posted without a draft. Its status is one of **new**, **answered** (the operator's reply under it went out) or **let go** (by the operator, or because no answer reached it in time). Every new comment gets a drafted answer, a reply that came from a comment. On Reddit the extension reads the comments under the operator's replies.
 _Avoid_: reply (that is the operator's), message, response, feedback; dismissed, skipped (a comment is let go).
+
+## Backlinks
+
+ADR 0014; not built yet.
+
+**Backlink**:
+A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; Google's position for a backlink search, then the domain's traffic rank, order the ones it lets in. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (a later read found the page naming the sponsor: linked, with the link's `rel`, or a mention) or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention after eight weeks it is let go too). The writer drafts a message to its site when the operator asks, written as the account they pick, offering the affiliate program as stored, judged as the site's editor would read it, ending with a way to say no: one site a year, at most five messages a week, no follow-up. A self-serve directory gets none. Stepradar sends nothing.
+_Avoid_: placement (one suffix from place), prospect, lead, target, opportunity, dofollow (say followed).
+
+**Backlink search**:
+What the workspace looks up in Google's results for backlinks, never under the operator's Google account, up to ten a week, the ones asked longest ago first. Claude proposes them from the product, its website and the product profile, reaching past the product's category to the tools its customers use beside it and the jobs they do; the operator edits them before they are saved. Only Google's first page is read.
+_Avoid_: keywords, queries (fine in code), searches on its own (those are an account's).
+
+**Backlink pass**:
+The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most five are kept. It works for the workspace, so it is no job; its last outcome stays on the workspace.
+_Avoid_: crawl, scan, sweep (that is an account's listen).
+
+**Traffic rank**:
+A domain's place among the million most visited, as Tranco ranks it, looked up once a month per domain; a domain outside the million has none. It orders backlinks after Google's position, among those Claude's fit lets in, and decides nothing on its own.
+_Avoid_: domain rating, DR, domain authority, authority (Ahrefs' and Moz's own measures, which Stepradar does not read).
+
+**Affiliate program**:
+The sponsor's offer to a site that sends it customers, kept on the workspace as the program states it: the page where a site signs up, the commission with its tiers, plan and window, what someone who signs up through the link gets (a discount), and the domain its links go through when that is not the sponsor's own. A message to a backlink's site offers it as stored, never shortened to its best rate and never with made-up terms; with none stored, the message offers nothing.
+_Avoid_: partner program (fine in copy), referral, kickback, deal.
 
 ## Rules and facts
 
