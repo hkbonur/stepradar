@@ -8,7 +8,8 @@ Stepradar finds the people who may become customers of the operator's product (t
 
 - `PRODUCT.md` — positioning. `DESIGN.md` — visual language.
 - `CONTEXT.md` — domain glossary. Use its canonical terms (account, customer, signal, thread, draft, reply, item, switcher, match, comment, community, place, rule, fact, blocker, inbox, session, job, provider, platform reader) in code, copy, and commits, and avoid the words it lists under _Avoid_. The sponsor is the operator's own product, stored on the workspace (`sponsorName`, `sponsorUrl`, `sponsorPitch`); never hard-code one in copy or prompts. The demo seed's sponsor is **Formstep** (never "Formbase", never "form-based").
-- `docs/plan.md` — the build plan and the idea backlog. `docs/adr/` — decisions and why.
+- `docs/adr/` — decisions and why. New work is recorded there, with its terms in `CONTEXT.md`.
+- `docs/plan.md` — the old build plan, kept as history: what slices 0 to 75 did and left for later. Code comments and ADRs cite it by slice. Never add to it, and never create another plan file under `docs/`.
 
 ## Commands
 
@@ -47,7 +48,7 @@ pnpm --filter @stepradar/convex codegen   # regenerate src/_generated after an A
 - **Docker down.** `open -a OrbStack`, wait for `docker info`, then `pnpm backend:up`.
 - **Crons by hand.** `npx convex run internal/schedule:listen` queues every active account's sweep (on Reddit, asks the extension to read each subreddit); `internal/schedule:match` finds what was posted; `internal/schedule:pollComments` reads the comments under it on a forum; `internal/schedule:redditComments` asks the extension for the comments under the Reddit replies. Read tables with `npx convex data <table> --order desc --limit N --format jsonl`.
 - **Refusals.** An error the operator should read is thrown with `refusal()` from `packages/convex/src/lib/errors.ts`, and the studio shows it through `errorMessage` in `apps/studio/src/lib/errors.ts`. A plain `Error` reaches the screen as raw "[CONVEX M(...)] Server Error" text.
-- **Where the build stands.** `docs/plan.md` "Progress" lists the slices done and what each left for later. Update it with every slice. The slices are built in the main session, without Workflow runs, with `$cleanup` and the maintainability review after each, at the operator's request.
+- **How work is built.** In the main session, without Workflow runs, with `$cleanup` and the maintainability review after each change, at the operator's request.
 
 ## Branches
 
