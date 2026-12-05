@@ -157,8 +157,11 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
             if (state.status !== 'saving') setState({ status: 'idle' })
           }}
         />
-        {/* Off until there is something to save, as every Save on the studio's forms. */}
-        <Button type="submit" variant="primary" busy={state.status === 'saving'} disabled={text === savedText}>
+        {/*
+         * Primary once there is something to save. Never disabled for being unchanged: the save refills the field, and a
+         * button that turned disabled under the keyboard would drop its focus to the page.
+         */}
+        <Button type="submit" variant={text === savedText ? 'outline' : 'primary'} busy={state.status === 'saving'}>
           Save<span className="sr-only"> the subreddits</span>
         </Button>
       </div>

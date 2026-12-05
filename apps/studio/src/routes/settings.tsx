@@ -121,11 +121,12 @@ function ProductForm(props: { saved: ProductDraft; cannotPropose: string | undef
       </ul>
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       <div className="flex items-center gap-3">
+        {/* Primary once something changed; never disabled for being unchanged, which would drop its focus after a save. */}
         <Button
           type="submit"
-          variant="primary"
+          variant={Object.values(draft).join('\u0000') === savedKey ? 'outline' : 'primary'}
           busy={state.status === 'saving'}
-          disabled={problems.length > 0 || Object.values(draft).join('\u0000') === savedKey}
+          disabled={problems.length > 0}
         >
           Save
         </Button>
