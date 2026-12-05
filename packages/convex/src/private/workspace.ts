@@ -97,12 +97,16 @@ function checkedProduct(args: SponsorProduct): SponsorProduct {
   return { sponsorName: args.sponsorName.trim(), sponsorUrl: args.sponsorUrl.trim(), sponsorPitch: args.sponsorPitch.trim() }
 }
 
-/** An IANA timezone the runtime knows, as a browser reports it; any other is a bug in the caller. */
+/**
+ * An IANA timezone the runtime knows, as a browser reports it. One it does
+ * not know is refused in words the setup shows: an older runtime can lack a
+ * zone the operator's browser reports.
+ */
 function checkedTimezone(timezone: string): string {
   try {
     new Intl.DateTimeFormat('en', { timeZone: timezone })
   } catch {
-    throw new Error(`${timezone} is no timezone`)
+    throw refusal(`${timezone} is no timezone Stepradar knows, so the reply budget cannot count from its midnight.`)
   }
   return timezone
 }

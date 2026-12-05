@@ -109,7 +109,9 @@ describe('first-run setup', () => {
     const t = await withProduct()
     await t.mutation(api.private.workspace.setTimezone, { timezone: 'America/Los_Angeles' })
     expect(await t.query(api.private.workspace.get, {})).toMatchObject({ timezone: 'America/Los_Angeles' })
-    await expect(t.mutation(api.private.workspace.setTimezone, { timezone: 'Mars/Olympus' })).rejects.toThrow('Mars/Olympus is no timezone')
+    await expect(t.mutation(api.private.workspace.setTimezone, { timezone: 'Mars/Olympus' })).rejects.toMatchObject({
+      data: expect.stringContaining('Mars/Olympus is no timezone'),
+    })
   })
 })
 
