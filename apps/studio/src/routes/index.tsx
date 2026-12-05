@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { useInbox, type Inbox, type InboxItem } from '@/lib/use-inbox'
 import { useNow } from '@/lib/use-now'
+import { usePageTitle } from '@/lib/use-page-title'
 import { useUndoWindow } from '@/lib/use-undo-window'
 
 const KINDS = ['reply', 'comment', 'switcher', 'backlink'] as const
@@ -60,7 +61,8 @@ function InboxPage() {
   // The item open, and the ones that followed it in the list when it opened, nearest first: what opens after it.
   const [shown, setShown] = React.useState<{ id: string; after: string[] } | null>(null)
   const undoWindow = useUndoWindow()
-  useInboxTitle(inbox?.count)
+  // "Inbox (3) · Stepradar", so a background tab says how much waits.
+  usePageTitle(inbox === undefined || inbox.count === 0 ? 'Inbox' : `Inbox (${inbox.count})`)
 
   const accountId = accounts?.find((account) => account._id === search.account)?._id ?? null
   const ofAccount = (inbox?.items ?? []).filter(
@@ -119,7 +121,15 @@ function InboxPage() {
     // A container, so Activity takes its column when the page is wide enough, with the sidebar open or folded.
     <div className="@container/page flex min-h-dvh lg:h-dvh">
       <div className="flex min-w-0 flex-1 flex-col">
-        <InboxHeader inbox={inbox} items={ofAccount} search={search} accounts={accounts ?? []} accountId={accountId} now={now} />
+        <InboxHeader
+          inbox={inbox}
+          items={ofAccount}
+          search={search}
+          accounts={accounts ?? []}
+          accountId={accountId}
+          now={now}
+          itemOpen={chosen !== undefined}
+        />
         <SaidLine said={said} onUndo={undo} />
         {inbox === undefined && <InboxSkeleton />}
         {inbox !== undefined && inbox.count === 0 && (
@@ -183,16 +193,6 @@ function InboxPage() {
   )
 }
 
-/** "Inbox (3) · Stepradar" while the page is open, so a background tab says how much waits. */
-function useInboxTitle(count: number | undefined) {
-  React.useEffect(() => {
-    document.title = count === undefined || count === 0 ? 'Inbox · Stepradar' : `Inbox (${count}) · Stepradar`
-    return () => {
-      document.title = 'Stepradar'
-    }
-  }, [count])
-}
-
 /** The end of the operator's day, on their computer's clock: what goes stale before it goes stale today. */
 function endOfToday(now: number): number {
   const day = new Date(now)
@@ -208,6 +208,8 @@ function InboxHeader(props: {
   accounts: FunctionReturnType<typeof api.private.accounts.list>
   accountId: Id<'accounts'> | null
   now: number
+  /** An item the operator opened, which takes the page on a narrow screen. */
+  itemOpen: boolean
 }) {
   const navigate = useNavigate({ from: '/' })
   const selectId = React.useId()
@@ -225,10 +227,13 @@ function InboxHeader(props: {
           {staleToday > 0 && ` · ${staleToday} ${staleToday === 1 ? 'goes' : 'go'} stale today`}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* On a narrow screen an open item takes the page, and its way back is the list, so the filters wait there. */}
+      <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2', { 'hidden lg:flex': props.itemOpen })}>
         <nav aria-label="Show" className="flex flex-wrap gap-1.5">
           {CHIPS.map((chip) => {
             const current = props.search.kind === chip.kind
+            // A kind with nothing in it filters to an empty list, so its chip shows only while it is the filter.
+            if (chip.kind !== undefined && !current && count(chip.kind) === 0) return null
             return (
               <Link
                 key={chip.label}
@@ -249,26 +254,33 @@ function InboxHeader(props: {
             )
           })}
         </nav>
-        <label htmlFor={selectId} className="ml-2 text-[13px] text-ash">
-          Account
-        </label>
-        <select
-          id={selectId}
-          value={props.accountId ?? ''}
-          onChange={(event) =>
-            void navigate({
-              search: (prev: Search) => ({ ...prev, account: event.target.value === '' ? undefined : event.target.value, item: undefined }),
-            })
-          }
-          className="h-7 max-w-56 rounded-lg border border-fog bg-paper px-2 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:h-11"
-        >
-          <option value="">All accounts</option>
-          {props.accounts.map((account) => (
-            <option key={account._id} value={account._id}>
-              {accountInWords(account)}
-            </option>
-          ))}
-        </select>
+        {/* The label and its select wrap together, so a narrow header never leaves "Account" at the end of a line. */}
+        <span className="inline-flex items-center gap-1.5">
+          <label htmlFor={selectId} className="text-[13px] text-ash">
+            Account
+          </label>
+          <select
+            id={selectId}
+            value={props.accountId ?? ''}
+            onChange={(event) =>
+              void navigate({
+                search: (prev: Search) => ({
+                  ...prev,
+                  account: event.target.value === '' ? undefined : event.target.value,
+                  item: undefined,
+                }),
+              })
+            }
+            className="h-7 max-w-56 rounded-lg border border-fog bg-paper px-2 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:h-11"
+          >
+            <option value="">All accounts</option>
+            {props.accounts.map((account) => (
+              <option key={account._id} value={account._id}>
+                {accountInWords(account)}
+              </option>
+            ))}
+          </select>
+        </span>
       </div>
     </header>
   )

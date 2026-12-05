@@ -157,7 +157,8 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
             if (state.status !== 'saving') setState({ status: 'idle' })
           }}
         />
-        <Button type="submit" variant="primary" busy={state.status === 'saving'}>
+        {/* Primary only once there is something to save, so the page's one strong button is the one that matters now. */}
+        <Button type="submit" variant={text === savedText ? 'outline' : 'primary'} busy={state.status === 'saving'}>
           Save<span className="sr-only"> the subreddits</span>
         </Button>
       </div>

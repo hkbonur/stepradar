@@ -13,7 +13,7 @@ import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { EditingNotes, SearchesEditor, useSearchesEditing } from './searches-editor'
-import { Alert, Button, Card, ClampedText, Empty, ErrorLine, Skeleton } from './ui'
+import { Alert, Button, Card, ClampedText, ErrorLine, Skeleton } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, relativeTime } from '@/lib/format'
@@ -113,11 +113,10 @@ function PassLine(props: { view: View }) {
   }
 }
 
-/** Each AI question with its newest AI answer, or what to do while there are none. */
+/** Each AI question with its newest AI answer; with none, the AI questions card under it says how to get some. */
 function AnswerList(props: { view: View }) {
   const { questions, sponsorName } = props.view
-  if (questions.length === 0)
-    return <Empty>No AI questions yet. Propose AI questions has Claude write them from your product, or write your own.</Empty>
+  if (questions.length === 0) return null
   return (
     <ul className="flex flex-col gap-3">
       {questions.map(({ question, answers }) => (
@@ -277,7 +276,8 @@ export function AiQuestionsCard(props: { saved: string[] }) {
 }
 
 function SavedQuestions(props: { saved: string[] }) {
-  if (props.saved.length === 0) return <p className="text-ash">None yet.</p>
+  if (props.saved.length === 0)
+    return <p className="text-ash">None yet. Propose AI questions has Claude write them from your product, or write your own.</p>
   return (
     <ul className="flex flex-col">
       {props.saved.map((question) => (
