@@ -114,30 +114,53 @@ async function waitForHttp(url: string, timeoutMs = 120_000): Promise<void> {
 }
 
 const children: ChildProcess[] = []
-/** Runs a command for as long as Stepradar runs; with `noise`, the lines it matches are left out of the terminal. */
-function keep(command: string, args: string[], options: { cwd: string; env?: Record<string, string>; noise?: readonly RegExp[] }): void {
+/** Set once Stepradar stops on purpose, so a child that ends then is no surprise. */
+let stopping = false
+
+function stopAll(code: number): never {
+  stopping = true
+  for (const child of children) child.kill()
+  process.exit(code)
+}
+
+/**
+ * Runs a command for as long as Stepradar runs, as `name`; with `noise`, the
+ * lines it matches are left out of the terminal. Should it end on its own,
+ * Stepradar says what ended and stops the rest: a studio without its backend
+ * only waits.
+ */
+function keep(
+  name: string,
+  command: string,
+  args: string[],
+  options: { cwd: string; env?: Record<string, string>; noise?: readonly RegExp[] }
+) {
   const noise = options.noise
-  if (noise === undefined) {
-    children.push(spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: 'inherit' }))
-    return
+  const child = spawn(command, args, {
+    cwd: options.cwd,
+    env: { ...process.env, ...options.env },
+    stdio: noise === undefined ? 'inherit' : ['inherit', 'pipe', 'pipe'],
+  })
+  if (noise !== undefined) {
+    for (const [stream, out] of [
+      [child.stdout, process.stdout],
+      [child.stderr, process.stderr],
+    ] as const) {
+      if (stream === null) continue
+      readline.createInterface({ input: stream }).on('line', (line) => {
+        if (!noise.some((pattern) => pattern.test(plain(line).trim()))) out.write(`${line}\n`)
+      })
+    }
   }
-  const child = spawn(command, args, { cwd: options.cwd, env: { ...process.env, ...options.env }, stdio: ['inherit', 'pipe', 'pipe'] })
-  for (const [stream, out] of [
-    [child.stdout, process.stdout],
-    [child.stderr, process.stderr],
-  ] as const) {
-    readline.createInterface({ input: stream }).on('line', (line) => {
-      if (!noise.some((pattern) => pattern.test(plain(line).trim()))) out.write(`${line}\n`)
-    })
-  }
+  child.on('exit', (code, signal) => {
+    if (stopping) return
+    const how = signal === null ? `exited ${code}` : `was stopped (${signal})`
+    console.error(`\n✗ ${name} ${how}, so Stepradar stopped. Its lines above say why; then run \`pnpm stepradar\` again.`)
+    stopAll(1)
+  })
   children.push(child)
 }
-for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
-    for (const child of children) child.kill(signal)
-    process.exit(0)
-  })
-}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => stopAll(0))
 
 /**
  * What Stepradar needs on this machine, each checked before anything runs
@@ -264,7 +287,7 @@ async function main(): Promise<void> {
   step('Building the Claude Code plugin', 'pnpm', ['--filter', '@stepradar/mcp', 'build'])
 
   console.log('\n▸ Running the backend')
-  keep('pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], {
+  keep('The backend (convex dev)', 'pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], {
     cwd: convexRoot,
     env: anonymous ? ANONYMOUS : {},
     noise: CONVEX_NOISE,
@@ -282,7 +305,10 @@ async function main(): Promise<void> {
   // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers. The studio
   // knows the folder it runs from itself (apps/studio/vite.config.ts).
   const studioEnv: Record<string, string> = env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}
-  keep('pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], { cwd: path.join(repoRoot, 'apps', 'studio'), env: studioEnv })
+  keep('The studio (vite)', 'pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], {
+    cwd: path.join(repoRoot, 'apps', 'studio'),
+    env: studioEnv,
+  })
 
   console.log(`
 Stepradar runs at http://localhost:${STUDIO_PORT}. Ctrl+C stops it; your data stays.
@@ -298,6 +324,5 @@ so Claude Code takes the new plugin.
 
 main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : error)
-  for (const child of children) child.kill()
-  process.exit(1)
+  stopAll(1)
 })
