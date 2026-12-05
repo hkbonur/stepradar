@@ -198,7 +198,12 @@ export async function judgeAndStore(
   const judged = posts.map((post, index) => {
     const read = reads[index]
     if (read === undefined) throw new Error(`the classifier read ${reads.length} of ${posts.length} heard posts`)
-    return { post, fit: read.fit, stuck: read.stuck }
+    return {
+      post,
+      fit: read.fit,
+      stuck: read.stuck,
+      verdict: fitVerdict(read.fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)),
+    }
   })
   // Someone found stuck with a competitor is kept for the operator to write to, answered or not (ADR 0007).
   const switchers: number = await ctx.runMutation(internal.internal.replies.storeSwitchersMutation, {
@@ -211,7 +216,7 @@ export async function judgeAndStore(
   })
   // Rules first: storing what was heard queues the writer, which reads them.
   const met = judged
-    .filter(({ post, fit }) => fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)).kind !== 'drop')
+    .filter(({ verdict }) => verdict.kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
   const { unread } = await readCommunityRules(ctx, { account, reader }, met, asksBy)
   const kept = judged
@@ -219,10 +224,9 @@ export async function judgeAndStore(
     .map(({ post, fit }) => ({ post, fit, ...readDiscussionOf(beside, post) }))
   // Only a found thread the classifier dropped is remembered: one held back by unread rules or by the sweep's limit, a
   // comment is read again next time.
-  const dropped = judged.flatMap(({ post, fit }) => {
-    const verdict = fitVerdict(fit, post.origin, asksAboutSponsor(post, workspace.sponsorName))
-    return verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason, readDiscussionOf(beside, post)) : []
-  })
+  const dropped = judged.flatMap(({ post, fit, verdict }) =>
+    verdict.kind === 'drop' ? droppedReadOf(post, fit, verdict.reason, readDiscussionOf(beside, post)) : []
+  )
   const outcome: HeardOutcome = await ctx.runMutation(internal.internal.replies.storeHeardMutation, {
     accountId: account._id,
     heard: kept,
@@ -438,7 +442,7 @@ export const writeReplies = internalAction({
     const llm = llmProvider(ctx, asksBy)
     const accountId = args.accountId
     const context = await ctx.runQuery(internal.internal.replies.writingContext, { accountId })
-    const { account } = await ctx.runQuery(internal.internal.data.getAccount, { accountId })
+    const { account } = context
     const readDiscussion = platformReader(placeOf(account)).discussion
     const outcome = { drafts: 0, skipped: 0, briefed: 0 }
     // On the session, one reply a run, so its asks fit in the action's time (core/model.ts `repliesPerWrite`).
