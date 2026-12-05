@@ -1,17 +1,16 @@
 import { api } from '@stepradar/convex/_generated/api'
 import {
   PROSPECT_MESSAGES_PER_WEEK,
-  SEGMENT_LANGUAGES,
   budgetSpentWords,
   contactWords,
   googlePlaceWords,
-  isSegmentLanguage,
+  segmentLanguageName,
   type ProspectContactWay,
 } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { MessageDraft, useBacklinkRun, type BacklinkRun } from './backlink-parts'
+import { MessageDraft, useCardRun, type CardRun } from './outreach-parts'
 import type { ItemActions } from './open-item-parts'
 import { Button, ErrorLine } from './ui'
 import { relativeTime } from '@/lib/format'
@@ -33,10 +32,9 @@ const CONTACT_WORDS: Record<ProspectContactWay, string> = { email: 'Emailed', fo
 
 /** What was read of a prospect, in a line: its segment, its language, Google's place and its fit. */
 export function prospectFacts(prospect: Prospect, segment: Segment): string[] {
-  const language = segment !== null && isSegmentLanguage(segment.language) ? SEGMENT_LANGUAGES[segment.language] : null
   return [
     segment?.who ?? null,
-    language === null ? null : `written in ${language}`,
+    segment === null ? null : `written in ${segmentLanguageName(segment.language)}`,
     googlePlaceWords(prospect.google),
     `fit ${prospect.fit.toFixed(1)}`,
   ].filter((part) => part !== null)
@@ -63,7 +61,7 @@ export function ProspectHeading(props: { prospect: Prospect; segment: Segment })
 }
 
 export function ProspectCard(props: CardProps & { children: React.ReactNode }) {
-  const run = useBacklinkRun(props.actions)
+  const run = useCardRun(props.actions)
   const { prospect } = props
   return (
     <article className="surface overflow-hidden">
@@ -141,7 +139,7 @@ function StatusContent(props: { prospect: Prospect }) {
   }
 }
 
-function ActionBand(props: CardProps & { run: BacklinkRun }) {
+function ActionBand(props: CardProps & { run: CardRun }) {
   const { status } = props.prospect
   if (status.kind === 'let_go' || status.kind === 'said_no') return null
   return (
@@ -156,7 +154,7 @@ function ActionBand(props: CardProps & { run: BacklinkRun }) {
 }
 
 /** A new prospect: draft the one email, then say how it went out. Past the week's budget a first draft waits, and says until when. */
-function NewActions(props: CardProps & { run: BacklinkRun }) {
+function NewActions(props: CardProps & { run: CardRun }) {
   const { prospect, run } = props
   const draftMessage = useAction(api.private.prospects.draftMessage)
   const contacted = useMutation(api.private.prospects.contacted)
@@ -196,7 +194,7 @@ function NewActions(props: CardProps & { run: BacklinkRun }) {
 }
 
 /** They wrote back no, or asked not to be written to: the site is closed for good, for backlinks too. */
-function SaidNoButton(props: CardProps & { run: BacklinkRun }) {
+function SaidNoButton(props: CardProps & { run: CardRun }) {
   const saidNo = useMutation(api.private.prospects.saidNo)
   const { prospect } = props
   return (
@@ -211,7 +209,7 @@ function SaidNoButton(props: CardProps & { run: BacklinkRun }) {
   )
 }
 
-function LetGoButton(props: CardProps & { run: BacklinkRun }) {
+function LetGoButton(props: CardProps & { run: CardRun }) {
   const letGo = useMutation(api.private.prospects.letGo)
   const { prospect } = props
   const release = () => {

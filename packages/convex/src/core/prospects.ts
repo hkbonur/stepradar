@@ -2,11 +2,10 @@ import {
   BACKLINK_RESULTS_KEPT_MS,
   PROSPECT_FIT_MIN,
   PROSPECT_MESSAGES_PER_WEEK,
-  SEGMENT_LANGUAGES,
   hostUnder,
-  isSegmentLanguage,
   nextMessageAt,
   registrableDomain,
+  segmentLanguageName,
   type GooglePlace,
   type ProspectContact,
   type ProspectContactWay,
@@ -21,7 +20,7 @@ import type { keptProspectValidator, prospectResultOutcomeValidator } from '../l
 import type { ProspectContactPick, ProspectPageRead, SegmentBrief } from '../providers/prospects'
 import { nextPass, type BacklinkPassView } from './backlinkList'
 import { LISTENED_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
-import { heldByOtherPass, passBusy, passViewOf } from './googlePasses'
+import { passBusy, passLastAt, passViewOf } from './googlePasses'
 
 /**
  * Prospects (ADR 0020; CONTEXT.md, Prospects): a prospect pass reads one
@@ -53,50 +52,50 @@ export function segmentPassView(ctx: Reader, segment: Doc<'segments'>, now: numb
   return passViewOf(ctx, segment.pass, now)
 }
 
-/** A segment as every prospect ask reads it, its language by name. */
-export function segmentBriefOf(segment: Doc<'segments'>): SegmentBrief {
-  const language = isSegmentLanguage(segment.language) ? SEGMENT_LANGUAGES[segment.language] : segment.language
-  return { who: segment.who, need: segment.need, language }
+/** Every segment of the workspace with where its pass stands now. */
+export async function segmentPassViews(
+  ctx: Reader,
+  workspaceId: Id<'workspaces'>,
+  now: number
+): Promise<{ segment: Doc<'segments'>; view: SegmentPassView }[]> {
+  const segments = await segmentsOf(ctx, workspaceId)
+  return Promise.all(segments.map(async (segment) => ({ segment, view: await segmentPassView(ctx, segment, now) })))
 }
 
-/** When a pass last started or ended on the segment, by what it keeps; -1 before the first, so it comes first. */
-function lastAt(view: SegmentPassView): number {
-  switch (view.kind) {
-    case 'none':
-      return -1
-    case 'waiting':
-    case 'reading':
-    case 'stopped':
-      return view.startedAt
-    case 'read':
-    case 'failed':
-      return view.at
-  }
+/** The segment whose running pass waits on this request, if any. */
+export async function segmentWaitingOn(
+  ctx: Reader,
+  workspaceId: Id<'workspaces'>,
+  requestId: Id<'requests'>
+): Promise<Doc<'segments'> | null> {
+  const segments = await segmentsOf(ctx, workspaceId)
+  return segments.find((segment) => segment.pass?.kind === 'running' && segment.pass.requestId === requestId) ?? null
+}
+
+/** A segment as every prospect ask reads it, its language by name. */
+export function segmentBriefOf(segment: Doc<'segments'>): SegmentBrief {
+  return { who: segment.who, need: segment.need, language: segmentLanguageName(segment.language) }
 }
 
 /** Whether any segment's pass waits on Google or reads pages now: one prospect pass at a time. */
 export async function prospectPassBusy(ctx: Reader, workspaceId: Id<'workspaces'>, now: number): Promise<boolean> {
-  for (const segment of await segmentsOf(ctx, workspaceId)) if (passBusy(await segmentPassView(ctx, segment, now))) return true
-  return false
+  return (await segmentPassViews(ctx, workspaceId, now)).some(({ view }) => passBusy(view))
 }
+
+/** A segment whose pass is due, with what its pass does next: search Google, or read again what it answered. */
+type SegmentDue = { segment: Doc<'segments'>; view: SegmentPassView; next: Exclude<ReturnType<typeof nextPass>, { kind: 'at' }> }
 
 /**
  * The segment the weekly pass reads now (ADR 0020, decision 3): of those
- * whose pass is due (core `nextPass`), the one read longest ago, with what
- * its pass does next; null when none is due.
+ * whose pass is due (core `nextPass`), the one read longest ago, a segment
+ * never read first; null when none is due.
  */
-export async function segmentDue(
-  ctx: Reader,
-  workspaceId: Id<'workspaces'>,
-  now: number
-): Promise<{ segment: Doc<'segments'>; view: SegmentPassView; next: Exclude<ReturnType<typeof nextPass>, { kind: 'at' }> } | null> {
-  const due: { segment: Doc<'segments'>; view: SegmentPassView; next: Exclude<ReturnType<typeof nextPass>, { kind: 'at' }> }[] = []
-  for (const segment of await segmentsOf(ctx, workspaceId)) {
-    const view = await segmentPassView(ctx, segment, now)
+export async function segmentDue(ctx: Reader, workspaceId: Id<'workspaces'>, now: number): Promise<SegmentDue | null> {
+  const due = (await segmentPassViews(ctx, workspaceId, now)).flatMap(({ segment, view }): SegmentDue[] => {
     const next = nextPass(view, now)
-    if (!passBusy(view) && next.kind !== 'at') due.push({ segment, view, next })
-  }
-  return due.sort((a, b) => lastAt(a.view) - lastAt(b.view))[0] ?? null
+    return passBusy(view) || next.kind === 'at' ? [] : [{ segment, view, next }]
+  })
+  return due.sort((a, b) => (passLastAt(a.view) ?? -1) - (passLastAt(b.view) ?? -1))[0] ?? null
 }
 
 /**
@@ -211,8 +210,8 @@ export function contactFrom(
   published: readonly { address: string; foundOn: string }[],
   forms: readonly string[]
 ): ProspectContact | null {
-  const found = (address: string | null | undefined) =>
-    address === null || address === undefined ? undefined : published.find((entry) => entry.address === address.trim().toLowerCase())
+  const found = (address: string | null) =>
+    address === null ? undefined : published.find((entry) => entry.address === address.trim().toLowerCase())
   const person = pick.person === null ? undefined : found(pick.person.address)
   if (pick.person !== null && person !== undefined && pick.person.name.trim() !== '')
     return {
@@ -327,17 +326,4 @@ export async function markProspectSaidNo(ctx: MutationCtx, prospectId: Id<'prosp
   const prospect = await prospectOf(ctx, prospectId)
   if (prospect.status.kind === 'said_no') throw refusal('This prospect said no already.')
   await ctx.db.patch(prospectId, { status: { kind: 'said_no', at: now } })
-}
-
-/** Whether a prospect pass waits on Google now: a backlink pass or an AI answer pass started by hand waits for it (ADR 0020, decision 3). */
-export async function prospectPassOnGoogle(ctx: Reader, workspaceId: Id<'workspaces'>, now: number): Promise<boolean> {
-  for (const segment of await segmentsOf(ctx, workspaceId)) if ((await segmentPassView(ctx, segment, now)).kind === 'waiting') return true
-  return false
-}
-
-/** Whether a prospect pass keeps another weekly pass from starting now: busy, or within GOOGLE_PASS_GAP_MS (core `heldByOtherPass`). */
-export async function prospectPassHolds(ctx: Reader, workspaceId: Id<'workspaces'>, now: number): Promise<boolean> {
-  for (const segment of await segmentsOf(ctx, workspaceId))
-    if (heldByOtherPass(await segmentPassView(ctx, segment, now), now) !== null) return true
-  return false
 }

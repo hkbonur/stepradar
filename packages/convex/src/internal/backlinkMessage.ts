@@ -26,7 +26,6 @@ import { messageDisclosureProblems } from '../core/disclosure'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { backlinkMessagePurposeValidator, siteAnswerKindValidator } from '../lib/validators'
-import { backlinkReaders } from '../providers/backlinks'
 import { classifierProvider } from '../providers/classifier'
 import { llmProvider } from '../providers/llm'
 import type {
@@ -35,8 +34,7 @@ import type {
   BacklinkMessagePurposeBrief,
   UnreadBacklinkMessageBrief,
 } from '../providers/llm/types'
-import { pageText } from '../providers/site/http'
-import { draftChecked } from './drafting'
+import { draftJudged, pageTextNow, type MessageWords } from './messageDrafting'
 
 /**
  * The messages to a backlink's site (ADR 0014, decisions 5 and 8; ADR 0016),
@@ -81,29 +79,26 @@ export async function draftBacklinkMessage(
     ],
     tellsOf: (draft: BacklinkMessageDraft) => writingTells(draft.text, []),
   }
-  // One draft, written and checked by code, then read by the judge.
-  const judgedDraft = async (problems: string[]) => {
-    const written = await draftChecked((next: BacklinkMessageBrief) => llm.writeBacklinkMessage(next), { ...brief, problems }, check)
-    if (written.problems.length > 0)
-      throw refusal(`The writer could not draft a message that keeps the rules: ${written.problems.join(' ')}`)
-    const judged = await llm.judgeBacklinkMessage({
-      page: brief.page,
-      purpose,
-      sponsorName,
-      offersProgram: affiliate.kind === 'mention' || terms !== null,
-      guide: brief.guide,
-      draft: written.draft,
-    })
-    return { draft: written.draft, ...judged }
-  }
-  const first = await judgedDraft([])
-  const last = first.passes ? first : await judgedDraft([first.fix])
-  if (!last.passes) throw refusal(`The judge did not pass the message, read as the site’s editor: ${last.fix}`)
-  const text = messageAsSent(last.draft.text, terms)
+  const draft = await draftJudged(
+    (next: BacklinkMessageBrief) => llm.writeBacklinkMessage(next),
+    brief,
+    check,
+    (written) =>
+      llm.judgeBacklinkMessage({
+        page: brief.page,
+        purpose,
+        sponsorName,
+        offersProgram: affiliate.kind === 'mention' || terms !== null,
+        guide: brief.guide,
+        draft: written,
+      }),
+    WORDS
+  )
+  const text = messageAsSent(draft.text, terms)
   await ctx.runMutation(internal.internal.backlinkMessage.storeMessage, {
     ...args,
     text,
-    ...(last.draft.subject === null ? {} : { subject: last.draft.subject }),
+    ...(draft.subject === null ? {} : { subject: draft.subject }),
   })
   return text
 }
@@ -113,26 +108,20 @@ async function withPageText(purpose: UnreadBacklinkMessageBrief['purpose'], url:
   switch (purpose.kind) {
     case 'first':
     case 'ask_back':
-      return { ...purpose, pageText: await pageTextNow(url) }
+      return { ...purpose, pageText: await pageTextNow(url, WORDS) }
     case 'follow_up':
     case 'answer':
       return purpose
   }
 }
 
-/** The page's text as a visitor reads it now; refused when it cannot be read, since the message speaks of what it says. */
-async function pageTextNow(url: string): Promise<string> {
-  const read = await backlinkReaders().readPage(url)
-  switch (read.kind) {
-    case 'read':
-      return pageText(read.html)
-    case 'not_now':
-      throw refusal(`The page could not be read just now (${read.why}), and the message speaks of what it says: try again in a while.`)
-    case 'unreadable':
-      throw refusal(
-        `The page can no longer be read (${read.why}), and the message speaks of what it says: write to the site yourself, or let it go.`
-      )
-  }
+/** How a refusal names a message to a site. */
+const WORDS: MessageWords = {
+  one: 'a message',
+  the: 'the message',
+  readAs: 'the site’s editor',
+  page: 'The page',
+  otherwise: 'write to the site yourself, or let it go',
 }
 
 /**

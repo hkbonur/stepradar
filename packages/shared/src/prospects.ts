@@ -40,6 +40,11 @@ export function isSegmentLanguage(code: string): code is SegmentLanguage {
   return Object.hasOwn(SEGMENT_LANGUAGES, code)
 }
 
+/** A segment's language by name, as the operator and the writer read it; a code outside the list as it is. */
+export function segmentLanguageName(code: string): string {
+  return isSegmentLanguage(code) ? SEGMENT_LANGUAGES[code] : code
+}
+
 /** A segment as the operator writes it and the workspace keeps it, without its pass. */
 export interface SegmentText {
   who: string

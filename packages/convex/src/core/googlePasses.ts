@@ -3,11 +3,11 @@ import type { Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 
 /**
- * The workspace's two passes that read Google through the extension: the
- * backlink pass (ADR 0014) and the AI answer pass (ADR 0015). Each keeps its
- * last outcome on the workspace; while it runs, where it stands is read off
- * its request. Both read Google from the operator's address, so neither
- * weekly pass starts beside the other (ADR 0015, decision 4).
+ * Where a pass that reads Google through the extension stands: the backlink
+ * pass (ADR 0014), the AI answer pass (ADR 0015) and each segment's prospect
+ * pass (ADR 0020). Each keeps its last outcome; while it runs, where it
+ * stands is read off its request. Which may start beside which is
+ * core/googleTurns.ts.
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -57,7 +57,7 @@ async function runningPassView(ctx: Reader, pass: { startedAt: number; requestId
 }
 
 /** A pass's view with its outcome read or failed at a time, which is all the weekly passes compare. */
-type AnyPassView = PassView<{ kind: 'read'; at: number } | { kind: 'failed'; at: number }>
+export type AnyPassView = PassView<{ kind: 'read'; at: number } | { kind: 'failed'; at: number }>
 
 /** Whether a pass is at work: waiting on Google or reading what it answered. */
 export function passBusy(view: AnyPassView): boolean {
@@ -65,7 +65,7 @@ export function passBusy(view: AnyPassView): boolean {
 }
 
 /** When a pass last started or ended, by what it keeps; null before the first. */
-function lastAt(view: AnyPassView): number | null {
+export function passLastAt(view: AnyPassView): number | null {
   switch (view.kind) {
     case 'none':
       return null
@@ -86,6 +86,6 @@ function lastAt(view: AnyPassView): number | null {
  */
 export function heldByOtherPass(other: AnyPassView, now: number): 'busy' | 'recent' | null {
   if (passBusy(other)) return 'busy'
-  const at = lastAt(other)
+  const at = passLastAt(other)
   return at !== null && now - at < GOOGLE_PASS_GAP_MS ? 'recent' : null
 }

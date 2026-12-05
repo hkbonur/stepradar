@@ -17,10 +17,8 @@ import { messageDisclosureProblems } from '../core/disclosure'
 import { nextProspectMessageAt, prospectOf, segmentBriefOf, segmentOf } from '../core/prospects'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { backlinkReaders } from '../providers/backlinks'
 import { prospectProvider, type ProspectMessageBrief, type ProspectMessageDraft } from '../providers/prospects'
-import { pageText } from '../providers/site/http'
-import { draftChecked } from './drafting'
+import { draftJudged, pageTextNow, type MessageWords } from './messageDrafting'
 
 /**
  * The one email to a prospect (ADR 0020, decisions 6 and 8), drafted only
@@ -43,7 +41,7 @@ export async function draftProspectMessage(ctx: ActionCtx, prospectId: Id<'prosp
   })
   const brief: ProspectMessageBrief = {
     ...unread,
-    organization: { ...unread.organization, pageText: await pageTextNow(unread.organization.url) },
+    organization: { ...unread.organization, pageText: await pageTextNow(unread.organization.url, WORDS) },
     problems: [],
   }
   const provider = prospectProvider(ctx, asksBy)
@@ -60,33 +58,24 @@ export async function draftProspectMessage(ctx: ActionCtx, prospectId: Id<'prosp
     ],
     tellsOf: (draft: ProspectMessageDraft) => (english ? writingTells(draft.text, []) : []),
   }
-  const judgedDraft = async (problems: string[]) => {
-    const written = await draftChecked((next: ProspectMessageBrief) => provider.writeMessage(next), { ...brief, problems }, check)
-    if (written.problems.length > 0)
-      throw refusal(`The writer could not draft an email that keeps the rules: ${written.problems.join(' ')}`)
-    const judged = await provider.judgeMessage({ brief, draft: written.draft })
-    return { draft: written.draft, ...judged }
-  }
-  const first = await judgedDraft([])
-  const last = first.passes ? first : await judgedDraft([first.fix])
-  if (!last.passes) throw refusal(`The judge did not pass the email, read as the person it goes to: ${last.fix}`)
-  await ctx.runMutation(internal.internal.prospectMessage.storeMessage, { prospectId, text: last.draft.text, subject: last.draft.subject })
-  return last.draft.text
+  const draft = await draftJudged(
+    (next: ProspectMessageBrief) => provider.writeMessage(next),
+    brief,
+    check,
+    (written) => provider.judgeMessage({ brief, draft: written }),
+    WORDS
+  )
+  await ctx.runMutation(internal.internal.prospectMessage.storeMessage, { prospectId, text: draft.text, subject: draft.subject })
+  return draft.text
 }
 
-/** The organization's page as a visitor reads it now; refused when it cannot be read, since the email speaks of what it says. */
-async function pageTextNow(url: string): Promise<string> {
-  const read = await backlinkReaders().readPage(url)
-  switch (read.kind) {
-    case 'read':
-      return pageText(read.html)
-    case 'not_now':
-      throw refusal(
-        `The organization’s page could not be read just now (${read.why}), and the email speaks of what it says: try again in a while.`
-      )
-    case 'unreadable':
-      throw refusal(`The organization’s page can no longer be read (${read.why}): write to them yourself, or let them go.`)
-  }
+/** How a refusal names an email to a prospect. */
+const WORDS: MessageWords = {
+  one: 'an email',
+  the: 'the email',
+  readAs: 'the person it goes to',
+  page: 'The organization’s page',
+  otherwise: 'write to them yourself, or let them go',
 }
 
 /**

@@ -2,9 +2,8 @@ import type { RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
 import { aiAnswerPassView, nextAiAnswerPass, storeAiAnswerPassFailure, storeAiAnswers } from '../core/aiAnswers'
-import { passView } from '../core/backlinkList'
-import { prospectPassHolds, prospectPassOnGoogle } from '../core/prospects'
-import { heldByOtherPass, passBusy } from '../core/googlePasses'
+import { passBusy } from '../core/googlePasses'
+import { heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
 import { askExtensionForWorkspace } from '../core/requests'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
@@ -21,8 +20,8 @@ import { mockAiOverviewAnswer } from '../providers/aiAnswers/mock'
 
 /**
  * Starts an AI answer pass: every AI question, asked of the extension now.
- * Refused without questions, while a pass runs, while a backlink pass waits
- * on Google (decision 4), and in real mode until the extension reads AI
+ * Refused without questions, while a pass runs, while another pass waits
+ * on Google (decision 4, core/googleTurns.ts), and in real mode until the extension reads AI
  * Overviews. In mock mode the mock's read stands in for the extension's,
  * kept at once.
  */
@@ -31,10 +30,7 @@ export async function startAiAnswerPass(ctx: MutationCtx, now: number): Promise<
   const questions = workspace.aiQuestions ?? []
   if (questions.length === 0) throw refusal('Save some AI questions first.')
   if (passBusy(await aiAnswerPassView(ctx, workspace, now))) throw refusal('An AI answer pass is already running.')
-  if ((await passView(ctx, workspace, now)).kind === 'waiting')
-    throw refusal('The backlink pass is reading Google now. Ask again once it is done.')
-  if (await prospectPassOnGoogle(ctx, workspace._id, now))
-    throw refusal('A prospect pass is reading Google now. Ask again once it is done.')
+  await refuseBesideOtherGooglePass(ctx, workspace, 'ai_answers', now, 'Ask again once it is done.')
   if (providersMode() === 'mock') {
     const answer = mockAiOverviewAnswer(questions, { name: workspace.sponsorName, competitors: workspace.sponsorProfile.competitors })
     await storeAiAnswers(ctx, { questions }, answer, { now, mock: true })
@@ -46,7 +42,7 @@ export async function startAiAnswerPass(ctx: MutationCtx, now: number): Promise<
 
 /**
  * The weekly pass (crons.ts), each hour: once a week after the last, with
- * questions saved, and not beside a backlink pass (decision 4); a cron
+ * questions saved, and not beside another pass that reads Google (decision 4); a cron
  * refuses nothing.
  */
 export const weekly = internalMutation({
@@ -57,8 +53,7 @@ export const weekly = internalMutation({
     const now = Date.now()
     const view = await aiAnswerPassView(ctx, workspace, now)
     if (passBusy(view) || nextAiAnswerPass(view, now).kind === 'at') return
-    if (heldByOtherPass(await passView(ctx, workspace, now), now) !== null) return
-    if (await prospectPassHolds(ctx, workspace._id, now)) return
+    if (await heldByOtherGooglePass(ctx, workspace, 'ai_answers', now)) return
     await startAiAnswerPass(ctx, now)
   },
 })

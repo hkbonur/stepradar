@@ -5,7 +5,7 @@ import {
   PROSPECT_SEARCH_LIMITS,
   SEGMENTS_MAX,
   SEGMENT_LANGUAGES,
-  isSegmentLanguage,
+  segmentLanguageName,
   prospectPassWords,
   segmentProblem,
   type SegmentText,
@@ -131,10 +131,6 @@ function segmentText(segment: Segment): SegmentText {
   return { who, need, language, country, searches }
 }
 
-function languageName(code: string): string {
-  return isSegmentLanguage(code) ? SEGMENT_LANGUAGES[code] : code
-}
-
 /** Claude's proposed segments, each to open in the form before it is saved. */
 function ProposalList(props: {
   proposals: Extract<Proposals, { status: 'shown' }>
@@ -155,7 +151,7 @@ function ProposalList(props: {
               <p className="font-medium text-ink">
                 {segment.who}{' '}
                 <span className="text-ash">
-                  · {languageName(segment.language)} · {segment.country.toUpperCase()}
+                  · {segmentLanguageName(segment.language)} · {segment.country.toUpperCase()}
                 </span>
               </p>
               <p className="text-graphite">{segment.need}</p>
@@ -284,7 +280,7 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
         <div className="min-w-0 flex-1 basis-[18rem]">
           <h3 className="text-title text-ink">{segment.who}</h3>
           <p className="text-xs text-ash">
-            {languageName(segment.language)} · {segment.country.toUpperCase()} · {segment.searches.length} prospect{' '}
+            {segmentLanguageName(segment.language)} · {segment.country.toUpperCase()} · {segment.searches.length} prospect{' '}
             {segment.searches.length === 1 ? 'search' : 'searches'}
           </p>
         </div>

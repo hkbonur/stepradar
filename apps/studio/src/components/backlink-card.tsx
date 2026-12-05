@@ -2,7 +2,8 @@ import { api } from '@stepradar/convex/_generated/api'
 import { SITE_ANSWER_LABELS, SITE_ANSWER_LIMIT, liveWords, type ContactWay } from '@stepradar/shared'
 import { useAction, useMutation } from 'convex/react'
 import React from 'react'
-import { DraftButton, MessageText, useBacklinkRun, type Backlink, type BacklinkRun } from './backlink-parts'
+import { DraftButton, MessageText, type Backlink } from './backlink-parts'
+import { useCardRun, type CardRun } from './outreach-parts'
 import type { ItemActions } from './open-item-parts'
 import { Button, ClampedText, Collapsible, ErrorLine, Textarea } from './ui'
 import { relativeTime } from '@/lib/format'
@@ -19,12 +20,12 @@ import { relativeTime } from '@/lib/format'
 
 type Status = Backlink['status']
 type CardProps = { backlink: Backlink; nextMessageAt: number | null; actions: ItemActions | null }
-type PartProps = CardProps & { run: BacklinkRun }
+type PartProps = CardProps & { run: CardRun }
 
 const CONTACT_WORDS: Record<ContactWay, string> = { email: 'Emailed', form: 'Sent through their form', submitted: 'Submitted' }
 
 export function BacklinkCard(props: CardProps & { children: React.ReactNode }) {
-  const run = useBacklinkRun(props.actions)
+  const run = useCardRun(props.actions)
   return (
     <article className="surface overflow-hidden">
       <div className="card-x flex flex-col gap-4 py-4">
@@ -147,7 +148,7 @@ function SiteAnswer(props: { backlink: Backlink; answer: NonNullable<Backlink['s
 }
 
 /** Where the operator pastes what a site wrote back, for the session to read: folded until they need it. */
-function PasteAnswer(props: { backlink: Backlink; run: BacklinkRun; again: boolean }) {
+function PasteAnswer(props: { backlink: Backlink; run: CardRun; again: boolean }) {
   const siteAnswered = useAction(api.private.backlinks.siteAnswered)
   const [text, setText] = React.useState('')
   const id = React.useId()

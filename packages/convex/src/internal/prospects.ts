@@ -3,9 +3,7 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from '../_generated/server'
-import { aiAnswerPassView } from '../core/aiAnswers'
-import { passView } from '../core/backlinkList'
-import { heldByOtherPass } from '../core/googlePasses'
+import { askGoogle, heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import {
   contactFrom,
@@ -16,18 +14,17 @@ import {
   segmentBriefOf,
   segmentDue,
   segmentOf,
+  segmentWaitingOn,
   storeProspectPass,
   storeProspectPassFailure,
   type ProspectCandidate,
   type ProspectRead,
 } from '../core/prospects'
-import { askExtensionForWorkspace } from '../core/requests'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
 import { failureOf, refusal } from '../lib/errors'
 import { prospectReadValidator } from '../lib/validators'
 import { backlinkReaders, type ReadPage } from '../providers/backlinks'
-import { mockGoogleAnswer } from '../providers/backlinks/mock'
 import { PROSPECT_CONTACT_PAGES, contactPagesOf, contactRoutesOn } from '../providers/backlinks/pageFacts'
 import { PROSPECT_PAGES_PER_ASK, prospectProvider, type SegmentBrief } from '../providers/prospects'
 import { pageText, pageTitle } from '../providers/site/http'
@@ -47,30 +44,18 @@ const ASK_ROOM_MS = 2 * 60_000
 
 /**
  * Starts a prospect pass for a segment: its searches asked of the extension
- * now. Refused while a prospect pass, a backlink pass or an AI answer pass
- * waits on Google (ADR 0015, decision 4), and while no session listens.
+ * now. Refused while a prospect pass runs, while another pass waits on
+ * Google (core/googleTurns.ts), and while no session listens.
  */
 export async function startProspectPass(ctx: MutationCtx, segmentId: Id<'segments'>, now: number): Promise<Id<'requests'>> {
   const workspace = await requireWorkspace(ctx)
   const segment = await segmentOf(ctx, segmentId)
   if (await prospectPassBusy(ctx, workspace._id, now)) throw refusal('A prospect pass is already running.')
-  if ((await passView(ctx, workspace, now)).kind === 'waiting')
-    throw refusal('The backlink pass is reading Google now. Find prospects once it is done.')
-  if ((await aiAnswerPassView(ctx, workspace, now)).kind === 'waiting')
-    throw refusal('The AI answer pass is reading Google now. Find prospects once it is done.')
+  await refuseBesideOtherGooglePass(ctx, workspace, 'prospects', now, 'Find prospects once it is done.')
   if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) throw refusal(NO_SESSION_REFUSAL)
-  const ask = await prospectGoogleAsk(ctx, workspace, segment, now)
-  const mock = providersMode() === 'mock'
-  // In mock mode the mock's results stand in for the extension's search, answered at once.
-  const requestId = mock
-    ? await ctx.db.insert('requests', {
-        ask: { kind: 'search_google', ...ask },
-        status: { kind: 'answered', at: now, answer: mockGoogleAnswer(ask.queries) },
-        createdAt: now,
-      })
-    : await askExtensionForWorkspace(ctx, { kind: 'search_google', ...ask }, now)
+  const { requestId, answered } = await askGoogle(ctx, await prospectGoogleAsk(ctx, workspace, segment, now), now)
   await ctx.db.patch(segment._id, { pass: { kind: 'running', startedAt: now, requestId } })
-  if (mock) await ctx.scheduler.runAfter(0, internal.internal.prospects.pass, { requestId })
+  if (answered) await ctx.scheduler.runAfter(0, internal.internal.prospects.pass, { requestId })
   return requestId
 }
 
@@ -90,8 +75,7 @@ export const weekly = internalMutation({
     if (await prospectPassBusy(ctx, workspace._id, now)) return
     const due = await segmentDue(ctx, workspace._id, now)
     if (due === null) return
-    if (heldByOtherPass(await passView(ctx, workspace, now), now) !== null) return
-    if (heldByOtherPass(await aiAnswerPassView(ctx, workspace, now), now) !== null) return
+    if (await heldByOtherGooglePass(ctx, workspace, 'prospects', now)) return
     if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) {
       if (due.view.kind === 'failed' && failedForNoSession(due.view.error)) return
       await storeProspectPassFailure(ctx, due.segment._id, { error: NO_SESSION_REFUSAL, refused: false, requestId: null }, now)
@@ -112,19 +96,9 @@ export const find = internalMutation({
   handler: async (ctx, args): Promise<Id<'requests'>> => startProspectPass(ctx, args.segmentId, Date.now()),
 })
 
-/** The segment whose pass waits on this request, if any. */
-async function segmentWaitingOn(ctx: MutationCtx, requestId: Id<'requests'>): Promise<Doc<'segments'> | null> {
-  const workspace = await requireWorkspace(ctx)
-  const segments = await ctx.db
-    .query('segments')
-    .withIndex('by_workspace', (q) => q.eq('workspaceId', workspace._id))
-    .collect()
-  return segments.find((segment) => segment.pass?.kind === 'running' && segment.pass.requestId === requestId) ?? null
-}
-
 /** The extension's search failed: the segment's pass waiting on it fails with the extension's words. */
 export async function prospectSearchFailed(ctx: MutationCtx, request: Doc<'requests'>, error: string, now: number): Promise<void> {
-  const segment = await segmentWaitingOn(ctx, request._id)
+  const segment = await segmentWaitingOn(ctx, (await requireWorkspace(ctx))._id, request._id)
   if (segment === null) return
   // Google gave no answer to read again: a retry searches anew.
   await storeProspectPassFailure(ctx, segment._id, { error, refused: true, requestId: null }, now)
@@ -149,12 +123,8 @@ export const passBrief = internalQuery({
     if (request === null || request.ask.kind !== 'search_google' || request.status.kind !== 'answered')
       throw new Error(`request ${args.requestId} is no answered search of Google`)
     if (request.status.answer.kind !== 'search_google') throw new Error(`request ${args.requestId} was answered for another ask`)
-    const segments = await ctx.db
-      .query('segments')
-      .withIndex('by_workspace', (q) => q.eq('workspaceId', workspace._id))
-      .collect()
-    const segment = segments.find((one) => one.pass?.kind === 'running' && one.pass.requestId === args.requestId)
-    if (segment === undefined) throw new Error(`no segment's pass waits on request ${args.requestId}`)
+    const segment = await segmentWaitingOn(ctx, workspace._id, args.requestId)
+    if (segment === null) throw new Error(`no segment's pass waits on request ${args.requestId}`)
     const { candidates, unresolved } = await prospectCandidatesOf(ctx, request.status.answer, request.ask.passOver)
     const noSession = providersMode() === 'real' && !(await sessionStatus(ctx, Date.now())).listening
     return {

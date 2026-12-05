@@ -4,6 +4,7 @@ import {
   accountInWords,
   communityLabel,
   extensionSeen,
+  googleSearchFor,
   placeLabel,
   placeOf,
   plural,
@@ -500,7 +501,7 @@ async function runningJobs(
 }
 
 function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefined): string {
-  if (ask.kind === 'search_google') return `The extension is searching Google for ${ask.for === 'prospects' ? 'prospects' : 'backlinks'}`
+  if (ask.kind === 'search_google') return `The extension is searching Google for ${googleSearchFor(ask)}`
   if (ask.kind === 'read_ai_overview') return 'The extension is reading Google’s AI answers'
   const who = whoOf(account)
   const where = account === undefined ? '' : askPlace(ask, account)

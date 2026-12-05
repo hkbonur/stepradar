@@ -291,6 +291,11 @@ export interface SearchGoogleAsk {
   locale?: GoogleLocale
 }
 
+/** Which pass a search of Google is for: a prospect pass marks its ask, and a backlink pass's carries no mark. */
+export function googleSearchFor(ask: SearchGoogleAsk): 'backlinks' | 'prospects' {
+  return ask.for ?? 'backlinks'
+}
+
 /**
  * What the extension is asked to read on Google for an AI answer pass (ADR
  * 0015, decision 3): each of `questions` in turn, its results page in an

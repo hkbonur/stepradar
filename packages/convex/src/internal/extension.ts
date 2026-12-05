@@ -1,4 +1,4 @@
-import { checkRequestAnswer, type RequestAsk } from '@stepradar/shared'
+import { checkRequestAnswer, googleSearchFor, type RequestAsk } from '@stepradar/shared'
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { internal } from '../_generated/api'
@@ -14,6 +14,10 @@ import { heardPosted } from '../core/posting'
 import { forgetUnread } from '../core/rankedThreads'
 
 /** What the extension's routes (http.ts) do, once the call's token is known to be the studio's. */
+
+/** The pass that hears a search of Google, and the one told when the extension's search failed, by which pass it is for. */
+const GOOGLE_PASS = { backlinks: internal.internal.backlinks.pass, prospects: internal.internal.prospects.pass } as const
+const GOOGLE_SEARCH_FAILED = { backlinks: googleSearchFailed, prospects: prospectSearchFailed } as const
 
 export const storeTokenHash = internalMutation({
   args: { hash: v.string() },
@@ -63,9 +67,8 @@ export const answer = internalMutation({
       // A backlink pass is no job, since it works for no account: it is heard by an action of its own (ADR 0014, decision 7).
       // So is a prospect pass, which asks Google in its segment's language (ADR 0020, decision 3).
       case 'search_google':
-        if (request.ask.kind === 'search_google' && request.ask.for === 'prospects')
-          await ctx.scheduler.runAfter(0, internal.internal.prospects.pass, { requestId: request._id })
-        else await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId: request._id })
+        if (request.ask.kind === 'search_google')
+          await ctx.scheduler.runAfter(0, GOOGLE_PASS[googleSearchFor(request.ask)], { requestId: request._id })
         break
       // An AI answer pass keeps what was read at once: code reads it, and nothing asks the session (ADR 0015, decision 5).
       case 'read_ai_overview':
@@ -84,10 +87,7 @@ export const fail = internalMutation({
     const now = Date.now()
     await failRequest(ctx, requestId, args.error, now)
     const request = await ctx.db.get(requestId)
-    if (request?.ask.kind === 'search_google') {
-      if (request.ask.for === 'prospects') await prospectSearchFailed(ctx, request, args.error, now)
-      else await googleSearchFailed(ctx, request, args.error, now)
-    }
+    if (request?.ask.kind === 'search_google') await GOOGLE_SEARCH_FAILED[googleSearchFor(request.ask)](ctx, request, args.error, now)
     if (request?.ask.kind === 'read_ai_overview') await aiOverviewReadFailed(ctx, request, args.error, now)
     if (request?.ask.kind === 'read_threads') await forgetUnread(ctx, request._id)
   },

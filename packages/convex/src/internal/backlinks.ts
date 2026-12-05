@@ -24,17 +24,14 @@ import {
   type ResultRead,
 } from '../core/backlinks'
 import { nextPass, passView } from '../core/backlinkList'
-import { aiAnswerPassView } from '../core/aiAnswers'
-import { prospectPassHolds, prospectPassOnGoogle } from '../core/prospects'
-import { heldByOtherPass, passBusy } from '../core/googlePasses'
+import { passBusy } from '../core/googlePasses'
+import { askGoogle, heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
-import { askExtensionForWorkspace } from '../core/requests'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
 import { failureOf, refusal } from '../lib/errors'
 import { resultReadValidator, trafficRankValidator } from '../lib/validators'
 import { backlinkReaders, type ReadPage } from '../providers/backlinks'
-import { mockGoogleAnswer } from '../providers/backlinks/mock'
 import { contactPagesOf, contactRoutesOn, sameRoute, saysNoSubmissions, sponsorOnPage } from '../providers/backlinks/pageFacts'
 import { classifierProvider } from '../providers/classifier'
 import { BACKLINK_PAGES_PER_ASK } from '../providers/classifier/backlinks'
@@ -56,33 +53,22 @@ const ASK_ROOM_MS = 2 * 60_000
  * Starts a backlink pass: the searches asked longest ago, stamped as asked
  * now, and the extension asked to search Google, whose answer the pass is
  * heard from. Refused without searches, while no session listens (the pass
- * asks it), and while a pass, or an AI answer pass, waits on Google.
+ * asks it), while a pass runs, and while another pass waits on Google
+ * (core/googleTurns.ts).
  */
 export async function startBacklinkPass(ctx: MutationCtx, now: number): Promise<Id<'requests'>> {
   const workspace = await requireWorkspace(ctx)
   if (passBusy(await passView(ctx, workspace, now))) throw refusal('A backlink pass is already running.')
-  // Both read Google from the operator's address (ADR 0015, decision 4).
-  if ((await aiAnswerPassView(ctx, workspace, now)).kind === 'waiting')
-    throw refusal('The AI answer pass is reading Google now. Find backlinks once it is done.')
-  if (await prospectPassOnGoogle(ctx, workspace._id, now))
-    throw refusal('A prospect pass is reading Google now. Find backlinks once it is done.')
+  await refuseBesideOtherGooglePass(ctx, workspace, 'backlinks', now, 'Find backlinks once it is done.')
   const ask = await googleAsk(ctx, workspace, now)
   if (ask.queries.length === 0) throw refusal('Save some backlink searches first, on the Backlinks page.')
   if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) throw refusal(NO_SESSION_REFUSAL)
-  const mock = providersMode() === 'mock'
-  // In mock mode the mock's results stand in for the extension's search, answered at once.
-  const requestId = mock
-    ? await ctx.db.insert('requests', {
-        ask: { kind: 'search_google', ...ask },
-        status: { kind: 'answered', at: now, answer: mockGoogleAnswer(ask.queries) },
-        createdAt: now,
-      })
-    : await askExtensionForWorkspace(ctx, { kind: 'search_google', ...ask }, now)
+  const { requestId, answered } = await askGoogle(ctx, ask, now)
   await ctx.db.patch(workspace._id, {
     backlinkSearchesAsked: searchesAskedAfter(workspace, ask.queries, now),
     backlinkPass: { kind: 'running', startedAt: now, requestId },
   })
-  if (mock) await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId })
+  if (answered) await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId })
   return requestId
 }
 
@@ -92,7 +78,8 @@ export async function startBacklinkPass(ctx: MutationCtx, now: number): Promise<
  * again the answer a pass failed reading for want of a session. While no
  * session listens it starts nothing and keeps that as the pass's failure,
  * which the inbox's session blocker reads; a cron refuses nothing. It waits
- * while an AI answer pass reads Google, or ran within GOOGLE_PASS_GAP_MS.
+ * while another pass that reads Google is at work, or ran within
+ * GOOGLE_PASS_GAP_MS.
  */
 export const weekly = internalMutation({
   args: {},
@@ -103,9 +90,8 @@ export const weekly = internalMutation({
     const view = await passView(ctx, workspace, now)
     const next = nextPass(view, now)
     if (passBusy(view) || next.kind === 'at') return
-    // Never beside an AI answer pass, which reads Google too (ADR 0015, decision 4); the next hour looks again.
-    if (heldByOtherPass(await aiAnswerPassView(ctx, workspace, now), now) !== null) return
-    if (await prospectPassHolds(ctx, workspace._id, now)) return
+    // Never beside another pass that reads Google (core/googleTurns.ts); the next hour looks again.
+    if (await heldByOtherGooglePass(ctx, workspace, 'backlinks', now)) return
     if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) {
       // Said once; a failure that kept Google's answer keeps it for when a session listens.
       if (view.kind === 'failed' && failedForNoSession(view.error)) return
