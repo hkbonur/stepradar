@@ -3,13 +3,21 @@
 # Playwright backend on 3210/3211.
 services:
   convex-backend:
-    image: ghcr.io/convex/convex-backend:latest
+    # Pinned to the image the backend was last checked on, so a rebuild never pulls an unknown release. To upgrade:
+    # `docker pull ghcr.io/convex/convex-backend:latest`, read its digest with
+    # `docker image inspect ghcr.io/convex/convex-backend:latest --format '{{json .RepoDigests}}'`, put it here, then
+    # `pnpm backend:down && pnpm backend:up` (the data volume stays).
+    image: ghcr.io/convex/convex-backend@sha256:e9c084e8bd6c1f249012c672193f0988c748824f55a24cdad45f6185a8462f9a
     container_name: stepradar-convex
+    # On this machine's loopback only: the backend holds the operator's workspace, and its admin key is all that guards it,
+    # so nothing else on the network reaches it.
     ports:
-      - "3220:3210"
-      - "3221:3211"
+      - "127.0.0.1:3220:3210"
+      - "127.0.0.1:3221:3211"
     # A Node action calls the backend back at CONVEX_CLOUD_ORIGIN from inside the container, where the backend listens
-    # on 3210, not 3220: the host's port, reached through host.docker.internal, serves both sides.
+    # on 3210, not 3220: the host's port, reached through host.docker.internal, serves both sides. OrbStack and Docker
+    # Desktop forward host.docker.internal to the host's loopback, where the port is published; on Linux, host-gateway is
+    # the bridge's address instead, which a loopback-only port does not answer.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
