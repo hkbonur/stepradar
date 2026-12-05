@@ -6,12 +6,14 @@ It runs on your own computer. The thinking is done by your own Claude Code sessi
 
 ## Get started
 
+About fifteen minutes from clone to your first drafted reply: a few minutes in a terminal, then about ten in the studio's setup.
+
 ### What you need
 
 - A Mac or a Linux computer. Windows is untested.
-- [Node 24](https://nodejs.org) and [pnpm 11](https://pnpm.io/installation) (`corepack enable` gives you pnpm).
+- [Node 24](https://nodejs.org), the version in `.nvmrc` (`nvm install && nvm use` reads it), and [pnpm 11](https://pnpm.io/installation) (`corepack enable` gives you pnpm).
 - [Claude Code](https://claude.com/claude-code), signed in with a Claude subscription. Every reply costs a few of its asks, and a daily limit per account keeps that small.
-- [Google Chrome](https://www.google.com/chrome), signed in to Reddit as the account you reply from. Not needed if you only reply on forums.
+- [Google Chrome](https://www.google.com/chrome), signed in to Reddit as the account you reply from, and to X and LinkedIn if you listen there. Not needed if you only reply on forums.
 
 ### Install and run
 
@@ -24,26 +26,32 @@ pnpm install
 pnpm stepradar
 ```
 
-`pnpm stepradar` first checks what you need and says what is missing and where to get it. Then it makes a local database (no account needed), builds the Chrome extension and the Claude Code plugin, and runs the studio at http://localhost:3300: open it in Chrome. Leave it running; Ctrl+C stops it, and your data stays for next time.
+`pnpm stepradar` first checks what you need (Node against `.nvmrc`, pnpm, Claude Code, Chrome, and that port 3300 is free) and stops with what to do when something is missing. Then it makes a local database (no account needed), builds the Chrome extension and the Claude Code plugin, runs the backend and the studio, and prints the setup's six steps. Keep that terminal open: Ctrl+C stops Stepradar, and your data stays for next time. If the backend or the studio stops on its own, Stepradar stops too and says which one; run `pnpm stepradar` again.
 
 ### First run
 
-The studio opens on a setup, one step at a time, each checked as you go:
+Open http://localhost:3300 in Chrome. The studio opens on its setup, six steps, each checked as you go. You can leave and come back: it opens on the first step still to do.
 
-1. **Claude Code**: copy two commands into a terminal to install the plugin, then run `/stepradar:listen` in Claude Code and leave it running. That session does Stepradar's reading and writing.
+1. **Connect Claude Code**: install the plugin once, in a terminal, with the two commands the studio shows with Copy (`claude plugin marketplace add <the folder Stepradar is in>`, then `claude plugin install stepradar@stepradar`). Start Claude Code (`claude`, in any folder; a session open since before the install needs `/reload-plugins`), run `/stepradar:listen` and leave it running. It turns green within a minute. That session does Stepradar's reading and writing; "Skip for now" goes on without it, and nothing is drafted until it listens.
 2. **Your product**: its name, website and what it does in one sentence. Claude proposes its competitors and the words people use for what it does.
-3. **The Chrome extension**: load it in `chrome://extensions` (the studio shows the folder to pick, with Copy) and paste the token the studio gives you into its options; the address is filled in already.
-4. **Your account**: the Reddit or forum account you reply from, and how it speaks.
-5. **Where it listens**: the subreddits, or the forum, where your customers ask.
-6. **A first listen**: watch it read and decide, then land in your inbox.
+3. **Add the Chrome extension**: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick `apps/extension/dist` (the studio shows the full path, with Copy). On the Stepradar card choose Details, then Extension options: the address is filled in already; paste the token the studio makes and press Save. It turns green within a minute. "I only use forums" goes on without it.
+4. **Your account**: the Reddit, X, LinkedIn or forum account you reply from, and how it speaks. On Reddit, sign in to Reddit in Chrome as that account: Post to Reddit posts as whoever is signed in.
+5. **Where to listen**: the subreddits, or the forum, where your customers ask.
+6. **First listen**: press Listen now and watch it read and decide. It worked once a drafted reply waits in your inbox, usually within a few minutes; Open the draft takes you there. Most threads hold no customer, so one or two found is a good first listen, and none is common: Stepradar listens every hour by itself.
 
-From then on, open the studio a few times a day. The inbox lists what waits on you: drafts to post or skip, comments on what you posted, and people stuck with a competitor. **How it works** in the sidebar explains each part.
+From then on, open the studio a few times a day. The inbox lists what waits on you: drafts to post or skip, comments on what you posted, and people stuck with a competitor. **Help** in the sidebar explains each part.
 
 ### When something is wrong
 
-The top of the inbox says what only you can fix, with what to do: Claude Code not listening (run `/stepradar:listen`), the extension not connected (Settings), an account that listens nowhere (its page). An empty inbox says what Stepradar did and when it last looked.
+`pnpm stepradar` says what stopped it and what to do:
 
-To update: `git pull`, then `pnpm install` and `pnpm stepradar`. After an update, run `claude plugin update stepradar@stepradar` so Claude Code takes the new plugin.
+- **Node or pnpm too old**: `nvm install && nvm use` in the folder (it reads `.nvmrc`), and `corepack enable` for pnpm. A Node older than 22.6 fails before the check can run, with "bad option: --experimental-strip-types": update Node first.
+- **Port 3300 taken**: Stepradar may already run in another terminal (open http://localhost:3300), or run it on another port with `PORT=3301 pnpm stepradar`.
+- **Docker not running** (an install made with `pnpm backend:up`): open OrbStack or Docker Desktop, wait until `docker info` answers, then run `pnpm stepradar` again.
+
+In the studio, the setup's checks say what to look at when one stays grey for a couple of minutes. After the setup, the top of the inbox says what only you can fix, with what to do: Claude Code not listening (run `/stepradar:listen`), the extension not connected (Settings), an account that listens nowhere (its page). An empty inbox says what Stepradar did and when it last looked.
+
+To update: `git pull`, then `pnpm install` and `pnpm stepradar`. Then run `/reload-plugins` in Claude Code, and press the reload arrow on Stepradar's card in `chrome://extensions`, so both take the new build.
 
 ## For developers
 
