@@ -1,6 +1,6 @@
 import { JOB_KINDS, type JobKind } from '@stepradar/shared'
 import { internal } from '../_generated/api'
-import type { Id } from '../_generated/dataModel'
+import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 
 /** The kinds of job an account runs one of at a time: two writers at once would spend the reply budget twice. */
@@ -48,10 +48,22 @@ async function activeJob(ctx: MutationCtx, kind: JobKind, accountId: Id<'account
   return null
 }
 
-export async function markRunning(ctx: MutationCtx, jobId: Id<'jobs'>): Promise<void> {
+/**
+ * The job, now running; null when it is no longer queued: it ran already, or
+ * the upkeep failed it for waiting too long (core/jobs.ts `failAbandonedJobs`),
+ * and a second run of it would work beside the next one.
+ */
+export async function claimJob(ctx: MutationCtx, jobId: Id<'jobs'>): Promise<Doc<'jobs'> | null> {
   const job = await ctx.db.get(jobId)
   if (!job) throw new Error(`job ${jobId} not found`)
-  await ctx.db.patch(jobId, { status: 'running', startedAt: Date.now(), attempts: job.attempts + 1 })
+  if (job.status !== 'queued') return null
+  const running: Pick<Doc<'jobs'>, 'status' | 'startedAt' | 'attempts'> = {
+    status: 'running',
+    startedAt: Date.now(),
+    attempts: job.attempts + 1,
+  }
+  await ctx.db.patch(jobId, running)
+  return { ...job, ...running }
 }
 
 export async function markDone(ctx: MutationCtx, jobId: Id<'jobs'>, result: unknown): Promise<void> {

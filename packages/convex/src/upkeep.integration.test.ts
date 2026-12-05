@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
+import { JOB_KINDS } from '@stepradar/shared'
 import { ACTION_LIMIT_MS } from './core/jobs'
+import { enqueueJob } from './jobs/queue'
 import { HEARD_FIT, insertAccount } from '../test/fixtures'
 import { setup } from '../test/setup'
 
@@ -38,7 +40,7 @@ describe('a job its action outlived', () => {
     const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum' }))
     const stuck = await t.run((ctx) => insertJob(ctx, account, 'running', 30))
     const working = await t.run((ctx) => insertJob(ctx, account, 'running', ACTION_LIMIT_MS / MINUTE - 1))
-    const queued = await t.run((ctx) => insertJob(ctx, account, 'queued', 30))
+    const queued = await t.run((ctx) => insertJob(ctx, account, 'queued', 5))
 
     await t.mutation(internal.internal.upkeep.failStuckJobs, {})
 
@@ -51,6 +53,34 @@ describe('a job its action outlived', () => {
     })
     expect(await status(working)).toBe('running')
     expect(await status(queued)).toBe('queued')
+  })
+
+  it('fails a job whose run never started, so the next writer can be queued, and never runs it after', async () => {
+    const t = setup()
+    const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum' }))
+    const lost = await t.run((ctx) =>
+      ctx.db.insert('jobs', {
+        kind: 'write_replies',
+        role: JOB_KINDS.write_replies.role,
+        status: 'queued',
+        accountId: account._id,
+        attempts: 0,
+        createdAt: Date.now() - 30 * MINUTE,
+      })
+    )
+
+    await t.mutation(internal.internal.upkeep.failStuckJobs, {})
+
+    expect(await t.run((ctx) => ctx.db.get(lost))).toMatchObject({
+      status: 'failed',
+      refused: true,
+      error: expect.stringContaining('never did'),
+    })
+    // Its run, scheduled when it was queued, comes too late and leaves it failed.
+    await t.action(internal.internal.dispatch.runJob, { jobId: lost })
+    expect(await t.run((ctx) => ctx.db.get(lost))).toMatchObject({ status: 'failed', attempts: 0 })
+    const next = await t.run((ctx) => enqueueJob(ctx, { kind: 'write_replies', accountId: account._id }))
+    expect(next).not.toBe(lost)
   })
 
   it('shows the job it failed as a blocker, with what to do', async () => {

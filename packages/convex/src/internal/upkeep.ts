@@ -4,16 +4,16 @@ import { internalMutation, type MutationCtx } from '../_generated/server'
 import { BACKLINK_RESULTS_KEPT_MS } from '@stepradar/shared'
 import { forgetBacklinkResults } from '../core/backlinks'
 import { COMPETITOR_QUESTIONS_KEPT_MS, forgetCompetitorQuestions } from '../core/competitors'
-import { failStoppedJobs } from '../core/jobs'
+import { failAbandonedJobs } from '../core/jobs'
 import { forgetAsks } from '../core/model'
 import { REQUESTS_KEPT_MS, forgetFrom, forgetRequests } from '../core/requests'
 
 /** Upkeep the crons run across every account: what no single agent's work would ever clear up. */
 
-/** Fails the jobs whose action was stopped at Convex's limit (core/jobs.ts `failStoppedJobs`). */
+/** Fails the jobs whose action was stopped at Convex's limit, and those whose run never started (core/jobs.ts `failAbandonedJobs`). */
 export const failStuckJobs = internalMutation({
   args: {},
-  handler: async (ctx): Promise<number> => failStoppedJobs(ctx, Date.now()),
+  handler: async (ctx): Promise<number> => failAbandonedJobs(ctx, Date.now()),
 })
 
 /**

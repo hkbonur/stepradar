@@ -28,8 +28,9 @@ crons.interval('read AI answers', RHYTHMS.backlinks, internal.internal.aiAnswers
 // A contacted backlink's page is read a week after contact, then weekly, for the sponsor's link or name (decision 6).
 // Each check reads only the pages due, so every six hours keeps up on a backend that sleeps with the laptop.
 crons.interval('check backlinks for the sponsor', RHYTHMS.liveCheck, internal.internal.backlinkLive.checkAll, {})
-// A job whose action Convex stopped at its time limit stays running for good unless something fails it.
-crons.interval('fail jobs stopped at the time limit', { minutes: 15 }, internal.internal.upkeep.failStuckJobs, {})
+// A job whose action Convex stopped at its time limit stays running for good, and one whose run never started stays
+// queued, unless something fails it.
+crons.interval('fail jobs stopped at the time limit or never started', { minutes: 15 }, internal.internal.upkeep.failStuckJobs, {})
 // The extension's requests and the session's asks pile up by the hour; once done, nothing reads them after two weeks.
 crons.daily('forget old requests', { hourUTC: 3, minuteUTC: 17 }, internal.internal.upkeep.prune, {})
 

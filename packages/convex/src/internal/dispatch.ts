@@ -2,8 +2,8 @@ import { v } from 'convex/values'
 import type { JobKind } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
-import { internalAction, internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
-import { enqueueJob, markDone, markFailed, markRunning } from '../jobs/queue'
+import { internalAction, internalMutation, type ActionCtx } from '../_generated/server'
+import { claimJob, enqueueJob, markDone, markFailed } from '../jobs/queue'
 import { failureOf, refusal } from '../lib/errors'
 
 /**
@@ -30,13 +30,10 @@ const RUNNERS: Record<JobKind, (ctx: ActionCtx, job: Doc<'jobs'>) => Promise<unk
 export const runJob = internalAction({
   args: { jobId: v.id('jobs') },
   handler: async (ctx, args): Promise<void> => {
-    const job = await ctx.runQuery(internal.internal.dispatch.getJob, { jobId: args.jobId })
-    if (!job) throw new Error(`job ${args.jobId} not found`)
-    if (job.status !== 'queued') return
-    const run = RUNNERS[job.kind]
-    await ctx.runMutation(internal.internal.dispatch.setRunning, { jobId: args.jobId })
+    const job = await ctx.runMutation(internal.internal.dispatch.claim, { jobId: args.jobId })
+    if (job === null) return
     try {
-      const result = await run(ctx, job)
+      const result = await RUNNERS[job.kind](ctx, job)
       await ctx.runMutation(internal.internal.dispatch.setDone, { jobId: args.jobId, result })
     } catch (error) {
       await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, ...failureOf(error) })
@@ -44,14 +41,9 @@ export const runJob = internalAction({
   },
 })
 
-export const getJob = internalQuery({
+export const claim = internalMutation({
   args: { jobId: v.id('jobs') },
-  handler: async (ctx, args): Promise<Doc<'jobs'> | null> => ctx.db.get(args.jobId),
-})
-
-export const setRunning = internalMutation({
-  args: { jobId: v.id('jobs') },
-  handler: async (ctx, args) => markRunning(ctx, args.jobId),
+  handler: async (ctx, args): Promise<Doc<'jobs'> | null> => claimJob(ctx, args.jobId),
 })
 
 export const setDone = internalMutation({

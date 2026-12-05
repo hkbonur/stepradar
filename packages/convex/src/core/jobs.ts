@@ -46,19 +46,34 @@ const STOPPED_MARGIN_MS = 5 * 60_000
 const STOPPED_AT_LIMIT = 'It ran longer than the 10 minutes one run may take, so it was stopped: the next run tries again.'
 
 /**
- * Fails every job still running past the action limit and its margin: its
- * action was stopped, so nothing else would ever mark it, and the account
- * would look busy for good. A refusal, so the inbox shows it with Retry.
- * Returns how many it failed.
+ * How long a job may stay queued: its run is scheduled the moment it is
+ * queued (jobs/queue.ts `enqueueJob`), so one still queued this long after
+ * lost its run, which nothing will start.
  */
-export async function failStoppedJobs(ctx: MutationCtx, now: number): Promise<number> {
-  const running = await ctx.db
-    .query('jobs')
-    .withIndex('by_status', (q) => q.eq('status', 'running'))
-    .collect()
-  const stopped = running.filter((job) => now - (job.startedAt ?? job.createdAt) > ACTION_LIMIT_MS + STOPPED_MARGIN_MS)
+const QUEUED_LIMIT_MS = 15 * 60_000
+
+/** Why a job whose run never started failed, as the inbox shows it. */
+const NEVER_STARTED = 'It waited 15 minutes for its run to start and it never did, so it was stopped: the next run tries again.'
+
+/**
+ * Fails every job nothing will ever finish: one still running past the
+ * action limit and its margin, whose action was stopped, and one still
+ * queued past QUEUED_LIMIT_MS, whose run never started. Left as they are,
+ * the account would look busy for good, and a queued writer would keep every
+ * later one from being queued (jobs/queue.ts `enqueueJob`). A refusal, so
+ * the inbox shows it with Retry. Returns how many it failed.
+ */
+export async function failAbandonedJobs(ctx: MutationCtx, now: number): Promise<number> {
+  const of = (status: 'queued' | 'running') =>
+    ctx.db
+      .query('jobs')
+      .withIndex('by_status', (q) => q.eq('status', status))
+      .collect()
+  const stopped = (await of('running')).filter((job) => now - (job.startedAt ?? job.createdAt) > ACTION_LIMIT_MS + STOPPED_MARGIN_MS)
+  const neverStarted = (await of('queued')).filter((job) => now - job.createdAt > QUEUED_LIMIT_MS)
   for (const job of stopped) await markFailed(ctx, job._id, { error: STOPPED_AT_LIMIT, refused: true })
-  return stopped.length
+  for (const job of neverStarted) await markFailed(ctx, job._id, { error: NEVER_STARTED, refused: true })
+  return stopped.length + neverStarted.length
 }
 
 const heardSchema = z.object({ read: z.number(), kept: z.number(), switchers: z.number().optional() })
