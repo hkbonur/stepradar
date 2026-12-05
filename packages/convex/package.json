@@ -11,7 +11,6 @@
   },
   "scripts": {
     "dev": "convex dev",
-    "deploy": "convex deploy",
     "codegen": "convex codegen",
     "seed": "convex run internal/seed:run",
     "test": "vitest run",

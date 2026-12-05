@@ -38,7 +38,7 @@ pnpm --filter @stepradar/convex codegen   # regenerate src/_generated after an A
 - Formatting is **oxfmt** and linting is **oxlint**. Never run prettier or eslint.
 - Turbo tasks depend on `^build`.
 - The studio app's `tsc:check` runs `gen:routes` first; `src/routeTree.gen.ts` is generated and gitignored.
-- Providers run in mock mode unless `PROVIDERS_MODE=real` is set on the Convex deployment. In real mode the operator's Claude session answers the agents (`/stepradar:listen`) and the Chrome extension reads Reddit and searches X and LinkedIn; Stepradar holds no keys (ADR 0010). While either is away the work waits for it, never a fallback to mock (ADR 0002).
+- Providers run in the mode `PROVIDERS_MODE` names on the Convex deployment, `mock` or `real`; unset, every job and the studio's queries throw. In real mode the operator's Claude session answers the agents (`/stepradar:listen`) and the Chrome extension reads Reddit and searches X and LinkedIn; Stepradar holds no keys (ADR 0010). While either is away the work waits for it, never a fallback to mock (ADR 0002).
 
 ### Local backend notes
 
@@ -52,11 +52,11 @@ pnpm --filter @stepradar/convex codegen   # regenerate src/_generated after an A
 
 ## Branches
 
-One branch, `main`. Commit there. No release flow yet: deploying is `pnpm --filter @stepradar/app deploy` (wrangler) plus `pnpm --filter @stepradar/convex deploy` once a cloud deployment exists. Do it only when asked.
+One branch, `main`. Commit there. CI (`.github/workflows/ci.yml`) checks every push. Stepradar runs on the operator's machine only and has no cloud deployment (ADR 0017).
 
 ## Architecture
 
-- `apps/studio` — the operator app. Vite React SPA (TanStack Router, Tailwind v4, React Compiler), served as static assets by Cloudflare (`wrangler.toml`).
+- `apps/studio` — the operator app. Vite React SPA (TanStack Router, Tailwind v4, React Compiler), served by Vite on the operator's machine.
 - `packages/convex` — backend, layered like Formstep: `core/` domain rules (replies, switchers, comments, match, requests, inbox, setup, memory), `private/` operator queries and mutations, `internal/` agent actions and job dispatch, `providers/` adapters with mock and real implementations, `crons.ts`.
 - `packages/shared` — types and pure helpers used by the app and the backend (reply status machine, platform links, provider contracts).
 

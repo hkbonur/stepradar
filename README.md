@@ -67,7 +67,7 @@ The demo workspace is Formstep's (the product Stepradar was first built for): dr
 
 ### Layout
 
-- `apps/studio` — the operator app (React, TanStack Router, Tailwind), served as static assets by Cloudflare
+- `apps/studio` — the operator app (React, TanStack Router, Tailwind), served by Vite on the operator's machine
 - `packages/convex` — the backend: accounts, replies, switchers, comments, the inbox, jobs, crons, providers
 - `apps/extension` — the Chrome extension that reads Reddit and posts what the operator approved
 - `apps/mcp` — the Claude Code plugin through which the operator's session answers for Stepradar and reads the inbox
