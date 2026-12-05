@@ -84,7 +84,7 @@ export async function failAbandonedJobs(ctx: MutationCtx, now: number): Promise<
 export const JOBS_READ = 10
 
 /** How long a finished job is kept: the Activity feed reads the operator's day, the inbox an account's newest few. */
-export const JOBS_KEPT_MS = 30 * DAY_MS
+const JOBS_KEPT_MS = 30 * DAY_MS
 
 /** How many finished jobs one page of forgetting reads. */
 const FORGET_PAGE = 200
@@ -93,7 +93,7 @@ const FORGET_PAGE = 200
 const FINISHED_STATUSES = ['done', 'failed'] as const satisfies readonly JobStatus[]
 
 /** Where forgetting old jobs goes on from: the status it reads and the page of it, and the age it forgets from. */
-export interface JobsForgetCursor {
+interface JobsForgetCursor {
   before: number
   status: (typeof FINISHED_STATUSES)[number]
   page: string | null

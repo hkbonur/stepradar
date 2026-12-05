@@ -18,8 +18,8 @@ export const failStuckJobs = internalMutation({
 
 /**
  * Forgets the requests and the asks of the session older than
- * REQUESTS_KEPT_MS, the finished jobs older than JOBS_KEPT_MS (but each
- * account's newest of a kind), the competitor communities' questions read
+ * REQUESTS_KEPT_MS, the finished jobs older than a month (but each
+ * account's newest few of a kind), the competitor communities' questions read
  * before COMPETITOR_QUESTIONS_KEPT_MS, and the results backlink passes read
  * before BACKLINK_RESULTS_KEPT_MS, each table page by page.
  */
