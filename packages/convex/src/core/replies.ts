@@ -304,14 +304,15 @@ async function storeJudged(
       verdict: verdict.kind === 'keep' ? fitVerdict(fit, post.origin, asksAboutSponsor(post, sponsorName)) : verdict,
     }
   })
+  // A ranked thread is read once (core/rankedThreads.ts), so the sweep's cap never holds one back.
   const found = judged
-    .filter(({ post, verdict }) => verdict.kind === 'keep' && foundByListener(post.origin))
+    .filter(({ post, verdict }) => verdict.kind === 'keep' && post.origin === 'search')
     .sort((a, b) => b.fit.score - a.fit.score)
     .slice(0, REPLY_SEARCH_PER_SWEEP)
   let kept = 0
   for (const { post, fit, discussion, verdict } of judged) {
     if (verdict.kind === 'drop') continue
-    if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
+    if (post.origin === 'search' && !found.some((candidate) => candidate.post === post)) continue
     const { origin, externalId, names, google, ...thread } = post
     await ctx.db.insert('replies', {
       accountId: account._id,

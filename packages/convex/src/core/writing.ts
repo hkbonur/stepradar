@@ -39,13 +39,17 @@ export interface WriterInputs {
 /**
  * The writer's inputs for the account. The week counts every draft that
  * waits as posted, naming the sponsor or not, since the operator may post
- * it; `except` leaves one out, the draft a brief or a chat is about, so it
+ * it, but none on a ranked thread; `except` leaves one out, the draft a brief or a chat is about, so it
  * does not count against itself.
  */
 export async function writerInputsOf(ctx: Reader, account: Doc<'accounts'>, except?: Id<'replies'>): Promise<WriterInputs> {
   const workspace = await workspaceOf(ctx, account)
-  const posted = (await postedReplies(ctx, account._id)).filter((reply) => wentOutAt(reply) >= Date.now() - DISCLOSURE_WINDOW_MS)
-  const drafts = (await repliesWithStatus(ctx, account._id, 'draft')).filter((reply) => reply._id !== except)
+  // A reply on a ranked thread is outside the dial both ways: it neither fills it nor makes room (ADR 0018).
+  const dialed = (reply: Doc<'replies'>) => reply.origin !== 'ranked'
+  const posted = (await postedReplies(ctx, account._id)).filter(
+    (reply) => dialed(reply) && wentOutAt(reply) >= Date.now() - DISCLOSURE_WINDOW_MS
+  )
+  const drafts = (await repliesWithStatus(ctx, account._id, 'draft')).filter((reply) => dialed(reply) && reply._id !== except)
   // An answer to a thread that asks about the sponsor names it asked, so the dial counts only the others (ADR 0007).
   const namedUnasked = (reply: Doc<'replies'>) =>
     namesSponsor(reply.text, workspace.sponsorName) && !asksAboutSponsor(reply.thread, workspace.sponsorName)

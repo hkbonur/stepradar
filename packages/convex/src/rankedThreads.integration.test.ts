@@ -106,6 +106,88 @@ describe('ranked threads (ADR 0018)', () => {
     expect(await rows(t)).toEqual([])
   })
 
+  /** A read_threads request the extension claimed, for two threads in r/Accounting, the second archived. */
+  async function claimedRead(t: Test, account: Doc<'accounts'>) {
+    const urls = ['open1', 'shut1'].map((id) => `https://www.reddit.com/r/Accounting/comments/${id}/`)
+    return t.run(async (ctx) => {
+      const now = Date.now()
+      const ask = { kind: 'read_threads' as const, urls, rulesFresh: [] }
+      const requestId = await ctx.db.insert('requests', {
+        accountId: account._id,
+        ask,
+        status: { kind: 'claimed', at: now },
+        createdAt: now,
+      })
+      for (const url of urls) {
+        const externalId = `t3_${url.split('/').at(-2) ?? ''}`
+        const google = { position: 2, query: 'Typeform alternatives' }
+        await ctx.db.insert('rankedThreads', {
+          workspaceId: account.workspaceId,
+          externalId,
+          url,
+          title: 'Intake forms?',
+          google,
+          foundAt: now,
+          requestId,
+        })
+      }
+      return requestId
+    })
+  }
+
+  const post = (id: string, closed: boolean) => ({
+    externalId: `t3_${id}`,
+    url: `https://old.reddit.com/r/Accounting/comments/${id}/`,
+    title: 'Which client intake forms tool do you use?',
+    text: 'We chase clients for documents by email. Any intake forms tool that works?',
+    author: { handle: 'asker', name: 'asker' },
+    postedAt: Date.now() - 400 * DAY_MS,
+    comments: 0,
+    score: 12,
+    community: 'Accounting',
+    discussion: [],
+    closed,
+  })
+
+  it('hears what the extension read: a thread that takes replies, never one archived or locked', async () => {
+    const t = setup()
+    const account = await redditWorkspace(t)
+    const requestId = await claimedRead(t, account)
+    const answer = { posts: [post('open1', false), post('shut1', true)], rules: [{ subreddit: 'Accounting', rules: '1. Be helpful.' }] }
+    expect(await t.mutation(internal.internal.extension.answer, { requestId, answer })).toEqual({ kind: 'answered' })
+    await t.finishAllScheduledFunctions(() => {})
+    expect((await replies(t)).map((reply) => [reply.inReplyTo, reply.origin, reply.google?.query])).toEqual([
+      ['t3_open1', 'ranked', 'Typeform alternatives'],
+    ])
+    expect(await rows(t)).toHaveLength(2)
+  })
+
+  it('forgets a thread held back for its subreddit’s unread rules, so a later pass reads it again', async () => {
+    const t = setup()
+    const account = await redditWorkspace(t)
+    const requestId = await claimedRead(t, account)
+    await t.mutation(internal.internal.extension.answer, { requestId, answer: { posts: [post('open1', false)], rules: [] } })
+    await t.finishAllScheduledFunctions(() => {})
+    expect(await replies(t)).toEqual([])
+    expect((await rows(t)).map((row) => row.externalId)).toEqual(['t3_shut1'])
+  })
+
+  it('reads a thread from its own page where Google linked a comment under it', async () => {
+    const t = setup()
+    await redditWorkspace(t)
+    const requestId = await t.run(async (ctx) => {
+      const link = { kind: 'resolved' as const, url: 'https://www.reddit.com/r/Accounting/comments/abc12/a_slug/def34/' }
+      const result = { position: 3, title: 'A comment', host: 'www.reddit.com', breadcrumb: '', snippet: '', dateShown: null, link }
+      const answer = { kind: 'search_google' as const, searches: [{ query: 'Tally alternatives', results: [result] }] }
+      const ask = { kind: 'search_google' as const, queries: ['Tally alternatives'], passOver: [], known: [] }
+      return ctx.db.insert('requests', { ask, status: { kind: 'answered', at: Date.now(), answer }, createdAt: Date.now() })
+    })
+    await t.mutation(internal.internal.rankedThreads.keep, { requestId })
+    expect((await rows(t)).map((row) => [row.externalId, row.url])).toEqual([
+      ['t3_abc12', 'https://www.reddit.com/r/Accounting/comments/abc12/'],
+    ])
+  })
+
   it('stays worth answering a week from when it was heard, whatever its age', async () => {
     const t = setup()
     await redditWorkspace(t)

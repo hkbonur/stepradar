@@ -146,6 +146,8 @@ export interface DraftAsk {
   account: AccountBrief
   platform: Platform
   thread: ReplyThread
+  /** Where Google shows the thread, on a ranked thread (ADR 0018); null on every other. */
+  google: GooglePlace | null
   /** What the writer was shown of the discussion; null where nothing read it. */
   discussion: DiscussionPost[] | null
   /** The thread's community, by its name on the platform, and its rules as the listener read them; null where none were read. */

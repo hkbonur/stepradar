@@ -21,6 +21,7 @@ function recording(output: unknown): { model: Model; asks: ModelAsk<z.ZodType>[]
 const ASK: BriefAsk = {
   account: { handle: 'ada_automates', platform: 'reddit', placeName: 'Reddit', niche: 'n8n for agencies', tone: 'Dry and direct.' },
   platform: 'reddit',
+  google: null,
   thread: {
     url: 'https://www.reddit.com/r/n8n/comments/abc/',
     title: 'Send a form from a workflow?',

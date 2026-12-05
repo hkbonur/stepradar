@@ -55,8 +55,10 @@ async function rankedIn(
     const subreddit = subredditOf(url)
     if (externalId === null || subreddit === null) return
     const known = best.get(externalId)
+    // The thread's own page, which shows its comment box, where Google may link a comment under it.
+    const thread = `https://www.reddit.com/r/${subreddit}/comments/${externalId.slice('t3_'.length)}/`
     if (known === undefined || (known.google.aiOverview !== true && google.position < known.google.position))
-      best.set(externalId, { externalId, url, title, subreddit, google })
+      best.set(externalId, { externalId, url: thread, title, subreddit, google })
   }
   for (const question of aiQuestions) {
     const newest = await ctx.db
@@ -153,6 +155,21 @@ export async function rankedPlaces(ctx: Reader, requestId: Id<'requests'>): Prom
     .withIndex('by_request', (q) => q.eq('requestId', requestId))
     .collect()
   return new Map(rows.map((row) => [row.externalId, row.google]))
+}
+
+/**
+ * Ranked threads the listener held back, since their subreddit's rules
+ * could not be read: they are forgotten, so a later pass that shows them
+ * reads them again, rules and all.
+ */
+export async function forgetHeldBack(ctx: MutationCtx, externalIds: readonly string[]): Promise<void> {
+  for (const externalId of externalIds) {
+    const row = await ctx.db
+      .query('rankedThreads')
+      .withIndex('by_external', (q) => q.eq('externalId', externalId))
+      .first()
+    if (row !== null) await ctx.db.delete(row._id)
+  }
 }
 
 /** The extension could not read the ranked threads it was asked for: they are forgotten, so a later pass asks again. */

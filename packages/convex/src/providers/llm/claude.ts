@@ -559,6 +559,9 @@ function draftAskBlocks(ask: DraftAsk): string[] {
   return [
     `The draft goes out on ${ask.account.placeName} from ${handleOf(ask.account)}, whose niche, what it talks about and who it talks to, is: ${ask.account.niche}`,
     `The thread it answers${threadPlace(ask)}:\n${threadBlock(ask.thread)}`,
+    ask.google === null
+      ? ''
+      : `Google shows this thread for "${ask.google.query}", so most who read the reply arrive later from that search: its age is no reason to pass on it.`,
     ask.discussion === null
       ? 'The comments under the thread were not read, so you do not know what others answered.'
       : ask.discussion.length === 0

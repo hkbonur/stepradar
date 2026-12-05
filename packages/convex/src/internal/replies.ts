@@ -220,9 +220,17 @@ export async function judgeAndStore(
     .filter(({ verdict }) => verdict.kind !== 'drop')
     .flatMap(({ post }) => (post.community === null ? [] : [post.community]))
   const { unread } = await readCommunityRules(ctx, { account, reader }, met, asksBy)
+  const heldBack = ({ post }: { post: HeardThread }) =>
+    unread.some((community) => post.community !== null && sameCommunity(community.name, post.community))
   const kept = judged
-    .filter(({ post }) => !unread.some((community) => post.community !== null && sameCommunity(community.name, post.community)))
+    .filter((judgedPost) => !heldBack(judgedPost))
     .map(({ post, fit }) => ({ post, fit, ...readDiscussionOf(beside, post) }))
+  // A ranked thread is read once, so one held back is forgotten for a later pass to read again (core/rankedThreads.ts).
+  const rankedHeldBack = judged.filter(
+    (judgedPost) => judgedPost.post.origin === 'ranked' && judgedPost.verdict.kind !== 'drop' && heldBack(judgedPost)
+  )
+  if (rankedHeldBack.length > 0)
+    await ctx.runMutation(internal.internal.rankedThreads.forget, { externalIds: rankedHeldBack.map(({ post }) => post.externalId) })
   // Only a found thread the classifier dropped is remembered: one held back by unread rules or by the sweep's limit, a
   // comment is read again next time.
   const dropped = judged.flatMap(({ post, fit, verdict }) =>
@@ -483,8 +491,9 @@ export const writeReplies = internalAction({
         const asked = draftAskOf(context, reply, { draft: written.text, discussion: shown, week })
         if ((await makeBrief(ctx, llm, reply._id, asked)) === 'kept') outcome.briefed += 1
       }
-      // Every draft is in the dial's week once written; one naming the sponsor unasked counts as named too.
-      if (status === 'draft' && written.kind === 'reply') {
+      // Every draft is in the dial's week once written, but one on a ranked thread (core `writerInputsOf`); one naming the
+      // sponsor unasked counts as named too.
+      if (status === 'draft' && written.kind === 'reply' && reply.origin !== 'ranked') {
         const namedUnasked = namesSponsor(written.text, context.sponsorName) && !disclosure.threadNamesSponsor
         week = { posted: week.posted + 1, named: week.named + (namedUnasked ? 1 : 0) }
       }

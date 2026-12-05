@@ -55,6 +55,7 @@ export function draftAskOf(
       account: accountBriefOf(account),
       platform: account.platform,
       thread: reply.thread,
+      google: reply.google ?? null,
       discussion: read.discussion,
       community: community === null ? null : { name: community.name, rules: community.rulesText },
       sponsorName: inputs.sponsorName,
