@@ -1,0 +1,43 @@
+# The checks every change passes before it counts as done: lint, format and types, the tests, knip and the build.
+# It needs no Convex deployment and no secrets.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version comes from package.json's packageManager field.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # packages/convex/src/_generated is gitignored, and `convex dev` writes it against a deployment. The hidden
+      # --system-udfs flag writes it from the source alone, with no deployment; it differs only in what this repo does
+      # not use (no `components` export, and `env` typed loosely). If a Convex upgrade drops the flag, this step fails
+      # first: switch to `CONVEX_AGENT_MODE=anonymous convex dev --once --typecheck disable`, as `pnpm stepradar` runs.
+      - name: Generate the Convex API types
+        run: pnpm --filter @stepradar/convex exec convex codegen --system-udfs --typecheck disable
+
+      - run: pnpm quality:check
+      - run: pnpm test
+      - run: pnpm knip
+      - run: pnpm build
