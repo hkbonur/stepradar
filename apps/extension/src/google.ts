@@ -91,6 +91,8 @@ async function resolveOnce(tab: GoogleTab, href: string, pause: () => Promise<vo
   await pause()
   const heard = await tab.resolve(href)
   if (heard.kind === 'none') return { kind: 'unresolved', why: heard.why }
+  // Google's check met on a link fails the search, as on a results page (ADR 0014, decision 2).
+  if (isGoogle(heard.url) && new URL(heard.url).pathname.startsWith('/sorry')) throw new Error(CHECK)
   if (isGoogle(heard.url)) return { kind: 'unresolved', why: `Google’s link redirected to Google again (${new URL(heard.url).pathname}).` }
   return { kind: 'resolved', url: heard.url }
 }

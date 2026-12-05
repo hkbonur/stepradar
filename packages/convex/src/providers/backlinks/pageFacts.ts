@@ -1,4 +1,4 @@
-import { hostUnder, registrableDomain, type ContactRoute } from '@stepradar/shared'
+import { LINK_RELS, hostUnder, registrableDomain, type ContactRoute, type LinkRel } from '@stepradar/shared'
 import { htmlText } from '../html'
 import { pageText } from '../site/http'
 
@@ -13,14 +13,14 @@ import { pageText } from '../site/http'
 interface Link {
   href: string
   text: string
+  rel: LinkRel
 }
 
-/** Every link of the page with a web or mail address, made absolute against the page's own, with its text. */
+/** Every link of the page with a web or mail address, made absolute against the page's own, with its text and what its `rel` says. */
 function linksOf(html: string, pageUrl: string): Link[] {
   const links: Link[] = []
   for (const [, attributes = '', inner = ''] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const written = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attributes)
-    const raw = (written?.[1] ?? written?.[2] ?? written?.[3] ?? '').trim()
+    const raw = attributeOf(attributes, 'href').trim()
     if (raw === '' || raw.startsWith('#') || raw.startsWith('javascript:')) continue
     let href: string
     try {
@@ -28,9 +28,30 @@ function linksOf(html: string, pageUrl: string): Link[] {
     } catch {
       continue
     }
-    links.push({ href, text: htmlText(inner).replace(/\s+/g, ' ').trim() })
+    links.push({ href, text: htmlText(inner).replace(/\s+/g, ' ').trim(), rel: relOf(attributes) })
   }
   return links
+}
+
+/** An attribute's value as written in a tag, quoted or not; empty when the tag has none. */
+function attributeOf(attributes: string, name: 'href' | 'rel'): string {
+  const written = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attributes)
+  return written?.[1] ?? written?.[2] ?? written?.[3] ?? ''
+}
+
+/** What a link's `rel` says, the most held back first when it says several: sponsored or user content before nofollow. */
+function relOf(attributes: string): LinkRel {
+  const words = attributeOf(attributes, 'rel').toLowerCase().split(/\s+/)
+  if (words.includes('sponsored')) return 'sponsored'
+  if (words.includes('ugc')) return 'ugc'
+  if (words.includes('nofollow')) return 'nofollow'
+  return 'followed'
+}
+
+/** What code read on a page itself: how it links the sponsor, the link that counts most (null with none), and whether it names it. */
+export interface SponsorOnPage {
+  link: LinkRel | null
+  names: boolean
 }
 
 /**
@@ -38,18 +59,15 @@ function linksOf(html: string, pageUrl: string): Link[] {
  * affiliate program's link domain) and whether the text a visitor reads
  * names it, as a word in any case (never a script's or a data block's).
  */
-export function sponsorOnPage(
-  html: string,
-  pageUrl: string,
-  sponsor: { name: string; domains: string[] }
-): { links: boolean; names: boolean } {
-  const links = linksOf(html, pageUrl).some(({ href }) => {
-    if (!/^https?:/.test(href)) return false
-    return hostUnder(new URL(href).hostname, sponsor.domains)
-  })
+export function sponsorOnPage(html: string, pageUrl: string, sponsor: { name: string; domains: string[] }): SponsorOnPage {
+  const rels = linksOf(html, pageUrl)
+    .filter(({ href }) => /^https?:/.test(href) && hostUnder(new URL(href).hostname, sponsor.domains))
+    .map(({ rel }) => rel)
+  // Of several links to the sponsor, the one that counts most: a followed one before any held back.
+  const link = LINK_RELS.find((rel) => rels.includes(rel)) ?? null
   const name = sponsor.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const names = name !== '' && new RegExp(`(^|[^\\p{L}\\p{N}])${name}($|[^\\p{L}\\p{N}])`, 'iu').test(pageText(html))
-  return { links, names }
+  return { link, names }
 }
 
 /** The pages a site's contact is found on, in the order they are worth reading, by their address or their link's text. */

@@ -46,6 +46,16 @@ describe('inboxText', () => {
           title: 'priya is stuck with Jotform',
           summary: 'answers',
         },
+        // A backlink is the workspace's, by no account (ADR 0014).
+        {
+          kind: 'backlink',
+          id: 'b1',
+          account: null,
+          place: 'zapier.com',
+          community: null,
+          title: 'The best online form builders',
+          summary: 'List of tools: teams choosing a form builder',
+        },
       ],
     }
     expect(inboxText(inbox)).toBe(
@@ -53,11 +63,12 @@ describe('inboxText', () => {
         'Blockers, only the operator can clear them:',
         '- Claude Code is not listening: Run this in Claude Code: /stepradar:listen',
         '',
-        'Waiting for the operator: 4',
+        'Waiting for the operator: 5',
         '- r1 · Reply draft · u/onur in r/n8n: "Which form tool?"; It names a free path first.',
         '- c1 · Comment · u/onur: "Which queue?"; answer drafted',
         '- s1 · Switcher · u/onur in r/n8n: u/dana is stuck with Typeform; the limits',
         '- s2 · Switcher · on Jotform answers: priya is stuck with Jotform; answers',
+        '- b1 · Backlink · on zapier.com: The best online form builders; List of tools: teams choosing a form builder',
       ].join('\n')
     )
   })

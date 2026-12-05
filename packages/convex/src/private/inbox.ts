@@ -21,7 +21,8 @@ export const item = query({
     item: v.union(
       v.object({ kind: v.literal('reply'), id: v.id('replies') }),
       v.object({ kind: v.literal('comment'), id: v.id('comments') }),
-      v.object({ kind: v.literal('switcher'), id: v.id('switchers') })
+      v.object({ kind: v.literal('switcher'), id: v.id('switchers') }),
+      v.object({ kind: v.literal('backlink'), id: v.id('backlinks') })
     ),
     now: v.number(),
   },

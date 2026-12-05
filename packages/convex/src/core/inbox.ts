@@ -6,10 +6,13 @@ import {
   LISTEN_COMMAND,
   PLATFORM_KIND_LABELS,
   REPLY_FRESH_MS,
+  BACKLINK_KIND_LABELS,
   accountInWords,
+  byBacklinkPriority,
   communityLabel,
   extensionSeen,
   handleOf,
+  nextMessageAt,
   placeLabel,
   placeOf,
   profileLink,
@@ -19,6 +22,8 @@ import {
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
+import { backlinkRowOf, draftedTimes } from './backlinkList'
+import { BACKLINK_WAITS, backlinkWaits, type BacklinkWait } from './backlinkOutreach'
 import { listens } from './budget'
 import { extensionStatus } from './extension'
 import { sweepOf } from './jobs'
@@ -26,7 +31,7 @@ import { failedForNoSession, sessionStatus } from './model'
 import { postingByReply, whyNoSubmit, type PostingState } from './posting'
 import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
 import { readsThroughExtension } from './requests'
-import { workspaceOf } from './workspace'
+import { requireWorkspace, workspaceOf } from './workspace'
 import { providersMode } from '../lib/env'
 import { cannotRead, platformReader } from '../providers/platforms'
 
@@ -53,6 +58,7 @@ export type Blocker =
   | { kind: 'unreadable'; title: string; text: string; accountId: Id<'accounts'> }
   | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
   | { kind: 'community'; title: string; text: string; site: CompetitorSite }
+  | { kind: 'backlinks'; title: string; text: string }
 
 /** Where a waiting comment's answer stands: drafted, being drafted, or not coming, since the account's replies are off or it is paused. */
 export type CommentAnswerKind = 'draft' | 'drafting' | 'replies_off' | 'paused'
@@ -76,6 +82,7 @@ export type InboxItem =
   | (Row & { kind: 'reply'; id: Id<'replies'>; posting: PostingState['kind'] | null })
   | (Row & { kind: 'comment'; id: Id<'comments'>; answer: CommentAnswerKind })
   | (Row & { kind: 'switcher'; id: Id<'switchers'> })
+  | (Row & { kind: 'backlink'; id: Id<'backlinks'> })
 
 export async function inboxView(ctx: Reader, now: number) {
   const accounts = await ctx.db.query('accounts').collect()
@@ -84,22 +91,27 @@ export async function inboxView(ctx: Reader, now: number) {
   items.push(...(await switcherItems(ctx, accounts)))
   // Soonest stale first, then the oldest; what never goes stale after everything that does.
   items.sort((a, b) => (a.staleAt ?? Infinity) - (b.staleAt ?? Infinity) || a.createdAt - b.createdAt)
+  // Backlinks come after everything else (ADR 0014, decision 7).
+  items.push(...(await backlinkItems(ctx, now)))
   const session = await sessionStatus(ctx, now)
   const extension = await extensionStatus(ctx)
   // The accounts whose reads wait on the extension (Reddit, X, LinkedIn): the ones it reads for and that are not paused.
   const onExtension = accounts.filter((account) => !account.paused && readsThroughExtension(account))
   const failed = await failedJobs(ctx, accounts)
   const passes = await failedPasses(ctx)
+  const backlinkPass = await failedBacklinkPass(ctx)
   const blockers = [
     ...sessionBlocker(session, [
       ...failed.map(({ job }) => ({ error: job.error ?? '', at: job.finishedAt ?? job.createdAt })),
       ...passes.map(({ failure }) => ({ error: failure.error, at: failure.at })),
+      ...backlinkPass,
     ]),
     ...extensionBlocker(extension.lastClaimAt, extension.tokenMadeAt, onExtension, now),
     ...subredditBlockers(onExtension),
     ...unreadableBlockers(accounts),
     ...jobBlockers(failed),
     ...passBlockers(passes),
+    ...backlinkPassBlockers(backlinkPass),
   ]
   return {
     blockers,
@@ -204,6 +216,65 @@ async function switcherItems(ctx: Reader, accounts: Doc<'accounts'>[]): Promise<
     })
   }
   return rows
+}
+
+/** The backlinks that may wait on the operator: new, contacted (a site answer, a follow-up) and lost. */
+async function openBacklinks(ctx: Reader): Promise<Doc<'backlinks'>[]> {
+  const rows: Doc<'backlinks'>[] = []
+  for (const kind of ['new', 'contacted', 'lost'] as const)
+    rows.push(
+      ...(await ctx.db
+        .query('backlinks')
+        .withIndex('by_status', (q) => q.eq('status.kind', kind))
+        .collect())
+    )
+  return rows
+}
+
+/** The line a backlink's row says under its title: why it waits on the operator. */
+function backlinkWaitWords(backlink: Doc<'backlinks'>, wait: BacklinkWait): string {
+  switch (wait) {
+    case 'new':
+      return `${BACKLINK_KIND_LABELS[backlink.kind]}: ${backlink.why}`
+    case 'answer': {
+      const answer = backlink.siteAnswer
+      if (answer === undefined) throw new Error(`backlink ${backlink._id} waits on an answer it does not have`)
+      return answer.kind === 'declined' ? 'They said no: mark it, and the site is never kept again.' : `They wrote back: ${answer.summary}`
+    }
+    case 'lost':
+      return 'The page lost your product: ask them once to put it back, or let it go.'
+    case 'follow_up':
+      return 'No answer a week after you wrote: draft the one follow-up.'
+  }
+}
+
+/**
+ * The backlinks that wait on the operator (core `backlinkWaits`): a site
+ * answer, a lost one, a follow-up due, then the new ones, round-ups first,
+ * then best placed (shared `byBacklinkPriority`). Found for the workspace,
+ * so no account's, and never stale.
+ */
+async function backlinkItems(ctx: Reader, now: number): Promise<InboxItem[]> {
+  const waiting = (await openBacklinks(ctx)).flatMap((backlink) => {
+    const wait = backlinkWaits(backlink, now)
+    return wait === null ? [] : [{ backlink, wait }]
+  })
+  if (waiting.length === 0) return []
+  const { sponsorProfile } = await requireWorkspace(ctx)
+  const byPriority = byBacklinkPriority(sponsorProfile.competitors)
+  return waiting
+    .sort((a, b) => BACKLINK_WAITS.indexOf(a.wait) - BACKLINK_WAITS.indexOf(b.wait) || byPriority(a.backlink, b.backlink))
+    .map(({ backlink, wait }) => ({
+      kind: 'backlink',
+      id: backlink._id,
+      account: null,
+      place: backlink.host,
+      community: null,
+      title: backlink.title,
+      summary: backlinkWaitWords(backlink, wait),
+      createdAt: backlink.foundAt,
+      staleAt: null,
+    }))
 }
 
 /**
@@ -386,6 +457,19 @@ function passBlockers(passes: { site: CompetitorSite; failure: { error: string }
     }))
 }
 
+/** The last backlink pass, when it failed (core/backlinks.ts), as the session blocker and its own read it. */
+async function failedBacklinkPass(ctx: Reader): Promise<{ error: string; at: number }[]> {
+  const pass = (await ctx.db.query('workspaces').first())?.backlinkPass
+  return pass?.kind === 'failed' ? [{ error: pass.error, at: pass.at }] : []
+}
+
+/** A backlink pass that failed, with why, in red with Retry, until a pass reads again; a failure for want of a session is the session's blocker. */
+function backlinkPassBlockers(failed: { error: string }[]): Blocker[] {
+  return failed
+    .filter(({ error }) => !failedForNoSession(error))
+    .map(({ error }) => ({ kind: 'backlinks', title: 'Finding backlinks failed', text: error }))
+}
+
 /** The newest sweep across the accounts that read something, with what it read and kept; null before the first. */
 async function lastSweep(ctx: Reader, accounts: Doc<'accounts'>[]) {
   let newest: { at: number; account: AccountRef; read: number; kept: number } | null = null
@@ -439,11 +523,13 @@ export type ItemRef =
   | { kind: 'reply'; id: Id<'replies'> }
   | { kind: 'comment'; id: Id<'comments'> }
   | { kind: 'switcher'; id: Id<'switchers'> }
+  | { kind: 'backlink'; id: Id<'backlinks'> }
 
 /**
  * One item of the list, whole, for the open pane: a draft with its thread
  * and how it goes out; a comment with its answer; a switcher with their post
- * and where to write to them. Null once it no longer waits.
+ * and where to write to them; a backlink with how to reach its site and what
+ * the writer may draft. Null once it no longer waits.
  */
 export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
   switch (ref.kind) {
@@ -477,6 +563,20 @@ export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
         ...found,
         // A switcher found with no account is written to in the tone of an account the operator picks.
         voices: account === null ? (await ctx.db.query('accounts').collect()).map(accountRefOf) : [],
+      }
+    }
+    case 'backlink': {
+      const backlink = await ctx.db.get(ref.id)
+      if (backlink === null || backlinkWaits(backlink, now) === null) return null
+      const workspace = await ctx.db.get(backlink.workspaceId)
+      if (workspace === null) throw new Error(`backlink ${backlink._id} has no workspace`)
+      return {
+        kind: 'backlink' as const,
+        backlink: backlinkRowOf(backlink, workspace, now),
+        sponsorName: workspace.sponsorName,
+        nextMessageAt: nextMessageAt(draftedTimes(await ctx.db.query('backlinks').collect(), null), now),
+        // A backlink is the workspace's: its message is written in the tone of an account the operator picks.
+        voices: (await ctx.db.query('accounts').collect()).map(accountRefOf),
       }
     }
   }

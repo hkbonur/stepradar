@@ -13,8 +13,12 @@ import { DAY_MS } from './words'
 /** The longest message: a short email an editor reads to the end. */
 export const BACKLINK_MESSAGE_LIMIT = 1_200
 
-/** How many messages the writer drafts in any seven days (ADR 0014, decision 8). A first value. */
-export const BACKLINK_MESSAGES_PER_WEEK = 5
+/**
+ * How many messages written cold (a first message, the follow-up, asking
+ * back) the writer drafts in any seven days (ADR 0014, decision 8; fifteen
+ * since the operator's answers of 2026-12-05).
+ */
+export const BACKLINK_MESSAGES_PER_WEEK = 15
 
 export const BACKLINK_MESSAGE_WINDOW_MS = 7 * DAY_MS
 
@@ -37,9 +41,19 @@ export function programParagraph(sponsorName: string, program: AffiliateProgram 
   return `If it fits your readers, ${sponsorName}'s affiliate program pays ${unstopped(program.commission)}. You can join at ${program.url}.${offer}`
 }
 
-/** A message as the operator sends it: the writer's words, the affiliate program as stored, then the line that lets the site say no. */
-export function messageAsSent(text: string, program: string | null): string {
-  return [text.trim(), program, BACKLINK_OPT_OUT_LINE].filter((part) => part !== null).join('\n\n')
+/**
+ * A message as the operator sends it: the writer's words, the affiliate
+ * program as stored where the message offers it, then, on a message written
+ * cold, the line that lets the site say no. An answer to what the site
+ * wrote needs no such line: the site is writing already.
+ */
+export function messageAsSent(text: string, program: string | null, cold: boolean): string {
+  return [text.trim(), program, cold ? BACKLINK_OPT_OUT_LINE : null].filter((part) => part !== null).join('\n\n')
+}
+
+/** What the weekly budget's refusal and the studio say once it is spent. */
+export function budgetSpentWords(next: number): string {
+  return `${BACKLINK_MESSAGES_PER_WEEK} messages were drafted in the last seven days: the next can be drafted on ${new Date(next).toISOString().slice(0, 10)}.`
 }
 
 const LINKS = /\bhttps?:\/\/[^\s)>\]]+|\bwww\.[^\s)>\]]+/gi

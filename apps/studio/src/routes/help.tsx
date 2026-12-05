@@ -110,6 +110,11 @@ function HelpPage() {
             <Term name="Switcher">
               Someone stuck with a competitor. You write to them yourself, by hand; Stepradar drafts a message only when you ask.
             </Term>
+            <Term name="Backlink">
+              A page on someone else’s site whose readers may need {sponsor}, found on Google each week, the ones comparing your competitors
+              first. You write to the site yourself; Stepradar drafts the message when you ask, one follow-up a week on, and an answer to
+              what the site writes back. It reads the page after to see if it went live, and each month to see if it was lost.
+            </Term>
             <Term name="Community">
               A subreddit or a forum’s category an account listens in. Stepradar reads its rules, and never names {sponsor} where they
               forbid it.

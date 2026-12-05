@@ -8,11 +8,11 @@ import { accountInWords, communityLabel, type Forum, type Platform } from '@step
 export interface InboxText {
   blockers: readonly { title: string; text: string; command?: string }[]
   items: readonly {
-    kind: 'reply' | 'comment' | 'switcher'
+    kind: 'reply' | 'comment' | 'switcher' | 'backlink'
     id: string
-    /** Null on a switcher found in a competitor community, which `place` names. */
+    /** Null on a switcher found in a competitor community, and on a backlink; `place` names where. */
     account: { platform: Platform; handle: string; forum?: Forum } | null
-    /** Where it is in words: its community, or the competitor community's name. */
+    /** Where it is in words: its community, the competitor community's name, or a backlink's site. */
     place: string
     community: string | null
     title: string
@@ -29,7 +29,7 @@ const ANSWERS = {
   paused: 'no answer coming: the account is paused',
 } as const
 
-const KINDS = { reply: 'Reply draft', comment: 'Comment', switcher: 'Switcher' } as const
+const KINDS = { reply: 'Reply draft', comment: 'Comment', switcher: 'Switcher', backlink: 'Backlink' } as const
 
 const quote = (text: string, length = 140): string => {
   const flat = text.replace(/\s+/g, ' ').trim()
@@ -48,7 +48,7 @@ export function inboxText(inbox: InboxText): string {
     (blocker) => `- ${blocker.title}: ${blocker.text}${blocker.command === undefined ? '' : ` ${blocker.command}`}`
   )
   const items = inbox.items.map((item) => {
-    const title = item.kind === 'switcher' ? item.title : quote(item.title)
+    const title = item.kind === 'switcher' || item.kind === 'backlink' ? item.title : quote(item.title)
     const after = item.answer === undefined ? item.summary : ANSWERS[item.answer]
     return `- ${item.id} · ${KINDS[item.kind]} · ${whereOf(item)}: ${title}${after === null ? '' : `; ${after}`}`
   })

@@ -1,4 +1,13 @@
-import type { BacklinkKind, ClassifierExample, HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
+import type {
+  BacklinkKind,
+  ClassifierExample,
+  HeardFit,
+  Platform,
+  ReplyOrigin,
+  SelfPromotion,
+  SiteAnswerKind,
+  StuckWith,
+} from '@stepradar/shared'
 
 /** One account's heard posts, with what the classifier reads them against: the niche and the sponsor. */
 export interface ClassifyBrief {
@@ -72,6 +81,19 @@ export interface BacklinkPagesBrief {
  * sponsor would sit; what it names, says of its date and of commissions;
  * and whether its site takes submissions, or lets anyone list themselves.
  */
+/** What the session reads a backlink's site's answer against: the page, the sponsor, and the answer itself, as data. */
+export interface SiteAnswerBrief {
+  sponsorName: string
+  page: { url: string; title: string }
+  text: string
+}
+
+export interface SiteAnswerRead {
+  kind: SiteAnswerKind
+  /** What they wrote, in a sentence, for the operator. */
+  summary: string
+}
+
 export interface BacklinkPageRead {
   kind: Exclude<BacklinkKind, 'mention'> | 'other'
   owner: string
@@ -97,6 +119,8 @@ export interface ClassifierProvider {
   readCommunity(brief: CommunityClassifyBrief): Promise<(CommunityStuck | null)[]>
   /** Each page a backlink pass read, in order, BACKLINK_PAGES_PER_ASK at most (ADR 0014, decision 4). */
   readBacklinks(brief: BacklinkPagesBrief): Promise<BacklinkPageRead[]>
+  /** What a backlink's site wrote back, as one of the shared kinds, in a sentence. */
+  readSiteAnswer(brief: SiteAnswerBrief): Promise<SiteAnswerRead>
   /** Whether a community's rules let an account name its own product, and why (docs/plan.md, ground rule 3). */
   communityRules(args: {
     platform: Platform

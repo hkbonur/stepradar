@@ -21,6 +21,11 @@ crons.interval('read comments on Reddit', RHYTHMS.redditComments, internal.inter
 // A competitor's own forum, read for switchers only (ADR 0011): a few new questions an hour there, and a pass reads twenty,
 // a few seconds apart, so every four hours keeps up without reading like a crawler.
 crons.interval('read competitor communities', RHYTHMS.competitors, internal.internal.competitors.readAll, {})
+// A backlink pass once a week (ADR 0014, decision 2): checked each hour, so it runs a week after the last, by hand or not.
+crons.interval('find backlinks', RHYTHMS.backlinks, internal.internal.backlinks.weekly, {})
+// A contacted backlink's page is read a week after contact, then weekly, for the sponsor's link or name (decision 6).
+// Each check reads only the pages due, so every six hours keeps up on a backend that sleeps with the laptop.
+crons.interval('check backlinks for the sponsor', RHYTHMS.liveCheck, internal.internal.backlinkLive.checkAll, {})
 // A job whose action Convex stopped at its time limit stays running for good unless something fails it.
 crons.interval('fail jobs stopped at the time limit', { minutes: 15 }, internal.internal.upkeep.failStuckJobs, {})
 // The extension's requests and the session's asks pile up by the hour; once done, nothing reads them after two weeks.

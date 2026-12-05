@@ -1,7 +1,7 @@
 import { HEARD_INTENTS, SELF_PROMOTION, communityLabel, profileCompetitor, quotedIn } from '@stepradar/shared'
 import { z } from 'zod'
 import type { Model } from '../llm/model'
-import { readBacklinkPages } from './backlinks'
+import { readBacklinkPages, readSiteAnswer } from './backlinks'
 import type { ClassifiedPost, ClassifiedText, ClassifierProvider, ClassifyBrief, CommunityClassifyBrief, CommunityStuck } from './types'
 
 /** How many posts one request reads. */
@@ -168,6 +168,7 @@ export function claudeClassifier(model: Model): ClassifierProvider {
       return parsed
     },
     readBacklinks: (brief) => readBacklinkPages(model, brief),
+    readSiteAnswer: (brief) => readSiteAnswer(model, brief),
     async readCommunity(brief) {
       const read: (CommunityStuck | null)[] = []
       for (let start = 0; start < brief.questions.length; start += BATCH) {

@@ -36,6 +36,12 @@ function clock(at: number): string {
   return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))
 }
 
+/** When a next run starts: its time today, else its day ("Sat 12"), as the weekly backlink pass is days away. */
+function nextTime(at: number): string {
+  if (startOfDay(at) === startOfDay(Date.now())) return clock(at)
+  return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric' }).format(new Date(at))
+}
+
 function dayName(at: number): string {
   return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(at))
 }
@@ -223,7 +229,7 @@ function NowRow(props: { line: NowLine }) {
 function NextRow(props: { line: NextLine }) {
   const { when } = props.line
   return (
-    <Row dot="next" time={when.kind === 'at' ? clock(when.at) : when.kind === 'due' ? 'due' : when.words}>
+    <Row dot="next" time={when.kind === 'at' ? nextTime(when.at) : when.kind === 'due' ? 'due' : when.words}>
       {props.line.text}
     </Row>
   )

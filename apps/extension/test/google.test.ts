@@ -100,4 +100,14 @@ describe('searchGoogle', () => {
       searchGoogle({ queries: ['q'], passOver: [], known: [] }, fakeTab([{ kind: 'unreadable', title: 'Oops' }]).tab, pauses)
     ).rejects.toThrow('Google showed "Oops" instead of its results for "q".')
   })
+
+  it('fails when a link leads to Google’s check, never reading it as one result not followed', async () => {
+    const result = seen('zapier.com', 'Best form apps')
+    const { tab } = fakeTab([{ kind: 'results', results: [result] }], {
+      [result.href]: 'https://www.google.com/sorry/index?continue=x',
+    })
+    await expect(searchGoogle({ queries: ['q'], passOver: [], known: [] }, tab, pauses)).rejects.toThrow(
+      'Google asked to check this Chrome'
+    )
+  })
 })

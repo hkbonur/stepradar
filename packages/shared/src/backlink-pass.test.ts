@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BACKLINK_OPT_OUT_LINE,
   backlinkMessageProblems,
+  BACKLINK_MESSAGES_PER_WEEK,
   messageAsSent,
   nextMessageAt,
   programParagraph,
@@ -57,15 +58,17 @@ describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8)', () =>
     expect(program).toBe(
       "If it fits your readers, Formstep's affiliate program pays 20% for 3 months. You can join at https://formstep.affonso.io. Someone who signs up through your link gets 50% off Pro."
     )
-    expect(messageAsSent('Hi.  ', program)).toBe(`Hi.\n\n${program}\n\n${BACKLINK_OPT_OUT_LINE}`)
-    expect(messageAsSent('Hi.', null)).toBe(`Hi.\n\n${BACKLINK_OPT_OUT_LINE}`)
+    expect(messageAsSent('Hi.  ', program, true)).toBe(`Hi.\n\n${program}\n\n${BACKLINK_OPT_OUT_LINE}`)
+    expect(messageAsSent('Hi.', null, true)).toBe(`Hi.\n\n${BACKLINK_OPT_OUT_LINE}`)
+    // An answer to what the site wrote needs no line to say no.
+    expect(messageAsSent('Thanks.', null, false)).toBe('Thanks.')
   })
 
-  it('opens the next message once the oldest of the week’s five is seven days old', () => {
+  it('opens the next message once the oldest of the week’s budget is seven days old', () => {
     const now = 100 * DAY_MS
     expect(nextMessageAt([now - DAY_MS, now - 2 * DAY_MS], now)).toBeNull()
-    const five = [1, 2, 3, 4, 5].map((days) => now - days * DAY_MS)
-    expect(nextMessageAt(five, now)).toBe(now - 5 * DAY_MS + 7 * DAY_MS)
+    const week = Array.from({ length: BACKLINK_MESSAGES_PER_WEEK }, (_, index) => now - (index + 1) * 3_600_000)
+    expect(nextMessageAt(week, now)).toBe(now - BACKLINK_MESSAGES_PER_WEEK * 3_600_000 + 7 * DAY_MS)
   })
 
   it('writes again a message too close to an earlier one', () => {

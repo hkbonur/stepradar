@@ -16,13 +16,18 @@ const PAGE = `<html><body>
 describe('what code reads off a backlink’s page (ADR 0014, decision 4)', () => {
   it('names the sponsor as a word in any case, and links it only by its domain or the affiliate program’s', () => {
     expect(sponsorOnPage(PAGE, 'https://figsflow.com/top-10/', { name: 'Formstep', domains: ['formstep.io'] })).toEqual({
-      links: false,
+      link: null,
       names: true,
     })
     expect(sponsorOnPage(PAGE, 'https://figsflow.com/top-10/', { name: 'TaxDome', domains: ['taxdome.com'] })).toEqual({
-      links: true,
+      link: 'followed',
       names: true,
     })
+    // Of several links to the sponsor, a followed one counts before one held back; rel words in any order.
+    const held = '<a href="https://formstep.io/" rel="noopener nofollow">a</a><a href="https://formstep.io/x" rel="ugc nofollow">b</a>'
+    expect(sponsorOnPage(held, 'https://a.example/', { name: 'Formstep', domains: ['formstep.io'] }).link).toBe('ugc')
+    const both = `${held}<a href="https://www.formstep.io/">c</a>`
+    expect(sponsorOnPage(both, 'https://a.example/', { name: 'Formstep', domains: ['formstep.io'] }).link).toBe('followed')
     expect(sponsorOnPage('<p>Formsteps ahead</p>', 'https://a.example/', { name: 'Formstep', domains: ['formstep.io'] }).names).toBe(false)
   })
 

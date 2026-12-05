@@ -20,17 +20,25 @@ import type { Inbox, InboxItem } from '@/lib/use-inbox'
 /** A draft this close to going stale says so in amber instead of its age. */
 const STALE_SOON_MS = 6 * 3_600_000
 
-export const KIND_LABELS: Record<InboxItem['kind'], string> = { reply: 'Reply', comment: 'Comment', switcher: 'Switcher' }
+export const KIND_LABELS: Record<InboxItem['kind'], string> = {
+  reply: 'Reply',
+  comment: 'Comment',
+  switcher: 'Switcher',
+  backlink: 'Backlink',
+}
 
 type Blocker = Inbox['blockers'][number]
 
-/** Something only the operator can do, in amber, or in red for a job or a competitor community's read that failed, with its one action. */
+/** The blockers that say something failed, in red: the rest wait on a step only the operator takes. */
+const FAILURES: ReadonlySet<Blocker['kind']> = new Set(['job', 'community', 'backlinks'])
+
+/** Something only the operator can do, in amber, or in red for a job, a competitor community's read or a backlink pass that failed, with its one action. */
 export function BlockerRow(props: { blocker: Blocker }) {
   const { blocker } = props
   return (
     <li>
       {/* The action sits under the words: the list pane is narrow, and a command reads best on its own line. */}
-      <Alert tone={blocker.kind === 'job' || blocker.kind === 'community' ? 'danger' : 'warning'} title={blocker.title}>
+      <Alert tone={FAILURES.has(blocker.kind) ? 'danger' : 'warning'} title={blocker.title}>
         <p>{blocker.text}</p>
         <div className="mt-2">
           <BlockerAction blocker={blocker} />
@@ -62,6 +70,8 @@ function BlockerAction(props: { blocker: Blocker }) {
       return <RetryJob jobId={blocker.jobId} />
     case 'community':
       return <ReadAgain site={blocker.site} />
+    case 'backlinks':
+      return <FindAgain />
   }
 }
 
@@ -77,6 +87,12 @@ function RetryJob(props: { jobId: Id<'jobs'> }) {
 function ReadAgain(props: { site: CompetitorSite }) {
   const readNow = useMutation(api.private.competitors.readNow)
   return <RetryButton send={() => readNow({ site: props.site })} />
+}
+
+/** Retry runs a backlink pass now; the blocker closes once a pass reads. */
+function FindAgain() {
+  const find = useMutation(api.private.backlinks.find)
+  return <RetryButton send={() => find({})} />
 }
 
 function RetryButton(props: { send: () => Promise<unknown> }) {

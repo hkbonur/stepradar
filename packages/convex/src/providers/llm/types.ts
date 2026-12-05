@@ -4,9 +4,11 @@ import type {
   BacklinkKind,
   BriefVerdict,
   DiscussionPost,
+  LiveFound,
   Platform,
   ReplyOrigin,
   ReplyThread,
+  SiteAnswerKind,
   SitePlatform,
   SponsorProduct,
   SponsorProfile,
@@ -254,13 +256,28 @@ export interface BacklinkMessageBrief {
   /** The sponsor's affiliate program as stored, offered as stored; null when the workspace keeps none. */
   affiliateProgram: AffiliateProgram | null
   memory: WriterMemory
+  /** What the message is for: the first, the one follow-up, asking back what the page lost, or an answer to what the site wrote. */
+  purpose: BacklinkMessagePurposeBrief
   /** What was wrong with the previous draft, on a retry: the rules it broke, or the judge's fix; empty on the first try. */
   problems: string[]
 }
 
+/**
+ * What the writer needs for each purpose (shared `BACKLINK_MESSAGE_PURPOSES`):
+ * the first message drafted before, when there was one (the operator may
+ * have changed it before sending); what the page had and has now; what the
+ * site wrote back, as data, and what the session read it as.
+ */
+export type BacklinkMessagePurposeBrief =
+  | { kind: 'first' }
+  | { kind: 'follow_up'; earlier: string | null }
+  | { kind: 'ask_back'; found: LiveFound; left: LiveFound | null }
+  | { kind: 'answer'; siteAnswer: { text: string; kind: SiteAnswerKind }; earlier: string | null }
+
 /** A message read as the site's editor would read it, before it reaches the operator (ADR 0014, decision 8). */
 export interface BacklinkMessageJudgeBrief {
   page: BacklinkMessageBrief['page']
+  purpose: BacklinkMessagePurposeBrief
   sponsorName: string
   /** The program the writer was told to offer as stored: offering it is expected, never a payment for the link. */
   affiliateProgram: BacklinkMessageBrief['affiliateProgram']

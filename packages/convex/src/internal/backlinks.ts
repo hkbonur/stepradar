@@ -2,8 +2,8 @@ import {
   BACKLINKS_KEPT_PER_PASS,
   BACKLINK_PAGES_PER_PASS,
   TRAFFIC_RANK_KEPT_MS,
-  byBacklinkOrder,
-  domainOf,
+  byBacklinkPriority,
+  namesWord,
   registrableDomain,
   type ContactRoute,
   type TrafficRank,
@@ -17,13 +17,14 @@ import {
   googleAsk,
   keepOf,
   searchesAskedAfter,
+  sponsorOnTheWeb,
   storeBacklinkPass,
   storeBacklinkPassFailure,
   type BacklinkCandidate,
   type ResultRead,
 } from '../core/backlinks'
-import { passBusy, passView } from '../core/backlinkList'
-import { NO_SESSION_REFUSAL, asksDeadline, sessionStatus } from '../core/model'
+import { nextPass, passBusy, passView } from '../core/backlinkList'
+import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import { askExtensionForWorkspace } from '../core/requests'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
@@ -77,6 +78,37 @@ export async function startBacklinkPass(ctx: MutationCtx, now: number): Promise<
   return requestId
 }
 
+/**
+ * The weekly pass (crons.ts), each hour: once a pass is due (core
+ * `nextPass`) and the workspace has searches, it searches Google, or reads
+ * again the answer a pass failed reading for want of a session. While no
+ * session listens it starts nothing and keeps that as the pass's failure,
+ * which the inbox's session blocker reads; a cron refuses nothing.
+ */
+export const weekly = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const workspace = await ctx.db.query('workspaces').first()
+    if (workspace === null || (workspace.backlinkSearches ?? []).length === 0) return
+    const now = Date.now()
+    const view = await passView(ctx, workspace, now)
+    const next = nextPass(view, now)
+    if (passBusy(view) || next.kind === 'at') return
+    if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) {
+      // Said once; a failure that kept Google's answer keeps it for when a session listens.
+      if (view.kind === 'failed' && failedForNoSession(view.error)) return
+      await storeBacklinkPassFailure(ctx, workspace._id, { error: NO_SESSION_REFUSAL, refused: false, requestId: null }, now)
+      return
+    }
+    if (next.kind === 'search') {
+      await startBacklinkPass(ctx, now)
+      return
+    }
+    await ctx.db.patch(workspace._id, { backlinkPass: { kind: 'running', startedAt: now, requestId: next.requestId } })
+    await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId: next.requestId })
+  },
+})
+
 /** Starts a pass by hand (`npx convex run internal/backlinks:find`), as Find backlinks does. */
 export const find = internalMutation({
   args: {},
@@ -88,7 +120,8 @@ export async function googleSearchFailed(ctx: MutationCtx, request: Doc<'request
   const workspace = await requireWorkspace(ctx)
   const pass = workspace.backlinkPass
   if (pass?.kind !== 'running' || pass.requestId !== request._id) return
-  await storeBacklinkPassFailure(ctx, workspace._id, { error, refused: true }, now)
+  // Google gave no answer to read again: a retry searches anew.
+  await storeBacklinkPassFailure(ctx, workspace._id, { error, refused: true, requestId: null }, now)
 }
 
 /** What the pass reads before it starts: the sponsor, the results to read, and what stops it now. */
@@ -111,14 +144,11 @@ export const passBrief = internalQuery({
     if (request.status.answer.kind !== 'search_google') throw new Error(`request ${args.requestId} was answered for another ask`)
     const { candidates, unresolved } = await candidatesOf(ctx, request.status.answer, request.ask.passOver)
     const noSession = providersMode() === 'real' && !(await sessionStatus(ctx, Date.now())).listening
-    const sponsorDomain = domainOf(workspace.sponsorUrl)
-    const linkDomain = workspace.affiliateProgram?.linkDomain
     return {
       workspaceId: workspace._id,
       sponsor: {
-        name: workspace.sponsorName,
+        ...sponsorOnTheWeb(workspace),
         pitch: workspace.sponsorPitch,
-        domains: [sponsorDomain, linkDomain].flatMap((domain) => (domain === null || domain === undefined ? [] : [domain])),
         competitors: workspace.sponsorProfile.competitors,
         searchTerms: workspace.sponsorProfile.searchTerms,
       },
@@ -171,7 +201,7 @@ export const store = internalMutation({
 })
 
 export const storeFailure = internalMutation({
-  args: { workspaceId: v.id('workspaces'), error: v.string(), refused: v.boolean() },
+  args: { workspaceId: v.id('workspaces'), error: v.string(), refused: v.boolean(), requestId: v.id('requests') },
   handler: async (ctx, args) => storeBacklinkPassFailure(ctx, args.workspaceId, args, Date.now()),
 })
 
@@ -193,14 +223,18 @@ export const pass = internalAction({
     try {
       if (brief.stop !== null) throw refusal(brief.stop)
       const readers = backlinkReaders()
-      const ranked = await rankedCandidates(ctx, brief.candidates, readers.rankDomain)
+      const ranked = await rankedCandidates(ctx, brief, readers.rankDomain)
       const reads = await readAndKeep(ctx, brief, ranked, { readPage: readers.readPage, asksBy, pages })
       if (args.dryRun === true) return { dryRun: reads, ms: Date.now() - startedAt }
       return await ctx.runMutation(internal.internal.backlinks.store, { reads, searched: brief.searched, unresolved: brief.unresolved })
     } catch (error) {
       const failure = failureOf(error)
       if (args.dryRun === true) return { failed: failure.error }
-      await ctx.runMutation(internal.internal.backlinks.storeFailure, { workspaceId: brief.workspaceId, ...failure })
+      await ctx.runMutation(internal.internal.backlinks.storeFailure, {
+        workspaceId: brief.workspaceId,
+        ...failure,
+        requestId: args.requestId,
+      })
       return { failed: failure.error }
     }
   },
@@ -208,10 +242,14 @@ export const pass = internalAction({
 
 type Ranked = BacklinkCandidate & { domain: string; trafficRank: TrafficRank }
 
-/** The candidates with their domain's traffic rank, kept or asked of Tranco now, in decision 3's order. */
+/**
+ * The candidates with their domain's traffic rank, kept or asked of Tranco
+ * now, round-ups first (a search naming a competitor), then in decision 3's
+ * order (shared `byBacklinkPriority`).
+ */
 async function rankedCandidates(
   ctx: ActionCtx,
-  candidates: BacklinkCandidate[],
+  { candidates, sponsor }: PassBrief,
   rankDomain: ReturnType<typeof backlinkReaders>['rankDomain']
 ): Promise<Ranked[]> {
   const now = Date.now()
@@ -233,7 +271,7 @@ async function rankedCandidates(
       if (trafficRank === undefined) throw new Error(`no traffic rank for ${domain}`)
       return { ...candidate, domain, trafficRank }
     })
-    .sort(byBacklinkOrder)
+    .sort(byBacklinkPriority(sponsor.competitors))
 }
 
 /** A page read whole for the session, with the candidate it was found as. */
@@ -303,6 +341,7 @@ async function readAndKeep(
       }
       keptDomains.add(page.candidate.domain)
       const { candidate } = page
+      const text = pageText(page.html)
       reads.push({
         ...resultOf(candidate),
         outcome: 'kept',
@@ -319,6 +358,7 @@ async function readAndKeep(
           why: answer.why,
           where: answer.where,
           competitorsNamed: answer.competitorsNamed,
+          competitorsOnPage: brief.sponsor.competitors.filter((competitor) => namesWord(text, competitor, true)),
           namesSponsor: kept.kind === 'mention',
           updated: answer.updated,
           earnsCommissions: answer.earnsCommissions,

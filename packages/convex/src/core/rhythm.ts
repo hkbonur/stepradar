@@ -8,6 +8,8 @@ export const RHYTHMS = {
   comments: { minutes: 10 },
   redditComments: { hours: 3 },
   competitors: { hours: 4 },
+  backlinks: { hours: 1 },
+  liveCheck: { hours: 6 },
 } as const satisfies Record<string, { hours: number } | { minutes: number }>
 
 export function rhythmMs(rhythm: { hours: number } | { minutes: number }): number {

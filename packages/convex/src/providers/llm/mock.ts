@@ -38,11 +38,17 @@ import type {
 export const mockLlm: LlmProvider = {
   name: 'mock',
   async writeBacklinkMessage(brief) {
-    const offer =
-      brief.affiliateProgram === null
-        ? ''
-        : ` If it fits, our affiliate program pays ${brief.affiliateProgram.commission} (${brief.affiliateProgram.url}).`
-    return `Hi, I read "${brief.page.title}" and think ${brief.sponsorName} could sit there: ${brief.page.where}. ${brief.affiliationLine} ${brief.sponsorName} helps your readers: ${brief.sponsorPitch} Would you consider adding it? ${brief.sponsorUrl}${offer}`
+    const { purpose, page, sponsorName, affiliationLine, sponsorUrl } = brief
+    switch (purpose.kind) {
+      case 'first':
+        return `Hi, I read "${page.title}" and think ${sponsorName} could sit there: ${page.where}. ${affiliationLine} ${sponsorName} helps your readers: ${brief.sponsorPitch} Would you consider adding it? ${sponsorUrl}`
+      case 'follow_up':
+        return `Hi again about "${page.title}". ${affiliationLine} ${sponsorName} fits your readers: ${brief.sponsorPitch} Would you consider it?`
+      case 'ask_back':
+        return `Thanks for having listed ${sponsorName} on "${page.title}". ${affiliationLine} It no longer shows there: would you put it back? ${sponsorUrl}`
+      case 'answer':
+        return `Thanks for writing back about "${page.title}". Happy to help with what you asked.`
+    }
   },
   async judgeBacklinkMessage() {
     return { passes: true, fix: '' }

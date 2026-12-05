@@ -9,11 +9,12 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { action, internalQuery, mutation, query } from '../_generated/server'
 import { backlinksView, letBacklinkGo, markContacted, markSaidNo } from '../core/backlinkList'
+import { markAnswered, markAskedBack, markFollowedUp } from '../core/backlinkOutreach'
 import { asksDeadline } from '../core/model'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { contactWayValidator } from '../lib/validators'
-import { draftBacklinkMessage } from '../internal/backlinkMessage'
+import { backlinkMessagePurposeValidator, contactWayValidator } from '../lib/validators'
+import { draftBacklinkMessage, readSiteAnswer } from '../internal/backlinkMessage'
 import { startBacklinkPass } from '../internal/backlinks'
 import { llmProvider } from '../providers/llm'
 import { siteProvider } from '../providers/site'
@@ -124,8 +125,36 @@ export const saidNo = mutation({
   handler: async (ctx, args) => markSaidNo(ctx, args.backlinkId, Date.now()),
 })
 
-/** The operator asks the writer for a message to a backlink's site, in the account they pick; they send it themselves. */
+/**
+ * The operator asks the writer for a message to a backlink's site, in the
+ * account they pick: the first, the follow-up, asking back, or an answer to
+ * what the site wrote (internal/backlinkMessage.ts). They send it themselves.
+ */
 export const draftMessage = action({
-  args: { backlinkId: v.id('backlinks'), accountId: v.id('accounts') },
+  args: { backlinkId: v.id('backlinks'), accountId: v.id('accounts'), purpose: backlinkMessagePurposeValidator },
   handler: async (ctx, args): Promise<string> => draftBacklinkMessage(ctx, args, asksDeadline(Date.now())),
+})
+
+/** The operator pastes what a site wrote back; the session reads what it is, and an answer can then be drafted. */
+export const siteAnswered = action({
+  args: { backlinkId: v.id('backlinks'), text: v.string() },
+  handler: async (ctx, args) => readSiteAnswer(ctx, args.backlinkId, args.text, asksDeadline(Date.now())),
+})
+
+/** The operator sent the answer drafted to what the site wrote back. */
+export const answered = mutation({
+  args: { backlinkId: v.id('backlinks') },
+  handler: async (ctx, args) => markAnswered(ctx, args.backlinkId, Date.now()),
+})
+
+/** The operator sent the one follow-up. */
+export const followedUp = mutation({
+  args: { backlinkId: v.id('backlinks') },
+  handler: async (ctx, args) => markFollowedUp(ctx, args.backlinkId, Date.now()),
+})
+
+/** The operator asked a site that lost the product to put it back, by email or its form. */
+export const askedBack = mutation({
+  args: { backlinkId: v.id('backlinks'), way: contactWayValidator },
+  handler: async (ctx, args) => markAskedBack(ctx, args.backlinkId, args.way, Date.now()),
 })

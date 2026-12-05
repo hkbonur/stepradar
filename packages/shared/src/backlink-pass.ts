@@ -23,15 +23,15 @@ export const BACKLINK_KIND_LABELS: Record<BacklinkKind, string> = {
 /** The fit a page needs to be kept: how likely its readers are to need the sponsor (ADR 0014, decision 4). A first value. */
 export const BACKLINK_FIT_MIN = 0.6
 
-/** How many backlinks one pass keeps at most, the best first (ADR 0014, decision 4). */
-export const BACKLINKS_KEPT_PER_PASS = 5
+/** How many backlinks one pass keeps at most, the best first (ADR 0014, decision 4; ten since the operator's answers of 2026-12-05). */
+export const BACKLINKS_KEPT_PER_PASS = 10
 
 /**
  * How many pages one pass reads at most, the best placed first; what is
  * left is read by the next pass, since nothing remembers it. Bounds the
  * session's asks within one action's time. A first value.
  */
-export const BACKLINK_PAGES_PER_PASS = 15
+export const BACKLINK_PAGES_PER_PASS = 25
 
 /** How long a result read is remembered, so a pass reads only what is new (ADR 0014, decision 4). */
 export const BACKLINK_RESULTS_KEPT_MS = 90 * DAY_MS
@@ -41,6 +41,13 @@ export const TRAFFIC_RANK_KEPT_MS = 30 * DAY_MS
 
 /** How long a domain written to is not kept again (ADR 0014, decision 8). */
 export const DOMAIN_CONTACTED_MS = 365 * DAY_MS
+
+/** How long after a pass the next runs by itself (ADR 0014, decision 2). */
+export const BACKLINK_PASS_EVERY_MS = 7 * DAY_MS
+
+/** How often a contacted backlink's page is read again for the sponsor, and for how long after it was contacted (ADR 0014, decision 6). */
+export const LIVE_CHECK_EVERY_MS = 7 * DAY_MS
+export const LIVE_CHECK_FOR_MS = 8 * 7 * DAY_MS
 
 /** A domain's place in Tranco's ranking of the million most visited (ADR 0014, decision 3), or why it has none. */
 export type TrafficRank = { kind: 'ranked'; rank: number } | { kind: 'outside' } | { kind: 'unknown'; why: string }
@@ -117,17 +124,34 @@ export type ContactRoute =
   | { kind: 'page'; url: string; label: string }
 
 /**
- * Where a backlink stands (ADR 0014, decision 6). Live is read on the page
- * by the live check, never claimed, and comes with it.
+ * Where a backlink stands (ADR 0014, decision 6): new; contacted; live,
+ * once the live check reads the sponsor on its page, never claimed; lost,
+ * once a later read finds less than went live; let go, by the operator or
+ * by the check eight weeks after contact with nothing found; or said no.
  */
-export const BACKLINK_STATUSES = ['new', 'contacted', 'let_go', 'said_no'] as const
+export const BACKLINK_STATUSES = ['new', 'contacted', 'live', 'lost', 'let_go', 'said_no'] as const
 export type BacklinkStatusKind = (typeof BACKLINK_STATUSES)[number]
 
 export const BACKLINK_STATUS_LABELS: Record<BacklinkStatusKind, string> = {
   new: 'New',
   contacted: 'Contacted',
+  live: 'Live',
+  lost: 'Lost',
   let_go: 'Let go',
   said_no: 'Said no',
+}
+
+/** What a link's `rel` says to search engines: followed (no rel that holds it back), or held back as nofollow, sponsored or user content. */
+export const LINK_RELS = ['followed', 'sponsored', 'ugc', 'nofollow'] as const
+export type LinkRel = (typeof LINK_RELS)[number]
+
+/** How a live backlink's page has the sponsor: a link, with its rel, or its name with no link. */
+export type LiveFound = { kind: 'linked'; rel: LinkRel } | { kind: 'mention' }
+
+/** What the live check found, as a live backlink says it. */
+export function liveWords(found: LiveFound): string {
+  if (found.kind === 'mention') return 'names it, with no link'
+  return found.rel === 'followed' ? 'links to it' : `links to it, marked ${found.rel}`
 }
 
 /** How the operator reached a backlink's site: by email, through its form, or by submitting the sponsor to a directory. */

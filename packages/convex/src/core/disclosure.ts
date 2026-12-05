@@ -100,6 +100,15 @@ export function messageDisclosureProblems(text: string, context: { sponsorName: 
 }
 
 /**
+ * An answer to what a backlink's site wrote back need not name the sponsor,
+ * since the conversation is about it already; one that does says the
+ * affiliation line as written (rule 1).
+ */
+export function answerDisclosureProblems(text: string, context: { sponsorName: string; affiliationLine: string }): string[] {
+  return namesSponsor(text, context.sponsorName) ? affiliationProblems(text, 'message', context) : []
+}
+
+/**
  * Rule 1: a draft that names the sponsor says the affiliation line as
  * written. Saving an account checks its line (core `assertAffiliation`); an
  * empty one would let every draft through, so it is a bug.

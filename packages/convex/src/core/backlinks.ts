@@ -16,6 +16,7 @@ import type { Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { backlinkResultOutcomeValidator, keptBacklinkValidator } from '../lib/validators'
+import type { SponsorOnPage } from '../providers/backlinks/pageFacts'
 import type { BacklinkPageRead } from '../providers/classifier'
 
 /**
@@ -59,6 +60,12 @@ export function searchesAskedAfter(
   })
 }
 
+/** The sponsor as a page is read for it: its name, and the domains a link to it goes to (its own, and an affiliate network's). */
+export function sponsorOnTheWeb(workspace: Doc<'workspaces'>): { name: string; domains: string[] } {
+  const domains = [domainOf(workspace.sponsorUrl), workspace.affiliateProgram?.linkDomain ?? null]
+  return { name: workspace.sponsorName, domains: domains.flatMap((domain) => (domain === null ? [] : [domain])) }
+}
+
 /**
  * The domains no result is read on, by host alone (ADR 0014, decisions 4
  * and 8, amended): the sponsor's own, the listener's platforms and forums,
@@ -91,11 +98,13 @@ export async function passOverDomains(ctx: Reader, workspace: Doc<'workspaces'>,
   ]
 }
 
-/** Whether a backlink keeps its domain from being kept again: one per site, a year after writing to it, never after a no. */
+/** Whether a backlink keeps its domain from being kept again: one per site, a year after writing to it, never once live or after a no. */
 function domainTaken(backlink: Doc<'backlinks'>, now: number): boolean {
   switch (backlink.status.kind) {
     case 'new':
     case 'contacted':
+    case 'live':
+    case 'lost':
     case 'said_no':
       return true
     case 'let_go':
@@ -176,12 +185,6 @@ async function rememberedOrKept(ctx: Reader, url: string): Promise<boolean> {
 
 export type BacklinkOutcome = Infer<typeof backlinkResultOutcomeValidator>
 
-/** What code read on a page itself: whether it links the sponsor and whether it names it. */
-export interface SponsorOnPage {
-  links: boolean
-  names: boolean
-}
-
 /**
  * Whether a page read is kept (ADR 0014, decisions 4 and 8): passed over
  * when its site takes no submissions (its domain closed), a rival owns it,
@@ -196,7 +199,7 @@ export function keepOf(
 ): { outcome: Exclude<BacklinkOutcome, 'kept' | 'unreadable'>; why: string } | { outcome: 'kept'; kind: BacklinkKind } {
   if (read.takesNoSubmissions) return { outcome: 'closed', why: 'It says the site takes no submissions or link requests.' }
   if (read.ownerSellsRival) return { outcome: 'rival', why: `${read.owner} sells a rival.` }
-  if (sponsor.links) return { outcome: 'linked', why: 'It links the sponsor already.' }
+  if (sponsor.link !== null) return { outcome: 'linked', why: 'It links the sponsor already.' }
   if (read.kind === 'other') return { outcome: 'not_kept', why: `No page to be listed on: ${read.why}` }
   if (sponsor.names) return { outcome: 'kept', kind: 'mention' }
   if (read.fit < BACKLINK_FIT_MIN) return { outcome: 'not_kept', why: `Fit ${read.fit.toFixed(1)}: ${read.why}` }
@@ -248,7 +251,7 @@ export async function storeBacklinkPass(
 export async function storeBacklinkPassFailure(
   ctx: MutationCtx,
   workspaceId: Id<'workspaces'>,
-  failure: { error: string; refused: boolean },
+  failure: { error: string; refused: boolean; requestId: Id<'requests'> | null },
   now: number
 ): Promise<void> {
   await ctx.db.patch(workspaceId, { backlinkPass: { kind: 'failed', at: now, ...failure } })

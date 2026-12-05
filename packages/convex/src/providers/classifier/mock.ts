@@ -91,6 +91,22 @@ export const mockClassifier: ClassifierProvider = {
   async readCommunity(brief) {
     return brief.questions.map((question) => stuckInCommunity(question, brief.competitor))
   },
+  // A site's answer by its plain words: money, a link back, a guest post, a no, a question, else a yes.
+  async readSiteAnswer(brief) {
+    const text = brief.text.toLowerCase()
+    const kind = /\$|fee|price|pay/.test(text)
+      ? 'wants_payment'
+      : /link back|exchange/.test(text)
+        ? 'link_exchange'
+        : /guest post/.test(text)
+          ? 'guest_post'
+          : /\bno\b|not interested|don't write|stop/.test(text)
+            ? 'declined'
+            : text.includes('?')
+              ? 'question'
+              : 'agreed'
+    return { kind, summary: `They wrote: ${brief.text.slice(0, 80)}` }
+  },
   // Each page a list of tools that fits, owned by no rival.
   async readBacklinks(brief) {
     return brief.pages.map(() => ({

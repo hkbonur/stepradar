@@ -86,7 +86,7 @@ server.registerTool(
   'inbox',
   {
     description:
-      'What waits on the operator in Stepradar: the blockers only they can clear, then the reply drafts, comments and people stuck with a competitor, each with its id.',
+      'What waits on the operator in Stepradar: the blockers only they can clear, then the reply drafts, comments, people stuck with a competitor and backlinks, each with its id.',
   },
   () => answer(async () => inboxText(await stepradar.query(api.private.inbox.view, { now: Date.now() })))
 )

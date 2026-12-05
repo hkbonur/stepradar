@@ -23,7 +23,7 @@ export function BacklinkSearchesCard(props: { saved: string[] }) {
     <Card
       title="Backlink searches"
       count={props.saved.length}
-      description="What Stepradar looks up in Google’s results, signed out, for pages whose readers may need your product: lists of tools, guides that name tools, perk sites and directories."
+      description="What Stepradar looks up on Google, signed out, to find pages where your product could be named."
       actions={
         editing === null && (
           <div className="flex flex-wrap items-center gap-2">
@@ -66,14 +66,14 @@ export function BacklinkSearchesCard(props: { saved: string[] }) {
   )
 }
 
-/** The backlink searches saved now, one a line in mono, or what to do while there are none. */
+/** The backlink searches saved now, one a line in mono, in two columns where there is room, or what to do while there are none. */
 function SavedList(props: { saved: string[] }) {
   if (props.saved.length === 0)
     return <p className="text-ash">None yet. Propose backlink searches has Claude write them from your product, or write your own.</p>
   return (
-    <ul className="divide-y divide-mist">
+    <ul className="gap-x-6 sm:columns-2">
       {props.saved.map((search) => (
-        <li key={search} className="truncate py-1 font-mono text-graphite" title={search}>
+        <li key={search} className="truncate py-0.5 font-mono text-graphite" title={search}>
           {search}
         </li>
       ))}

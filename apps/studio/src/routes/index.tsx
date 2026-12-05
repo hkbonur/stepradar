@@ -18,7 +18,7 @@ import { useInbox, type Inbox, type InboxItem } from '@/lib/use-inbox'
 import { useNow } from '@/lib/use-now'
 import { useUndoWindow } from '@/lib/use-undo-window'
 
-const KINDS = ['reply', 'comment', 'switcher'] as const
+const KINDS = ['reply', 'comment', 'switcher', 'backlink'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The filters and the open item, in the address, so a reload or a link keeps them. */
@@ -33,6 +33,7 @@ const CHIPS: { kind: Kind | undefined; label: string }[] = [
   { kind: 'reply', label: 'Replies' },
   { kind: 'comment', label: 'Comments' },
   { kind: 'switcher', label: 'Switchers' },
+  { kind: 'backlink', label: 'Backlinks' },
 ]
 
 /** What the page says of the last action, in a polite line that stays mounted. */
@@ -344,7 +345,7 @@ function InboxList(props: {
   )
 }
 
-/** One key per blocker: a job's, an account's, a competitor community's, or the one session or extension blocker. */
+/** One key per blocker: a job's, an account's, a competitor community's, or the one session, extension or backlink pass blocker. */
 function blockerKey(blocker: Inbox['blockers'][number]): string {
   if (blocker.kind === 'job') return blocker.jobId
   if (blocker.kind === 'subreddits' || blocker.kind === 'unreadable') return `${blocker.kind}-${blocker.accountId}`

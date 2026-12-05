@@ -21,6 +21,7 @@ import {
   replyStatusValidator,
   replyThreadValidator,
   sponsorProfileValidator,
+  askedBackValidator,
   skipWhyValidator,
   requestAskValidator,
   requestStatusValidator,
@@ -33,6 +34,8 @@ import {
   backlinkStatusValidator,
   backlinkResultOutcomeValidator,
   keptBacklinkValidator,
+  draftedMessageValidator,
+  siteAnswerValidator,
   trafficRankValidator,
 } from './lib/validators'
 
@@ -288,7 +291,17 @@ export default defineSchema({
     ...keptBacklinkValidator.fields,
     status: backlinkStatusValidator,
     // The message the writer drafted when the operator asked, in the account's tone; absent until they ask.
-    message: v.optional(v.object({ text: v.string(), accountId: v.id('accounts'), draftedAt: v.number() })),
+    message: v.optional(draftedMessageValidator),
+    // The one follow-up, drafted a week after contact with no answer, and when the operator sent it.
+    followUp: v.optional(draftedMessageValidator),
+    followedUpAt: v.optional(v.number()),
+    // What the site wrote back, pasted by the operator, and the answer drafted to it.
+    siteAnswer: v.optional(siteAnswerValidator),
+    // The message asking a site that lost the sponsor to put it back, and when the operator sent it: once.
+    askBack: v.optional(draftedMessageValidator),
+    askedBack: v.optional(askedBackValidator),
+    // Absent on backlinks kept before code read the profile's competitors on the page.
+    competitorsOnPage: v.optional(v.array(v.string())),
     foundAt: v.number(),
     mock: v.boolean(),
   })

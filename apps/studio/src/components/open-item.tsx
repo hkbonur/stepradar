@@ -3,6 +3,7 @@ import { ArrowLeftIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import type { FunctionArgs } from 'convex/server'
 import React from 'react'
+import { OpenBacklink } from './open-backlink'
 import { OpenComment } from './open-comment'
 import type { ItemActions, SessionState } from './open-item-parts'
 import { OpenReply } from './open-reply'
@@ -14,9 +15,10 @@ import { useStableQuery } from '@/lib/use-stable-query'
 
 /**
  * The open item, beside the list (DESIGN.md, Inbox): one reply draft, a
- * comment with its drafted answer, or a switcher, whole, with what the
- * operator does with it. Each kind has a file of its own with its actions
- * (open-reply.tsx, open-comment.tsx, open-switcher.tsx), sharing the parts
+ * comment with its drafted answer, a switcher or a backlink, whole, with
+ * what the operator does with it. Each kind has a file of its own with its
+ * actions (open-reply.tsx, open-comment.tsx, open-switcher.tsx,
+ * open-backlink.tsx), sharing the parts
  * above them (open-item-parts.tsx). Each action says what it did through the
  * page (`ItemActions`), and one that takes the item off the list opens the
  * next.
@@ -36,6 +38,8 @@ function refOf(item: InboxItem): ItemRef {
       return { kind: 'comment', id: item.id }
     case 'switcher':
       return { kind: 'switcher', id: item.id }
+    case 'backlink':
+      return { kind: 'backlink', id: item.id }
   }
 }
 
@@ -61,6 +65,7 @@ export function OpenItem(props: { item: InboxItem; focus: boolean; actions: Item
       {open.kind === 'reply' && <OpenReply open={open} titleId={titleId} actions={props.actions} session={props.session} />}
       {open.kind === 'comment' && <OpenComment open={open} titleId={titleId} actions={props.actions} />}
       {open.kind === 'switcher' && <OpenSwitcher open={open} titleId={titleId} actions={props.actions} />}
+      {open.kind === 'backlink' && <OpenBacklink open={open} titleId={titleId} actions={props.actions} />}
     </article>
   )
 }

@@ -12,6 +12,7 @@ import {
 import { z } from 'zod'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
+import { nextPass, passView } from './backlinkList'
 import { listens } from './budget'
 import { commentTargets } from './comments'
 import { extensionStatus } from './extension'
@@ -608,7 +609,7 @@ function runStarts(jobs: Doc<'jobs'>[]): number[] {
     .flatMap((run) => (run[0] === undefined ? [] : [run[0].createdAt]))
 }
 
-/** What runs next, only where it has work: accounts that listen, replies whose comments it reads, competitor communities turned on. */
+/** What runs next, only where it has work: accounts that listen, replies whose comments it reads, competitor communities turned on, backlink searches saved. */
 async function nextLines(ctx: Reader, accounts: Doc<'accounts'>[], jobs: JobsByKind, now: number): Promise<NextLine[]> {
   const active = accounts.filter((account) => !account.paused)
   const lines: NextLine[] = []
@@ -649,6 +650,12 @@ async function nextLines(ctx: Reader, accounts: Doc<'accounts'>[], jobs: JobsByK
       when:
         at === null ? { kind: 'every', words: everyWords(COMPETITORS_EVERY_MS) } : at < now - 60_000 ? { kind: 'due' } : { kind: 'at', at },
     })
+  }
+  const workspace = await ctx.db.query('workspaces').first()
+  if (workspace !== null && (workspace.backlinkSearches ?? []).length > 0) {
+    const next = nextPass(await passView(ctx, workspace, now), now)
+    const when: NextWhen = next.kind === 'at' && next.at > now ? { kind: 'at', at: next.at } : { kind: 'due' }
+    lines.push({ key: 'backlinks', text: 'Search Google for backlinks', when })
   }
   return lines
 }

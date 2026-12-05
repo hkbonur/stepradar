@@ -94,6 +94,15 @@ export function ExternalLinkButton(props: { href: string; children: React.ReactN
   )
 }
 
+/** A mailto link, styled as a small outline button: it opens the operator's own mail app, in place, and sends nothing. */
+export function MailButton(props: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={props.href} className={buttonClass('outline', 'sm', undefined)}>
+      {props.children}
+    </a>
+  )
+}
+
 /** A small ring in the current text color. Decorative: the words beside it say what is in progress. */
 export function Spinner() {
   return <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />
@@ -298,7 +307,8 @@ export function Card(props: {
             'border-b border-mist pb-3': props.flush,
           })}
         >
-          <div className="min-w-0">
+          {/* The words take the room the actions leave, so a long line wraps beside them instead of pushing them under it. */}
+          <div className="min-w-0 flex-1 basis-[18rem]">
             {props.title !== undefined && (
               <h2 id={titleId} className="flex items-center gap-2 text-title">
                 {props.title}

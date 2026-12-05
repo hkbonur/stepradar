@@ -18,6 +18,9 @@ import {
   COMPETITOR_QUESTION_OUTCOMES,
   BACKLINK_KINDS,
   CONTACT_WAYS,
+  LINK_RELS,
+  SITE_ANSWER_KINDS,
+  BACKLINK_MESSAGE_PURPOSES,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -64,18 +67,71 @@ export const backlinkKindValidator = literals(BACKLINK_KINDS)
 export const contactWayValidator = literals(CONTACT_WAYS)
 const contactedValidator = v.object({ at: v.number(), way: contactWayValidator })
 
+/** How a live backlink's page has the sponsor (shared `LiveFound`). */
+export const liveFoundValidator = v.union(
+  v.object({ kind: v.literal('linked'), rel: literals(LINK_RELS) }),
+  v.object({ kind: v.literal('mention') })
+)
+
 /**
  * Where a backlink stands (shared `BACKLINK_STATUSES`): new; contacted, when
- * and how; let go, with when it was contacted if it was, since a domain
- * written to is not kept again for a year; or said no, which closes its
- * domain for good.
+ * and how, with when the live check last read its page; live, with what the
+ * check found; let go, by the operator or by the check, with when it was
+ * contacted if it was, since a domain written to is not kept again for a
+ * year; or said no, which closes its domain for good. Live and lost
+ * keep when it was contacted too, so its domain is never kept again.
  */
 export const backlinkStatusValidator = v.union(
   v.object({ kind: v.literal('new') }),
-  v.object({ kind: v.literal('contacted'), contacted: contactedValidator }),
-  v.object({ kind: v.literal('let_go'), at: v.number(), contacted: v.union(contactedValidator, v.null()) }),
+  v.object({ kind: v.literal('contacted'), contacted: contactedValidator, checkedAt: v.union(v.number(), v.null()) }),
+  v.object({
+    kind: v.literal('live'),
+    at: v.number(),
+    contacted: contactedValidator,
+    found: liveFoundValidator,
+    // When the page was last read for what it may have lost (shared LOST_CHECK_EVERY_MS).
+    checkedAt: v.number(),
+  }),
+  // A later read found less than went live: what went live, and what is left (null for nothing).
+  v.object({
+    kind: v.literal('lost'),
+    at: v.number(),
+    contacted: contactedValidator,
+    found: liveFoundValidator,
+    left: v.union(liveFoundValidator, v.null()),
+  }),
+  v.object({
+    kind: v.literal('let_go'),
+    at: v.number(),
+    by: v.union(v.literal('operator'), v.literal('check')),
+    contacted: v.union(contactedValidator, v.null()),
+  }),
   v.object({ kind: v.literal('said_no'), at: v.number() })
 )
+
+/** A message the writer drafted for a backlink's site, in the account the operator picked. */
+export const draftedMessageValidator = v.object({ text: v.string(), accountId: v.id('accounts'), draftedAt: v.number() })
+
+export const siteAnswerKindValidator = literals(SITE_ANSWER_KINDS)
+
+export const backlinkMessagePurposeValidator = literals(BACKLINK_MESSAGE_PURPOSES)
+
+/**
+ * What a backlink's site wrote back, as the operator pasted it, with what
+ * the session read it as, and the answer the writer drafted when asked.
+ */
+export const siteAnswerValidator = v.object({
+  text: v.string(),
+  kind: siteAnswerKindValidator,
+  summary: v.string(),
+  at: v.number(),
+  answer: v.union(draftedMessageValidator, v.null()),
+  // When the operator said they sent the answer; null until then, and while none is drafted.
+  sentAt: v.union(v.number(), v.null()),
+})
+
+/** When the operator asked a lost backlink's site to put the sponsor back, and what the page had left then. */
+export const askedBackValidator = v.object({ at: v.number(), left: v.union(liveFoundValidator, v.null()) })
 
 /** A backlink as a pass keeps it (core/backlinks.ts `storeBacklinkPass`), before it has a status. */
 export const keptBacklinkValidator = v.object({
@@ -95,6 +151,8 @@ export const keptBacklinkValidator = v.object({
   where: v.string(),
   // The competitors it names, as the session read them.
   competitorsNamed: v.array(v.string()),
+  // The profile's competitors its page names, as code read them: a page naming one is a round-up (shared `isRoundUp`).
+  competitorsOnPage: v.array(v.string()),
   // Whether the page names the sponsor already, without linking it (a mention), as code read it.
   namesSponsor: v.boolean(),
   // When the page says it was last updated, as written; null when it says nothing.
@@ -144,7 +202,8 @@ export const resultReadValidator = v.union(
 /**
  * How the workspace's last backlink pass stands (ADR 0014, decision 7):
  * waiting on the extension's search of Google, read, with what it read and
- * kept, or failed with why.
+ * kept, or failed with why, and the search it failed reading, when Google
+ * had answered, so a retry reads that answer again instead of searching.
  */
 export const backlinkPassValidator = v.union(
   v.object({ kind: v.literal('running'), startedAt: v.number(), requestId: v.id('requests') }),
@@ -156,7 +215,13 @@ export const backlinkPassValidator = v.union(
     kept: v.number(),
     unresolved: v.number(),
   }),
-  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string(), refused: v.boolean() })
+  v.object({
+    kind: v.literal('failed'),
+    at: v.number(),
+    error: v.string(),
+    refused: v.boolean(),
+    requestId: v.union(v.id('requests'), v.null()),
+  })
 )
 
 /** The forum a forum account takes part on (shared `Forum`). */

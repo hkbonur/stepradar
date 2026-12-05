@@ -164,18 +164,34 @@ _Avoid_: reply (that is the operator's), message, response, feedback; dismissed,
 
 ## Backlinks
 
-ADR 0014. Built so far: the backlink searches and the affiliate program, Find backlinks and the backlink pass, the backlinks list with contacted, let go and said no, and the message, all on the Backlinks page. Not built yet: the weekly pass, the inbox item and blocker, and the live check (so no backlink is **live** yet).
+ADR 0014. Built: the backlink searches and the affiliate program, the backlink pass (weekly, and by hand with Find backlinks), round-ups first, the backlinks list with contacted, live, lost, let go and said no, the messages (the first, the follow-up, asking back, an answer), site answers, the live check and the outreach numbers, on the Backlinks page; backlinks that wait on the operator come in the inbox after everything else, and a failed pass is a blocker with Retry.
 
 **Backlink**:
-A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; Google's position for a backlink search, then the domain's traffic rank, order the ones it lets in. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (a later read found the page naming the sponsor: linked, with the link's `rel`, or a mention) or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention after eight weeks it is let go too). The writer drafts a message to its site when the operator asks, written as the account they pick, offering the affiliate program as stored, judged as the site's editor would read it, ending with a way to say no: one site a year, at most five messages a week, no follow-up. A self-serve directory gets none. Stepradar sends nothing.
+A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; Google's position for a backlink search, then the domain's traffic rank, order the ones it lets in. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (the **live check**, a read of a contacted backlink's page each week for eight weeks, found the sponsor there: linked, with the link's `rel`, or a mention; a backlink kept as a mention goes live only on a link; a live one is read again each month), **lost** (a monthly read found less than went live: no link or name, or the name where a link was), or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention eight weeks after it was contacted, the live check lets it go). The writer drafts a message to its site when the operator asks, written as the account they pick, offering the affiliate program as stored, judged as the site's editor would read it, ending with a way to say no: one site a year, at most fifteen messages written cold a week. A self-serve directory gets none. Stepradar sends nothing.
 _Avoid_: placement (one suffix from place), prospect, lead, target, opportunity, dofollow (say followed).
+
+**Round-up**:
+A backlink whose page names one of the product profile's competitors, as code reads its text, or that a backlink search naming one found ("Tally alternatives"). A pass reads round-ups first, and the list and the inbox show them first, then in Google's and Tranco's order.
+_Avoid_: listicle, comparison post (fine in copy).
+
+**Follow-up**:
+The one more message to a backlink's site, drafted when the operator asks, a week after they emailed it or wrote through its form with no site answer. Never a second, never to a listing they submitted, never after asking back. Written cold, like the first: it counts in the week's fifteen and ends with the way to say no.
+_Avoid_: reminder, bump, sequence, nudge.
+
+**Site answer**:
+What a backlink's site wrote back to the operator, pasted in by them, with what Claude read it as: agreed, a guest post, wants payment, a link exchange, a question, or declined, and a sentence. The writer drafts an answer to it when asked, outside the week's budget and with no line to say no, and it waits until the operator says they sent it; it pays for nothing and links nothing in return, and offers the affiliate program where money was asked. A declined one waits for the operator to mark **said no**.
+_Avoid_: response, reply (that is the operator's to a thread), lead.
+
+**Asking back**:
+The one message to the site of a **lost** backlink, asking it to put the sponsor back. Written cold and counted. Once the operator sent it, the backlink is contacted again and read each week, and live again only with more than the page had left (a link where the name stayed); a site asked once is let go next time.
+_Avoid_: reclaim, recovery, link reclamation (fine in copy).
 
 **Backlink search**:
 What the workspace looks up in Google's results for backlinks, never under the operator's Google account, up to ten a week, the ones asked longest ago first. Claude proposes them from the product, its website and the product profile, reaching past the product's category to the tools its customers use beside it and the jobs they do; the operator edits them before they are saved. Only Google's first page is read.
 _Avoid_: keywords, queries (fine in code), searches on its own (those are an account's).
 
 **Backlink pass**:
-The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most five are kept. It works for the workspace, so it is no job; its last outcome stays on the workspace.
+The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most ten are kept, round-ups first. It works for the workspace, so it is no job; its last outcome stays on the workspace.
 _Avoid_: crawl, scan, sweep (that is an account's listen).
 
 **Traffic rank**:
