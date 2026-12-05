@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { ChatCircleTextIcon, GearSixIcon, LinkIcon, PlusIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
+import { BuildingsIcon, ChatCircleTextIcon, GearSixIcon, LinkIcon, PlusIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
@@ -19,6 +19,7 @@ import { useNow } from '@/lib/use-now'
 // shows two selections at once.
 const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
 const BACKLINKS = { to: '/backlinks', label: 'Backlinks', icon: LinkIcon, exact: false } as const
+const PROSPECTS = { to: '/prospects', label: 'Prospects', icon: BuildingsIcon, exact: false } as const
 const AI_ANSWERS = { to: '/ai-answers', label: 'AI answers', icon: ChatCircleTextIcon, exact: false } as const
 const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
 const HELP = { to: '/help', label: 'Help', icon: QuestionIcon, exact: false } as const
@@ -86,9 +87,10 @@ function Sidebar(props: {
         </button>
         {!props.collapsed && <span className="font-semibold tracking-tight">Stepradar</span>}
       </div>
-      <nav aria-label="Inbox, backlinks and AI answers" className="flex shrink-0 flex-col gap-0.5 px-2">
+      <nav aria-label="Inbox, backlinks, prospects and AI answers" className="flex shrink-0 flex-col gap-0.5 px-2">
         <NavItem item={INBOX} count={inbox?.count ?? 0} collapsed={props.collapsed} />
-        <NavItem item={BACKLINKS} count={backlinksWaiting(inbox)} collapsed={props.collapsed} />
+        <NavItem item={BACKLINKS} count={waitingOf(inbox, 'backlink')} collapsed={props.collapsed} />
+        <NavItem item={PROSPECTS} count={waitingOf(inbox, 'prospect')} collapsed={props.collapsed} />
         <NavItem item={AI_ANSWERS} count={0} collapsed={props.collapsed} />
       </nav>
       <AccountRoster collapsed={props.collapsed} inbox={inbox} />
@@ -106,14 +108,14 @@ function Sidebar(props: {
   )
 }
 
-/** How many backlinks wait on the operator in the inbox, for the Backlinks entry's count. */
-function backlinksWaiting(inbox: Inbox | undefined): number {
-  return inbox?.items.filter((item) => item.kind === 'backlink').length ?? 0
+/** How many backlinks or prospects wait on the operator in the inbox, for their entry's count. */
+function waitingOf(inbox: Inbox | undefined, kind: 'backlink' | 'prospect'): number {
+  return inbox?.items.filter((item) => item.kind === kind).length ?? 0
 }
 
 /** A nav entry: icon and name when open, the icon alone on the rail, where a count of what waits shrinks to an amber dot. */
 function NavItem(props: {
-  item: typeof INBOX | typeof BACKLINKS | typeof AI_ANSWERS | typeof SETTINGS | typeof HELP
+  item: typeof INBOX | typeof BACKLINKS | typeof PROSPECTS | typeof AI_ANSWERS | typeof SETTINGS | typeof HELP
   count: number
   collapsed: boolean
 }) {

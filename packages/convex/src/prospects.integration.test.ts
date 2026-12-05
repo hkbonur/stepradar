@@ -172,3 +172,18 @@ describe('the weekly pass (ADR 0020, decision 3)', () => {
     expect([await read(first), await read(second)]).toEqual(['read', undefined])
   })
 })
+
+describe('prospects in the inbox (ADR 0020, decision 9)', () => {
+  it('lists the new ones after the backlinks, opens one whole, and leaves it once written to', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    const [prospect] = (await findProspects(t, segmentId)).prospects
+    if (prospect === undefined) throw new Error('kept no prospect')
+    const inbox = await t.query(api.private.inbox.view, { now: Date.now() })
+    expect(inbox.items.at(-1)).toMatchObject({ kind: 'prospect', account: null })
+    const open = await t.query(api.private.inbox.item, { item: { kind: 'prospect', id: prospect._id }, now: Date.now() })
+    expect(open).toMatchObject({ kind: 'prospect', segment: { who: segment.who, language: 'no' } })
+    await t.mutation(api.private.prospects.contacted, { prospectId: prospect._id, way: 'email' })
+    expect(await t.query(api.private.inbox.item, { item: { kind: 'prospect', id: prospect._id }, now: Date.now() })).toBeNull()
+  })
+})

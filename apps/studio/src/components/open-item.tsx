@@ -5,6 +5,7 @@ import type { FunctionArgs } from 'convex/server'
 import React from 'react'
 import { OpenBacklink } from './open-backlink'
 import { OpenComment } from './open-comment'
+import { OpenProspect } from './open-prospect'
 import type { ItemActions, SessionState } from './open-item-parts'
 import { OpenReply } from './open-reply'
 import { OpenSwitcher } from './open-switcher'
@@ -40,6 +41,8 @@ function refOf(item: InboxItem): ItemRef {
       return { kind: 'switcher', id: item.id }
     case 'backlink':
       return { kind: 'backlink', id: item.id }
+    case 'prospect':
+      return { kind: 'prospect', id: item.id }
   }
 }
 
@@ -66,6 +69,7 @@ export function OpenItem(props: { item: InboxItem; focus: boolean; actions: Item
       {open.kind === 'comment' && <OpenComment open={open} titleId={titleId} actions={props.actions} />}
       {open.kind === 'switcher' && <OpenSwitcher open={open} titleId={titleId} actions={props.actions} />}
       {open.kind === 'backlink' && <OpenBacklink open={open} titleId={titleId} actions={props.actions} />}
+      {open.kind === 'prospect' && <OpenProspect open={open} titleId={titleId} actions={props.actions} />}
     </article>
   )
 }

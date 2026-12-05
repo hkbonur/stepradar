@@ -26,12 +26,13 @@ export const KIND_LABELS: Record<InboxItem['kind'], string> = {
   comment: 'Comment',
   switcher: 'Switcher',
   backlink: 'Backlink',
+  prospect: 'Prospect',
 }
 
 type Blocker = Inbox['blockers'][number]
 
 /** The blockers that say something failed, in red: the rest wait on a step only the operator takes. */
-const FAILURES: ReadonlySet<Blocker['kind']> = new Set(['job', 'community', 'backlinks', 'ai_answers'])
+const FAILURES: ReadonlySet<Blocker['kind']> = new Set(['job', 'community', 'backlinks', 'prospects', 'ai_answers'])
 
 /** Something only the operator can do, in amber, or in red for a job, a competitor community's read, a backlink pass or an AI answer pass that failed, with its one action. */
 export function BlockerRow(props: { blocker: Blocker }) {
@@ -73,6 +74,8 @@ function BlockerAction(props: { blocker: Blocker }) {
       return <ReadAgain site={blocker.site} />
     case 'backlinks':
       return <FindAgain />
+    case 'prospects':
+      return <FindProspectsAgain segmentId={blocker.segmentId} />
     case 'ai_answers':
       return <AskAgain />
   }
@@ -96,6 +99,12 @@ function ReadAgain(props: { site: CompetitorSite }) {
 function FindAgain() {
   const find = useMutation(api.private.backlinks.find)
   return <RetryButton send={() => find({})} />
+}
+
+/** Retry runs the segment's prospect pass now; the blocker closes once a pass reads. */
+function FindProspectsAgain(props: { segmentId: Id<'segments'> }) {
+  const find = useMutation(api.private.prospects.find)
+  return <RetryButton send={() => find({ segmentId: props.segmentId })} />
 }
 
 /** Retry runs an AI answer pass now; the blocker closes once a pass reads. */

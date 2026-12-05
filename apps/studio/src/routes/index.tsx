@@ -19,7 +19,7 @@ import { useNow } from '@/lib/use-now'
 import { usePageTitle } from '@/lib/use-page-title'
 import { useUndoWindow } from '@/lib/use-undo-window'
 
-const KINDS = ['reply', 'comment', 'switcher', 'backlink'] as const
+const KINDS = ['reply', 'comment', 'switcher', 'backlink', 'prospect'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The filters and the open item, in the address, so a reload or a link keeps them. */
@@ -35,6 +35,7 @@ const CHIPS: { kind: Kind | undefined; label: string }[] = [
   { kind: 'comment', label: 'Comments' },
   { kind: 'switcher', label: 'Switchers' },
   { kind: 'backlink', label: 'Backlinks' },
+  { kind: 'prospect', label: 'Prospects' },
 ]
 
 /** What the page says of the last action, in a polite line that stays mounted. */

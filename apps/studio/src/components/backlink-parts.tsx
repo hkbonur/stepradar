@@ -181,19 +181,43 @@ export function DraftButton(props: {
  * operator typed into the last one.
  */
 export function MessageText(props: { message: DraftedMessage; label: string; mail: boolean; backlink: Backlink }) {
+  const { backlink } = props
+  const address = props.mail ? backlink.contacts.find((route) => route.kind === 'email') : undefined
+  return (
+    <MessageDraft
+      message={props.message}
+      label={props.label}
+      to={address?.kind === 'email' ? address.address : null}
+      what={backlink.host}
+      fallbackSubject={`About “${backlink.title}”`}
+    />
+  )
+}
+
+/**
+ * A drafted email to change, copy, or open in the operator's mail app
+ * addressed `to` (null: no mail link), with its subject where it has one.
+ * Shared by backlinks and prospects (ADR 0020); a new draft replaces what
+ * the operator typed into the last one.
+ */
+export function MessageDraft(props: {
+  message: { text: string; subject?: string; draftedAt: number }
+  label: string
+  to: string | null
+  what: string
+  fallbackSubject: string
+}) {
   return <MessageEditor key={props.message.draftedAt} {...props} />
 }
 
-function MessageEditor(props: React.ComponentProps<typeof MessageText>) {
-  const { backlink } = props
+function MessageEditor(props: React.ComponentProps<typeof MessageDraft>) {
   const [text, setText] = React.useState(props.message.text)
   const [subject, setSubject] = React.useState(props.message.subject ?? null)
   const id = React.useId()
-  const address = props.mail ? backlink.contacts.find((route) => route.kind === 'email') : undefined
   const mailto =
-    address?.kind === 'email'
-      ? `mailto:${address.address}?subject=${encodeURIComponent(subject ?? `About “${backlink.title}”`)}&body=${encodeURIComponent(text)}`
-      : null
+    props.to === null
+      ? null
+      : `mailto:${props.to}?subject=${encodeURIComponent(subject ?? props.fallbackSubject)}&body=${encodeURIComponent(text)}`
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -201,7 +225,7 @@ function MessageEditor(props: React.ComponentProps<typeof MessageText>) {
           {props.label}
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <CopyButton size="sm" text={text} what={`your message to ${backlink.host}`} />
+          <CopyButton size="sm" text={text} what={`your message to ${props.what}`} />
           {mailto !== null && <MailButton href={mailto}>Open in mail app</MailButton>}
         </div>
       </div>

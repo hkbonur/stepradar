@@ -23,6 +23,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
 import { backlinkRowOf, draftedTimes } from './backlinkList'
+import { nextProspectMessageAt, segmentsOf } from './prospects'
 import { BACKLINK_WAITS, backlinkWaits, type BacklinkWait } from './backlinkOutreach'
 import { listens } from './budget'
 import { extensionStatus } from './extension'
@@ -56,6 +57,7 @@ export type Blocker =
   | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
   | { kind: 'community'; title: string; text: string; site: CompetitorSite }
   | { kind: 'backlinks'; title: string; text: string }
+  | { kind: 'prospects'; title: string; text: string; segmentId: Id<'segments'> }
   | { kind: 'ai_answers'; title: string; text: string }
 
 /** Where a waiting comment's answer stands: drafted, being drafted, or not coming, since the account's replies are off or it is paused. */
@@ -81,6 +83,7 @@ export type InboxItem =
   | (Row & { kind: 'comment'; id: Id<'comments'>; answer: CommentAnswerKind })
   | (Row & { kind: 'switcher'; id: Id<'switchers'> })
   | (Row & { kind: 'backlink'; id: Id<'backlinks'> })
+  | (Row & { kind: 'prospect'; id: Id<'prospects'> })
 
 export async function inboxView(ctx: Reader, now: number) {
   const accounts = await ctx.db.query('accounts').collect()
@@ -91,6 +94,8 @@ export async function inboxView(ctx: Reader, now: number) {
   items.sort((a, b) => (a.staleAt ?? Infinity) - (b.staleAt ?? Infinity) || a.createdAt - b.createdAt)
   // Backlinks come after everything else (ADR 0014, decision 7).
   items.push(...(await backlinkItems(ctx, now)))
+  // New prospects after the backlinks, best first (ADR 0020, decision 9).
+  items.push(...(await prospectItems(ctx)))
   const session = await sessionStatus(ctx, now)
   const extension = await extensionStatus(ctx)
   // The accounts whose reads wait on the extension (Reddit, X, LinkedIn): the ones it reads for and that are not paused.
@@ -270,6 +275,27 @@ async function backlinkItems(ctx: Reader, now: number): Promise<InboxItem[]> {
     }))
 }
 
+/** The new prospects, the best fit first, then the best placed on Google; found for the workspace, so no account's, and never stale. */
+async function prospectItems(ctx: Reader): Promise<InboxItem[]> {
+  const rows = await ctx.db
+    .query('prospects')
+    .withIndex('by_status', (q) => q.eq('status.kind', 'new'))
+    .collect()
+  return rows
+    .sort((a, b) => b.fit - a.fit || a.google.position - b.google.position)
+    .map((prospect) => ({
+      kind: 'prospect',
+      id: prospect._id,
+      account: null,
+      place: prospect.host,
+      community: null,
+      title: prospect.name,
+      summary: prospect.why,
+      createdAt: prospect.foundAt,
+      staleAt: null,
+    }))
+}
+
 /**
  * Where a switcher was found and how they are named there: by an account's
  * listener, under its platform's handle and on its place, or in a competitor
@@ -349,7 +375,19 @@ async function failures(ctx: Reader, accounts: Doc<'accounts'>[], workspace: Doc
     pass?.kind === 'failed'
       ? [{ error: pass.error, at: pass.at, blocker: { kind: 'backlinks', title: 'Finding backlinks failed', text: pass.error } }]
       : []
-  return [...jobs, ...communities, ...backlinks]
+  const segments = workspace === null ? [] : await segmentsOf(ctx, workspace._id)
+  const prospects = segments.flatMap(({ _id, who, pass: last }): Failure[] =>
+    last?.kind === 'failed'
+      ? [
+          {
+            error: last.error,
+            at: last.at,
+            blocker: { kind: 'prospects', title: `Finding prospects failed: ${who}`, text: last.error, segmentId: _id },
+          },
+        ]
+      : []
+  )
+  return [...jobs, ...communities, ...backlinks, ...prospects]
 }
 
 /**
@@ -531,6 +569,7 @@ export type ItemRef =
   | { kind: 'comment'; id: Id<'comments'> }
   | { kind: 'switcher'; id: Id<'switchers'> }
   | { kind: 'backlink'; id: Id<'backlinks'> }
+  | { kind: 'prospect'; id: Id<'prospects'> }
 
 /**
  * One item of the list, whole, for the open pane: a draft with its thread
@@ -580,6 +619,17 @@ export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
         backlink: backlinkRowOf(backlink, workspace, now),
         sponsorName: workspace.sponsorName,
         nextMessageAt: nextMessageAt(draftedTimes(await ctx.db.query('backlinks').collect(), null), now),
+      }
+    }
+    case 'prospect': {
+      const prospect = await ctx.db.get(ref.id)
+      if (prospect === null || prospect.status.kind !== 'new') return null
+      const segment = await ctx.db.get(prospect.segmentId)
+      return {
+        kind: 'prospect' as const,
+        prospect,
+        segment: segment === null ? null : { who: segment.who, language: segment.language },
+        nextMessageAt: nextProspectMessageAt(await ctx.db.query('prospects').collect(), now),
       }
     }
   }
