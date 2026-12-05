@@ -4,18 +4,26 @@ import type { AccountBrief } from './types'
 
 /** What every writer's prompt says the same way (claude.ts, backlinkMessage.ts): who writes, how, and what it keeps. */
 
+/** A prompt's parts, each its own paragraph; a part left empty is left out. */
+export function paragraphs(parts: readonly string[]): string {
+  return parts.filter(Boolean).join('\n\n')
+}
+
+/** What was wrong with the last draft or answer, on a retry; nothing on the first try. */
+export function problemsInstruction(problems: readonly string[], last: 'draft' | 'answer'): string {
+  return problems.length > 0 ? `Your last ${last} fell short. Fix every one of these:\n- ${problems.join('\n- ')}` : ''
+}
+
 /**
  * The operator's rules and facts for the account (core/memory.ts
  * `writerMemory`): the rules, which the draft never breaks, and the facts it
  * knows. Each part is left out while it is empty.
  */
 export function memoryInstruction(memory: WriterMemory): string {
-  return [
+  return paragraphs([
     memory.rules.length > 0 ? `Rules you keep, from your operator; never break one:\n- ${memory.rules.join('\n- ')}` : '',
     memory.facts.length > 0 ? `What you know about your readers and your niche:\n- ${memory.facts.join('\n- ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  ])
 }
 
 /** The operator's pitch inside a parenthesis of the prompt: its closing full stop would end the sentence around it. */

@@ -224,11 +224,6 @@ export interface SearchesBrief extends ProfileBrief {
   asked: { query: string; read: number; kept: number }[]
 }
 
-/**
- * What Claude reads to propose the workspace's backlink searches (ADR 0014,
- * decision 2), on the Backlinks page: the product, its website and its
- * profile, and the backlink searches saved now.
- */
 /** What Claude reads to propose the workspace's AI questions (ADR 0015, decision 2): the product, its website and profile, and the ones saved now. */
 export interface AiQuestionsBrief extends ProfileBrief {
   profile: SponsorProfile
@@ -236,6 +231,11 @@ export interface AiQuestionsBrief extends ProfileBrief {
   saved: string[]
 }
 
+/**
+ * What Claude reads to propose the workspace's backlink searches (ADR 0014,
+ * decision 2), on the Backlinks page: the product, its website and its
+ * profile, and the backlink searches saved now.
+ */
 export interface BacklinkSearchesBrief extends ProfileBrief {
   profile: SponsorProfile
   /** The backlink searches the workspace keeps now; empty before the operator saves any. */

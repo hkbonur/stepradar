@@ -7,7 +7,7 @@ import {
   type SiteAnswerKind,
 } from '@stepradar/shared'
 import { z } from 'zod'
-import { founderSystem, guideInstruction, pitchWords } from './prompts'
+import { founderSystem, guideInstruction, paragraphs, pitchWords, problemsInstruction } from './prompts'
 import type { Model } from './model'
 import type {
   BacklinkMessageBrief,
@@ -129,7 +129,7 @@ export async function writeBacklinkMessage(model: Model, brief: BacklinkMessageB
     purpose: "write a message to a page's editor",
     schema: messageSchema,
     system: founderSystem(brief.sponsorName),
-    prompt: [
+    prompt: paragraphs([
       pageBlock(brief.page),
       pageText === null ? '' : pageTextBlock(pageText),
       `Your operator builds ${brief.sponsorName} (${brief.sponsorUrl}): ${pitchWords(brief.sponsorPitch)}.`,
@@ -143,10 +143,8 @@ export async function writeBacklinkMessage(model: Model, brief: BacklinkMessageB
         ? `Return the subject line in subject: plain, specific to the page, at most ${BACKLINK_SUBJECT_LIMIT} characters, no "Re:".`
         : 'Leave subject empty: the message goes in the same thread.',
       `Return the email in message: from the greeting to the sign-off ("Best,") with no name after it, at most ${BACKLINK_MESSAGE_LIMIT} characters, plain text, no formatting, no placeholders.`,
-      brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
+      problemsInstruction(brief.problems, 'draft'),
+    ]),
   })
   return { subject: startsThread(purpose.kind) ? parsed.subject.trim() : null, text: parsed.message.trim() }
 }
@@ -193,7 +191,7 @@ export async function judgeBacklinkMessage(model: Model, brief: BacklinkMessageJ
     purpose: "judge a message to a page's editor",
     schema: judgmentSchema,
     system: JUDGE_SYSTEM,
-    prompt: [
+    prompt: paragraphs([
       purposeWords(brief.purpose, brief.sponsorName),
       brief.offersProgram
         ? `It may name ${brief.sponsorName}'s affiliate program, or give its terms after the text: that is expected and is no payment for the link itself.`
@@ -202,9 +200,7 @@ export async function judgeBacklinkMessage(model: Model, brief: BacklinkMessageJ
       pageText === null ? '' : pageTextBlock(pageText),
       `<writing_guide>\n${brief.guide.trim()}\n</writing_guide>`,
       `<draft>\n${brief.draft.subject === null ? '' : `Subject: ${brief.draft.subject}\n\n`}${brief.draft.text}\n</draft>`,
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
+    ]),
   })
   const { readThePage, saysWhatItDoesForReaders, oneToOne, asksNothingElse, claimsNothing, followsGuide, fix } = parsed
   const passes = readThePage && saysWhatItDoesForReaders && oneToOne && asksNothingElse && claimsNothing && followsGuide
