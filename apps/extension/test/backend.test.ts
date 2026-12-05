@@ -15,6 +15,7 @@ describe('backend', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer secret', 'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL) },
       body: '{}',
+      signal: expect.any(AbortSignal),
     })
   })
 

@@ -1,4 +1,4 @@
-import { backend } from './backend'
+import { backend, type Connection } from './backend'
 import { readLinkedInSearch, readXSearch } from './feed-page'
 import { searchGoogle, type GoogleTab } from './google'
 import { readAiOverview } from './ai-overview-page'
@@ -65,7 +65,8 @@ async function work(): Promise<void> {
 }
 
 async function workThrough(): Promise<void> {
-  const { connection } = await loadSettings()
+  const connection = await savedConnection()
+  // The options page says the extension is not connected while it has no token: nothing to ask then.
   if (connection === null) return
   const stepradar = backend(connection)
   const reader = readingWindow()
@@ -83,6 +84,16 @@ async function workThrough(): Promise<void> {
     await noteOutcome(`Could not reach Stepradar: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
     await reader.close()
+  }
+}
+
+/** Where Stepradar answers and its token, or null without them; a read Chrome refuses is said on the options page. */
+async function savedConnection(): Promise<Connection | null> {
+  try {
+    return (await loadSettings()).connection
+  } catch (error) {
+    await noteOutcome(`Could not read the extension’s settings: ${error instanceof Error ? error.message : String(error)}`)
+    return null
   }
 }
 

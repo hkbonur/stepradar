@@ -6,6 +6,9 @@ export interface Connection {
   token: string
 }
 
+/** How long a call to the backend may take before it counts as unanswered, so a hung backend never holds the worker. */
+const CALL_TIMEOUT_MS = 15_000
+
 /** The backend's routes for the extension (packages/convex/src/http.ts); a refusal throws with the backend's own words. */
 export function backend(connection: Connection) {
   const call = async (name: ExtensionCall, body: object): Promise<Response> => {
@@ -17,6 +20,7 @@ export function backend(connection: Connection) {
         'X-Stepradar-Protocol': String(STEPRADAR_PROTOCOL),
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     })
     if (!response.ok) throw new Error((await response.text()) || `Stepradar answered ${response.status}.`)
     return response
