@@ -1,5 +1,5 @@
+import { BacklinkCard } from './backlink-card'
 import { BacklinkReading, backlinkFacts } from './backlink-parts'
-import { BacklinkStanding } from './backlink-standing'
 import { MetaLine, OpenTitle, type ItemActions, type Open } from './open-item-parts'
 import { relativeTime } from '@/lib/format'
 
@@ -16,14 +16,15 @@ export function OpenBacklink(props: { open: Extract<Open, { kind: 'backlink' }>;
     <>
       <div className="flex flex-col gap-1.5">
         <MetaLine
-          parts={[...backlinkFacts(backlink), `found ${relativeTime(backlink.foundAt)}`]}
+          parts={[backlink.roundUp ? 'round-up' : null, ...backlinkFacts(backlink), `found ${relativeTime(backlink.foundAt)}`]}
           href={backlink.url}
           site={backlink.host}
         />
         <OpenTitle id={props.titleId}>{backlink.title}</OpenTitle>
       </div>
-      <BacklinkReading backlink={backlink} sponsorName={sponsorName} />
-      <BacklinkStanding backlink={backlink} voices={voices} nextMessageAt={nextMessageAt} actions={props.actions} />
+      <BacklinkCard backlink={backlink} voices={voices} nextMessageAt={nextMessageAt} actions={props.actions}>
+        <BacklinkReading backlink={backlink} sponsorName={sponsorName} />
+      </BacklinkCard>
     </>
   )
 }

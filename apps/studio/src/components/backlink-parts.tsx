@@ -23,21 +23,19 @@ import { errorMessage } from '@/lib/errors'
  * What a backlink shows wherever it is open (ADR 0014, decisions 3, 5 to
  * 8): on the Backlinks page (backlink-list.tsx) and in the inbox
  * (open-backlink.tsx). What Google, Tranco and the session's read said of
- * it, how to reach its site, and the parts each status shows
- * (backlink-standing.tsx): a message the writer drafts when asked, and the
- * draft itself, to change, copy or open in the operator's mail app.
+ * it, how to reach its site, and the parts each status's card shows
+ * (backlink-card.tsx): the button that asks the writer for a message, and
+ * the draft itself, to change, copy or open in the operator's mail app.
  */
 
 /** A backlink as the studio shows it (core/backlinkList.ts `backlinkRowOf`): with what it waits for, and whether it is a round-up. */
 export type Backlink = FunctionReturnType<typeof api.private.backlinks.list>['backlinks'][number]
 export type Voice = React.ComponentProps<typeof VoicePicker>['voices'][number]
 
-/** What was measured and read of a backlink, in a line: its site, kind, round-up, Google's place, Tranco's rank, its date. */
+/** What was measured and read of a backlink, in a line: its kind, Google's place, Tranco's rank, its date. */
 export function backlinkFacts(backlink: Backlink): string[] {
   return [
-    backlink.host,
     BACKLINK_KIND_LABELS[backlink.kind],
-    backlink.roundUp ? 'round-up' : null,
     googlePlaceWords(backlink.google),
     trafficRankWords(backlink.trafficRank),
     backlink.updated === null ? null : `updated ${backlink.updated}`,
@@ -138,61 +136,62 @@ const MESSAGE_WORDS: Record<BacklinkMessagePurpose, string> = {
 type DraftedMessage = NonNullable<Backlink['message']>
 
 /**
- * A message of one purpose to a backlink's site: once drafted, its text to
- * change, with Copy and Open in mail app (to the first address the site
- * publishes; an answer goes in the site's own thread, so `mail` is off);
- * then the account picker and Draft, or Draft again. Past the week's budget
- * a first draft written cold waits, and says until when. Stepradar sends
- * nothing, and opening the mail app marks nothing. A new draft replaces what
- * the operator typed into the last one.
+ * The account picker and the button that asks the writer for a message of
+ * this purpose, in the card's action band: Draft, or Draft again once one
+ * is drafted. Past the week's budget a first draft written cold waits, and
+ * says until when. The picker starts on the account the first message was
+ * written in.
  */
-export function MessagePart(props: {
+export function DraftButton(props: {
   backlink: Backlink
   purpose: BacklinkMessagePurpose
-  message: DraftedMessage | null
-  label: string
-  mail: boolean
+  drafted: boolean
   voices: Voice[]
   nextMessageAt: number | null
   run: BacklinkRun
 }) {
-  return <MessageEditor key={props.message?.draftedAt ?? 'none'} {...props} />
-}
-
-function MessageEditor(props: React.ComponentProps<typeof MessagePart>) {
-  const { backlink, purpose, message } = props
+  const { backlink, purpose } = props
   const draftMessage = useAction(api.private.backlinks.draftMessage)
-  const [voiceId, setVoiceId] = React.useState(message?.accountId ?? backlink.message?.accountId ?? props.voices[0]?._id)
-  const [text, setText] = React.useState(message?.text ?? '')
-  const id = React.useId()
+  const [voiceId, setVoiceId] = React.useState(backlink.message?.accountId ?? props.voices[0]?._id)
   // Drafted again, a message takes its own place in the budget, so only a first draft waits.
-  const waits = writtenCold(purpose) && message === null && props.nextMessageAt !== null ? props.nextMessageAt : null
+  const waits = writtenCold(purpose) && !props.drafted && props.nextMessageAt !== null ? props.nextMessageAt : null
   const draft = () => {
     if (voiceId === undefined) return
     const send = () => draftMessage({ backlinkId: backlink._id, accountId: voiceId, purpose })
     props.run.run(purpose, send, `Drafted ${MESSAGE_WORDS[purpose]} to ${backlink.host}.`, false)
   }
-  const controls = (
+  return (
     <div className="flex flex-wrap items-center gap-2">
       {props.voices.length > 0 && <VoicePicker voices={props.voices} value={voiceId} onChange={setVoiceId} />}
       <Button
         size="sm"
-        variant={message === null ? 'primary' : 'outline'}
+        variant={props.drafted ? 'outline' : 'primary'}
         busy={props.run.busy(purpose)}
         disabled={voiceId === undefined || waits !== null}
         onClick={draft}
       >
-        {message === null ? `Draft ${MESSAGE_WORDS[purpose]}` : 'Draft again'}
+        {props.drafted ? 'Draft again' : `Draft ${MESSAGE_WORDS[purpose]}`}
       </Button>
+      {waits !== null && <span className="text-xs text-ash">{budgetSpentWords(waits)}</span>}
     </div>
   )
-  if (message === null)
-    return (
-      <div className="flex flex-col gap-1.5">
-        {controls}
-        {waits !== null && <p className="text-xs text-ash">{budgetSpentWords(waits)}</p>}
-      </div>
-    )
+}
+
+/**
+ * A drafted message, to change, copy, or open in the operator's mail app
+ * (to the first address the site publishes; an answer goes in the site's
+ * own thread, so `mail` is off). Stepradar sends nothing, and opening the
+ * mail app marks nothing. A new draft replaces what the operator typed into
+ * the last one.
+ */
+export function MessageText(props: { message: DraftedMessage; label: string; mail: boolean; backlink: Backlink }) {
+  return <MessageEditor key={props.message.draftedAt} {...props} />
+}
+
+function MessageEditor(props: React.ComponentProps<typeof MessageText>) {
+  const { backlink } = props
+  const [text, setText] = React.useState(props.message.text)
+  const id = React.useId()
   const address = props.mail ? backlink.contacts.find((route) => route.kind === 'email') : undefined
   const mailto =
     address?.kind === 'email'
@@ -200,9 +199,15 @@ function MessageEditor(props: React.ComponentProps<typeof MessagePart>) {
       : null
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-[13px] font-medium">
-        {props.label}
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={id} className="text-[13px] font-medium">
+          {props.label}
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyButton size="sm" text={text} what={`your message to ${backlink.host}`} />
+          {mailto !== null && <MailButton href={mailto}>Open in mail app</MailButton>}
+        </div>
+      </div>
       <Textarea
         id={id}
         value={text}
@@ -211,13 +216,6 @@ function MessageEditor(props: React.ComponentProps<typeof MessagePart>) {
         className="bg-paper [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
         onChange={(event) => setText(event.target.value)}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <CopyButton text={text} what={`your message to ${backlink.host}`} />
-          {mailto !== null && <MailButton href={mailto}>Open in mail app</MailButton>}
-        </div>
-        {controls}
-      </div>
     </div>
   )
 }

@@ -4,9 +4,9 @@ import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { BacklinkReading, backlinkFacts } from './backlink-parts'
-import { BacklinkStanding } from './backlink-standing'
-import { Alert, Button, Card, Collapsible, Empty, ErrorLine, Skeleton } from './ui'
+import { BacklinkCard } from './backlink-card'
+import { BacklinkReading, backlinkFacts, type Backlink, type Voice } from './backlink-parts'
+import { Alert, Button, Collapsible, Count, Empty, ErrorLine, Skeleton } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, relativeTime } from '@/lib/format'
 import { useNow } from '@/lib/use-now'
@@ -23,54 +23,128 @@ import { useStableQuery } from '@/lib/use-stable-query'
 const CLOCK_MS = 30_000
 
 type View = FunctionReturnType<typeof api.private.backlinks.list>
-type Backlink = View['backlinks'][number]
-type Voice = View['voices'][number]
 
 type RowState = { status: 'idle' } | { status: 'saving'; action: string } | { status: 'error'; message: string }
 
-export function BacklinksCard(props: { sponsorName: string }) {
+/** The status groups the backlinks are read in, each under its heading, in the order the operator works them. */
+const SECTIONS = [
+  { kind: 'new', title: 'To write to' },
+  { kind: 'contacted', title: 'Written to' },
+  { kind: 'lost', title: 'Lost' },
+  { kind: 'live', title: 'Live' },
+] as const
+
+type Shared = { voices: Voice[]; sponsorName: string; nextMessageAt: number | null }
+
+/**
+ * The Backlinks page under its title: what it lists with Find backlinks,
+ * the last pass and the outreach numbers, then a card per site under its
+ * status, and the ones let go or said no folded at the end.
+ */
+export function BacklinksBoard(props: { sponsorName: string }) {
   const now = useNow(CLOCK_MS)
   const view = useStableQuery(api.private.backlinks.list, { now: Math.floor(now / CLOCK_MS) * CLOCK_MS })
-  if (view === undefined) return <Skeleton className="h-40" />
-  const fresh = view.backlinks.filter((backlink) => backlink.status.kind === 'new')
-  const contacted = view.backlinks.filter((backlink) => backlink.status.kind === 'contacted')
-  const lost = view.backlinks.filter((backlink) => backlink.status.kind === 'lost')
-  const live = view.backlinks.filter((backlink) => backlink.status.kind === 'live')
-  const closed = view.backlinks.filter((backlink) => backlink.status.kind === 'let_go' || backlink.status.kind === 'said_no')
   return (
-    <Card
-      title="Backlinks"
-      count={fresh.length}
-      description="Pages whose readers may need your product. Round-ups of your competitors first, then the best placed on Google."
-      actions={<FindButton view={view} />}
-      flush
-    >
-      <div className="card-x flex flex-col gap-1 border-b border-mist py-3 text-xs">
-        <PassLine view={view} />
-        <OutreachLine outreach={view.outreach} />
-      </div>
-      {view.backlinks.length === 0 ? (
-        <div className="card-x pb-4">
-          <Empty>No backlinks yet. Find backlinks searches Google, signed out, for your backlink searches and reads what it finds.</Empty>
+    <div className="flex flex-col gap-10">
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <p className="max-w-[62ch] min-w-0 flex-1 text-[13px] text-graphite">
+            Pages whose readers may need your product: round-ups of your competitors first, then the best placed on Google. You write to
+            each site from your own mailbox.
+          </p>
+          {view !== undefined && <FindButton view={view} />}
         </div>
-      ) : (
-        <>
-          <BacklinkRows
-            rows={[...fresh, ...contacted, ...lost, ...live]}
-            voices={view.voices}
-            sponsorName={props.sponsorName}
-            nextMessageAt={view.nextMessageAt}
-          />
-          {closed.length > 0 && (
-            <div className="card-x border-t border-mist py-3">
-              <Collapsible summary="Let go and said no" count={closed.length}>
-                <BacklinkRows rows={closed} voices={view.voices} sponsorName={props.sponsorName} nextMessageAt={view.nextMessageAt} />
-              </Collapsible>
-            </div>
-          )}
-        </>
+        {view !== undefined && (
+          <div className="flex flex-col gap-1 text-xs">
+            <PassLine view={view} />
+            <OutreachLine outreach={view.outreach} />
+          </div>
+        )}
+      </header>
+      {view === undefined ? <Skeleton className="h-40" /> : <BacklinkSections view={view} sponsorName={props.sponsorName} />}
+    </div>
+  )
+}
+
+/** The backlinks by status, in the order the operator works them; none yet, a line on how to find some. */
+function BacklinkSections(props: { view: View; sponsorName: string }) {
+  const { backlinks, voices, nextMessageAt } = props.view
+  if (backlinks.length === 0)
+    return <Empty>No backlinks yet. Find backlinks searches Google, signed out, for your backlink searches and reads what it finds.</Empty>
+  const shared = { voices, nextMessageAt, sponsorName: props.sponsorName }
+  const closed = backlinks.filter((backlink) => backlink.status.kind === 'let_go' || backlink.status.kind === 'said_no')
+  return (
+    <>
+      {SECTIONS.map((section) => (
+        <BacklinkSection
+          key={section.kind}
+          title={section.title}
+          backlinks={backlinks.filter((backlink) => backlink.status.kind === section.kind)}
+          shared={shared}
+        />
+      ))}
+      {closed.length > 0 && (
+        <Collapsible summary="Let go and said no" count={closed.length}>
+          <BacklinkList backlinks={closed} shared={shared} />
+        </Collapsible>
       )}
-    </Card>
+    </>
+  )
+}
+
+/** One status's backlinks under its heading and count; none, no section. */
+function BacklinkSection(props: { title: string; backlinks: Backlink[]; shared: Shared }) {
+  const id = React.useId()
+  if (props.backlinks.length === 0) return null
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h2 id={id} className="flex items-center gap-2 text-title">
+        {props.title}
+        <Count value={props.backlinks.length} />
+      </h2>
+      <BacklinkList backlinks={props.backlinks} shared={props.shared} />
+    </section>
+  )
+}
+
+function BacklinkList(props: { backlinks: Backlink[]; shared: Shared }) {
+  const { voices, nextMessageAt, sponsorName } = props.shared
+  return (
+    <ul className="flex flex-col gap-3">
+      {props.backlinks.map((backlink) => (
+        <li key={backlink._id}>
+          <BacklinkCard backlink={backlink} voices={voices} nextMessageAt={nextMessageAt} actions={null}>
+            <SiteHeading backlink={backlink} />
+            <BacklinkReading backlink={backlink} sponsorName={sponsorName} />
+          </BacklinkCard>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Which site a card is: its host first, as the operator names a site, marked when a round-up; the page as a link out; what was measured. */
+function SiteHeading(props: { backlink: Backlink }) {
+  const { backlink } = props
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-title text-ink">{backlink.host}</h3>
+        {backlink.roundUp && (
+          <span className="rounded-full border border-mist px-2 py-px text-[11px] font-medium text-graphite">Round-up</span>
+        )}
+      </div>
+      <a
+        href={backlink.url}
+        target="_blank"
+        rel="noreferrer"
+        className="w-fit text-[13px] text-graphite underline decoration-fog underline-offset-2 hover:text-ink hover:decoration-ink"
+      >
+        {backlink.title}
+        <ArrowSquareOutIcon aria-hidden size={12} className="ml-1 inline" />
+      </a>
+      <p className="text-xs text-ash">{backlinkFacts(backlink).join(' · ')}</p>
+    </div>
   )
 }
 
@@ -155,33 +229,5 @@ function OutreachLine(props: { outreach: View['outreach'] }) {
       {parts.join(' · ')}
       {answers.length > 0 && <span className="text-ash"> · {answers.join(', ')}</span>}
     </p>
-  )
-}
-
-function BacklinkRows(props: { rows: Backlink[]; voices: Voice[]; sponsorName: string; nextMessageAt: number | null }) {
-  return (
-    <ul className="divide-y divide-mist">
-      {props.rows.map((backlink) => (
-        <BacklinkRow key={backlink._id} backlink={backlink} {...props} />
-      ))}
-    </ul>
-  )
-}
-
-/** One backlink on the page: its title, linking the page, what was measured, then what was read and where it stands. */
-function BacklinkRow(props: { backlink: Backlink; voices: Voice[]; sponsorName: string; nextMessageAt: number | null }) {
-  const { backlink } = props
-  return (
-    <li className="card-x flex flex-col gap-3 py-4">
-      <div className="flex flex-col gap-0.5">
-        <a href={backlink.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-ink hover:underline">
-          {backlink.title}
-          <ArrowSquareOutIcon aria-hidden size={12} className="ml-1 inline" />
-        </a>
-        <p className="text-xs text-ash">{backlinkFacts(backlink).join(' · ')}</p>
-      </div>
-      <BacklinkReading backlink={backlink} sponsorName={props.sponsorName} />
-      <BacklinkStanding backlink={backlink} voices={props.voices} nextMessageAt={props.nextMessageAt} actions={null} />
-    </li>
   )
 }

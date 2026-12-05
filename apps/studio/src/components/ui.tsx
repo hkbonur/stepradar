@@ -271,7 +271,7 @@ function filled(node: React.ReactNode): boolean {
 }
 
 /** A count beside a title or a tab: mono, quiet, never a status. */
-function Count(props: { value: number; className?: string }) {
+export function Count(props: { value: number; className?: string }) {
   return (
     <span className={cn('rounded-full bg-hairline-strong px-1.5 py-px font-mono text-[11px] text-graphite tabular', props.className)}>
       {props.value}
