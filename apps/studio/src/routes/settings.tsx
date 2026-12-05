@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { LISTEN_COMMAND } from '@stepradar/shared'
@@ -17,26 +17,43 @@ import { useInbox } from '@/lib/use-inbox'
 export const Route = createFileRoute('/settings')({ component: SettingsPage })
 
 /**
- * Settings (DESIGN.md, Settings): the product every account promotes, the
- * writing guides every draft follows, the competitor communities read for
- * switchers, the Claude Code session that
- * drafts for Stepradar, and the Chrome extension that reads Reddit.
+ * Settings (DESIGN.md, Settings): first what Stepradar works with, the
+ * Claude Code session that drafts for it and the Chrome extension that
+ * reads the platforms, each one line while it works; then the product every
+ * account promotes, the writing guides every draft follows, and the
+ * competitor communities read for switchers. The sidebar's lines and the
+ * extension's blocker land on their card (`#claude-code`,
+ * `#chrome-extension`).
  */
 function SettingsPage() {
+  const inbox = useInbox()
+  useScrollToHash(inbox !== undefined)
   return (
     <div className="max-w-[52rem]">
       <PageHeader title="Settings" />
       <div className="space-y-6">
+        <ClaudeCodeCard />
+        <ExtensionCard />
         <Card title="Your product" description="What every account promotes.">
           <WorkspaceForm />
         </Card>
         <WritingGuidesCard />
         <CompetitorCommunitiesCard />
-        <ClaudeCodeCard />
-        <ExtensionCard />
       </div>
     </div>
   )
+}
+
+/**
+ * Brings the card the address names into view once the cards it waits on
+ * have their height: the router scrolls on arrival, before they load.
+ */
+function useScrollToHash(ready: boolean): void {
+  const hash = useLocation({ select: (location) => location.hash })
+  React.useEffect(() => {
+    if (!ready || hash === '') return
+    document.getElementById(hash)?.scrollIntoView({ block: 'start' })
+  }, [ready, hash])
 }
 
 /** The product the accounts promote. */
@@ -103,7 +120,12 @@ function ProductForm(props: { saved: ProductDraft; cannotPropose: string | undef
       </ul>
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       <div className="flex items-center gap-3">
-        <Button type="submit" variant="primary" busy={state.status === 'saving'} disabled={problems.length > 0}>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={state.status === 'saving'}
+          disabled={problems.length > 0 || Object.values(draft).join('\u0000') === savedKey}
+        >
           Save
         </Button>
         <span aria-live="polite">{state.status === 'saved' && <SavedNote>{state.message}</SavedNote>}</span>

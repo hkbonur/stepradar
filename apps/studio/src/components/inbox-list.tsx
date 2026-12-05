@@ -55,7 +55,7 @@ function BlockerAction(props: { blocker: Blocker }) {
       return <CopyCommand command={blocker.command} />
     case 'extension':
       return (
-        <LinkButton to="/settings" size="sm">
+        <LinkButton to="/settings" hash="chrome-extension" size="sm">
           Open Settings
         </LinkButton>
       )
