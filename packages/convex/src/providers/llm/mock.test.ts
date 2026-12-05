@@ -33,6 +33,7 @@ describe('the mock reply writer', () => {
       account: ACCOUNT,
       platform: 'reddit',
       origin: 'search',
+      google: null,
       thread: thread('Politics aside, the new AI bill could change n8n for small shops.', 'kai', 258),
       sponsorName: SPONSOR,
       sponsorPitch: PITCH,

@@ -87,6 +87,7 @@ export function disclosureOf(
     week,
     operatorAsked: reply.operatorAsked,
     threadNamesSponsor: asksAboutSponsor(reply.thread, inputs.sponsorName),
+    ranked: reply.origin === 'ranked',
   }
 }
 
@@ -104,6 +105,7 @@ export function replyBriefOf(
     platform: account.platform,
     origin: reply.origin,
     thread: reply.thread,
+    google: reply.google ?? null,
     sponsorName: inputs.sponsorName,
     sponsorPitch: inputs.sponsorPitch,
     affiliationLine: account.affiliationLine,

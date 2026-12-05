@@ -157,7 +157,7 @@ export function claudeLlm(model: Model): LlmProvider {
         schema: replyDraftSchema,
         system: writerSystem(brief.account),
         prompt: paragraphs([
-          `Write a reply on ${brief.account.placeName} to this thread${threadPlace(brief)}. ${ORIGIN_CONTEXT[brief.origin]}`,
+          `Write a reply on ${brief.account.placeName} to this thread${threadPlace(brief)}. ${originContext(brief)}`,
           threadBlock(brief.thread),
           discussionInstruction(brief.discussion, brief.origin),
           namedInstruction(brief),
@@ -510,6 +510,9 @@ function passInstruction(brief: Pick<ReplyBrief, 'operatorAsked' | 'origin'>): s
   if (brief.operatorAsked) return 'Your operator asked you to answer this thread, so answer it: skip is false.'
   if (!foundByListener(brief.origin))
     return 'Pass on the thread (skip true, with a one-sentence reason in your own words) when one of your rules says not to answer it, or when you have nothing worth adding. Otherwise skip is false and the reason is empty.'
+  // Its author may have settled it long ago; the people who arrive from Google have not.
+  if (brief.origin === 'ranked')
+    return "Pass on it (skip true, with a one-sentence reason in your own words) only when one of your rules or the community's rules says not to answer it, or when the discussion already holds the answer you would give. Otherwise skip is false and the reason is empty."
   return [
     'The listener kept this thread because its author may need help now, so answer it.',
     "Pass on it (skip true, with a one-sentence reason in your own words) only when one of your rules or the community's rules says not to answer it, or when the author plainly settled their question: they accepted an answer, or said it is solved.",
@@ -584,9 +587,18 @@ function briefBlock(brief: BriefAnswer): string {
   ].join('\n')
 }
 
-const ORIGIN_CONTEXT: Record<ReplyOrigin, string> = {
-  comment: 'It answers one of your items.',
-  search: 'You found it where you take part; its author does not know you yet.',
+/** Where the thread came from, as the writer reads it: a ranked thread is read by people who search Google, long after it was asked (ADR 0018). */
+function originContext(brief: Pick<ReplyBrief, 'origin' | 'google'>): string {
+  switch (brief.origin) {
+    case 'comment':
+      return 'It answers one of your items.'
+    case 'search':
+      return 'You found it where you take part; its author does not know you yet.'
+    case 'ranked': {
+      const where = brief.google === null ? 'on its first page' : `for "${brief.google.query}"`
+      return `Google shows it ${where}, so most who read your reply arrive later from that search, with the same need; its author may have asked long ago. Answer for them, as things stand today.`
+    }
+  }
 }
 
 /** Why a search for the sponsor's profile found the thread, so the reply answers the post that says the name. */
@@ -601,6 +613,9 @@ function namedInstruction(brief: ReplyBrief): string {
 /** A reply names the sponsor only where it may (core `mayNameSponsor`), and then only where the thread asks about it or for what it does. */
 function replySponsorInstruction(brief: ReplyBrief): string {
   if (!brief.mayNameSponsor) return `Leave ${brief.sponsorName} out of the reply.`
+  // Its readers come from Google looking for a tool, so the sponsor is named wherever it is one (ADR 0018).
+  if (brief.origin === 'ranked')
+    return `Where ${brief.sponsorName} is a tool for what the thread asks, name it among the options, in your own words (${pitchWords(brief.sponsorPitch)}), and say "${brief.affiliationLine}" as written. No link, and never a word against another tool. Where it is not, leave it out.`
   // Someone weighing or recommending a competitor is who the sponsor is for: the reply may say what it does differently, and nothing more.
   if (brief.names?.competitor) {
     return `Where it helps the reader choose, say that ${brief.sponsorName} does something similar and what it does differently, from this alone: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written. One or two sentences on it, no link, no comparison you cannot back, and never a word against "${brief.names.term}". If it would not help this reader, leave ${brief.sponsorName} out.`

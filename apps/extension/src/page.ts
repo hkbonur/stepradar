@@ -32,9 +32,16 @@ interface PageComment {
   postedAt: number
 }
 
+/**
+ * Whether a thread shows the signed-in operator its comment box: open, closed
+ * (archived or locked, so it takes no replies), or unknown while nobody is
+ * signed in, since Reddit then shows no box on any thread.
+ */
+type CommentBox = 'open' | 'closed' | 'signed-out'
+
 export type RedditPage =
   | { kind: 'listing'; posts: ListedPost[] }
-  | { kind: 'thread'; post: ListedPost & { text: string }; comments: PageComment[] }
+  | { kind: 'thread'; post: ListedPost & { text: string }; comments: PageComment[]; commentBox: CommentBox }
   | { kind: 'rules'; rules: string }
   // A challenge, a login wall, a removed subreddit: anything that is not the page asked for, by its title.
   | { kind: 'unreadable'; title: string }
@@ -93,7 +100,11 @@ export function readRedditPage(): RedditPage {
         },
       ]
     })
-    return { kind: 'thread', post: { ...post, text: text(thing.querySelector('.usertext-body .md')) }, comments }
+    // As `postComment` finds the box it posts in.
+    const signedIn = text(document.querySelector('#header .user a[href*="/user/"]')) !== ''
+    const box = document.querySelector('.commentarea > form.usertext textarea[name="text"]') !== null
+    const commentBox = !signedIn ? 'signed-out' : box ? 'open' : 'closed'
+    return { kind: 'thread', post: { ...post, text: text(thing.querySelector('.usertext-body .md')) }, comments, commentBox }
   }
   if (path === '/search' || path === '/search/') {
     // Old.reddit's search lists its posts as search results, with a group of subreddits above them that is no post.

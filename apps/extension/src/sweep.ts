@@ -5,6 +5,7 @@ import {
   type SearchFeedAsk,
   type ReadCommentsAsk,
   type ReadSubredditAsk,
+  type ReadThreadsAsk,
   type RedditPost,
   type RedditReply,
   type SearchRedditAsk,
@@ -88,6 +89,47 @@ export async function searchReddit(
   if (first !== undefined && unread.length === ask.queries.length) {
     throw new Error(`Reddit showed "${unreadableTitle(first)}" instead of its search.`)
   }
+  const fresh = new Set(ask.rulesFresh.map((name) => name.toLowerCase()))
+  const rules: { subreddit: string; rules: string }[] = []
+  for (const subreddit of new Set(posts.map((post) => post.community))) {
+    if (fresh.has(subreddit.toLowerCase())) continue
+    const said = await readRules(subreddit, read, pause)
+    if (said !== null) rules.push({ subreddit, rules: said })
+  }
+  return { posts, rules }
+}
+
+/**
+ * What a read_threads request asks (ADR 0018): each ranked thread whole on
+ * old.reddit, whatever host its link names, with whether it still takes
+ * replies, then the rules of each subreddit they are in whose rules are not
+ * fresh. Whether a thread takes replies shows only to the signed-in
+ * operator, so a thread read signed out fails the request. A thread whose
+ * page shows no post (removed, deleted) is left out; only a request none of
+ * whose threads could be read fails, with what Reddit showed.
+ */
+export async function readThreads(
+  ask: ReadThreadsAsk,
+  read: ReadPage,
+  pause: () => Promise<void>
+): Promise<{ posts: (RedditPost & { closed: boolean })[]; rules: { subreddit: string; rules: string }[] }> {
+  const posts: (RedditPost & { closed: boolean })[] = []
+  const unread: RedditPage[] = []
+  for (const [index, url] of ask.urls.entries()) {
+    if (index > 0) await pause()
+    const page = await read(`https://old.reddit.com${new URL(url).pathname}`)
+    const whole = postOf(page)
+    if (page.kind !== 'thread' || whole === null) {
+      unread.push(page)
+      continue
+    }
+    if (page.commentBox === 'signed-out')
+      throw new Error('Sign in to Reddit in this Chrome first: only then does a thread show whether it takes replies.')
+    posts.push({ ...whole, closed: page.commentBox === 'closed' })
+  }
+  const [first] = unread
+  if (first !== undefined && unread.length === ask.urls.length)
+    throw new Error(`Reddit showed "${unreadableTitle(first)}" instead of the thread.`)
   const fresh = new Set(ask.rulesFresh.map((name) => name.toLowerCase()))
   const rules: { subreddit: string; rules: string }[] = []
   for (const subreddit of new Set(posts.map((post) => post.community))) {

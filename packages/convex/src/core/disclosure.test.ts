@@ -11,6 +11,7 @@ const CONTEXT: DisclosureContext = {
   week: { posted: 19, named: 1 },
   operatorAsked: false,
   threadNamesSponsor: false,
+  ranked: false,
 }
 
 describe('the ground rules on a reply draft', () => {
@@ -41,6 +42,14 @@ describe('the ground rules on a reply draft', () => {
 
   it('leaves the dial out of an answer to a thread that names the sponsor, and keeps the other rules (ADR 0007)', () => {
     const full = { ...CONTEXT, week: { posted: 9, named: 1 }, threadNamesSponsor: true }
+    expect(mayNameSponsor(full)).toBe(true)
+    expect(disclosureProblems(`${LINE} Formstep does that.`, full)).toEqual([])
+    expect(disclosureProblems('Formstep does that.', full)).toEqual([`A reply that names Formstep says "${LINE}" as written.`])
+    expect(mayNameSponsor({ ...full, community: { name: 'n8n', selfPromotion: 'forbidden' } })).toBe(false)
+  })
+
+  it('leaves the dial out of a reply on a ranked thread, and keeps the other rules (ADR 0018)', () => {
+    const full = { ...CONTEXT, week: { posted: 9, named: 1 }, ranked: true }
     expect(mayNameSponsor(full)).toBe(true)
     expect(disclosureProblems(`${LINE} Formstep does that.`, full)).toEqual([])
     expect(disclosureProblems('Formstep does that.', full)).toEqual([`A reply that names Formstep says "${LINE}" as written.`])

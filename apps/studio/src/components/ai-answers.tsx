@@ -73,7 +73,7 @@ function AskButton(props: { view: View }) {
         size="sm"
         variant="primary"
         busy={state.status === 'asking' || props.view.busy}
-        disabled={props.view.questions.length === 0 || !props.view.readerReady}
+        disabled={props.view.questions.length === 0}
         onClick={run}
       >
         Ask now
@@ -85,9 +85,8 @@ function AskButton(props: { view: View }) {
 
 /** How the last pass stands, in a line, and when the next asks; a failed one is red until a pass reads again. */
 function PassLine(props: { view: View }) {
-  const { pass, nextAt, readerReady, sponsorName } = props.view
+  const { pass, nextAt, sponsorName } = props.view
   const line = (text: string) => <p className="text-xs text-ash">{text}</p>
-  if (!readerReady) return line('Stepradar’s extension cannot read Google’s AI Overview yet: AI answers start with its next version.')
   const next = nextAt === null ? '' : ` Next ${relativeTime(nextAt)}.`
   switch (pass.kind) {
     case 'none':

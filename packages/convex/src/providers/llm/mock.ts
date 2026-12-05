@@ -147,6 +147,7 @@ function searchesFor(brief: SearchesBrief): string[] {
 const REPLY_OPENINGS: Record<ReplyOrigin, string> = {
   comment: 'Good question.',
   search: 'Been there.',
+  ranked: 'Still a good question.',
 }
 
 /** The tip the mock answers every thread with. */
@@ -163,9 +164,13 @@ function writesWeak(brief: ReplyBrief): boolean {
   return brief.thread.text.includes(MOCK_WEAK_THREADS.once) && brief.problems.length === 0
 }
 
-/** A reply in the account's tone: an opening for where the thread came from, then the tip; a thread that asks about the sponsor hears about it where it may. */
+/**
+ * A reply in the account's tone: an opening for where the thread came from,
+ * then the tip; a thread that asks about the sponsor, or ranks on Google,
+ * hears about it where it may.
+ */
 function replyTextFor(brief: ReplyBrief): string {
-  if (brief.mayNameSponsor && namesSponsor(brief.thread.text, brief.sponsorName))
+  if (brief.mayNameSponsor && (brief.origin === 'ranked' || namesSponsor(brief.thread.text, brief.sponsorName)))
     return `${REPLY_OPENINGS[brief.origin]} ${brief.affiliationLine} ${brief.sponsorName} does that. ${brief.sponsorPitch}`
   return `${REPLY_OPENINGS[brief.origin]} ${REPLY_TIP}`
 }

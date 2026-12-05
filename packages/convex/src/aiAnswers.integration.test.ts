@@ -100,15 +100,6 @@ describe('an AI answer pass (ADR 0015, decisions 1, 3 to 5)', () => {
     await expect(t.mutation(api.private.aiAnswers.ask, {})).rejects.toThrow('The backlink pass is reading Google now.')
   })
 
-  it('is refused in real mode until the extension reads AI Overviews, and the weekly pass waits', async () => {
-    vi.stubEnv('PROVIDERS_MODE', 'real')
-    const t = setup()
-    const workspaceId = await withQuestions(t)
-    await expect(t.mutation(api.private.aiAnswers.ask, {})).rejects.toThrow('cannot read Google’s AI Overview yet')
-    await t.mutation(internal.internal.aiAnswers.weekly, {})
-    expect((await t.run(async (ctx) => ctx.db.get(workspaceId)))?.aiAnswerPass).toBeUndefined()
-  })
-
   it('keeps what the extension read for the pass waiting on it', async () => {
     const t = setup()
     const workspaceId = await withQuestions(t)

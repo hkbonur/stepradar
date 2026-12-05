@@ -1,4 +1,4 @@
-import type { RequestAnswer, TrafficRank } from '@stepradar/shared'
+import type { GoogleResult, RequestAnswer, TrafficRank } from '@stepradar/shared'
 import type { ReadPage } from './pages'
 import type { RankDomain } from './tranco'
 
@@ -30,24 +30,44 @@ export const mockRankDomain: RankDomain = async (domain): Promise<TrafficRank> =
   return hash % 3 === 0 ? { kind: 'outside' } : { kind: 'ranked', rank: 1_000 + (hash % 900_000) }
 }
 
-/** The extension's search of Google in mock mode: three results a search, each on a site of its own, followed to its address. */
+/**
+ * The extension's search of Google in mock mode: three results a search,
+ * each on a site of its own, followed to its address, and for the first
+ * search a Reddit thread fourth (a ranked thread, ADR 0018).
+ */
 export function mockGoogleAnswer(queries: readonly string[]): Extract<RequestAnswer, { kind: 'search_google' }> {
   return {
     kind: 'search_google',
     searches: queries.map((query, index) => ({
       query,
-      results: [1, 2, 3].map((position) => {
-        const host = `tools-${index + 1}-${position}.example`
-        return {
-          position,
-          title: `The best tools for ${query}`,
-          host,
-          breadcrumb: 'Guides',
-          snippet: `We compared the tools people use for ${query}.`,
-          dateShown: null,
-          link: { kind: 'resolved' as const, url: `https://${host}/best-tools` },
-        }
-      }),
+      results: [...sites(query, index), ...(index === 0 ? [redditThread(query)] : [])],
     })),
   }
+}
+
+function redditThread(query: string): GoogleResult {
+  return {
+    position: 4,
+    title: `What do you use for ${query}?`,
+    host: 'www.reddit.com',
+    breadcrumb: 'r/Accounting',
+    snippet: `Looking for ${query}. What do you all use?`,
+    dateShown: null,
+    link: { kind: 'resolved', url: 'https://www.reddit.com/r/Accounting/comments/mockrank1/what_do_you_use/' },
+  }
+}
+
+function sites(query: string, index: number): GoogleResult[] {
+  return [1, 2, 3].map((position) => {
+    const host = `tools-${index + 1}-${position}.example`
+    return {
+      position,
+      title: `The best tools for ${query}`,
+      host,
+      breadcrumb: 'Guides',
+      snippet: `We compared the tools people use for ${query}.`,
+      dateShown: null,
+      link: { kind: 'resolved', url: `https://${host}/best-tools` },
+    }
+  })
 }

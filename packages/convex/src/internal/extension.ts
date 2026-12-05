@@ -10,6 +10,7 @@ import { answerRequest, claimNext, failRequest, requestAccountId } from '../core
 import { refusal } from '../lib/errors'
 import { enqueueJob } from '../jobs/queue'
 import { heardPosted } from '../core/posting'
+import { forgetUnread } from '../core/rankedThreads'
 
 /** What the extension's routes (http.ts) do, once the call's token is known to be the studio's. */
 
@@ -50,6 +51,7 @@ export const answer = internalMutation({
       // What the extension read is heard by a job of its own, so it shows where every sweep and comment poll does.
       case 'read_subreddit':
       case 'search_reddit':
+      case 'read_threads':
       case 'search_x':
       case 'search_linkedin':
         await enqueueJob(ctx, { kind: 'listen', accountId: requestAccountId(request), requestId: request._id })
@@ -80,5 +82,6 @@ export const fail = internalMutation({
     const request = await ctx.db.get(requestId)
     if (request?.ask.kind === 'search_google') await googleSearchFailed(ctx, request, args.error, now)
     if (request?.ask.kind === 'read_ai_overview') await aiOverviewReadFailed(ctx, request, args.error, now)
+    if (request?.ask.kind === 'read_threads') await forgetUnread(ctx, request._id)
   },
 })

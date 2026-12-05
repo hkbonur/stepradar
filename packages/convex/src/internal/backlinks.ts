@@ -228,6 +228,8 @@ export const pass = internalAction({
     const asksBy = asksDeadline(startedAt)
     const brief: PassBrief = await ctx.runQuery(internal.internal.backlinks.passBrief, { requestId: args.requestId })
     const pages = Math.min(args.pages ?? BACKLINK_PAGES_PER_PASS, BACKLINK_PAGES_PER_PASS)
+    // The Reddit threads Google showed are the listener's, read by the extension whether or not a session listens now (ADR 0018).
+    if (args.dryRun !== true) await ctx.runMutation(internal.internal.rankedThreads.keep, { requestId: args.requestId })
     try {
       if (brief.stop !== null) throw refusal(brief.stop)
       const readers = backlinkReaders()

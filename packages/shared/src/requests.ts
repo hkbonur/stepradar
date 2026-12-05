@@ -13,9 +13,11 @@ import { z } from 'zod'
  * community's switcher, ADR 0011), which an older plugin cannot list; 6
  * since the extension searches X and LinkedIn (ADR 0013), which an older
  * extension cannot; 7 since it searches Google in an incognito window for
- * backlinks (ADR 0014, decision 9).
+ * backlinks (ADR 0014, decision 9); 8 since it reads Google's AI Overview
+ * (ADR 0015) and reads a thread that ranks on Google whole, saying whether
+ * it still takes replies (ADR 0018).
  */
-export const STEPRADAR_PROTOCOL = 7
+export const STEPRADAR_PROTOCOL = 8
 
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
@@ -193,6 +195,12 @@ const ANSWER_SCHEMAS = {
   search_x: z.object({ posts: z.array(xPostSchema) }),
   // What LinkedIn's search of posts found for the queries asked, the same way.
   search_linkedin: z.object({ posts: z.array(linkedinPostSchema) }),
+  // Threads that rank on Google (ADR 0018), each read whole with whether it still takes replies, and the rules of each
+  // subreddit they were in whose rules were not fresh, where Reddit showed them.
+  read_threads: z.object({
+    posts: z.array(redditPostSchema.extend({ closed: z.boolean() })),
+    rules: z.array(z.object({ subreddit: z.string(), rules: z.string() })),
+  }),
   // The replies under the operator's comments in one thread, and its subreddit's rules when the request asked for them.
   read_comments: z.object({ replies: z.array(redditReplySchema), rules: z.string().nullable() }),
   // Google's first results page for each backlink search asked, in order (ADR 0014, decision 2).
@@ -236,6 +244,18 @@ export interface SearchRedditAsk {
   since: number
   limit: number
   known: string[]
+  rulesFresh: string[]
+}
+
+/**
+ * What the extension is asked to read of threads that rank on Google (ADR
+ * 0018): each of `urls` whole on old.reddit, as a sweep reads a post, with
+ * whether it still takes replies (archived or locked, it shows no comment
+ * box to the signed-in operator), and the rules of its subreddit unless they
+ * are among `rulesFresh`.
+ */
+export interface ReadThreadsAsk {
+  urls: string[]
   rulesFresh: string[]
 }
 
@@ -300,6 +320,10 @@ export function checkRequestAnswer(
       const parsed = ANSWER_SCHEMAS.search_linkedin.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
+    case 'read_threads': {
+      const parsed = ANSWER_SCHEMAS.read_threads.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
     case 'read_comments': {
       const parsed = ANSWER_SCHEMAS.read_comments.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
@@ -351,6 +375,7 @@ export type RequestAsk =
   | ({ kind: 'search_reddit' } & SearchRedditAsk)
   | ({ kind: 'search_x' } & SearchFeedAsk)
   | ({ kind: 'search_linkedin' } & SearchFeedAsk)
+  | ({ kind: 'read_threads' } & ReadThreadsAsk)
   | ({ kind: 'read_comments' } & ReadCommentsAsk)
   | ({ kind: 'search_google' } & SearchGoogleAsk)
   | ({ kind: 'read_ai_overview' } & ReadAiOverviewAsk)

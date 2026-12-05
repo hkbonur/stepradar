@@ -31,6 +31,8 @@ export interface DisclosureContext {
   operatorAsked: boolean
   /** The thread names the sponsor, so its author asked about it: the dial leaves that answer alone too (ADR 0007). */
   threadNamesSponsor: boolean
+  /** The thread ranks on Google: its readers arrive later looking for a tool, so the dial leaves it alone too (ADR 0018). */
+  ranked: boolean
 }
 
 /**
@@ -43,9 +45,9 @@ export function mayNameSponsor(context: DisclosureContext): boolean {
   return dialSetAside(context) || dialHasRoom(context)
 }
 
-/** The dial counts only the replies that name the sponsor unasked. */
+/** The dial counts only the replies that name the sponsor unasked, on a thread that does not rank on Google. */
 function dialSetAside(context: DisclosureContext): boolean {
-  return context.operatorAsked || context.threadNamesSponsor
+  return context.operatorAsked || context.threadNamesSponsor || context.ranked
 }
 
 /** One more reply naming the sponsor keeps the week's share within the dial. */

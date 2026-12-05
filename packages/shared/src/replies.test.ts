@@ -59,6 +59,10 @@ describe('what the listener keeps', () => {
     expect(heardVerdict(heard({ postedAt: NOW - 3 * 24 * HOUR - 1 }), CONTEXT).kind).toBe('drop')
   })
 
+  it('keeps a ranked thread however old, since its readers come from Google (ADR 0018)', () => {
+    expect(heardVerdict(heard({ origin: 'ranked', postedAt: NOW - 400 * 24 * HOUR }), CONTEXT)).toEqual({ kind: 'keep' })
+  })
+
   it('keeps a comment with no reach', () => {
     const comment = heard({ origin: 'comment', author: { handle: 'tomtries', name: 'tomtries' }, reach: null, postedAt: NOW - 20 * HOUR })
     expect(heardVerdict(comment, CONTEXT)).toEqual({ kind: 'keep' })
@@ -188,11 +192,19 @@ describe('a draft that waits', () => {
 describe('draftRank', () => {
   const fit = { relevant: true, intent: 'question' as const, replyWorthy: true, score: 0.8, confidence: 0.7, reason: 'about retries' }
 
+  const found = { origin: 'search' as const, heardAt: NOW, fit }
+
   it('ranks a draft by its fit, weighed by the freshness left in its thread, and one with no posting time by its fit alone', () => {
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW } }, NOW)).toBe(0.8)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, NOW)).toBeCloseTo(0.4)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, NOW)).toBe(0)
-    expect(draftRank({ origin: 'search', fit, thread: { postedAt: null } }, NOW)).toBe(0.8)
+    expect(draftRank({ ...found, thread: { postedAt: NOW } }, NOW)).toBe(0.8)
+    expect(draftRank({ ...found, thread: { postedAt: NOW - REPLY_FRESH_MS.search / 2 } }, NOW)).toBeCloseTo(0.4)
+    expect(draftRank({ ...found, thread: { postedAt: NOW - 2 * REPLY_FRESH_MS.search } }, NOW)).toBe(0)
+    expect(draftRank({ ...found, thread: { postedAt: null } }, NOW)).toBe(0.8)
+  })
+
+  it('weighs a ranked thread by the freshness left since it was heard, whatever its age (ADR 0018)', () => {
+    const ranked = { origin: 'ranked' as const, fit, thread: { postedAt: NOW - 400 * 24 * HOUR } }
+    expect(draftRank({ ...ranked, heardAt: NOW }, NOW)).toBe(0.8)
+    expect(draftRank({ ...ranked, heardAt: NOW - REPLY_FRESH_MS.ranked / 2 }, NOW)).toBeCloseTo(0.4)
   })
 })
 

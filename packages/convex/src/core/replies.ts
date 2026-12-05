@@ -312,13 +312,14 @@ async function storeJudged(
   for (const { post, fit, discussion, verdict } of judged) {
     if (verdict.kind === 'drop') continue
     if (foundByListener(post.origin) && !found.some((candidate) => candidate.post === post)) continue
-    const { origin, externalId, names, ...thread } = post
+    const { origin, externalId, names, google, ...thread } = post
     await ctx.db.insert('replies', {
       accountId: account._id,
       origin,
       inReplyTo: externalId,
       thread,
       names,
+      ...(google === undefined ? {} : { google }),
       ...(discussion === undefined ? {} : { discussion: keptDiscussion(discussion) }),
       fit,
       status: 'heard',

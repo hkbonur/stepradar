@@ -4,6 +4,7 @@ import type {
   BacklinkKind,
   BriefVerdict,
   DiscussionPost,
+  GooglePlace,
   LiveFound,
   Platform,
   ReplyOrigin,
@@ -70,6 +71,8 @@ export interface ReplyBrief {
   platform: Platform
   origin: ReplyOrigin
   thread: ReplyThread
+  /** Where Google shows the thread, on a ranked thread (ADR 0018); null on every other. */
+  google: GooglePlace | null
   sponsorName: string
   /** What the sponsor does, in the operator's one sentence; the writer says it in its own words. */
   sponsorPitch: string

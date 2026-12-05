@@ -12,7 +12,7 @@ import {
 import { z } from 'zod'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
-import { aiAnswerPassView, aiOverviewReaderReady, nextAiAnswerPass } from './aiAnswers'
+import { aiAnswerPassView, nextAiAnswerPass } from './aiAnswers'
 import { nextPass, passView } from './backlinkList'
 import { listens } from './budget'
 import { commentTargets } from './comments'
@@ -336,6 +336,7 @@ function askPlace(ask: Doc<'requests'>['ask'], account: Doc<'accounts'>): string
   if (ask.kind === 'search_reddit') return 'Reddit search'
   if (ask.kind === 'search_x') return 'X search'
   if (ask.kind === 'search_linkedin') return 'LinkedIn search'
+  if (ask.kind === 'read_threads') return 'threads that rank on Google'
   return 'Google search'
 }
 
@@ -508,6 +509,7 @@ function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefi
   if (ask.kind === 'search_x') return `The extension is searching X for ${who}`
   if (ask.kind === 'search_linkedin') return `The extension is searching LinkedIn for ${who}`
   if (ask.kind === 'read_comments') return `The extension is reading the comments under ${who}'s reply in ${where}`
+  if (ask.kind === 'read_threads') return `The extension is reading threads that rank on Google for ${who}`
   return `The extension is posting ${who}'s reply in ${where}`
 }
 
@@ -682,7 +684,7 @@ async function nextLines(ctx: Reader, accounts: Doc<'accounts'>[], jobs: JobsByK
     const when = passWhen(nextPass(await passView(ctx, workspace, now), now), now)
     lines.push({ key: 'backlinks', text: 'Search Google for backlinks', when })
   }
-  if (workspace !== null && (workspace.aiQuestions ?? []).length > 0 && aiOverviewReaderReady()) {
+  if (workspace !== null && (workspace.aiQuestions ?? []).length > 0) {
     const when = passWhen(nextAiAnswerPass(await aiAnswerPassView(ctx, workspace, now), now), now)
     lines.push({ key: 'ai-answers', text: 'Read Google’s AI answers', when })
   }

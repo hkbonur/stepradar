@@ -205,11 +205,12 @@ export async function judgeAndStore(
       verdict: fitVerdict(read.fit, post.origin, asksAboutSponsor(post, workspace.sponsorName)),
     }
   })
-  // Someone found stuck with a competitor is kept for the operator to write to, answered or not (ADR 0007).
+  // Someone found stuck with a competitor is kept for the operator to write to, answered or not (ADR 0007); never on a
+  // ranked thread, whose author may have asked years ago (ADR 0018).
   const switchers: number = await ctx.runMutation(internal.internal.replies.storeSwitchersMutation, {
     accountId: account._id,
     found: judged.flatMap(({ post, stuck }) => {
-      if (!foundByListener(post.origin) || stuck === null) return []
+      if (post.origin !== 'search' || stuck === null) return []
       return [{ post: stuck.by === 'author' ? post : commenterPost(post, discussionOf(post)[stuck.comment]), stuckWith: stuck.stuckWith }]
     }),
     mock: providersMode() === 'mock',
@@ -275,10 +276,14 @@ function commenterPost(post: HeardThread, comment: ThreadComment | undefined): H
   }
 }
 
-/** A thread the classifier dropped, as core/dropped.ts keeps it, read whole since a reader heard it; none for a comment, which is read again. */
+/**
+ * A thread the classifier dropped, as core/dropped.ts keeps it, read whole
+ * since a reader heard it; none for a comment, which is read again, nor for
+ * a ranked thread, which core/rankedThreads.ts remembers for good.
+ */
 function droppedReadOf(post: HeardThread, fit: HeardFit, reason: string, read: { discussion?: DiscussionPost[] }): DroppedRead[] {
-  const { origin, externalId, names, ...thread } = post
-  if (!foundByListener(origin)) return []
+  const { origin, externalId, names, google: _google, ...thread } = post
+  if (origin !== 'search') return []
   return [{ externalId, thread, ...(names === undefined ? {} : { names }), fit, reason, ...read }]
 }
 
@@ -370,7 +375,8 @@ async function decidedOf(
   const decided: { place: ListenPlace; kept: boolean }[] = []
   for (const { post } of args.heard) {
     const place = placeOfThread(post.externalId, post.community)
-    if (!foundByListener(post.origin) || place === null) continue
+    // A ranked thread was found on Google, not where the account listens, so it counts for no place of its own.
+    if (post.origin !== 'search' || place === null) continue
     if (await threadHasReply(ctx, account, post.externalId)) decided.push({ place, kept: true })
   }
   for (const read of args.dropped) {

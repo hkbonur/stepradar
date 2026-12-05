@@ -9,13 +9,14 @@ import { findComment, postComment, readRedditPage } from './page'
 import { heldPosts, loadSettings, noteOutcome } from './settings'
 import { postApproved, tellHeld, type Posting } from './reply-post'
 import { linkedinSearchUrl, xSearchUrl, type AnswerBody, type RequestAsk } from '@stepradar/shared'
-import { readComments, readSubreddit, searchFeed, searchReddit, type FeedSite, type ReadPage, type Tab } from './sweep'
+import { readComments, readSubreddit, readThreads, searchFeed, searchReddit, type FeedSite, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
  * Stepradar for work and does it: each request reads a subreddit, or
  * Reddit's search, on old.reddit, or X's or LinkedIn's search (ADR 0013),
- * in a tab of a minimized window of its own, a few seconds between pages,
+ * or the threads that rank on Google (ADR 0018), in a tab of a minimized
+ * window of its own, a few seconds between pages,
  * and answers with what it read or says why it could not. A backlink pass's
  * search of Google, and an AI answer pass's read of its AI Overview, run in a
  * minimized incognito window instead, opened for that request alone and
@@ -157,6 +158,12 @@ async function doRequest(ask: ReadAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Read Google’s AI Overview for ${ask.questions.length} AI questions: ${shown} showed one.`)
       return answer
     }
+    case 'read_threads': {
+      const answer = await readThreads(ask, read, pause)
+      const open = answer.posts.filter((post) => !post.closed).length
+      await noteOutcome(`Read ${answer.posts.length} threads that rank on Google: ${open} still take replies.`)
+      return answer
+    }
     case 'read_comments': {
       const answer = await readComments(ask, read, pause)
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
@@ -178,6 +185,8 @@ function whereAsked(ask: ReadAsk): string {
       return 'in Google’s results'
     case 'read_ai_overview':
       return 'Google’s AI Overview'
+    case 'read_threads':
+      return 'the threads that rank on Google'
     default:
       return `in r/${ask.subreddit}`
   }

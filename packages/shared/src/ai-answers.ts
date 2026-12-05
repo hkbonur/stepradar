@@ -24,13 +24,6 @@ export function fitProposedAiQuestions(proposed: readonly string[]): string[] {
     .slice(0, AI_QUESTION_LIMITS.count)
 }
 
-/**
- * The protocol from which the extension reads Google's AI Overview (ADR
- * 0015, decision 8). Until Stepradar speaks it, an AI answer pass in real
- * mode is refused: the reader waits on a signed-out read of the page.
- */
-export const AI_OVERVIEW_PROTOCOL = 8
-
 /** How long after an AI answer pass the next runs by itself (ADR 0015, decision 3). */
 export const AI_ANSWER_PASS_EVERY_MS = 7 * DAY_MS
 

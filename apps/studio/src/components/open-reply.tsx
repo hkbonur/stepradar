@@ -2,6 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import {
   REACH_LABELS,
   REPLY_LIMITS,
+  googlePlaceWords,
   handleOf,
   parsePostedLink,
   placeLabel,
@@ -59,6 +60,8 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
             thread.author === null ? null : `asked by ${author}`,
             thread.postedAt === null ? null : relativeTime(thread.postedAt),
             thread.reach === null || thread.reach === 0 ? null : `${formatCount(thread.reach)} ${REACH_LABELS[account.platform]}`,
+            // A ranked thread is answered for those who find it on Google (ADR 0018).
+            reply.google === undefined ? null : googlePlaceWords(reply.google),
           ]}
           href={thread.url}
           site={placeLabel(account)}

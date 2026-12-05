@@ -115,6 +115,7 @@ export async function submitReply(
       week: { posted: 0, named: 0 },
       operatorAsked: true,
       threadNamesSponsor: false,
+      ranked: reply.origin === 'ranked',
     }),
   ]
   if (problems.length > 0) throw refusal(problems.join(' '))

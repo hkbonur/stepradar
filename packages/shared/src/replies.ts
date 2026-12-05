@@ -1,3 +1,4 @@
+import type { GooglePlace } from './backlink-pass'
 import { PLATFORM_IN_WORDS, X_POST_LIMIT, xLength, type Platform } from './platforms'
 
 /**
@@ -11,15 +12,16 @@ import { PLATFORM_IN_WORDS, X_POST_LIMIT, xLength, type Platform } from './platf
 
 /**
  * Where the thread a reply answers came from: a comment under one of the
- * account's own items, or a thread the listener found by searching its
- * platform.
+ * account's own items, a thread the listener found by searching its
+ * platform, or a ranked thread (ADR 0018), one Google shows on its first
+ * page for a backlink search or cites in an AI answer, however old.
  */
-export const REPLY_ORIGINS = ['comment', 'search'] as const
+export const REPLY_ORIGINS = ['comment', 'search', 'ranked'] as const
 export type ReplyOrigin = (typeof REPLY_ORIGINS)[number]
 
-/** Whether the listener found the thread itself: nobody spoke to the account, and only a customer's thread is kept (ADR 0007). */
+/** Whether Stepradar found the thread itself, on the platform or on Google: nobody spoke to the account, and only a customer's thread is kept (ADR 0007). */
 export function foundByListener(origin: ReplyOrigin): origin is FoundOrigin {
-  return origin === 'search'
+  return origin === 'search' || origin === 'ranked'
 }
 
 /**
@@ -100,18 +102,31 @@ export const SPONSOR_DIAL = 0.1
 const HOUR_MS = 3_600_000
 
 /**
- * How old a thread may be to still get an answer. A found thread keeps three
+ * How long a thread is worth answering (`freshFrom`). A found thread keeps three
  * days on every platform (ADR 0007, amended 2026-11-24): the person who asked
  * for a tool is told of each answer and still reads it days later, and a
  * search for a buyer's words finds few posts in any one day. A comment keeps two.
+ * A ranked thread keeps a week from when it was heard (ADR 0018): its
+ * readers come from Google whatever its age, until a weekly pass finds it
+ * again or not.
  */
 export const REPLY_FRESH_MS = {
   comment: 48 * HOUR_MS,
   search: 72 * HOUR_MS,
+  ranked: 7 * 24 * HOUR_MS,
 } as const satisfies Record<ReplyOrigin, number>
 
-/** Where a found thread came from: the listener's search on the platform. */
-export type FoundOrigin = Extract<ReplyOrigin, 'search'>
+/** Where a found thread came from: the listener's search on the platform, or Google's first page. */
+export type FoundOrigin = Extract<ReplyOrigin, 'search' | 'ranked'>
+
+/**
+ * When a thread's freshness (REPLY_FRESH_MS) starts running out: when it was
+ * posted, or, for a ranked thread, when it was heard, since its age keeps
+ * no reader from Google; null where the thread says no time.
+ */
+export function freshFrom(reply: { origin: ReplyOrigin; heardAt: number; thread: { postedAt: number | null } }): number | null {
+  return reply.origin === 'ranked' ? reply.heardAt : reply.thread.postedAt
+}
 
 /**
  * How long the listener remembers a found thread the classifier dropped
@@ -123,11 +138,11 @@ export const DROPPED_KEEP_MS = REPLY_FRESH_MS.search + 24 * HOUR_MS
 
 /**
  * Written first and outside the day's reply budget: what the operator asked
- * for, and an answer to a comment, a conversation the account is already
- * in.
+ * for, an answer to a comment, a conversation the account is already in,
+ * and a ranked thread, of which a weekly pass finds a few (ADR 0018).
  */
 export function answersFirst(reply: { operatorAsked: boolean; origin: ReplyOrigin }): boolean {
-  return reply.operatorAsked || reply.origin === 'comment'
+  return reply.operatorAsked || reply.origin === 'comment' || reply.origin === 'ranked'
 }
 
 /**
@@ -136,10 +151,13 @@ export function answersFirst(reply: { operatorAsked: boolean; origin: ReplyOrigi
  * sponsor, weighed by how much of the thread's freshness is left
  * (REPLY_FRESH_MS). A thread with no posting time keeps its whole score.
  */
-export function draftRank(reply: { origin: ReplyOrigin; fit: HeardFit; thread: { postedAt: number | null } }, now: number): number {
-  const fresh = REPLY_FRESH_MS[reply.origin]
-  if (reply.thread.postedAt === null) return reply.fit.score
-  return reply.fit.score * Math.max(0, 1 - (now - reply.thread.postedAt) / fresh)
+export function draftRank(
+  reply: { origin: ReplyOrigin; heardAt: number; fit: HeardFit; thread: { postedAt: number | null } },
+  now: number
+): number {
+  const from = freshFrom(reply)
+  if (from === null) return reply.fit.score
+  return reply.fit.score * Math.max(0, 1 - (now - from) / REPLY_FRESH_MS[reply.origin])
 }
 
 /** The least a draft waits before it goes stale, even on a thread past its freshness (`staleAt`). */
@@ -167,9 +185,9 @@ type WaitingTimes = { heardAt: number; writtenAt?: number; openedAt?: number }
 export function staleAt(reply: WaitingTimes & { origin: ReplyOrigin; thread: { postedAt: number | null } }): number {
   if (reply.openedAt !== undefined) return reply.openedAt + OPENED_DRAFT_STALE_MS
   const waited = (reply.writtenAt ?? reply.heardAt) + DRAFT_STALE_MS
-  const fresh = REPLY_FRESH_MS[reply.origin]
-  if (reply.thread.postedAt === null) return waited
-  return Math.max(waited, reply.thread.postedAt + fresh)
+  const from = freshFrom(reply)
+  if (from === null) return waited
+  return Math.max(waited, from + REPLY_FRESH_MS[reply.origin])
 }
 
 /** Whether a waiting draft asks the operator for its link: they opened it more than MATCH_WINDOW_MS ago and it is still not found. */
@@ -199,6 +217,8 @@ export interface HeardThread extends ReplyThread {
   postedAt: number
   author: { handle: string; name: string }
   origin: ReplyOrigin
+  /** Where Google shows it, on a ranked thread. */
+  google?: GooglePlace
   /** The platform's id of the post or comment the reply answers. */
   externalId: string
   /** The name or phrase of the sponsor's profile a search found it by (a competitor someone names, what people call what the sponsor does); absent when none did. */
@@ -322,8 +342,9 @@ export function heardVerdict(
   if (sameHandle(post.author.handle, context.accountHandle)) return { kind: 'drop', reason: 'the account wrote it' }
   if (context.answered.has(post.externalId)) return { kind: 'drop', reason: 'already answered or passed on' }
   if (foundByListener(post.origin) && offersWork(post)) return { kind: 'drop', reason: OFFERS_WORK_REASON }
-  const fresh = REPLY_FRESH_MS[post.origin]
-  if (context.now - post.postedAt > fresh) return { kind: 'drop', reason: 'too old to answer' }
+  // A ranked thread is heard as it is read, so its age says nothing (`freshFrom`).
+  if (post.origin !== 'ranked' && context.now - post.postedAt > REPLY_FRESH_MS[post.origin])
+    return { kind: 'drop', reason: 'too old to answer' }
   return { kind: 'keep' }
 }
 

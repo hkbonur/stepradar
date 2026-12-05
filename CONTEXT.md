@@ -152,6 +152,10 @@ _Avoid_: source, competitor forum (fine in copy), place (that is an account's), 
 What Stepradar keeps because it shows a customer: a found thread the listener keeps, answered by a judged reply (while its reply is being written the thread is **heard**), or a switcher. Stepradar keeps nothing else as a signal (ADR 0008). A backlink is kept beside the signals, not as one (ADR 0014).
 _Avoid_: customer (that is the person in it), lead, opportunity, trend, insight, mention (that is a page naming the sponsor, a kind of backlink).
 
+**Ranked thread**:
+A Reddit thread Google shows on its first page for a backlink search, or that the newest AI answer for an AI question cites, however old it is (ADR 0018). The people who search Google for the same need keep arriving at it long after its author asked, so it is answered for them. Each is kept for good and read once by the extension, whole and with whether it still takes replies (an archived or locked thread does not), for the Reddit account that listens in its subreddit, or the only one. The listener hears one that takes replies like a found thread and keeps a draft for a week from then; a reply to it may name the sponsor outside the sponsor dial, and it is written first, outside the reply budget. It is never a switcher, never a dropped thread and counts for no community or search.
+_Avoid_: old thread, evergreen thread, SEO thread, necro (Reddit's word for answering one, fine casually).
+
 **Dropped thread**:
 A found thread the classifier read and kept no reply for, with why ("no customer: …"). The listener remembers it for a day past its sweep's freshness, so it is read and judged once, not every hour. The account's page lists the last week's dropped threads with why, and the operator can draft a reply anyway, which the classifier then reads as an example once the reply is posted or skipped. Only the classifier's drop is remembered: a thread held back by rules not yet read or by a sweep's limit, and a comment are read again.
 _Avoid_: rejected, filtered, ignored, discarded.
@@ -191,7 +195,7 @@ What the workspace looks up in Google's results for backlinks, never under the o
 _Avoid_: keywords, queries (fine in code), searches on its own (those are an account's).
 
 **Backlink pass**:
-The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most ten are kept. The pages the newest AI answers cite, on sites the rules leave, are read with them and first, then round-ups (ADR 0015, decision 6). It works for the workspace, so it is no job; its last outcome stays on the workspace.
+The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most ten are kept. The pages the newest AI answers cite, on sites the rules leave, are read with them and first, then round-ups (ADR 0015, decision 6). A Reddit thread among the results, or cited, is no backlink: it is a ranked thread, and the best placed five not read yet go to the extension to read (ADR 0018). It works for the workspace, so it is no job; its last outcome stays on the workspace.
 _Avoid_: crawl, scan, sweep (that is an account's listen).
 
 **Traffic rank**:
@@ -256,7 +260,7 @@ _Avoid_: disable, stop, archive, mute.
 
 ## AI answers
 
-ADR 0015. Built: the AI questions, the AI answer pass (weekly, and by hand with Ask now) and the AI answers page; a failed pass is a blocker with Retry. The extension's reader of Google's AI Overview waits on a signed-out read of it.
+ADR 0015. Built: the AI questions, the AI answer pass (weekly, and by hand with Ask now) and the AI answers page; a failed pass is a blocker with Retry. The extension reads Google's AI Overview from protocol 8.
 
 **AI answer**:
 What Google's AI Overview tells a signed-out visitor for one AI question, read as shown: its text, whether it names the sponsor and which competitors (read by code from the text, never by Claude), the pages it cites, and when it was read. Google showing no AI Overview is kept as such, never as one that leaves the sponsor out. It is no signal and no backlink: it points to the threads and pages the answers are built from. Each question gets one a week.

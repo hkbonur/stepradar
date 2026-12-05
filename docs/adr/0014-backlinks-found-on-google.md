@@ -1,6 +1,6 @@
 # ADR 0014: Backlinks, the pages the sponsor's customers read, found on Google
 
-**Status**: accepted, 2026-12-04. Amends ADR 0007 (decision 4), ADR 0008 (decisions 1 and 3) and ADR 0010 (decision 4). Amended by ADR 0016 (decisions 5 and 8: messages written as the operator, the affiliate program named in one line, the closing written by the writer).
+**Status**: accepted, 2026-12-04. Amends ADR 0007 (decision 4), ADR 0008 (decisions 1 and 3) and ADR 0010 (decision 4). Amended by ADR 0016 (decisions 5 and 8: messages written as the operator, the affiliate program named in one line, the closing written by the writer), and by ADR 0018 (decision 4: Reddit's results followed as ranked threads, still never backlinks).
 
 ## Context
 

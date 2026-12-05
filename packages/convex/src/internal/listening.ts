@@ -1,4 +1,4 @@
-import { accountSearchQueries, type HeardThread } from '@stepradar/shared'
+import { accountSearchQueries, type GooglePlace, type HeardThread } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
@@ -9,6 +9,7 @@ import type { PlatformReader } from '../providers/platforms'
 import { readCommunityRules } from './communities'
 import { judgeAndStore, type HeardResult, type ReadBeside } from './replies'
 import { asksDeadline } from '../core/model'
+import { rankedPlaces } from '../core/rankedThreads'
 
 /**
  * Listening through the extension (ADR 0009, decision 4): a listen job that
@@ -16,31 +17,47 @@ import { asksDeadline } from '../core/model'
  * what a reader found (internal/replies.ts `judgeAndStore`).
  */
 
-/** What the extension read for a sweep: one subreddit's new posts, or what a site's search found (Reddit, X, LinkedIn), as stored. */
+/**
+ * What the extension read for a sweep: one subreddit's new posts, what a
+ * site's search found (Reddit, X, LinkedIn), or the ranked threads it was
+ * asked to read (ADR 0018), as stored.
+ */
 type Answered = Extract<Doc<'requests'>['status'], { kind: 'answered' }>['answer']
-type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' | 'search_x' | 'search_linkedin' }>
-type RedditPosts = Extract<ReadPosts, { kind: 'read_subreddit' | 'search_reddit' }>
+type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' | 'read_threads' | 'search_x' | 'search_linkedin' }>
+type RedditPosts = Extract<ReadPosts, { kind: 'read_subreddit' | 'search_reddit' | 'read_threads' }>
 type ReadPost = RedditPosts['posts'][number]
 type FeedPost = Extract<ReadPosts, { kind: 'search_x' | 'search_linkedin' }>['posts'][number]
 
-/** A request the extension answered with posts it read, for the listen job that hears them, with the rules it read beside them. */
+/**
+ * A request the extension answered with posts it read, for the listen job
+ * that hears them, with the rules it read beside them and, for ranked
+ * threads, where Google shows each.
+ */
 export const answeredRequest = internalQuery({
   args: { requestId: v.id('requests') },
-  handler: async (ctx, args): Promise<{ answer: ReadPosts; rules: RulesRead }> => {
+  handler: async (ctx, args): Promise<{ answer: ReadPosts; rules: RulesRead; google: { externalId: string; place: GooglePlace }[] }> => {
     const request = await ctx.db.get(args.requestId)
     if (request?.status.kind !== 'answered') throw new Error(`request ${args.requestId} is not answered`)
     const { ask } = request
     const answer = request.status.answer
-    if (answer.kind === 'search_reddit') return { answer, rules: answer.rules }
+    if (answer.kind === 'read_threads') {
+      const places = await rankedPlaces(ctx, request._id)
+      return { answer, rules: answer.rules, google: [...places].map(([externalId, place]) => ({ externalId, place })) }
+    }
+    if (answer.kind === 'search_reddit') return { answer, rules: answer.rules, google: [] }
     // A post on X or LinkedIn is in no community, so no rules come with it (ADR 0013).
-    if (answer.kind === 'search_x' || answer.kind === 'search_linkedin') return { answer, rules: [] }
+    if (answer.kind === 'search_x' || answer.kind === 'search_linkedin') return { answer, rules: [], google: [] }
     if (ask.kind !== 'read_subreddit' || answer.kind !== 'read_subreddit') throw new Error(`request ${args.requestId} is no sweep`)
-    return { answer, rules: answer.rules === null ? [] : [{ subreddit: ask.subreddit, rules: answer.rules }] }
+    return { answer, rules: answer.rules === null ? [] : [{ subreddit: ask.subreddit, rules: answer.rules }], google: [] }
   },
 })
 
-/** A post the extension read, as the listener hears it: found by its sweep, with the profile's name its search asked about. */
-function heardFromReddit(post: ReadPost, names: string | undefined): HeardThread {
+/**
+ * A post the extension read, as the listener hears it: found by its sweep,
+ * with the profile's name its search asked about, or a ranked thread, with
+ * where Google shows it.
+ */
+function heardFromReddit(post: ReadPost, names: string | undefined, google: GooglePlace | undefined): HeardThread {
   const { externalId, url, title, text, author, postedAt, community, score } = post
   return {
     externalId,
@@ -51,7 +68,7 @@ function heardFromReddit(post: ReadPost, names: string | undefined): HeardThread
     postedAt,
     community,
     reach: score,
-    origin: 'search',
+    ...(google === undefined ? { origin: 'search' } : { origin: 'ranked', google }),
     ...(names === undefined ? {} : { names }),
   }
 }
@@ -142,18 +159,26 @@ function heardOnFeed(
   return { heard: fresh.map((post) => heardFromFeed(post, nameOf(post.query))), beside: { discussion: new Map(), queryOf } }
 }
 
-/** What the extension read on Reddit, as the listener hears it: a search's posts under their query, each with the comments read under it. */
+/**
+ * What the extension read on Reddit, as the listener hears it: a search's
+ * posts under their query, each with the comments read under it. Of ranked
+ * threads, only those that still take replies, each with where Google shows
+ * it (`google`); none is counted under a query, since no search of the
+ * account found it.
+ */
 function heardOnReddit(
   answer: RedditPosts,
   known: ReadonlySet<string>,
-  nameOf: (query: string | undefined) => string | undefined
+  nameOf: (query: string | undefined) => string | undefined,
+  google: ReadonlyMap<string, GooglePlace>
 ): { heard: HeardThread[]; beside: ReadBeside } {
-  const posts = answer.posts.filter((post) => !known.has(post.externalId))
+  const open = answer.kind === 'read_threads' ? answer.posts.filter((post) => !post.closed) : answer.posts
+  const posts = open.filter((post) => !known.has(post.externalId))
   const queryOf = new Map(answer.kind === 'search_reddit' ? answer.posts.map((post) => [post.externalId, post.query] as const) : [])
   // A post's comments are kept only where the extension read them: an older extension sent none.
   const commented = posts.flatMap((post) => (post.discussion === undefined ? [] : [[post.externalId, post.discussion] as const]))
   return {
-    heard: posts.map((post) => heardFromReddit(post, nameOf(queryOf.get(post.externalId)))),
+    heard: posts.map((post) => heardFromReddit(post, nameOf(queryOf.get(post.externalId)), google.get(post.externalId))),
     beside: { discussion: new Map(commented), queryOf },
   }
 }
@@ -170,7 +195,7 @@ export const hear = internalAction({
     const asksBy = asksDeadline(Date.now())
     const { account, workspace } = await ctx.runQuery(internal.internal.data.getAccount, { accountId: args.accountId })
     if (!listens(account)) return { skipped: 'replies are off' }
-    const { answer, rules: read } = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
+    const { answer, rules: read, google } = await ctx.runQuery(internal.internal.listening.answeredRequest, { requestId: args.requestId })
     const known = new Set(await ctx.runQuery(internal.internal.replies.droppedKnown, { accountId: args.accountId }))
     // What a search found is counted under its query, and said to the writer by the profile's name it asked about, as on a
     // forum's search (internal/replies.ts `heardOf`); never the sponsor's own name, nor anything for a search that names none.
@@ -182,7 +207,7 @@ export const hear = internalAction({
     const { heard, beside } =
       answer.kind === 'search_x' || answer.kind === 'search_linkedin'
         ? heardOnFeed(answer.posts, known, nameOf)
-        : heardOnReddit(answer, known, nameOf)
+        : heardOnReddit(answer, known, nameOf, new Map(google.map(({ externalId, place }) => [externalId, place])))
     const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy, beside)
     await keepRulesRead(ctx, account, read, asksBy)
     return result

@@ -31,8 +31,14 @@ import type { BacklinkPageRead } from '../providers/classifier'
 
 type Reader = { db: QueryCtx['db'] }
 
-/** The platforms the listener reads, whose pages are its to find, never backlinks (ADR 0014, decision 4). */
+/**
+ * The platforms the listener reads, whose pages are its to find, never
+ * backlinks (ADR 0014, decision 4). Reddit's results are followed all the
+ * same, since a Reddit thread on Google's first page is a ranked thread
+ * (core/rankedThreads.ts, ADR 0018); X's and LinkedIn's are passed over.
+ */
 const LISTENED_DOMAINS = ['reddit.com', 'x.com', 'twitter.com', 'linkedin.com']
+const RANKED_DOMAINS = ['reddit.com']
 
 /** Video sites, whose pages are passed over by rule (ADR 0014, decision 4). */
 const VIDEO_DOMAINS = ['youtube.com', 'vimeo.com', 'tiktok.com']
@@ -67,8 +73,8 @@ export function sponsorOnTheWeb(workspace: Doc<'workspaces'>): { name: string; d
 }
 
 /**
- * The domains no result is read on, by host alone (ADR 0014, decisions 4
- * and 8, amended): the sponsor's own, the listener's platforms and forums,
+ * The domains no result is followed on, by host alone (ADR 0014, decisions 4
+ * and 8, amended): the sponsor's own, the listener's platforms but Reddit, its forums,
  * video sites, the domains that said they take no submissions, and those a
  * backlink already stands on: waiting, contacted, written to within a year,
  * or that said no.
@@ -89,7 +95,7 @@ async function passOverDomains(ctx: Reader, workspace: Doc<'workspaces'>, now: n
   return [
     ...new Set([
       ...(sponsor === null ? [] : [sponsor]),
-      ...LISTENED_DOMAINS,
+      ...LISTENED_DOMAINS.filter((domain) => !RANKED_DOMAINS.includes(domain)),
       ...VIDEO_DOMAINS,
       ...forums,
       ...(workspace.closedDomains ?? []),
@@ -155,7 +161,7 @@ export async function candidatesOf(
   const best = new Map<string, BacklinkCandidate>()
   const consider = (url: string, title: string, google: GooglePlace) => {
     const host = new URL(url).hostname.toLowerCase()
-    if (hostUnder(host, passOver)) return
+    if (hostUnder(host, passOver) || hostUnder(host, LISTENED_DOMAINS)) return
     const known = best.get(url)
     if (known === undefined || (known.google.aiOverview !== true && google.position < known.google.position))
       best.set(url, { url, host, title, google })

@@ -397,6 +397,7 @@ const TABLES = {
   backlinkResults: true,
   trafficRanks: true,
   aiAnswers: true,
+  rankedThreads: true,
 } satisfies Record<TableNames, true>
 
 /**

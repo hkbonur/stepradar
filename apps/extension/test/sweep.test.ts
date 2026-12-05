@@ -3,13 +3,14 @@ import {
   redditSearchUrl,
   xSearchUrl,
   type ReadSubredditAsk,
+  type ReadThreadsAsk,
   type SearchFeedAsk,
   type SearchRedditAsk,
 } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { FeedPage, FeedPostSeen } from '../src/feed-page'
 import type { ListedPost, RedditPage } from '../src/page'
-import { readComments, readSubreddit, searchFeed, searchReddit, type FeedSite } from '../src/sweep'
+import { readComments, readSubreddit, readThreads, searchFeed, searchReddit, type FeedSite } from '../src/sweep'
 
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 10, 23, 12)
@@ -47,7 +48,12 @@ const ask = (fields: Partial<ReadSubredditAsk> = {}): ReadSubredditAsk => ({
   rules: false,
   ...fields,
 })
-const thread = (post: ListedPost): RedditPage => ({ kind: 'thread', post: { ...post, text: `The text of ${post.title}.` }, comments: [] })
+const thread = (post: ListedPost): RedditPage => ({
+  kind: 'thread',
+  post: { ...post, text: `The text of ${post.title}.` },
+  comments: [],
+  commentBox: 'signed-out',
+})
 const LISTING = 'https://old.reddit.com/r/n8n/new/'
 
 describe('readSubreddit', () => {
@@ -94,7 +100,7 @@ describe('the comments read with a post', () => {
     }))
     const chrome = browser({
       [LISTING]: { kind: 'listing', posts: [post] },
-      [post.url]: { kind: 'thread', post: { ...post, text: 'A post.' }, comments },
+      [post.url]: { kind: 'thread', post: { ...post, text: 'A post.' }, comments, commentBox: 'signed-out' },
     })
     const [read] = (await readSubreddit(ask(), chrome.read, async () => {})).posts
     expect(read?.discussion).toHaveLength(DISCUSSION_READ.comments)
@@ -203,6 +209,7 @@ describe('readComments', () => {
     kind: 'thread',
     post: { ...listed('a', 5), text: 'A post.' },
     comments,
+    commentBox: 'open',
   })
 
   it('reads each of the operator’s comments on old.reddit and answers with the replies right under it', async () => {
@@ -291,5 +298,55 @@ describe('searchFeed', () => {
     const out = site({ [xSearchUrl('"Tally alternative"', since)]: { kind: 'signed-out' } })
     await expect(searchFeed(feedAsk(), X, out.read, async () => {})).rejects.toThrow('Sign in to X in this Chrome first')
     expect(out.opened).toHaveLength(1)
+  })
+})
+
+describe('readThreads', () => {
+  const ranked = (id: string, commentBox: 'open' | 'closed' | 'signed-out'): RedditPage => ({
+    kind: 'thread',
+    post: { ...listed(id, 24 * 400), text: `Which tool for ${id}?` },
+    comments: [],
+    commentBox,
+  })
+  const readAsk = (fields: Partial<ReadThreadsAsk> = {}): ReadThreadsAsk => ({
+    urls: ['https://www.reddit.com/r/n8n/comments/a/a_post/', 'https://www.reddit.com/r/n8n/comments/b/a_post/'],
+    rulesFresh: [],
+    ...fields,
+  })
+  const RULES = 'https://old.reddit.com/r/n8n/about/rules/'
+
+  it('reads each thread whole on old.reddit, says which take replies, and reads the rules not fresh', async () => {
+    const chrome = browser({
+      'https://old.reddit.com/r/n8n/comments/a/a_post/': ranked('a', 'open'),
+      'https://old.reddit.com/r/n8n/comments/b/a_post/': ranked('b', 'closed'),
+      [RULES]: { kind: 'rules', rules: '1. Be kind.' },
+    })
+    const answer = await readThreads(readAsk(), chrome.read, async () => {})
+    expect(answer.posts.map((post) => [post.externalId, post.closed])).toEqual([
+      ['t3_a', false],
+      ['t3_b', true],
+    ])
+    expect(answer.rules).toEqual([{ subreddit: 'n8n', rules: '1. Be kind.' }])
+  })
+
+  it('reads no rules that are fresh, and leaves out a thread whose page shows no post', async () => {
+    const chrome = browser({ 'https://old.reddit.com/r/n8n/comments/a/a_post/': ranked('a', 'open') })
+    const answer = await readThreads(readAsk({ rulesFresh: ['N8N'] }), chrome.read, async () => {})
+    expect(answer.posts.map((post) => post.externalId)).toEqual(['t3_a'])
+    expect(chrome.opened).not.toContain(RULES)
+  })
+
+  it('fails read signed out, since only the signed-in operator sees whether a thread takes replies', async () => {
+    const chrome = browser({ 'https://old.reddit.com/r/n8n/comments/a/a_post/': ranked('a', 'signed-out') })
+    await expect(readThreads(readAsk({ urls: [readAsk().urls[0] ?? ''] }), chrome.read, async () => {})).rejects.toThrow(
+      'Sign in to Reddit'
+    )
+  })
+
+  it('fails when no thread could be read, with what Reddit showed', async () => {
+    const chrome = browser({})
+    await expect(readThreads(readAsk(), chrome.read, async () => {})).rejects.toThrow(
+      'Reddit showed "Page not found" instead of the thread.'
+    )
   })
 })

@@ -108,6 +108,7 @@ describe('the writer, asked of the session', () => {
     account: ASK.account,
     platform: 'reddit',
     origin: 'search',
+    google: null,
     thread: { ...ASK.thread, title: 'Form that turns into a signed PDF?', text: 'Tally, or a form tool plus a signing tool?' },
     sponsorName: 'Formstep',
     sponsorPitch: ASK.sponsorPitch,

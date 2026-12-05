@@ -18,6 +18,7 @@ import {
   forumValidator,
   platformValidator,
   replyOriginValidator,
+  googlePlaceValidator,
   replyStatusValidator,
   replyThreadValidator,
   sponsorProfileValidator,
@@ -155,6 +156,8 @@ export default defineSchema({
     thread: replyThreadValidator,
     // The name or phrase of the sponsor's profile the search found the thread by (a competitor, a search term); absent when none did.
     names: v.optional(v.string()),
+    // Where Google shows a ranked thread (ADR 0018); absent on every other reply.
+    google: v.optional(googlePlaceValidator),
     // The classifier's read of the post when the listener heard it; the writer spends the reply budget by it (shared `draftRank`).
     fit: heardFitValidator,
     status: replyStatusValidator,
@@ -328,6 +331,22 @@ export default defineSchema({
     readAt: v.number(),
     mock: v.boolean(),
   }).index('by_question', ['question', 'readAt']),
+
+  // A ranked thread (CONTEXT.md, ADR 0018): a Reddit thread Google showed on its first page for a backlink search, or
+  // an AI answer cited, kept for good by its post's id so the extension reads each once. `requestId` is the read_threads
+  // request that reads it; null while no Reddit account reads it, so a later pass asks once one does. A row whose read
+  // failed is deleted, so a later pass asks again.
+  rankedThreads: defineTable({
+    workspaceId: v.id('workspaces'),
+    externalId: v.string(),
+    url: v.string(),
+    title: v.string(),
+    google: googlePlaceValidator,
+    foundAt: v.number(),
+    requestId: v.union(v.id('requests'), v.null()),
+  })
+    .index('by_external', ['externalId'])
+    .index('by_request', ['requestId']),
 
   // A result a backlink pass read, by its address, and what became of it (core/backlinks.ts), so a pass reads only
   // what is new. Forgotten after BACKLINK_RESULTS_KEPT_MS.

@@ -1,7 +1,7 @@
 import type { RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
-import { aiAnswerPassView, aiOverviewReaderReady, nextAiAnswerPass, storeAiAnswerPassFailure, storeAiAnswers } from '../core/aiAnswers'
+import { aiAnswerPassView, nextAiAnswerPass, storeAiAnswerPassFailure, storeAiAnswers } from '../core/aiAnswers'
 import { passView } from '../core/backlinkList'
 import { heldByOtherPass, passBusy } from '../core/googlePasses'
 import { askExtensionForWorkspace } from '../core/requests'
@@ -17,9 +17,6 @@ import { mockAiOverviewAnswer } from '../providers/aiAnswers/mock'
  * of the session and runs while none listens. A pass that fails says why on
  * the workspace.
  */
-
-/** Why an AI answer pass cannot run in real mode yet (ADR 0015, Consequences). */
-const NO_READER = 'The extension cannot read Google’s AI Overview yet: AI answers start with its next version.'
 
 /**
  * Starts an AI answer pass: every AI question, asked of the extension now.
@@ -40,22 +37,20 @@ export async function startAiAnswerPass(ctx: MutationCtx, now: number): Promise<
     await storeAiAnswers(ctx, { questions }, answer, { now, mock: true })
     return
   }
-  if (!aiOverviewReaderReady()) throw refusal(NO_READER)
   const requestId = await askExtensionForWorkspace(ctx, { kind: 'read_ai_overview', questions }, now)
   await ctx.db.patch(workspace._id, { aiAnswerPass: { kind: 'running', startedAt: now, requestId } })
 }
 
 /**
  * The weekly pass (crons.ts), each hour: once a week after the last, with
- * questions saved, and not beside a backlink pass (decision 4). In real mode
- * it waits until the extension reads AI Overviews; a cron refuses nothing.
+ * questions saved, and not beside a backlink pass (decision 4); a cron
+ * refuses nothing.
  */
 export const weekly = internalMutation({
   args: {},
   handler: async (ctx) => {
     const workspace = await ctx.db.query('workspaces').first()
     if (workspace === null || (workspace.aiQuestions ?? []).length === 0) return
-    if (!aiOverviewReaderReady()) return
     const now = Date.now()
     const view = await aiAnswerPassView(ctx, workspace, now)
     if (passBusy(view) || nextAiAnswerPass(view, now).kind === 'at') return

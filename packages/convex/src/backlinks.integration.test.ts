@@ -105,9 +105,9 @@ describe('a backlink pass (ADR 0014, decisions 2 to 4)', () => {
     const request = await t.run(async (ctx) => ctx.db.get(first))
     expect(request?.accountId).toBeUndefined()
     if (request?.ask.kind !== 'search_google') throw new Error('asked no search of Google')
-    expect(request.ask.passOver).toEqual(
-      expect.arrayContaining(['formstep.io', 'reddit.com', 'linkedin.com', 'youtube.com', 'community.n8n.io'])
-    )
+    expect(request.ask.passOver).toEqual(expect.arrayContaining(['formstep.io', 'linkedin.com', 'youtube.com', 'community.n8n.io']))
+    // A Reddit result is followed, as a ranked thread (ADR 0018).
+    expect(request.ask.passOver).not.toContain('reddit.com')
     await expect(t.mutation(api.private.backlinks.find, {})).rejects.toThrow('A backlink pass is already running.')
     await t.finishAllScheduledFunctions(() => {})
 

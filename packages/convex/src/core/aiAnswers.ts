@@ -1,8 +1,7 @@
-import { AI_ANSWER_PASS_EVERY_MS, AI_OVERVIEW_PROTOCOL, STEPRADAR_PROTOCOL, namedInAnswer, type RequestAnswer } from '@stepradar/shared'
+import { AI_ANSWER_PASS_EVERY_MS, namedInAnswer, type RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { passBusy, passViewOf, type PassView } from './googlePasses'
-import { providersMode } from '../lib/env'
 import { requireWorkspace } from './workspace'
 
 /**
@@ -12,15 +11,6 @@ import { requireWorkspace } from './workspace'
  */
 
 type Reader = { db: QueryCtx['db'] }
-
-/**
- * Whether an AI answer pass can read now: in mock mode always, in real mode
- * once Stepradar speaks the protocol whose extension reads AI Overviews
- * (ADR 0015, Consequences).
- */
-export function aiOverviewReaderReady(): boolean {
-  return providersMode() === 'mock' || STEPRADAR_PROTOCOL >= AI_OVERVIEW_PROTOCOL
-}
 
 /** Where the last AI answer pass stands, as the AI answers page says it. */
 export type AiAnswerPassView = PassView<Exclude<NonNullable<Doc<'workspaces'>['aiAnswerPass']>, { kind: 'running' }>>
@@ -132,7 +122,6 @@ export async function aiAnswersView(ctx: Reader, now: number) {
     questions: rows,
     pass,
     busy: passBusy(pass),
-    readerReady: aiOverviewReaderReady(),
     nextAt: questions.length === 0 || next.kind === 'ask' ? null : next.at,
   }
 }

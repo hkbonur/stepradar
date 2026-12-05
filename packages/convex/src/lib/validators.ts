@@ -142,6 +142,9 @@ export const siteAnswerValidator = v.object({
 /** When the operator asked a lost backlink's site to put the sponsor back, and what the page had left then. */
 export const askedBackValidator = v.object({ at: v.number(), left: v.union(liveFoundValidator, v.null()) })
 
+/** Where a page stood on Google (shared `GooglePlace`): its best position for a backlink search, or among the pages an AI Overview cites for an AI question. */
+export const googlePlaceValidator = v.object({ position: v.number(), query: v.string(), aiOverview: v.optional(v.literal(true)) })
+
 /** A backlink as a pass keeps it (core/backlinks.ts `storeBacklinkPass`), before it has a status. */
 export const keptBacklinkValidator = v.object({
   url: v.string(),
@@ -149,8 +152,8 @@ export const keptBacklinkValidator = v.object({
   // The page's host, and the domain it is registered under (shared `registrableDomain`): a site is written to once.
   host: v.string(),
   domain: v.string(),
-  // Its best position on Google's first page, and for which backlink search; or among the pages an AI Overview cites, for which AI question (shared `GooglePlace`).
-  google: v.object({ position: v.number(), query: v.string(), aiOverview: v.optional(v.literal(true)) }),
+  // Its best position on Google's first page, and for which backlink search; or among the pages an AI Overview cites, for which AI question.
+  google: googlePlaceValidator,
   trafficRank: trafficRankValidator,
   kind: backlinkKindValidator,
   // How likely its readers are to need the sponsor, from 0 to 1, and why, as the session read the page.
@@ -334,6 +337,7 @@ export const heardThreadValidator = v.object({
   origin: replyOriginValidator,
   externalId: v.string(),
   names: v.optional(v.string()),
+  google: v.optional(googlePlaceValidator),
 })
 
 /** A found thread the classifier dropped, as a pass hands it to the store (core/dropped.ts `DroppedRead`). */
@@ -401,6 +405,7 @@ export const requestAskValidator = v.union(
   }),
   v.object({ kind: v.literal('search_x'), ...feedAskFields }),
   v.object({ kind: v.literal('search_linkedin'), ...feedAskFields }),
+  v.object({ kind: v.literal('read_threads'), urls: v.array(v.string()), rulesFresh: v.array(v.string()) }),
   v.object({
     kind: v.literal('read_comments'),
     threadId: v.string(),
@@ -470,6 +475,11 @@ export const requestAnswerValidator = v.union(
   }),
   v.object({ kind: v.literal('search_x'), posts: v.array(feedPostValidator) }),
   v.object({ kind: v.literal('search_linkedin'), posts: v.array(feedPostValidator) }),
+  v.object({
+    kind: v.literal('read_threads'),
+    posts: v.array(v.object({ ...redditPostFields, closed: v.boolean() })),
+    rules: v.array(v.object({ subreddit: v.string(), rules: v.string() })),
+  }),
   v.object({
     kind: v.literal('read_comments'),
     replies: v.array(
