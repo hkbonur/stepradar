@@ -47,7 +47,8 @@ const SETUP_CLOCK_MS = 15_000
  * what Stepradar sees (lib/setup-step.ts), so the operator resumes where
  * they stopped. What they skipped is kept in this browser. Add account runs
  * the account steps for one more account, the extension's among them for a
- * Reddit account (lib/setup-step.ts `stepAfter`), then goes back to the inbox.
+ * Reddit, X or LinkedIn account (lib/setup-step.ts `stepAfter`), then goes
+ * back to the inbox.
  */
 function SetupPage() {
   const search = Route.useSearch()
@@ -67,7 +68,7 @@ function SetupPage() {
 function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; progress: SetupProgress; now: number }) {
   const navigate = useNavigate({ from: '/setup' })
   const { progress } = props
-  // What the first run skipped; Add account keeps its own skips, so it asks for the extension again for a Reddit account.
+  // What the first run skipped; Add account keeps its own skips, so it asks for the extension again for a Reddit, X or LinkedIn account.
   const [firstRunSkipped] = React.useState<Skippable[]>(readSkipped)
   const [skipped, setSkipped] = React.useState<Skippable[]>(props.add ? [] : firstRunSkipped)
   // The step the operator opened; until they open one, the first still to do.

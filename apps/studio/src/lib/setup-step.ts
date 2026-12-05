@@ -12,7 +12,7 @@ export type SetupStep = (typeof SETUP_STEPS)[number]
 
 /**
  * The steps the sidebar's Add account runs: one more account, the extension
- * for a Reddit account while it was never seen (`stepAfter`), where it
+ * for a Reddit, X or LinkedIn account while it was never seen (`stepAfter`), where it
  * listens, its first listen.
  */
 export const ADD_ACCOUNT_STEPS = ['account', 'extension', 'listensWhere', 'firstListen'] as const satisfies readonly SetupStep[]
