@@ -86,6 +86,21 @@ function plain(line: string): string {
   return line.replace(/\u001b\[[0-9;]*m/g, '')
 }
 
+/** The deployment's PROVIDERS_MODE, or null while it is unset, which reads the mock (ADR 0002). */
+function providersMode(env: Record<string, string>): string | null {
+  const result = spawnSync('pnpm', ['exec', 'convex', 'env', 'list'], {
+    cwd: convexRoot,
+    env: { ...process.env, ...env },
+    encoding: 'utf8',
+  })
+  if (result.status !== 0) {
+    process.stderr.write(result.stderr ?? '')
+    throw new Error(`Reading the backend's settings failed: pnpm exec convex env list exited ${result.status}`)
+  }
+  const line = result.stdout.split(/\r?\n/).find((entry) => entry.startsWith('PROVIDERS_MODE='))
+  return line === undefined ? null : line.slice('PROVIDERS_MODE='.length).trim()
+}
+
 async function waitForHttp(url: string, timeoutMs = 120_000): Promise<void> {
   for (const until = Date.now() + timeoutMs; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, 500))) {
     try {
@@ -255,10 +270,12 @@ async function main(): Promise<void> {
     noise: CONVEX_NOISE,
   })
   await waitForHttp(`${convexUrl}/version`)
-  if (fresh)
+  // Unset, the backend reads the mock and its drafts land in the operator's workspace: a first run stopped before it set
+  // real mode is set now. `pnpm backend:up` sets mock on purpose, for the demo, and that stays.
+  if (providersMode(anonymous ? ANONYMOUS : {}) === null)
     step('Reading real platforms, not mock data', 'pnpm', ['exec', 'convex', 'env', 'set', 'PROVIDERS_MODE', 'real'], {
       cwd: convexRoot,
-      env: ANONYMOUS,
+      env: anonymous ? ANONYMOUS : {},
     })
 
   console.log('\n▸ Running the studio')
