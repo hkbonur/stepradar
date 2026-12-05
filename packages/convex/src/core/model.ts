@@ -84,11 +84,12 @@ export async function rerunWhatWaited(ctx: MutationCtx): Promise<number> {
  */
 export function waitedRun(newestFirst: readonly Doc<'jobs'>[]): Doc<'jobs'>[] {
   const [newest] = newestFirst
-  if (newest === undefined || !waited(newest)) return []
-  return newestFirst.filter((job) => newest.createdAt - job.createdAt <= RUN_GAP_MS && waited(job))
+  if (newest === undefined || !waitedForSession(newest)) return []
+  return newestFirst.filter((job) => newest.createdAt - job.createdAt <= RUN_GAP_MS && waitedForSession(job))
 }
 
-function waited(job: Doc<'jobs'>): boolean {
+/** Whether a job failed for want of a session (`failedForNoSession`): the session's to say, not one of the job's own failures. */
+export function waitedForSession(job: Pick<Doc<'jobs'>, 'status' | 'error'>): boolean {
   return job.status === 'failed' && failedForNoSession(job.error ?? '')
 }
 

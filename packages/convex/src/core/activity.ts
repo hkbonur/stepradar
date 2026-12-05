@@ -18,7 +18,7 @@ import { listens } from './budget'
 import { commentTargets } from './comments'
 import { extensionStatus } from './extension'
 import { ACTION_LIMIT_MS, RUN_GAP_MS, sweepOf } from './jobs'
-import { CLAIM_MS as ASK_CLAIM_MS, failedForNoSession, sessionStatus } from './model'
+import { CLAIM_MS as ASK_CLAIM_MS, failedForNoSession, sessionStatus, waitedForSession } from './model'
 import { CLAIM_MS as REQUEST_CLAIM_MS, readsThroughExtension } from './requests'
 import { RHYTHMS, rhythmMs } from './rhythm'
 import { providersMode } from '../lib/env'
@@ -93,6 +93,13 @@ const writeResult = z.object({ drafts: z.number(), skipped: z.number() })
 const commentsResult = z.object({ comments: z.number() })
 const matchResult = z.object({ replies: z.number() })
 
+/** What a finished job's action returned, in the shape its kind returns; null while it is not done, or when it returned something else. */
+function resultOf<T>(schema: z.ZodType<T>, job: Doc<'jobs'>): T | null {
+  if (job.status !== 'done') return null
+  const parsed = schema.safeParse(job.result)
+  return parsed.success ? parsed.data : null
+}
+
 export async function activityView(ctx: Reader, args: { since: number; now: number }) {
   const accounts = await ctx.db.query('accounts').collect()
   const byId = new Map(accounts.map((account) => [account._id, account]))
@@ -163,37 +170,49 @@ function runsOf(jobs: Doc<'jobs'>[]): Doc<'jobs'>[][] {
   return runs
 }
 
-/** The jobs of each account, with whose they are. */
-function byAccount(jobs: Doc<'jobs'>[]): { accountId: Id<'accounts'>; jobs: Doc<'jobs'>[] }[] {
-  const groups = new Map<Id<'accounts'>, Doc<'jobs'>[]>()
-  for (const job of jobs) groups.set(job.accountId, [...(groups.get(job.accountId) ?? []), job])
-  return [...groups.entries()].map(([accountId, ofAccount]) => ({ accountId, jobs: ofAccount }))
+/** Items by a key, in the order they came. */
+function groupBy<K, T>(items: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>()
+  for (const item of items) groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item])
+  return groups
 }
 
-function nameOf(byId: Map<Id<'accounts'>, Doc<'accounts'>>, accountId: Id<'accounts'>): string {
-  const account = byId.get(accountId)
+/** The jobs of each account, with whose they are. */
+function byAccount(jobs: Doc<'jobs'>[]): { accountId: Id<'accounts'>; jobs: Doc<'jobs'>[] }[] {
+  return [...groupBy(jobs, (job) => job.accountId).entries()].map(([accountId, ofAccount]) => ({ accountId, jobs: ofAccount }))
+}
+
+/** Whose work a line is, in words; an account deleted since is named so. */
+function whoOf(account: Doc<'accounts'> | undefined): string {
   return account === undefined ? 'a deleted account' : accountInWords(account)
 }
 
 /** A job that failed for a reason of its own; a failure for want of a session is the session's line. */
 function ownFailure(job: Doc<'jobs'>): boolean {
-  return job.status === 'failed' && !failedForNoSession(job.error ?? '')
+  return job.status === 'failed' && !waitedForSession(job)
 }
 
-/** What one sweep of an account came to: places read, threads read, whom it kept and where, and what failed. */
-interface Sweep {
-  key: string
-  accountId: Id<'accounts'>
-  at: number
-  times: number
-  places: number
-  read: number
-  kept: number
-  switchers: number
-  keptIn: string[]
-  failures: Doc<'jobs'>[]
-  skipped: string | null
-}
+/**
+ * What one sweep of an account came to: it read no place and failed; it read
+ * no place and said why it did not look; or the places and threads it read,
+ * whom it kept and where, and what failed.
+ */
+type Sweep = { key: string; at: number } & (
+  | { kind: 'failed'; failures: Doc<'jobs'>[] }
+  | { kind: 'skipped'; reason: string }
+  | {
+      kind: 'read'
+      times: number
+      places: number
+      read: number
+      kept: number
+      switchers: number
+      keptIn: string[]
+      failures: Doc<'jobs'>[]
+    }
+)
+
+type ReadSweep = Extract<Sweep, { kind: 'read' }>
 
 /**
  * A line per sweep of an account: how many places it read, the threads it
@@ -213,7 +232,7 @@ async function sweepLines(ctx: Reader, jobs: Doc<'jobs'>[], byId: Map<Id<'accoun
       if (previous !== undefined && quiet(previous) && quiet(sweep)) sweeps[sweeps.length - 1] = merged(previous, sweep)
       else sweeps.push(sweep)
     }
-    lines.push(...sweeps.map((sweep) => sweepLine(sweep, nameOf(byId, group.accountId))))
+    lines.push(...sweeps.map((sweep) => sweepLine(sweep, whoOf(byId.get(group.accountId)))))
   }
   return lines
 }
@@ -222,20 +241,22 @@ async function sweepOfRun(ctx: Reader, run: Doc<'jobs'>[], byId: Map<Id<'account
   const first = run[0]
   const last = run.at(-1)
   if (first === undefined || last === undefined) return null
+  const key = `listen-${first._id}`
+  const at = finishedAt(last)
   const read = run.flatMap((job) => {
     const sweep = sweepOf(job)
     return sweep === null ? [] : [{ job, sweep }]
   })
   const failures = run.filter(ownFailure)
-  const skipped = run.flatMap((job) => {
-    const parsed = sweepResult.safeParse(job.result)
-    return job.status === 'done' && parsed.success ? [parsed.data.skipped] : []
-  })
-  if (read.length === 0 && failures.length === 0 && skipped.length === 0) return null
+  if (read.length === 0 && failures.length > 0) return { key, at, kind: 'failed', failures }
+  if (read.length === 0) {
+    const [reason] = run.flatMap((job) => resultOf(sweepResult, job)?.skipped ?? [])
+    return reason === undefined ? null : { key, at, kind: 'skipped', reason }
+  }
   return {
-    key: `listen-${first._id}`,
-    accountId: first.accountId,
-    at: finishedAt(last),
+    key,
+    at,
+    kind: 'read',
     times: 1,
     places: read.length,
     read: read.reduce((sum, { sweep }) => sum + sweep.read, 0),
@@ -247,15 +268,14 @@ async function sweepOfRun(ctx: Reader, run: Doc<'jobs'>[], byId: Map<Id<'account
       byId
     ),
     failures,
-    skipped: skipped[0] ?? null,
   }
 }
 
-function quiet(sweep: Sweep): boolean {
-  return sweep.places > 0 && sweep.kept + sweep.switchers === 0 && sweep.failures.length === 0
+function quiet(sweep: Sweep): sweep is ReadSweep {
+  return sweep.kind === 'read' && sweep.kept + sweep.switchers === 0 && sweep.failures.length === 0
 }
 
-function merged(older: Sweep, newer: Sweep): Sweep {
+function merged(older: ReadSweep, newer: ReadSweep): ReadSweep {
   return {
     ...newer,
     times: older.times + newer.times,
@@ -265,10 +285,12 @@ function merged(older: Sweep, newer: Sweep): Sweep {
 }
 
 function sweepLine(sweep: Sweep, who: string): ActivityLine {
-  const { key, at, failures } = sweep
+  const { key, at } = sweep
+  if (sweep.kind === 'failed')
+    return { key, at, tone: 'failed', parts: [{ text: `Looking for ${who} failed` }], note: failureNote(sweep.failures) }
+  if (sweep.kind === 'skipped') return { key, at, tone: 'done', parts: [{ text: `Did not look for ${who}: ${sweep.reason}` }], note: null }
+  const { failures } = sweep
   const note = failures.length > 0 ? failureNote(failures) : null
-  if (sweep.places === 0 && failures.length > 0) return { key, at, tone: 'failed', parts: [{ text: `Looking for ${who} failed` }], note }
-  if (sweep.places === 0) return { key, at, tone: 'done', parts: [{ text: `Did not look for ${who}: ${sweep.skipped ?? ''}` }], note }
   const looked = sweep.times === 1 ? `Looked for ${who}` : `Looked for ${who} ${sweep.times} times`
   const parts: ActivityPart[] = [
     {
@@ -325,9 +347,7 @@ function askPlace(ask: Doc<'requests'>['ask'], account: Doc<'accounts'>): string
  * amber with what to do while no session listens.
  */
 function sessionWaitLine(jobs: Doc<'jobs'>[], listening: boolean): ActivityLine[] {
-  const waited = jobs
-    .filter((job) => job.status === 'failed' && failedForNoSession(job.error ?? ''))
-    .sort((a, b) => finishedAt(a) - finishedAt(b))
+  const waited = jobs.filter(waitedForSession).sort((a, b) => finishedAt(a) - finishedAt(b))
   const first = waited[0]
   const last = waited.at(-1)
   if (first === undefined || last === undefined) return []
@@ -346,11 +366,11 @@ function sessionWaitLine(jobs: Doc<'jobs'>[], listening: boolean): ActivityLine[
 /** A line per writer run that wrote or let go of a draft, and per failure. */
 function writeLines(jobs: Doc<'jobs'>[], byId: Map<Id<'accounts'>, Doc<'accounts'>>): ActivityLine[] {
   return jobs.flatMap((job): ActivityLine[] => {
-    const who = nameOf(byId, job.accountId)
+    const who = whoOf(byId.get(job.accountId))
     if (ownFailure(job)) return [failedLine(job, `Writing replies for ${who} failed`)]
-    const written = writeResult.safeParse(job.result)
-    if (job.status !== 'done' || !written.success) return []
-    const { drafts, skipped } = written.data
+    const written = resultOf(writeResult, job)
+    if (written === null) return []
+    const { drafts, skipped } = written
     if (drafts + skipped === 0) return []
     const parts: ActivityPart[] = [
       { text: `Wrote ${drafts} reply ${plural(drafts, 'draft', 'drafts')} for ${who}`, ...(drafts > 0 ? { strong: true as const } : {}) },
@@ -369,10 +389,10 @@ function commentLines(jobs: Doc<'jobs'>[], byId: Map<Id<'accounts'>, Doc<'accoun
   return byAccount(jobs).flatMap((group): ActivityLine[] => {
     const done = group.jobs.filter((job) => job.status === 'done').sort((a, b) => finishedAt(a) - finishedAt(b))
     const newest = done.at(-1)
-    const who = nameOf(byId, group.accountId)
+    const who = whoOf(byId.get(group.accountId))
     const failed = group.jobs.filter(ownFailure).map((job) => failedLine(job, `Reading the comments under ${who}'s posts failed`))
     if (newest === undefined) return failed
-    const comments = done.reduce((sum, job) => sum + (commentsResult.safeParse(job.result).data?.comments ?? 0), 0)
+    const comments = done.reduce((sum, job) => sum + (resultOf(commentsResult, job)?.comments ?? 0), 0)
     const times = done.length
     const read: ActivityLine = {
       key: `comments-${newest._id}`,
@@ -391,10 +411,10 @@ function commentLines(jobs: Doc<'jobs'>[], byId: Map<Id<'accounts'>, Doc<'accoun
 /** A line per match that found one of the operator's posts came from a draft, and per failure; a match that found nothing says nothing. */
 function matchLines(jobs: Doc<'jobs'>[], byId: Map<Id<'accounts'>, Doc<'accounts'>>): ActivityLine[] {
   return jobs.flatMap((job): ActivityLine[] => {
-    const who = nameOf(byId, job.accountId)
+    const who = whoOf(byId.get(job.accountId))
     if (ownFailure(job)) return [failedLine(job, `Finding what ${who} posted failed`)]
-    const replies = matchResult.safeParse(job.result).data?.replies ?? 0
-    if (job.status !== 'done' || replies === 0) return []
+    const replies = resultOf(matchResult, job)?.replies ?? 0
+    if (replies === 0) return []
     return [
       {
         key: `match-${job._id}`,
@@ -462,16 +482,12 @@ async function runningJobs(
     .query('jobs')
     .withIndex('by_status', (q) => q.eq('status', 'running'))
     .collect()
-  const groups = new Map<string, Doc<'jobs'>[]>()
-  for (const job of running) {
-    if (now - (job.startedAt ?? job.createdAt) > ACTION_LIMIT_MS) continue
-    const key = `${job.accountId}-${job.kind}-${job.requestId === undefined ? 'own' : 'heard'}`
-    groups.set(key, [...(groups.get(key) ?? []), job])
-  }
+  const alive = running.filter((job) => now - (job.startedAt ?? job.createdAt) <= ACTION_LIMIT_MS)
+  const groups = groupBy(alive, (job) => `${job.accountId}-${job.kind}-${job.requestId === undefined ? 'own' : 'heard'}`)
   return [...groups.entries()].flatMap(([key, jobs]): NowLine[] => {
     const [first] = jobs
     if (first === undefined) return []
-    const text = RUNNING_WORDS[first.kind](nameOf(byId, first.accountId), jobs.length, first.requestId !== undefined)
+    const text = RUNNING_WORDS[first.kind](whoOf(byId.get(first.accountId)), jobs.length, first.requestId !== undefined)
     const waits = session.needed && !session.listening && ASKS_THE_SESSION[first.kind]
     return [
       {
@@ -487,7 +503,7 @@ async function runningJobs(
 function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefined): string {
   if (ask.kind === 'search_google') return 'The extension is searching Google for backlinks'
   if (ask.kind === 'read_ai_overview') return 'The extension is reading Google’s AI answers'
-  const who = account === undefined ? 'a deleted account' : accountInWords(account)
+  const who = whoOf(account)
   const where = account === undefined ? '' : askPlace(ask, account)
   if (ask.kind === 'read_subreddit') return `The extension is reading ${where} for ${who}`
   if (ask.kind === 'search_reddit') return `The extension is searching Reddit for ${who}`
@@ -495,6 +511,21 @@ function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefi
   if (ask.kind === 'search_linkedin') return `The extension is searching LinkedIn for ${who}`
   if (ask.kind === 'read_comments') return `The extension is reading the comments under ${who}'s reply in ${where}`
   return `The extension is posting ${who}'s reply in ${where}`
+}
+
+/** What waits in a queue, as one line after what its worker holds: at work while the worker is there, else the operator's to do. */
+function withQueue(
+  holding: NowLine[],
+  queued: { createdAt: number }[],
+  queue: { key: string; noun: readonly [string, string]; worker: string; present: boolean; todo: string }
+): NowLine[] {
+  const oldest = queued[0]
+  if (oldest === undefined) return holding
+  const count = `${queued.length} ${plural(queued.length, ...queue.noun)}`
+  const text = queue.present
+    ? `${count} queued for ${queue.worker}`
+    : `${count} ${plural(queued.length, 'waits', 'wait')} for ${queue.worker}: ${queue.todo}`
+  return [...holding, { key: queue.key, since: oldest.createdAt, tone: queue.present ? 'working' : 'waits', text }]
 }
 
 /**
@@ -512,14 +543,14 @@ async function extensionWork(
     .query('requests')
     .withIndex('by_status', (q) => q.eq('status.kind', 'claimed'))
     .collect()
-  const holding = claimed.flatMap((request): NowLine[] =>
-    request.status.kind === 'claimed' && now - request.status.at <= REQUEST_CLAIM_MS
+  const holding = claimed.flatMap(({ _id, status, ask, accountId }): NowLine[] =>
+    status.kind === 'claimed' && now - status.at <= REQUEST_CLAIM_MS
       ? [
           {
-            key: `request-${request._id}`,
-            since: request.status.at,
+            key: `request-${_id}`,
+            since: status.at,
             tone: 'working',
-            text: askWords(request.ask, request.accountId === undefined ? undefined : byId.get(request.accountId)),
+            text: askWords(ask, accountId === undefined ? undefined : byId.get(accountId)),
           },
         ]
       : []
@@ -528,21 +559,13 @@ async function extensionWork(
     .query('requests')
     .withIndex('by_status', (q) => q.eq('status.kind', 'queued'))
     .collect()
-  const oldest = queued[0]
-  if (oldest === undefined) return holding
-  const seen = extensionSeen(lastClaimAt, now)
-  const count = `${queued.length} ${plural(queued.length, 'request', 'requests')}`
-  return [
-    ...holding,
-    {
-      key: 'extension-queue',
-      since: oldest.createdAt,
-      tone: seen ? 'working' : 'waits',
-      text: seen
-        ? `${count} queued for the extension`
-        : `${count} ${plural(queued.length, 'waits', 'wait')} for the extension: open Chrome with Stepradar's extension`,
-    },
-  ]
+  return withQueue(holding, queued, {
+    key: 'extension-queue',
+    noun: ['request', 'requests'],
+    worker: 'the extension',
+    present: extensionSeen(lastClaimAt, now),
+    todo: "open Chrome with Stepradar's extension",
+  })
 }
 
 /** What Claude Code answers now (an ask it claimed, not yet taken back), and the asks that wait for it. */
@@ -551,29 +574,22 @@ async function sessionWork(ctx: Reader, listening: boolean, now: number): Promis
     .query('modelRequests')
     .withIndex('by_status', (q) => q.eq('status.kind', 'claimed'))
     .collect()
-  const answering = claimed.flatMap((ask): NowLine[] =>
-    ask.status.kind === 'claimed' && now - ask.status.at <= ASK_CLAIM_MS
-      ? [{ key: `ask-${ask._id}`, since: ask.status.at, tone: 'working', text: `Claude Code is asked to ${ask.purpose}` }]
+  const answering = claimed.flatMap(({ _id, status, purpose }): NowLine[] =>
+    status.kind === 'claimed' && now - status.at <= ASK_CLAIM_MS
+      ? [{ key: `ask-${_id}`, since: status.at, tone: 'working', text: `Claude Code is asked to ${purpose}` }]
       : []
   )
   const queued = await ctx.db
     .query('modelRequests')
     .withIndex('by_status', (q) => q.eq('status.kind', 'queued'))
     .collect()
-  const oldest = queued[0]
-  if (oldest === undefined) return answering
-  const count = `${queued.length} ${plural(queued.length, 'ask', 'asks')}`
-  return [
-    ...answering,
-    {
-      key: 'session-queue',
-      since: oldest.createdAt,
-      tone: listening ? 'working' : 'waits',
-      text: listening
-        ? `${count} queued for Claude Code`
-        : `${count} ${plural(queued.length, 'waits', 'wait')} for Claude Code: run ${LISTEN_COMMAND}`,
-    },
-  ]
+  return withQueue(answering, queued, {
+    key: 'session-queue',
+    noun: ['ask', 'asks'],
+    worker: 'Claude Code',
+    present: listening,
+    todo: `run ${LISTEN_COMMAND}`,
+  })
 }
 
 function activityState(now: NowLine[]): ActivityState {
@@ -600,8 +616,17 @@ function nextByRhythm(starts: number[], every: number, now: number): NextWhen {
   const [minute] = best
   // A run the extension answered starts a minute or so after the cron, so a neighbouring minute is on the rhythm too.
   const base = Math.max(...starts.filter((start) => Math.abs(minuteOf(start) - minute) <= 1))
-  const at = base - (base % HOUR_MS) + minute * 60_000 + every
+  return whenAt(base - (base % HOUR_MS) + minute * 60_000 + every, now)
+}
+
+/** A run that comes at `at`: then, or due once that time passed by more than a minute. */
+function whenAt(at: number, now: number): NextWhen {
   return at < now - 60_000 ? { kind: 'due' } : { kind: 'at', at }
+}
+
+/** A weekly pass's next run (core `nextPass`, `nextAiAnswerPass`): at its time while that is ahead, else due. */
+function passWhen(next: { kind: 'at'; at: number } | { kind: 'search' | 'read_again' | 'ask' }, now: number): NextWhen {
+  return next.kind === 'at' && next.at > now ? { kind: 'at', at: next.at } : { kind: 'due' }
 }
 
 /** The first job of each run: when the cron, Listen now or a Retry started it. */
@@ -645,23 +670,22 @@ async function nextLines(ctx: Reader, accounts: Doc<'accounts'>[], jobs: JobsByK
   for (const community of communities) {
     if (!community.enabled) continue
     const name = COMPETITOR_COMMUNITIES[community.site].name
-    const at = community.lastPass === undefined ? null : community.lastPass.at + COMPETITORS_EVERY_MS
     lines.push({
       key: `community-${community._id}`,
       text: `Read ${name} for switchers`,
       when:
-        at === null ? { kind: 'every', words: everyWords(COMPETITORS_EVERY_MS) } : at < now - 60_000 ? { kind: 'due' } : { kind: 'at', at },
+        community.lastPass === undefined
+          ? { kind: 'every', words: everyWords(COMPETITORS_EVERY_MS) }
+          : whenAt(community.lastPass.at + COMPETITORS_EVERY_MS, now),
     })
   }
   const workspace = await ctx.db.query('workspaces').first()
   if (workspace !== null && (workspace.backlinkSearches ?? []).length > 0) {
-    const next = nextPass(await passView(ctx, workspace, now), now)
-    const when: NextWhen = next.kind === 'at' && next.at > now ? { kind: 'at', at: next.at } : { kind: 'due' }
+    const when = passWhen(nextPass(await passView(ctx, workspace, now), now), now)
     lines.push({ key: 'backlinks', text: 'Search Google for backlinks', when })
   }
   if (workspace !== null && (workspace.aiQuestions ?? []).length > 0 && aiOverviewReaderReady()) {
-    const next = nextAiAnswerPass(await aiAnswerPassView(ctx, workspace, now), now)
-    const when: NextWhen = next.kind === 'at' && next.at > now ? { kind: 'at', at: next.at } : { kind: 'due' }
+    const when = passWhen(nextAiAnswerPass(await aiAnswerPassView(ctx, workspace, now), now), now)
     lines.push({ key: 'ai-answers', text: 'Read Google’s AI answers', when })
   }
   return lines
@@ -677,9 +701,6 @@ function totalsOf(jobs: JobsByKind): { read: number; kept: number; drafts: numbe
     read += sweep.read
     kept += sweep.kept + sweep.switchers
   }
-  const drafts = jobs.write_replies.reduce(
-    (sum, job) => sum + (job.status === 'done' ? (writeResult.safeParse(job.result).data?.drafts ?? 0) : 0),
-    0
-  )
+  const drafts = jobs.write_replies.reduce((sum, job) => sum + (resultOf(writeResult, job)?.drafts ?? 0), 0)
   return { read, kept, drafts }
 }
