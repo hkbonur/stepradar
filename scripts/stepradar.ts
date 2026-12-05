@@ -1,11 +1,14 @@
 /**
  * One command for Stepradar on the operator's machine (ADR 0009, decision 1):
- * `pnpm stepradar`. On the first run it makes a local Convex backend that
- * needs no Convex account (anonymous mode) and puts it in real mode; every
- * run builds the extension and the Claude Code plugin, runs the backend
- * (pushing the functions as they change) and the studio, and says what is
- * left to do by hand. An install made with `pnpm backend:up` (Docker) keeps
- * its backend; this only runs it.
+ * `pnpm stepradar`. It first checks what Stepradar needs (scripts/preflight.ts)
+ * and stops with what to do when something is missing. On the first run it
+ * makes a local Convex backend that needs no Convex account (anonymous mode)
+ * and puts it in real mode; every run builds the extension and the Claude
+ * Code plugin, runs the backend (pushing the functions as they change) and
+ * the studio, and says what is left to do: the studio's setup, step by step,
+ * as the README says it. An install made with `pnpm backend:up` (Docker)
+ * keeps its backend: this starts its container and runs it. When the backend
+ * or the studio stops on its own, so does the rest, with what stopped.
  *
  * Run through `node --experimental-strip-types`; no build step.
  */
@@ -14,10 +17,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { Stop, checkDocker, checkNeeds, checkStudioPort } from './preflight.ts'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const convexRoot = path.join(repoRoot, 'packages', 'convex')
 const envLocal = path.join(convexRoot, '.env.local')
+const composeFile = path.join(repoRoot, 'docker-compose.yml')
 /** Where the studio runs; PORT moves it, as it does for `pnpm dev` (apps/studio/vite.config.ts). */
 const STUDIO_PORT = Number(process.env.PORT ?? 3300)
 /** A Convex backend that needs no account (the CLI's anonymous mode), for an install that has none. */
@@ -37,13 +42,19 @@ function readEnvLocal(): Record<string, string> {
   return out
 }
 
+interface RunOptions {
+  cwd?: string
+  env?: Record<string, string>
+  /** What to try when the command fails, said under its own lines. */
+  hint?: string
+}
+
 /**
- * Runs a command to its end, quietly: a build's or the Convex CLI's own lines
- * mean nothing to the operator, so they are shown only when the command fails,
- * with what failed.
+ * Runs a command to its end, quietly, and returns what it printed: a build's
+ * or the Convex CLI's own lines mean nothing to the operator, so they are
+ * shown only when the command fails, with what failed and what to try.
  */
-function step(title: string, command: string, args: string[], options: { cwd?: string; env?: Record<string, string> } = {}): void {
-  console.log(`\n▸ ${title}`)
+function run(title: string, command: string, args: string[], options: RunOptions = {}): string {
   const result = spawnSync(command, args, {
     cwd: options.cwd ?? repoRoot,
     env: { ...process.env, ...options.env },
@@ -52,11 +63,18 @@ function step(title: string, command: string, args: string[], options: { cwd?: s
     stdio: ['inherit', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
   })
-  if (result.status === 0) return
+  if (result.status === 0) return result.stdout
   process.stdout.write(result.stdout ?? '')
   process.stderr.write(result.stderr ?? '')
   const why = result.error === undefined ? `exited ${result.status}` : result.error.message
-  throw new Error(`${title} failed: ${command} ${args.join(' ')} ${why}`)
+  const hint = options.hint === undefined ? '' : `\n  ${options.hint}`
+  throw new Stop(`${title} failed: ${command} ${args.join(' ')} ${why}. Its lines above say why.${hint}`)
+}
+
+/** One step of the run, said as it starts. */
+function step(title: string, command: string, args: string[], options: RunOptions = {}): void {
+  console.log(`\n▸ ${title}`)
+  run(title, command, args, options)
 }
 
 /**
@@ -86,31 +104,22 @@ function plain(line: string): string {
   return line.replace(/\u001b\[[0-9;]*m/g, '')
 }
 
-/** The deployment's PROVIDERS_MODE, or null while it is unset, which reads the mock (ADR 0002). */
-function providersMode(env: Record<string, string>): string | null {
-  const result = spawnSync('pnpm', ['exec', 'convex', 'env', 'list'], {
-    cwd: convexRoot,
-    env: { ...process.env, ...env },
-    encoding: 'utf8',
-  })
-  if (result.status !== 0) {
-    process.stderr.write(result.stderr ?? '')
-    throw new Error(`Reading the backend's settings failed: pnpm exec convex env list exited ${result.status}`)
+/** Whether anything answers at `url`, whatever it says. */
+async function answers(url: string): Promise<boolean> {
+  try {
+    await fetch(url)
+    return true
+  } catch {
+    return false
   }
-  const line = result.stdout.split(/\r?\n/).find((entry) => entry.startsWith('PROVIDERS_MODE='))
-  return line === undefined ? null : line.slice('PROVIDERS_MODE='.length).trim()
 }
 
-async function waitForHttp(url: string, timeoutMs = 120_000): Promise<void> {
+/** Waits until `url` answers; past `timeoutMs`, stops with `look`, where to see why. */
+async function waitForHttp(url: string, look: string, timeoutMs = 120_000): Promise<void> {
   for (const until = Date.now() + timeoutMs; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, 500))) {
-    try {
-      await fetch(url)
-      return
-    } catch {
-      // Not up yet.
-    }
+    if (await answers(url)) return
   }
-  throw new Error(`Timed out waiting for ${url}.`)
+  throw new Stop(`Nothing answered at ${url} within ${Math.round(timeoutMs / 1000)} seconds. ${look}`)
 }
 
 const children: ChildProcess[] = []
@@ -162,111 +171,45 @@ function keep(
 }
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => stopAll(0))
 
-/**
- * What Stepradar needs on this machine, each checked before anything runs
- * and said in one line with where to get it. Node and pnpm stop the install;
- * Claude Code and Chrome only warn, since the studio runs without them and
- * says what waits (a forum-only operator never needs Chrome).
- */
-interface Need {
-  name: string
-  found: () => Found
-  required: boolean
-  why: string
-  get: string
+/** The deployment's PROVIDERS_MODE, or null while it is unset, which reads the mock (ADR 0002). */
+function providersMode(env: Record<string, string>): string | null {
+  const listed = run('Reading the backend’s settings', 'pnpm', ['exec', 'convex', 'env', 'list'], { cwd: convexRoot, env })
+  const line = listed.split(/\r?\n/).find((entry) => entry.startsWith('PROVIDERS_MODE='))
+  return line === undefined ? null : line.slice('PROVIDERS_MODE='.length).trim()
 }
 
-/** What a check saw: there (with its version when it has one to show), missing (with an older version when one is there), or not checkable here. */
-type Found = { kind: 'found'; version: string | null } | { kind: 'missing'; version: string | null } | { kind: 'unchecked' }
-
-/**
- * The version a command prints, or null when it is not on the PATH, fails or
- * hangs. On Windows pnpm and claude are .cmd scripts, which only a shell runs.
- */
-function versionOf(command: string): string | null {
-  const result = spawnSync(command, ['--version'], { encoding: 'utf8', timeout: 5000, shell: process.platform === 'win32' })
-  if (result.error !== undefined || result.status !== 0) return null
-  return result.stdout.trim().split(/\s+/)[0] ?? null
+/** The plugin's install commands, as the studio's Connect Claude Code step shows them (apps/studio/src/lib/plugin-install.ts). */
+function pluginCommands(): string[] {
+  const folder = /^[\w./~-]+$/.test(repoRoot) ? repoRoot : `'${repoRoot.replaceAll("'", `'\\''`)}'`
+  return [`claude plugin marketplace add ${folder}`, 'claude plugin install stepradar@stepradar']
 }
 
-function major(version: string): number {
-  return Number(version.replace(/^v/, '').split('.')[0])
-}
+/** What is left to do once everything runs: the studio's setup, step by step, as the README says it. */
+function nextSteps(studio: string, mode: string | null): string {
+  const indent = '\n                                 '
+  const mock =
+    mode === 'real'
+      ? ''
+      : `
+! This backend reads mock data: its threads and drafts are made up (\`pnpm backend:up\` sets it up for the demo).
+  To read real platforms: pnpm --filter @stepradar/convex exec convex env set PROVIDERS_MODE real
+`
+  return `
+✓ Stepradar runs at ${studio}. Keep this terminal open: Ctrl+C stops Stepradar, and your data stays.
+${mock}
+Next, open ${studio} in Chrome. Its setup takes about ten minutes, six steps, each checked as you go:
 
-/** A tool at `least` a major version: found, missing, or missing with the older version that is there. */
-function atLeast(version: string | null, least: number): Found {
-  if (version !== null && major(version) >= least) return { kind: 'found', version }
-  return { kind: 'missing', version }
-}
+  1. Connect Claude Code       Install the plugin once, in a terminal:${indent}${pluginCommands().join(indent)}
+                               then start Claude Code, run /stepradar:listen and leave it running.
+  2. Your product              Its name, website and what it does, in one sentence.
+  3. Add the Chrome extension  Load ${path.join(repoRoot, 'apps', 'extension', 'dist')} unpacked, then paste a token.
+  4. Your account              The account you reply from, and how it speaks.
+  5. Where to listen           The subreddits, or the forum, where your customers ask.
+  6. First listen              It worked once a drafted reply waits in your inbox.
 
-/** Chrome where macOS and Linux install it; another system is not checked. */
-function chromeFound(): Found {
-  if (process.platform === 'darwin') {
-    const home = process.env.HOME
-    const apps = home === undefined ? ['/Applications'] : ['/Applications', path.join(home, 'Applications')]
-    const there = apps.some((folder) => fs.existsSync(path.join(folder, 'Google Chrome.app')))
-    return there ? { kind: 'found', version: null } : { kind: 'missing', version: null }
-  }
-  if (process.platform === 'linux') {
-    const there = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].some((name) => versionOf(name) !== null)
-    return there ? { kind: 'found', version: null } : { kind: 'missing', version: null }
-  }
-  return { kind: 'unchecked' }
-}
-
-const NEEDS: Need[] = [
-  {
-    name: 'Node 24',
-    found: () => atLeast(process.versions.node, 24),
-    required: true,
-    why: 'Stepradar runs on Node 24.',
-    get: 'https://nodejs.org (or `nvm use`, which reads .nvmrc)',
-  },
-  {
-    name: 'pnpm 11',
-    found: () => atLeast(versionOf('pnpm'), 11),
-    required: true,
-    why: 'Stepradar installs and runs with pnpm 11.',
-    get: 'https://pnpm.io/installation (or `corepack enable`)',
-  },
-  {
-    name: 'Claude Code',
-    found: () => {
-      const version = versionOf('claude')
-      return version === null ? { kind: 'missing', version: null } : { kind: 'found', version }
-    },
-    required: false,
-    why: 'Stepradar thinks with your own Claude Code session: nothing is judged or drafted until it listens.',
-    get: 'https://claude.com/claude-code',
-  },
-  {
-    name: 'Google Chrome',
-    found: chromeFound,
-    required: false,
-    why: 'Stepradar reads and posts on Reddit through its extension in your Chrome. Skip it if you only use forums.',
-    get: 'https://www.google.com/chrome',
-  },
-]
-
-/** Says what is there and what is missing; stops the install when something it cannot run without is missing. */
-function checkNeeds(): void {
-  console.log('\n▸ Checking what Stepradar needs')
-  let stop = false
-  for (const need of NEEDS) {
-    const found = need.found()
-    if (found.kind === 'found') {
-      console.log(`  ✓ ${need.name}${found.version === null ? '' : ` (${found.version})`}`)
-      continue
-    }
-    if (found.kind === 'unchecked') {
-      console.log(`  ? ${need.name}: not checked on this system. ${need.why}`)
-      continue
-    }
-    const older = found.version === null ? 'is missing' : `is needed; ${found.version} is installed`
-    console.log(`  ${need.required ? '✗' : '!'} ${need.name} ${older}. ${need.why}\n    Get it: ${need.get}`)
-    if (need.required) stop = true
-  }
-  if (stop) throw new Error('\nInstall what is marked ✗ above, then run `pnpm stepradar` again.')
+After an update (pull, pnpm install, pnpm stepradar): run /reload-plugins in Claude Code, and press the reload arrow
+on Stepradar's card in chrome://extensions, so both take the new build.
+`
 }
 
 /**
@@ -286,11 +229,12 @@ function backendUrls(env: Record<string, string>, docker: boolean): { convexUrl:
   const fix = docker
     ? 'Run `pnpm backend:up` once: it writes it and keeps your data. Then run `pnpm stepradar` again.'
     : 'The Convex CLI writes both as it makes the local backend. Add them by hand (on its default ports, VITE_CONVEX_URL=http://127.0.0.1:3210 and VITE_CONVEX_SITE_URL=http://127.0.0.1:3211), then run `pnpm stepradar` again.'
-  throw new Error(`packages/convex/.env.local names no ${missing}, so Stepradar does not know where its backend answers.\n  ${fix}`)
+  throw new Stop(`packages/convex/.env.local names no ${missing}, so Stepradar does not know where its backend answers.\n  ${fix}`)
 }
 
 async function main(): Promise<void> {
   checkNeeds()
+  await checkStudioPort(STUDIO_PORT)
   const fresh = !fs.existsSync(envLocal)
   if (fresh)
     step('Making a local backend (no Convex account needed)', 'pnpm', ['exec', 'convex', 'dev', '--once', '--typecheck', 'disable'], {
@@ -298,49 +242,62 @@ async function main(): Promise<void> {
       env: ANONYMOUS,
     })
   const env = readEnvLocal()
-  const anonymous = env.CONVEX_DEPLOYMENT?.startsWith('anonymous:') === true
-  const { convexUrl, site } = backendUrls(env, env.CONVEX_SELF_HOSTED_URL !== undefined)
+  // `pnpm backend:up` writes a self-hosted backend's address and key; the CLI's anonymous mode writes neither.
+  const docker = env.CONVEX_SELF_HOSTED_URL !== undefined
+  const convexEnv = docker ? {} : ANONYMOUS
+  const { convexUrl, site } = backendUrls(env, docker)
+  if (docker) {
+    checkDocker()
+    step('Starting the backend in Docker', 'docker', ['compose', '-f', composeFile, 'up', '-d'], {
+      hint: 'A port already allocated means another app holds 3220 or 3221: `lsof -i :3220` names it.',
+    })
+    await waitForHttp(`${convexUrl}/version`, 'Read the backend’s own lines with `docker compose logs convex-backend`.', 60_000)
+  } else if (await answers(`${convexUrl}/version`)) {
+    // The CLI runs an anonymous backend itself: one that answers already belongs to another run.
+    throw new Stop(
+      [
+        `A backend already answers at ${convexUrl}: Stepradar may already run in another terminal (\`pnpm stepradar\` or \`pnpm dev\`).`,
+        '  Stop it there with Ctrl+C, then run `pnpm stepradar` again.',
+        `  To see what holds the port: lsof -i :${new URL(convexUrl).port}`,
+      ].join('\n')
+    )
+  }
   step('Building the Chrome extension', 'pnpm', ['--filter', '@stepradar/extension', 'build'], { env: { VITE_STEPRADAR_SITE_URL: site } })
-  // The plugin reads where the backend answers from this file, copied with it when it is installed.
+  // The plugin reads where the backend answers from this file, in the plugin's folder.
   fs.writeFileSync(path.join(repoRoot, 'apps', 'mcp', 'plugin', 'stepradar.json'), `${JSON.stringify({ convexUrl }, null, 2)}\n`)
   step('Building the Claude Code plugin', 'pnpm', ['--filter', '@stepradar/mcp', 'build'])
 
   console.log('\n▸ Running the backend')
   keep('The backend (convex dev)', 'pnpm', ['exec', 'convex', 'dev', '--typecheck', 'disable', '--tail-logs', 'disable'], {
     cwd: convexRoot,
-    env: anonymous ? ANONYMOUS : {},
+    env: convexEnv,
     noise: CONVEX_NOISE,
   })
-  await waitForHttp(`${convexUrl}/version`)
+  await waitForHttp(`${convexUrl}/version`, 'The backend’s lines above say why.')
   // Unset, the backend reads the mock and its drafts land in the operator's workspace: a first run stopped before it set
   // real mode is set now. `pnpm backend:up` sets mock on purpose, for the demo, and that stays.
-  if (providersMode(anonymous ? ANONYMOUS : {}) === null)
+  let mode = providersMode(convexEnv)
+  if (mode === null) {
     step('Reading real platforms, not mock data', 'pnpm', ['exec', 'convex', 'env', 'set', 'PROVIDERS_MODE', 'real'], {
       cwd: convexRoot,
-      env: anonymous ? ANONYMOUS : {},
+      env: convexEnv,
     })
+    mode = 'real'
+  }
 
   console.log('\n▸ Running the studio')
   // The studio is told where the backend answers, over any apps/studio/.env.local; it knows the folder it runs from
-  // itself (apps/studio/vite.config.ts).
-  keep('The studio (vite)', 'pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], {
+  // itself (apps/studio/vite.config.ts). On the port checked above or not at all, since the next steps name it.
+  keep('The studio (vite)', 'pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT), '--strictPort'], {
     cwd: path.join(repoRoot, 'apps', 'studio'),
     env: { VITE_CONVEX_URL: convexUrl },
   })
-
-  console.log(`
-Stepradar runs at http://localhost:${STUDIO_PORT}. Ctrl+C stops it; your data stays.
-
-Open it in Chrome: the setup walks you through the rest, Claude Code's plugin and the Chrome
-extension among it, with each command and folder to copy.
-
-After an update (git pull, pnpm install, pnpm stepradar), run in a terminal:
-  claude plugin update stepradar@stepradar
-so Claude Code takes the new plugin.
-`)
+  const studio = `http://localhost:${STUDIO_PORT}`
+  await waitForHttp(studio, 'The studio’s lines above say why.', 60_000)
+  console.log(nextSteps(studio, mode))
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error)
+  console.error(error instanceof Stop ? `\n✗ ${error.message}` : error)
   stopAll(1)
 })

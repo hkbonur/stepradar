@@ -44,7 +44,7 @@ async function waitForHttp(url: string, timeoutMs = 60_000): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 500))
     }
   }
-  throw new Error(`Timed out waiting for ${url}. Is Docker Desktop running?`)
+  throw new Error(`Timed out waiting for ${url}. Is Docker running (OrbStack or Docker Desktop)? Check with: docker info`)
 }
 
 function readEnvLocal(): Record<string, string> {
