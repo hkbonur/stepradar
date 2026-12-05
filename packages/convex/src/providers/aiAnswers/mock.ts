@@ -21,8 +21,8 @@ export function mockAiOverviewAnswer(
         overview: {
           text: `For "${question}", people most often pick ${tools}. Each covers the basics; they differ in price and in the tools they connect to.`,
           citations: [
-            { title: `The best tools for ${question}`, url: `https://tools-${index + 1}.example/best-tools` },
-            { title: question, url: `https://www.reddit.com/r/example/comments/mock${index + 1}/` },
+            { title: `The best tools for ${question}`, link: { kind: 'resolved', url: `https://tools-${index + 1}.example/best-tools` } },
+            { title: question, link: { kind: 'resolved', url: `https://www.reddit.com/r/example/comments/mock${index + 1}/` } },
           ],
         },
       }

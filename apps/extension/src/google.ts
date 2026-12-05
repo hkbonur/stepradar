@@ -1,4 +1,5 @@
 import { googleSearchUrl, hostUnder, sameResult, type GoogleResult, type SearchGoogleAsk } from '@stepradar/shared'
+import type { AiOverviewPage } from './ai-overview-page'
 import type { GooglePage, GoogleResultSeen } from './google-page'
 
 /**
@@ -14,6 +15,8 @@ export interface GoogleTab {
   /** Opens a results page and waits for it to load. */
   open: (url: string) => Promise<void>
   read: () => Promise<GooglePage>
+  /** The AI Overview on the results page open, as far as Google has drawn it (ai-overview-page.ts). */
+  readOverview: () => Promise<AiOverviewPage>
   /** Presses Reject all on the consent page and waits for the page it leads to; false when there was none to press. */
   rejectConsent: () => Promise<boolean>
   /** The address a `/goto` link redirects to, asked from the results page, or why none was heard. */
@@ -49,7 +52,7 @@ export async function searchGoogle(
 }
 
 /** The results of the page just opened, past a consent page; Google's check, or a page that is not results, fails the search. */
-async function resultsPage(tab: GoogleTab, query: string): Promise<GoogleResultSeen[]> {
+export async function resultsPage(tab: GoogleTab, query: string): Promise<GoogleResultSeen[]> {
   let page = await tab.read()
   if (page.kind === 'consent') {
     if (!(await tab.rejectConsent())) throw new Error('Google showed its consent page, and the extension found no Reject all on it.')
@@ -79,12 +82,15 @@ async function linkOf(
   return link
 }
 
+/** Where a link stands once followed: its address, or why it was not heard. */
+type FollowedLink = Exclude<GoogleResult['link'], { kind: 'skipped' }>
+
 /**
  * Follows one link: a direct one is its own address, and so is the address
  * a `/url?q=` link carries; a `/goto` one is asked, a pause after the last,
  * and read off its redirect.
  */
-async function resolveOnce(tab: GoogleTab, href: string, pause: () => Promise<void>): Promise<GoogleResult['link']> {
+export async function resolveOnce(tab: GoogleTab, href: string, pause: () => Promise<void>): Promise<FollowedLink> {
   if (!isGoogle(href)) return { kind: 'resolved', url: href }
   const carried = carriedAddress(href)
   if (carried !== null) return { kind: 'resolved', url: carried }

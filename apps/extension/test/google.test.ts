@@ -14,6 +14,7 @@ function fakeTab(pages: GooglePage[], redirects: Record<string, string> = {}) {
   const tab: GoogleTab = {
     open: async (url) => void opened.push(url),
     read: async () => pages.shift() ?? { kind: 'unreadable', title: 'nothing left' },
+    readOverview: async () => ({ kind: 'none' }),
     rejectConsent: async () => {
       consent = true
       return true

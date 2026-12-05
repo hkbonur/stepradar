@@ -1,5 +1,13 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { AI_QUESTION_LIMITS, aiAnswerPassWords, aiAnswerWords, aiQuestionsProblem, plural, tidySearches } from '@stepradar/shared'
+import {
+  AI_QUESTION_LIMITS,
+  aiAnswerPassWords,
+  aiAnswerWords,
+  aiQuestionsProblem,
+  plural,
+  tidySearches,
+  type AiCitation,
+} from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -79,8 +87,7 @@ function AskButton(props: { view: View }) {
 function PassLine(props: { view: View }) {
   const { pass, nextAt, readerReady, sponsorName } = props.view
   const line = (text: string) => <p className="text-xs text-ash">{text}</p>
-  if (!readerReady)
-    return line('Stepradar’s extension cannot read Google’s AI Overview yet: its reader is built once the page has been read signed out.')
+  if (!readerReady) return line('Stepradar’s extension cannot read Google’s AI Overview yet: AI answers start with its next version.')
   const next = nextAt === null ? '' : ` Next ${relativeTime(nextAt)}.`
   switch (pass.kind) {
     case 'none':
@@ -163,8 +170,8 @@ function AnswerVerdict(props: { answer: Answer; before: Answer | undefined; spon
   )
 }
 
-/** The pages an AI answer cites, by host and title, each a link out. */
-function Citations(props: { citations: { title: string; url: string }[] }) {
+/** The pages an AI answer cites, by host and title, each a link out; one the extension could not follow says why. */
+function Citations(props: { citations: AiCitation[] }) {
   if (props.citations.length === 0) return <p className="text-xs text-ash">It cites no pages.</p>
   return (
     <div className="flex flex-col gap-1">
@@ -173,21 +180,35 @@ function Citations(props: { citations: { title: string; url: string }[] }) {
       </p>
       <ul className="flex flex-col gap-0.5 text-xs">
         {props.citations.map((citation) => (
-          <li key={citation.url} className="min-w-0">
-            <a
-              href={citation.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex max-w-full items-center gap-1.5 text-graphite underline decoration-fog underline-offset-2 hover:decoration-ink"
-            >
-              <span className="shrink-0 font-mono text-ink">{new URL(citation.url).hostname.replace(/^www\./, '')}</span>
-              <span className="truncate">{citation.title}</span>
-              <ArrowSquareOutIcon size={12} aria-hidden className="shrink-0" />
-            </a>
+          <li key={citation.link.kind === 'resolved' ? citation.link.url : citation.title} className="min-w-0">
+            <CitationLine citation={citation} />
           </li>
         ))}
       </ul>
     </div>
+  )
+}
+
+function CitationLine(props: { citation: AiCitation }) {
+  const { title, link } = props.citation
+  if (link.kind === 'unresolved')
+    return (
+      <span className="inline-flex max-w-full items-center gap-1.5 text-graphite" title={link.why}>
+        <span className="truncate">{title}</span>
+        <span className="shrink-0 text-ash">· not followed</span>
+      </span>
+    )
+  return (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex max-w-full items-center gap-1.5 text-graphite underline decoration-fog underline-offset-2 hover:decoration-ink"
+    >
+      <span className="shrink-0 font-mono text-ink">{new URL(link.url).hostname.replace(/^www\./, '')}</span>
+      <span className="truncate">{title}</span>
+      <ArrowSquareOutIcon size={12} aria-hidden className="shrink-0" />
+    </a>
   )
 }
 

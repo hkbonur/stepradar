@@ -225,7 +225,10 @@ export const backlinkPassValidator = v.union(
 )
 
 /** A page an AI Overview cites (shared `AiCitation`). */
-export const aiCitationValidator = v.object({ title: v.string(), url: v.string() })
+export const aiCitationValidator = v.object({
+  title: v.string(),
+  link: v.union(v.object({ kind: v.literal('resolved'), url: v.string() }), v.object({ kind: v.literal('unresolved'), why: v.string() })),
+})
 
 /**
  * An AI answer as kept (ADR 0015, decision 1): Google showed no AI Overview,

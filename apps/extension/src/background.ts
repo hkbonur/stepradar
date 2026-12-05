@@ -1,6 +1,8 @@
 import { backend } from './backend'
 import { readLinkedInSearch, readXSearch } from './feed-page'
 import { searchGoogle, type GoogleTab } from './google'
+import { readAiOverview } from './ai-overview-page'
+import { readAiOverviews } from './google-ai'
 import { askGoto, readGooglePage, rejectConsent } from './google-page'
 import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
@@ -13,8 +15,9 @@ import { postReply, readComments, readSubreddit, searchFeed, searchReddit, type 
  * Reddit's search, on old.reddit, or X's or LinkedIn's search (ADR 0013),
  * in a tab of a minimized window of its own, a few seconds between pages,
  * and answers with what it read or says why it could not. A backlink pass's
- * search of Google runs in a minimized incognito window instead, opened for
- * that request alone and closed once it is answered (ADR 0014). It posts only a
+ * search of Google, and an AI answer pass's read of its AI Overview, run in a
+ * minimized incognito window instead, opened for that request alone and
+ * closed once it is answered (ADR 0014, ADR 0015). It posts only a
  * Reddit reply the operator approved with Submit in the studio, and never
  * votes, likes, follows or joins anything.
  */
@@ -118,9 +121,12 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Searched Google for ${ask.queries.length} backlink searches: ${found.length} results, ${resolved} links followed.`)
       return answer
     }
-    // Stepradar asks this only from protocol 8 (ADR 0015, decision 8), whose extension reads the AI Overview.
-    case 'read_ai_overview':
-      throw new Error('This extension cannot read Google’s AI Overview yet.')
+    case 'read_ai_overview': {
+      const answer = await withGoogleTab((google) => readAiOverviews(ask, google, { page: pause, link: linkPause, wait }))
+      const shown = answer.questions.filter((question) => question.overview !== null).length
+      await noteOutcome(`Read Google’s AI Overview for ${ask.questions.length} AI questions: ${shown} showed one.`)
+      return answer
+    }
     case 'read_comments': {
       const answer = await readComments(ask, read, pause)
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
@@ -241,6 +247,7 @@ async function withGoogleTab<R>(search: (tab: GoogleTab) => Promise<R>): Promise
     return await search({
       open: tab.open,
       read: () => tab.run(readGooglePage),
+      readOverview: () => tab.run(readAiOverview),
       rejectConsent: async () => {
         if (!(await tab.run(rejectConsent, false))) return false
         await tab.runThenLoad(rejectConsent, true)

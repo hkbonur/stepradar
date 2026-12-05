@@ -153,18 +153,28 @@ const googleResultSchema = z.object({
 export type GoogleResult = z.infer<typeof googleResultSchema>
 
 /**
+ * A page an AI Overview cites, as the extension read it (ADR 0015, amendment
+ * of 2026-12-05): the title it is shown by, and the address its `/goto` link
+ * redirects to, or why it was not followed, as a Google result's is.
+ */
+const aiCitationSchema = z.object({
+  title: z.string().min(1),
+  link: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('resolved'), url: z.url() }),
+    z.object({ kind: z.literal('unresolved'), why: z.string().min(1) }),
+  ]),
+})
+
+export type AiCitation = z.infer<typeof aiCitationSchema>
+
+/**
  * Google's AI Overview for one AI question, as an incognito window shows it
- * (ADR 0015, decision 3): its text, opened whole, and the pages it cites,
- * each by its title and address; null when Google showed none.
+ * (ADR 0015, decision 3): its text and the pages it cites; null when Google
+ * showed none.
  */
 const aiOverviewSchema = z.object({
   question: z.string(),
-  overview: z
-    .object({
-      text: z.string().min(1),
-      citations: z.array(z.object({ title: z.string(), url: z.url() })),
-    })
-    .nullable(),
+  overview: z.object({ text: z.string().min(1), citations: z.array(aiCitationSchema) }).nullable(),
 })
 
 export type AiOverviewRead = z.infer<typeof aiOverviewSchema>

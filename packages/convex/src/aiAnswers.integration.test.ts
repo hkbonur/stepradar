@@ -119,7 +119,10 @@ describe('an AI answer pass (ADR 0015, decisions 1, 3 to 5)', () => {
         questions: [
           {
             question: QUESTIONS[0],
-            overview: { text: 'Formstep and Tally both do this.', citations: [{ title: 'Best tools', url: 'https://lists.example/best' }] },
+            overview: {
+              text: 'Formstep and Tally both do this.',
+              citations: [{ title: 'Best tools', link: { kind: 'resolved', url: 'https://lists.example/best' } }],
+            },
           },
           { question: QUESTIONS[1], overview: null },
         ],
@@ -132,7 +135,7 @@ describe('an AI answer pass (ADR 0015, decisions 1, 3 to 5)', () => {
       text: 'Formstep and Tally both do this.',
       namesSponsor: true,
       competitorsNamed: ['Tally'],
-      citations: [{ title: 'Best tools', url: 'https://lists.example/best' }],
+      citations: [{ title: 'Best tools', link: { kind: 'resolved', url: 'https://lists.example/best' } }],
     })
     expect(view.questions[2]?.answers).toEqual([])
   })

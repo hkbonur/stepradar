@@ -41,12 +41,6 @@ export const AI_ANSWER_PASS_EVERY_MS = 7 * DAY_MS
  */
 export const GOOGLE_PASS_GAP_MS = 6 * 3_600_000
 
-/** A page an AI Overview cites, as the extension read it: its title and address. */
-export interface AiCitation {
-  title: string
-  url: string
-}
-
 /** What an AI Overview names, read by code from its text (ADR 0015, decision 5): the sponsor, and which of the profile's competitors. */
 export function namedInAnswer(
   text: string,

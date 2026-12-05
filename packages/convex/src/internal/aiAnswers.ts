@@ -19,7 +19,7 @@ import { mockAiOverviewAnswer } from '../providers/aiAnswers/mock'
  */
 
 /** Why an AI answer pass cannot run in real mode yet (ADR 0015, Consequences). */
-const NO_READER = 'The extension cannot read Google’s AI Overview yet: its reader waits on a read of the page signed out.'
+const NO_READER = 'The extension cannot read Google’s AI Overview yet: AI answers start with its next version.'
 
 /**
  * Starts an AI answer pass: every AI question, asked of the extension now.
