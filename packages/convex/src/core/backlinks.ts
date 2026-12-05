@@ -6,6 +6,7 @@ import {
   domainOf,
   hostUnder,
   placeOf,
+  hostsManySites,
   registrableDomain,
   type BacklinkKind,
   type GooglePlace,
@@ -76,7 +77,8 @@ export function sponsorOnTheWeb(workspace: Doc<'workspaces'>): { name: string; d
  * The domains no result is followed on, by host alone (ADR 0014, decisions 4
  * and 8, amended): the sponsor's own, the listener's platforms but Reddit, its forums,
  * video sites, the domains that said they take no submissions, those a
- * rival or a suite's vendor owns, as the results remembered say (ADR 0019),
+ * rival or a suite's vendor owns, as the results remembered say, unless
+ * many people's sites share it (ADR 0019),
  * and those a backlink already stands on: waiting, contacted, written to
  * within a year, or that said no.
  */
@@ -105,7 +107,10 @@ async function passOverDomains(
       ...VIDEO_DOMAINS,
       ...forums,
       ...(workspace.closedDomains ?? []),
-      ...remembered.filter((result) => result.outcome === 'rival').map((result) => registrableDomain(result.host)),
+      ...remembered.flatMap((result) => {
+        const domain = registrableDomain(result.host)
+        return result.outcome === 'rival' && !hostsManySites(domain) ? [domain] : []
+      }),
       ...taken,
     ]),
   ]
@@ -215,12 +220,12 @@ export type BacklinkOutcome = Infer<typeof backlinkResultOutcomeValidator>
 
 /**
  * Whether a page read is kept (ADR 0014, decisions 4 and 8): passed over
- * when its site takes no submissions (its domain closed), a rival or a
- * vendor whose suite does the sponsor's job owns it (ADR 0019), it links the
- * sponsor already, or it is no page a listing is natural on.
+ * when its site takes no submissions (its domain closed), a rival owns it,
+ * it links the sponsor already, or it is no page a listing is natural on.
  * One that names the sponsor without a link is a mention, kept whatever its
- * fit, since its readers already read the sponsor's name; any other needs
- * readers that fit at BACKLINK_FIT_MIN or more.
+ * fit or owner, since its readers already read the sponsor's name. Any other
+ * is passed over when a vendor whose suite does the sponsor's job owns it
+ * (ADR 0019), and needs readers that fit at BACKLINK_FIT_MIN or more.
  */
 export function keepOf(
   read: BacklinkPageRead,
@@ -228,11 +233,11 @@ export function keepOf(
 ): { outcome: Exclude<BacklinkOutcome, 'kept' | 'unreadable'>; why: string } | { outcome: 'kept'; kind: BacklinkKind } {
   if (read.takesNoSubmissions) return { outcome: 'closed', why: 'It says the site takes no submissions or link requests.' }
   if (read.ownerSells === 'rival') return { outcome: 'rival', why: `${read.owner} sells a rival.` }
-  if (read.ownerSells === 'suite')
-    return { outcome: 'rival', why: `${read.owner} sells a suite that does this job: its own pages sell the suite first.` }
   if (sponsor.link !== null) return { outcome: 'linked', why: 'It links the sponsor already.' }
   if (read.kind === 'other') return { outcome: 'not_kept', why: `No page to be listed on: ${read.why}` }
   if (sponsor.names) return { outcome: 'kept', kind: 'mention' }
+  if (read.ownerSells === 'suite')
+    return { outcome: 'rival', why: `${read.owner} sells a suite that does this job: its own pages sell the suite first.` }
   if (read.fit < BACKLINK_FIT_MIN) return { outcome: 'not_kept', why: `Fit ${read.fit.toFixed(1)}: ${read.why}` }
   return { outcome: 'kept', kind: read.kind }
 }

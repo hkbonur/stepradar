@@ -123,6 +123,19 @@ const HOSTING_DOMAINS = new Set([
   'hashnode.dev',
 ])
 
+/** Domains whose pages are many writers' under one name (`medium.com/@ada`, a GitHub repository), besides those that give each a subdomain. */
+const SHARED_DOMAINS = new Set(['github.com', 'gitlab.com'])
+
+/**
+ * Whether a domain is many people's sites at once (ADR 0019): a hosting
+ * domain's own pages, or one whose pages are its writers' by path. One
+ * page's owner says nothing of the rest, so its domain is never passed over
+ * for that page.
+ */
+export function hostsManySites(domain: string): boolean {
+  return HOSTING_DOMAINS.has(domain) || SHARED_DOMAINS.has(domain)
+}
+
 /**
  * The domain a host is registered under, which Tranco ranks and a site is
  * one of: the last two labels, or three under a country's second level

@@ -40,12 +40,14 @@ describe('the keep rule (ADR 0014, decisions 4 and 8)', () => {
     })
   })
 
-  it('passes over a page whose owner sells a suite that does the job, and keeps one whose owner sells other software (ADR 0019)', () => {
+  it('passes over a page whose owner sells a suite that does the job unless it names the sponsor, and keeps one whose owner sells other software (ADR 0019)', () => {
     expect(keepOf({ ...READ, owner: 'Karbon', ownerSells: 'suite' }, NOT_ON_PAGE)).toEqual({
       outcome: 'rival',
       why: 'Karbon sells a suite that does this job: its own pages sell the suite first.',
     })
     expect(keepOf({ ...READ, ownerSells: 'software' }, NOT_ON_PAGE)).toEqual({ outcome: 'kept', kind: 'tool_list' })
+    // A suite's page that names the sponsor already is a mention: it added a tool it did not make.
+    expect(keepOf({ ...READ, ownerSells: 'suite' }, { link: null, names: true })).toEqual({ outcome: 'kept', kind: 'mention' })
   })
 })
 

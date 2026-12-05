@@ -10,7 +10,7 @@ import {
   programParagraph,
   tooLikeEarlier,
 } from './backlink-message'
-import { byBacklinkOrder, registrableDomain, trafficRankWords } from './backlink-pass'
+import { byBacklinkOrder, hostsManySites, registrableDomain, trafficRankWords } from './backlink-pass'
 import { DAY_MS } from './words'
 import { writingTells } from './writing'
 
@@ -22,6 +22,7 @@ describe('backlinks ranked by what was measured (ADR 0014, decision 3)', () => {
     expect(registrableDomain('ada.substack.com')).toBe('ada.substack.com')
     expect(registrableDomain('www.substack.com')).toBe('substack.com')
     expect(registrableDomain('medium.com')).toBe('medium.com')
+    expect([hostsManySites('medium.com'), hostsManySites('github.com'), hostsManySites('karbonhq.com')]).toEqual([true, true, false])
     expect(registrableDomain('shop.example.co.uk')).toBe('example.co.uk')
     expect(registrableDomain('emergent.sh')).toBe('emergent.sh')
   })
