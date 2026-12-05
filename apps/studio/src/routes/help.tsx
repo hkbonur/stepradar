@@ -29,11 +29,15 @@ function HelpPage() {
           <div className="max-w-[65ch] space-y-3">
             <p>
               Stepradar finds people on Reddit, X, LinkedIn and product forums who may need {sponsor}: someone asking for a tool, weighing
-              one, or stuck with a competitor. For each, Claude drafts a reply in your account’s voice, and a judge reads it before you do.
+              one, or stuck with a competitor. For each, Claude drafts a reply in your account’s tone, and a judge reads it before you do.
             </p>
             <p>
-              It never posts on its own. Every word that goes out is one you approved, from your own account. It never likes, votes, follows
-              or joins, and a draft that names {sponsor} says that you build it.
+              It also finds pages on other sites whose readers may need {sponsor}, under Backlinks, and drafts the message to each site when
+              you ask. AI answers shows what Google’s AI Overview tells someone who asks your customers’ questions.
+            </p>
+            <p>
+              It never posts or sends on its own. Every word that goes out is one you approved, from your own account or your own mailbox.
+              It never likes, votes, follows or joins, and a draft that names {sponsor} says that you build it.
             </p>
           </div>
         </Card>
@@ -61,15 +65,19 @@ function HelpPage() {
           </div>
         </Card>
 
-        <Card title="Activity, and the foot of the sidebar" description="What Stepradar does behind the scenes, and what it works with.">
+        <Card
+          title="Activity, and the foot of the sidebar"
+          description="What Stepradar does behind the scenes, and what it works with. Each line at the foot opens where it is set up or read."
+        >
           <dl className="max-w-[65ch] space-y-3">
             <Term name="Chrome extension">
               Reads Reddit, X and LinkedIn and posts the Reddit replies you approve, in your own Chrome, signed in to each. Green: it asked
               for work in the last {EXTENSION_SEEN_MS / 60_000} minutes. Amber: an account needs it and it is not connected or has gone
-              quiet. Pair it in Settings.
+              quiet. Opens its card in Settings, where you pair it.
             </Term>
             <Term name="Claude Code">
               Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
+              Opens its card in Settings.
             </Term>
             <Term name="Agents">Green while the agents work, amber while something waits on you. Opens Activity.</Term>
             <Term name="Activity">

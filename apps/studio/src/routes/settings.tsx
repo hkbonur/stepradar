@@ -8,8 +8,8 @@ import { CompetitorCommunitiesCard } from '@/components/competitor-communities'
 import { ExtensionCard } from '@/components/extension-card'
 import { WritingGuidesCard } from '@/components/writing-guides'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
-import { Button, Card, ErrorLine, PageHeader, SavedNote, type SaveState, Skeleton } from '@/components/ui'
-import { cn } from '@/lib/cn'
+import { sessionTone } from '@/components/health'
+import { Button, Card, Collapsible, ErrorLine, PageHeader, SavedNote, type SaveState, Skeleton, StatusLine } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
 import { useInbox } from '@/lib/use-inbox'
@@ -114,38 +114,41 @@ function ProductForm(props: { saved: ProductDraft; cannotPropose: string | undef
 
 /**
  * Claude Code (ADR 0010): whether a session listens for Stepradar now, as
- * the inbox reads it, how to install the plugin once, and the command that
- * has a session listen.
+ * the inbox reads it, then how to install the plugin once and the command
+ * that has a session listen, folded while one listens.
  */
 function ClaudeCodeCard() {
   const inbox = useInbox()
   const session = inbox?.status.session
   return (
-    <Card title="Claude Code" description="Your own Claude Code session classifies, writes and judges for Stepradar, on your subscription.">
+    <Card
+      id="claude-code"
+      title="Claude Code"
+      description="Your own Claude Code session classifies, writes and judges for Stepradar, on your subscription."
+    >
       {session === undefined && <Skeleton className="h-5 w-48" />}
       {session !== undefined && (
-        <p className="flex items-center gap-2 text-sm">
-          <span
-            aria-hidden
-            className={cn('size-2 shrink-0 rounded-full', {
-              'bg-field-green': session.listening,
-              'bg-alert-amber': !session.listening && session.needed,
-              'bg-fog': !session.listening && !session.needed,
-            })}
-          />
-          {session.listening && <span>A session listens now.</span>}
-          {!session.listening && (
-            <span>
-              No session listens
-              {session.lastSeenAt !== null && <span className="text-ash">; one last answered {relativeTime(session.lastSeenAt)}</span>}.
-              {session.needed && ' Nothing is drafted until one does.'}
-            </span>
-          )}
-        </p>
+        <div className="space-y-4">
+          <StatusLine tone={sessionTone(session)}>
+            {session.listening ? (
+              'A session listens now.'
+            ) : (
+              <>
+                No session listens
+                {session.lastSeenAt !== null && <span className="text-ash">; one last answered {relativeTime(session.lastSeenAt)}</span>}.
+                {session.needed && ' Nothing is drafted until one does.'}
+              </>
+            )}
+          </StatusLine>
+          <div className="border-t border-mist pt-3">
+            <Collapsible summary="Install the plugin and listen" defaultOpen={!session.listening}>
+              <div className="pt-2">
+                <ClaudeCodeCommands />
+              </div>
+            </Collapsible>
+          </div>
+        </div>
       )}
-      <div className="mt-4 border-t border-mist pt-4">
-        <ClaudeCodeCommands />
-      </div>
     </Card>
   )
 }

@@ -2,6 +2,7 @@ import { CaretRightIcon, CheckIcon, WarningCircleIcon, WarningIcon, type Icon } 
 import { Link, type LinkProps } from '@tanstack/react-router'
 import React from 'react'
 import { cn } from '@/lib/cn'
+import { usePageTitle } from '@/lib/use-page-title'
 
 /** The small vocabulary every screen shares (DESIGN.md, Components). */
 
@@ -108,7 +109,9 @@ export function Spinner() {
   return <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />
 }
 
+/** The page's one title, which names the browser tab too. */
 export function PageHeader(props: { title: string }) {
+  usePageTitle(props.title)
   return (
     <header className="mb-6">
       <h1 className="text-metric">{props.title}</h1>
@@ -136,6 +139,27 @@ export function Pill(props: { children: React.ReactNode }) {
       <span aria-hidden className="size-1.5 rounded-full bg-[var(--tint)]" />
       {props.children}
     </span>
+  )
+}
+
+/** How something Stepradar works with stands: green while it works, amber where it waits on the operator, fog where nothing needs it. */
+export type StatusTone = 'ok' | 'waits' | 'off'
+
+const STATUS_DOTS: Record<StatusTone, string> = { ok: 'bg-field-green', waits: 'bg-alert-amber', off: 'bg-fog' }
+
+/** An 8px dot in a status tone. Decorative: the words beside it say how it stands. */
+export function StatusDot(props: { tone: StatusTone; className?: string }) {
+  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATUS_DOTS[props.tone], props.className)} />
+}
+
+/** One line on how something stands, after its dot: the session, the extension. */
+export function StatusLine(props: { tone: StatusTone; children: React.ReactNode }) {
+  return (
+    <p className="flex gap-2 text-sm">
+      {/* Centred on the first line, so a line that wraps keeps its dot beside its start. */}
+      <StatusDot tone={props.tone} className="mt-1.5" />
+      <span>{props.children}</span>
+    </p>
   )
 }
 
@@ -286,6 +310,8 @@ export function Count(props: { value: number; className?: string }) {
  * hairlines whose rows pad themselves. Never nested in another card.
  */
 export function Card(props: {
+  /** Where a link elsewhere lands on the page (`/settings#claude-code`). */
+  id?: string
   title?: React.ReactNode
   description?: React.ReactNode
   count?: number
@@ -297,8 +323,9 @@ export function Card(props: {
   const hasHeader = filled(props.title) || filled(props.actions)
   return (
     <section
+      id={props.id}
       aria-labelledby={props.title === undefined ? undefined : titleId}
-      className={cn('surface min-w-0', { 'overflow-hidden': props.flush })}
+      className={cn('surface min-w-0 scroll-mt-6', { 'overflow-hidden': props.flush })}
     >
       {hasHeader && (
         <header

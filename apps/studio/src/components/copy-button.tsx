@@ -45,8 +45,9 @@ export function CopyButton(props: {
 /** A command to run, or a path to paste (`what` says which to assistive tech), in mono, with Copy beside it. */
 export function CopyCommand(props: { command: string; what?: string }) {
   return (
-    <span className="flex flex-wrap items-center gap-2">
-      <Mono className="rounded-md border border-mist bg-paper px-1.5 py-0.5 break-all">{props.command}</Mono>
+    // Copy stays beside the command, and a long path breaks inside its own box instead of pushing Copy under it.
+    <span className="flex items-center gap-2">
+      <Mono className="min-w-0 rounded-md border border-mist bg-paper px-1.5 py-0.5 break-all">{props.command}</Mono>
       <CopyButton text={props.command} what={props.what ?? 'the command'} />
     </span>
   )

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import React from 'react'
 import { ActivityFeed } from '@/components/activity-feed'
+import { usePageTitle } from '@/lib/use-page-title'
 
 export const Route = createFileRoute('/activity')({ component: ActivityPage })
 
@@ -10,12 +10,7 @@ export const Route = createFileRoute('/activity')({ component: ActivityPage })
  * the whole day at once.
  */
 function ActivityPage() {
-  React.useEffect(() => {
-    document.title = 'Activity · Stepradar'
-    return () => {
-      document.title = 'Stepradar'
-    }
-  }, [])
+  usePageTitle('Activity')
   return (
     <div className="flex max-w-[44rem] flex-col">
       <ActivityFeed layout="page" accountId={null} />
