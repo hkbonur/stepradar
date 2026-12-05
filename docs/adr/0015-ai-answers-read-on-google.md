@@ -45,3 +45,14 @@ Nothing about Google's AI Overview has been read signed out yet. The signed-in r
 - **An answer varies.** Google's AI Overview changes between reads, by country and by the visitor. One sample a week is a trend, read like a backlink's position.
 - **It guarantees nothing.** An AI answer that leaves the sponsor out is a pointer to the pages to work on, never a promise that working on them changes the answer.
 - **Left for later**: Perplexity, ChatGPT and other assistants; asking a question more than once a pass; a cited Reddit thread as a draft (decision 6).
+
+## Amendment, 2026-12-05: ChatGPT, once its page is read signed out
+
+The operator asked whether Stepradar should read ChatGPT too, and chose to (2026-12-05), in this order: Google's reader first (decision 3), then ChatGPT. They chose it knowing OpenAI's terms forbid automated access, as they chose Google's knowing Google's (ADR 0014, the operator's answers).
+
+- **Signed out, never under the operator's account.** As with Google (decision 3): an incognito window of the extension's own. Signed in, the account's memory and history would also shape the answer.
+- **The evidence comes first.** Before any reader is built, the operator asks one AI question on chatgpt.com in an incognito window, waits for the whole answer, and a script they run in its console records what a signed-out visitor sees. It records whether ChatGPT answers at all signed out, whether it searched the web, whether it shows its sources (in the answer, or behind a Sources button) and as what links, and whether a check meets the window.
+- **Only with sources.** ChatGPT is a second engine of the AI answer pass only if a signed-out answer cites the pages it read; an AI answer is worth keeping for its cited pages (decision 6). Without them, whether it names the sponsor alone is decided again, never read signed in.
+- **No key.** OpenAI's API with web search would read it without a page, but it needs a key, which ADR 0010 rules out.
+
+Once built, an AI answer records which engine gave it, each question shows one per engine, and the pass asks each engine in turn. Decision 4 still holds for Google: ChatGPT's reads are not counted against it.
