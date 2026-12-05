@@ -15,9 +15,10 @@ services:
       - "127.0.0.1:3220:3210"
       - "127.0.0.1:3221:3211"
     # A Node action calls the backend back at CONVEX_CLOUD_ORIGIN from inside the container, where the backend listens
-    # on 3210, not 3220: the host's port, reached through host.docker.internal, serves both sides. OrbStack and Docker
-    # Desktop forward host.docker.internal to the host's loopback, where the port is published; on Linux, host-gateway is
-    # the bridge's address instead, which a loopback-only port does not answer.
+    # on 3210, not 3220: the host's port, reached through host.docker.internal, serves both sides. Untested with the
+    # loopback-only ports above: OrbStack and Docker Desktop should route host.docker.internal to the host's loopback, but
+    # on Linux host-gateway is the bridge's address, which a loopback-only port does not answer. If a Node action can no
+    # longer call back after the container is recreated, publish the two ports on all interfaces again.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
