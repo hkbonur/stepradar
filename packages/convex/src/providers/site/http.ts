@@ -55,9 +55,14 @@ async function bodyStart(response: Response, max: number): Promise<string> {
 
 const HIDDEN = /<(script|style|noscript|svg|template|iframe)\b[^>]*>[\s\S]*?<\/\1>/gi
 
+/** The page's title, as its tab shows it; empty without one. */
+export function pageTitle(html: string): string {
+  return htmlText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '')
+}
+
 /** A page's title, its description and the text of its body, without what a visitor never reads: scripts, styles, pictures and comments. */
 export function pageText(html: string): string {
-  const title = htmlText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '')
+  const title = pageTitle(html)
   const description = htmlText(metaDescription(html))
   const bodyAt = html.search(/<body\b/i)
   const body = htmlText(

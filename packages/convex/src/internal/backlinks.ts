@@ -37,7 +37,7 @@ import { mockGoogleAnswer } from '../providers/backlinks/mock'
 import { contactPagesOf, contactRoutesOn, sameRoute, saysNoSubmissions, sponsorOnPage } from '../providers/backlinks/pageFacts'
 import { classifierProvider } from '../providers/classifier'
 import { BACKLINK_PAGES_PER_ASK } from '../providers/classifier/backlinks'
-import { pageText } from '../providers/site/http'
+import { pageText, pageTitle } from '../providers/site/http'
 
 /**
  * A backlink pass (core/backlinks.ts, ADR 0014): asked of the extension as
@@ -252,8 +252,8 @@ type Ranked = BacklinkCandidate & { domain: string; trafficRank: TrafficRank }
 
 /**
  * The candidates with their domain's traffic rank, kept or asked of Tranco
- * now, round-ups first (a search naming a competitor), then in decision 3's
- * order (shared `byBacklinkPriority`).
+ * now, pages an AI Overview cites first, then round-ups (a search naming a
+ * competitor), then in decision 3's order (shared `byBacklinkPriority`).
  */
 async function rankedCandidates(
   ctx: ActionCtx,
@@ -356,7 +356,8 @@ async function readAndKeep(
         why: answer.why,
         backlink: {
           url: page.url,
-          title: candidate.title,
+          // A cited page's label in the AI Overview may be its site's name or a quote: its own title names it better.
+          title: (candidate.google.aiOverview === true && pageTitle(page.html)) || candidate.title,
           host: new URL(page.url).hostname.toLowerCase(),
           domain: candidate.domain,
           google: candidate.google,

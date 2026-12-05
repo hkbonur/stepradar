@@ -15,7 +15,7 @@ export interface GoogleTab {
   /** Opens a results page and waits for it to load. */
   open: (url: string) => Promise<void>
   read: () => Promise<GooglePage>
-  /** The AI Overview on the results page open, as far as Google has drawn it (ai-overview-page.ts). */
+  /** The AI Overview on the results page open, as far as Google has written it (ai-overview-page.ts). */
   readOverview: () => Promise<AiOverviewPage>
   /** Presses Reject all on the consent page and waits for the page it leads to; false when there was none to press. */
   rejectConsent: () => Promise<boolean>

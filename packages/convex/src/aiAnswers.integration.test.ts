@@ -214,6 +214,8 @@ describe('what the cited pages become (ADR 0015, decision 6)', () => {
       ['tools-2.example', { position: 1, query: QUESTIONS[1], aiOverview: true }],
       ['tools-1.example', { position: 1, query: QUESTIONS[0], aiOverview: true }],
     ])
+    // Titled by the page itself, not by its label in the AI Overview.
+    expect(backlinks[0]?.title).toBe('The best tools for small teams')
     expect(backlinks.some((backlink) => backlink.host.endsWith('reddit.com'))).toBe(false)
     expect(backlinks.some((backlink) => backlink.google.aiOverview !== true)).toBe(true)
   })

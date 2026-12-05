@@ -252,8 +252,9 @@ function backlinkWaitWords(backlink: Doc<'backlinks'>, wait: BacklinkWait): stri
 
 /**
  * The backlinks that wait on the operator (core `backlinkWaits`): a site
- * answer, a lost one, a follow-up due, then the new ones, round-ups first,
- * then best placed (shared `byBacklinkPriority`). Found for the workspace,
+ * answer, a lost one, a follow-up due, then the new ones, pages an AI
+ * Overview cites and round-ups first, then best placed (shared
+ * `byBacklinkPriority`). Found for the workspace,
  * so no account's, and never stale.
  */
 async function backlinkItems(ctx: Reader, now: number): Promise<InboxItem[]> {

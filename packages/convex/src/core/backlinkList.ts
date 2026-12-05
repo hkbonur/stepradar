@@ -76,7 +76,7 @@ export function backlinkRowOf(backlink: Doc<'backlinks'>, workspace: Doc<'worksp
 }
 
 /**
- * Every backlink for the Backlinks page, the new ones first, round-ups and best first,
+ * Every backlink for the Backlinks page, the new ones first, cited pages, round-ups and best first,
  * then the rest newest first; the last pass; when the next message may be
  * drafted; what became of them (core `outreachNumbers`); and the accounts a
  * message may be written as.

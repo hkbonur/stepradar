@@ -1,7 +1,8 @@
+import { checkRequestAnswer } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
 import type { AiOverviewPage } from '../src/ai-overview-page'
 import type { GoogleTab } from '../src/google'
-import { DRAW_WAIT_MS, NONE_WAIT_MS, readAiOverviews } from '../src/google-ai'
+import { WRITE_WAIT_MS, NONE_WAIT_MS, readAiOverviews } from '../src/google-ai'
 import type { GooglePage } from '../src/google-page'
 
 /**
@@ -42,11 +43,11 @@ function pauses() {
 const shown = (text: string, citations: { title: string; href: string }[]): AiOverviewPage => ({ kind: 'shown', text, citations })
 
 describe('readAiOverviews', () => {
-  it('waits for each AI Overview to draw, and follows each page it cites once across the pass', async () => {
+  it('waits for each AI Overview to be written, and follows each page it cites once across the pass', async () => {
     const list = { title: 'Best form builders', href: 'https://www.google.com/goto?url=list' }
     const thread = { title: 'Form builder for n8n - Reddit', href: 'https://www.google.com/goto?url=thread' }
     const { tab, opened, asked } = fakeTab(
-      [[{ kind: 'drawing' }, { kind: 'drawing' }, shown('Jotform and Formstep both do.', [list, thread])], [shown('Tally does.', [list])]],
+      [[{ kind: 'writing' }, { kind: 'writing' }, shown('Jotform and Formstep both do.', [list, thread])], [shown('Tally does.', [list])]],
       { [list.href]: 'https://lists.example/best-form-builders', [thread.href]: 'https://www.reddit.com/r/n8n/comments/abc/' }
     )
     const answer = await readAiOverviews({ questions: ['Which form tool for n8n?', 'A Typeform alternative?'] }, tab, pauses())
@@ -82,6 +83,8 @@ describe('readAiOverviews', () => {
     const wait = pauses()
     const answer = await readAiOverviews({ questions: ['q1', 'q2'] }, tab, wait)
     expect(answer.questions[0]).toEqual({ question: 'q1', overview: null })
+    // What the backend takes, as it checks the extension's answer.
+    expect(checkRequestAnswer('read_ai_overview', answer).kind).toBe('valid')
     expect(answer.questions[1]?.overview?.citations).toEqual([
       {
         title: 'A page Google showed no title for',
@@ -91,9 +94,9 @@ describe('readAiOverviews', () => {
     expect(wait.waited()).toBeGreaterThanOrEqual(NONE_WAIT_MS)
   })
 
-  it('fails on an AI Overview that never draws, on Google’s check, and on one with no text', async () => {
-    await expect(readAiOverviews({ questions: ['q'] }, fakeTab([[{ kind: 'drawing' }]]).tab, pauses())).rejects.toThrow(
-      `Google’s AI Overview for "q" did not finish drawing within ${DRAW_WAIT_MS / 1000} s.`
+  it('fails on an AI Overview never finished, on Google’s check, and on one with no text', async () => {
+    await expect(readAiOverviews({ questions: ['q'] }, fakeTab([[{ kind: 'writing' }]]).tab, pauses())).rejects.toThrow(
+      `Google’s AI Overview for "q" was not written out within ${WRITE_WAIT_MS / 1000} s.`
     )
     await expect(readAiOverviews({ questions: ['q'] }, fakeTab([[]], {}, { kind: 'check' }).tab, pauses())).rejects.toThrow(
       'Google asked to check this Chrome'

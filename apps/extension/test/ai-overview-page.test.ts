@@ -17,11 +17,11 @@ function open(html: string): void {
 const OVERVIEW = readFileSync(join(import.meta.dirname, 'fixtures', 'google-ai-overview.html'), 'utf-8')
 
 describe('readAiOverview', () => {
-  it('reads the answer without its citation chips, and every page it links once, by the best title shown', () => {
+  it('reads the answer without its citation chips, quote cards and video cards, and every page it links once, by the best title shown', () => {
     open(OVERVIEW)
     const page = readAiOverview()
     if (page.kind !== 'shown') throw new Error(`read ${page.kind}`)
-    expect(page.text).not.toMatch(/Tally|Highlight|\+1/)
+    expect(page.text).not.toMatch(/Tally|Highlight|\+1|Typeform|webhook|9m|months ago|YouTube|\u2060/)
     expect(page.text).toContain('Jotform')
     expect(page.text).toContain('Best Form Builders with n8n guide')
     expect(page.citations).toEqual([
@@ -32,11 +32,14 @@ describe('readAiOverview', () => {
     ])
   })
 
-  it('tells no AI Overview from one Google has not drawn yet', () => {
+  it('tells no AI Overview from one Google has not started or not finished writing', () => {
     open('<body><div id="rso"></div></body>')
     expect(readAiOverview()).toEqual({ kind: 'none' })
     open(OVERVIEW)
     document.querySelector<HTMLElement>('[data-aioc]')?.style.setProperty('display', 'none')
-    expect(readAiOverview()).toEqual({ kind: 'drawing' })
+    expect(readAiOverview()).toEqual({ kind: 'writing' })
+    open(OVERVIEW)
+    document.querySelector('[aria-label="Good response"]')?.remove()
+    expect(readAiOverview()).toEqual({ kind: 'writing' })
   })
 })
