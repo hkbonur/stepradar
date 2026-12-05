@@ -197,7 +197,7 @@ function nextSteps(studio: string, mode: string | null): string {
   return `
 ✓ Stepradar runs at ${studio}. Keep this terminal open: Ctrl+C stops Stepradar, and your data stays.
 ${mock}
-Next, open ${studio} in Chrome. Its setup takes about ten minutes, six steps, each checked as you go:
+Next, open ${studio} in Chrome. Its setup has six steps, each checked as you go:
 
   1. Connect Claude Code       Install the plugin once, in a terminal:${indent}${pluginCommands().join(indent)}
                                then start Claude Code, run /stepradar:listen and leave it running.
@@ -257,8 +257,10 @@ async function main(): Promise<void> {
       hint: 'A port already allocated means another app holds 3220 or 3221: `lsof -i :3220` names it.',
     })
     await waitForHttp(`${convexUrl}/version`, 'Read the backend’s own lines with `docker compose logs convex-backend`.', 60_000)
-  } else if (await answers(`${convexUrl}/version`)) {
-    // The CLI runs an anonymous backend itself: one that answers already belongs to another run.
+  } else if (!fresh && (await answers(`${convexUrl}/version`))) {
+    // The CLI runs an anonymous backend itself, and moves to other ports past one that answers, which would leave the
+    // addresses read above stale: one that answers belongs to another run. On a first run the CLI's own --once backend
+    // may still be stopping, and the CLI waits for it itself.
     throw new Stop(
       [
         `A backend already answers at ${convexUrl}: Stepradar may already run in another terminal (\`pnpm stepradar\` or \`pnpm dev\`).`,
