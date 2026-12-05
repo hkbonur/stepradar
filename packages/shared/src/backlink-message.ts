@@ -20,10 +20,10 @@ export const BACKLINK_MESSAGE_LIMIT = 1_200
  */
 export const BACKLINK_MESSAGES_PER_WEEK = 15
 
-export const BACKLINK_MESSAGE_WINDOW_MS = 7 * DAY_MS
+const BACKLINK_MESSAGE_WINDOW_MS = 7 * DAY_MS
 
 /** How alike two messages may be before the later one is written again (shared `textSimilarity`). A first value. */
-export const BACKLINK_MESSAGE_SIMILARITY_MAX = 0.35
+const BACKLINK_MESSAGE_SIMILARITY_MAX = 0.35
 
 /** The longest subject line: what a mail app shows before it cuts the rest. */
 export const BACKLINK_SUBJECT_LIMIT = 80

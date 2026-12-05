@@ -1,5 +1,5 @@
 /** How much two sets overlap: the members they share over all their members (Jaccard); 0 when either is empty. */
-export function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   if (a.size === 0 || b.size === 0) return 0
   let shared = 0
   for (const member of a) if (b.has(member)) shared += 1

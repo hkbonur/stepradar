@@ -38,7 +38,7 @@ const LISTENED_DOMAINS = ['reddit.com', 'x.com', 'twitter.com', 'linkedin.com']
 const VIDEO_DOMAINS = ['youtube.com', 'vimeo.com', 'tiktok.com']
 
 /** The searches a pass asks: never-asked ones first in the operator's order, then the ones asked longest ago, GOOGLE_SEARCHES_PER_PASS at most. */
-export function searchesToAsk(workspace: Doc<'workspaces'>): string[] {
+function searchesToAsk(workspace: Doc<'workspaces'>): string[] {
   const asked = new Map((workspace.backlinkSearchesAsked ?? []).map(({ search, at }) => [search, at]))
   return (workspace.backlinkSearches ?? [])
     .map((search, order) => ({ search, order, at: asked.get(search) ?? -1 }))
@@ -73,7 +73,7 @@ export function sponsorOnTheWeb(workspace: Doc<'workspaces'>): { name: string; d
  * backlink already stands on: waiting, contacted, written to within a year,
  * or that said no.
  */
-export async function passOverDomains(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<string[]> {
+async function passOverDomains(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<string[]> {
   const accounts = await ctx.db
     .query('accounts')
     .withIndex('by_workspace', (q) => q.eq('workspaceId', workspace._id))

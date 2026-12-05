@@ -17,7 +17,7 @@ type Reader = { db: QueryCtx['db'] }
  * past an action's limit, one still marked running was stopped before it
  * could say so, and the operator may start another.
  */
-export const PASS_STOPPED_MS = 12 * 60_000
+const PASS_STOPPED_MS = 12 * 60_000
 
 /** Where a pass stands while it runs, read off its request. */
 export type RunningPassView =

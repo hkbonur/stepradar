@@ -27,7 +27,7 @@ export interface ListenCount {
 }
 
 /** How many threads a place must have been read for before keeping none of them says something. */
-export const QUIET_READ_MIN = 20
+const QUIET_READ_MIN = 20
 
 /** Whether a place was read often enough and kept nothing: the operator may drop it. */
 export function keptNothing(count: ListenCount): boolean {

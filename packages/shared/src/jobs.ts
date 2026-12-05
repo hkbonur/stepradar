@@ -1,12 +1,6 @@
 export const AGENT_ROLES = ['researcher', 'writer', 'analyst'] as const
 export type AgentRole = (typeof AGENT_ROLES)[number]
 
-export const AGENT_ROLE_LABELS: Record<AgentRole, string> = {
-  researcher: 'Researcher',
-  writer: 'Writer',
-  analyst: 'Analyst',
-}
-
 export const JOB_STATUSES = ['queued', 'running', 'done', 'failed'] as const
 export type JobStatus = (typeof JOB_STATUSES)[number]
 

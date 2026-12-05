@@ -10,7 +10,7 @@
 export const SPONSOR_PITCH_MAX = 200
 
 /** The shortest pitch that still says what the product does. */
-export const SPONSOR_PITCH_MIN = 20
+const SPONSOR_PITCH_MIN = 20
 
 /**
  * The sponsor's profile (CONTEXT.md, Product profile): what people call the

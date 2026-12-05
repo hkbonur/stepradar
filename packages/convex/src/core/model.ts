@@ -22,7 +22,7 @@ export const CLAIM_MS = 5 * 60_000
  * count as listening: model_wait asks every few seconds while it waits, so a
  * session gone this long is closed.
  */
-export const SESSION_SEEN_MS = 2 * 60_000
+const SESSION_SEEN_MS = 2 * 60_000
 
 /** How often the session's visit is written down: often enough for SESSION_SEEN_MS, rarely enough to leave the inbox's query alone. */
 const SEEN_EVERY_MS = 30_000
@@ -57,7 +57,7 @@ const WAITED_READ = 50
  * posts the older ones did, since a post no agent read is never known.
  * Returns how many it queued.
  */
-export async function rerunWhatWaited(ctx: MutationCtx): Promise<number> {
+async function rerunWhatWaited(ctx: MutationCtx): Promise<number> {
   let queued = 0
   for (const account of await activeAccounts(ctx)) {
     for (const kind of JOB_KIND_LIST) {
@@ -82,7 +82,7 @@ export async function rerunWhatWaited(ctx: MutationCtx): Promise<number> {
  * newest job did not fail so, since something ran after the session left (or
  * it is already being run again).
  */
-export function waitedRun(newestFirst: readonly Doc<'jobs'>[]): Doc<'jobs'>[] {
+function waitedRun(newestFirst: readonly Doc<'jobs'>[]): Doc<'jobs'>[] {
   const [newest] = newestFirst
   if (newest === undefined || !waitedForSession(newest)) return []
   return newestFirst.filter((job) => newest.createdAt - job.createdAt <= RUN_GAP_MS && waitedForSession(job))

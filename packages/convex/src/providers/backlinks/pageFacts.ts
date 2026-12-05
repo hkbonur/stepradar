@@ -80,7 +80,7 @@ const CONTACT_PAGES: { label: string; pattern: RegExp }[] = [
 ]
 
 /** How many linked pages a kept backlink's contact is read from (ADR 0014, decision 4). */
-export const CONTACT_PAGES_READ = 3
+const CONTACT_PAGES_READ = 3
 
 /**
  * The site's own pages the page links to as contact, writing for it,

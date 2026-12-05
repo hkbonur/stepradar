@@ -13,7 +13,6 @@ export interface StuckWith {
 
 /** New: waiting for the operator. Contacted: the operator wrote to them. Dismissed: the operator let them go. */
 export const SWITCHER_STATUSES = ['new', 'contacted', 'let_go'] as const
-export type SwitcherStatus = (typeof SWITCHER_STATUSES)[number]
 
 /**
  * The profile's competitor the classifier named, as the profile spells it;

@@ -343,7 +343,7 @@ const OFFERS_WORK = [
 const WORK_PLACE = /\b(hire|hiring|jobs?|freelanc\w*|gigs?|marketplace)\b/i
 
 /** Whether a found post offers or seeks work rather than a tool: dropped before the classifier reads it. */
-export function offersWork(post: { title: string | null; text: string; community: string | null }): boolean {
+function offersWork(post: { title: string | null; text: string; community: string | null }): boolean {
   if (post.community !== null && WORK_PLACE.test(post.community)) return true
   const said = `${post.title ?? ''}\n${post.text}`
   return OFFERS_WORK.some((pattern) => pattern.test(said))

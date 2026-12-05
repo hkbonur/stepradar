@@ -138,15 +138,6 @@ export type ContactRoute =
 export const BACKLINK_STATUSES = ['new', 'contacted', 'live', 'lost', 'let_go', 'said_no'] as const
 export type BacklinkStatusKind = (typeof BACKLINK_STATUSES)[number]
 
-export const BACKLINK_STATUS_LABELS: Record<BacklinkStatusKind, string> = {
-  new: 'New',
-  contacted: 'Contacted',
-  live: 'Live',
-  lost: 'Lost',
-  let_go: 'Let go',
-  said_no: 'Said no',
-}
-
 /** What a link's `rel` says to search engines: followed (no rel that holds it back), or held back as nofollow, sponsored or user content. */
 export const LINK_RELS = ['followed', 'sponsored', 'ugc', 'nofollow'] as const
 export type LinkRel = (typeof LINK_RELS)[number]

@@ -128,8 +128,6 @@ export async function activityView(ctx: Reader, args: { since: number; now: numb
   }
 }
 
-export type ActivityView = Awaited<ReturnType<typeof activityView>>
-
 type JobsByKind = Record<JobKind, Doc<'jobs'>[]>
 
 /** Every account's jobs since `since`, oldest first, by kind; read per account and kind through the index, never the whole table. */

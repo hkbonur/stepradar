@@ -10,7 +10,7 @@ import { READER_USER_AGENT } from '../competitors/page'
  */
 
 /** How long Tranco wants between two queries, with room. */
-export const TRANCO_GAP_MS = 1_100
+const TRANCO_GAP_MS = 1_100
 
 const TIMEOUT_MS = 10_000
 

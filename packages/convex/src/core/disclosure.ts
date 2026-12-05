@@ -117,7 +117,7 @@ export function messageDisclosureProblems(text: string, context: { sponsorName: 
 }
 
 /** Whether the text says, in a sentence naming the sponsor, that the writer builds it ("I'm building X", "X, a tool I built"). */
-export function saysTheyBuild(text: string, sponsorName: string): boolean {
+function saysTheyBuild(text: string, sponsorName: string): boolean {
   const name = sponsorName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   if (name === '') return false
   const near = '[^.!?\\n]{0,60}?'
