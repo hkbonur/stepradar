@@ -26,7 +26,7 @@ import { backlinkRowOf, draftedTimes } from './backlinkList'
 import { BACKLINK_WAITS, backlinkWaits, type BacklinkWait } from './backlinkOutreach'
 import { listens } from './budget'
 import { extensionStatus } from './extension'
-import { sweepOf } from './jobs'
+import { JOBS_READ, sweepOf } from './jobs'
 import { failedForNoSession, sessionStatus } from './model'
 import { postingByReply, whyNoSubmit, type PostingState } from './posting'
 import { replyRowsOf, repliesWithStatus, type ReplyRow } from './replies'
@@ -46,9 +46,6 @@ import { cannotRead, platformReader } from '../providers/platforms'
  */
 
 type Reader = { db: QueryCtx['db'] }
-
-/** How many of an account's newest jobs of one kind are read for the last one that finished. */
-const JOBS_READ = 10
 
 /** Something only the operator can do before Stepradar can go on (CONTEXT.md, "Blocker"), in words, with what to do. */
 export type Blocker =

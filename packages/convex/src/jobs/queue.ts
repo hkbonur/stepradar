@@ -37,7 +37,7 @@ export async function enqueueJob(
 /** The account's job of `kind` queued or running, other than `besides`; null when none is. */
 async function activeJob(ctx: MutationCtx, kind: JobKind, accountId: Id<'accounts'>, besides: Id<'jobs'> | undefined) {
   for (const status of ['queued', 'running'] as const) {
-    // Through the status index: the jobs queued or running are few, the account's finished ones many.
+    // Through the status index: the jobs queued or running are few, the account's finished ones of a month many.
     const jobs = await ctx.db
       .query('jobs')
       .withIndex('by_status', (q) => q.eq('status', status))

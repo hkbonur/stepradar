@@ -4,7 +4,7 @@ import { internalMutation, type MutationCtx } from '../_generated/server'
 import { BACKLINK_RESULTS_KEPT_MS } from '@stepradar/shared'
 import { forgetBacklinkResults } from '../core/backlinks'
 import { COMPETITOR_QUESTIONS_KEPT_MS, forgetCompetitorQuestions } from '../core/competitors'
-import { failAbandonedJobs } from '../core/jobs'
+import { failAbandonedJobs, forgetJobs, forgetJobsFrom } from '../core/jobs'
 import { forgetAsks } from '../core/model'
 import { REQUESTS_KEPT_MS, forgetFrom, forgetRequests } from '../core/requests'
 
@@ -18,15 +18,17 @@ export const failStuckJobs = internalMutation({
 
 /**
  * Forgets the requests and the asks of the session older than
- * REQUESTS_KEPT_MS, the competitor communities' questions read before
- * COMPETITOR_QUESTIONS_KEPT_MS, and the results backlink passes read before
- * BACKLINK_RESULTS_KEPT_MS, each table page by page.
+ * REQUESTS_KEPT_MS, the finished jobs older than JOBS_KEPT_MS (but each
+ * account's newest of a kind), the competitor communities' questions read
+ * before COMPETITOR_QUESTIONS_KEPT_MS, and the results backlink passes read
+ * before BACKLINK_RESULTS_KEPT_MS, each table page by page.
  */
 export const prune = internalMutation({
   args: {},
   handler: async (ctx) => {
     const now = Date.now()
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetRequestsPage, { cursor: forgetFrom(now) })
+    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetJobsPage, { cursor: forgetJobsFrom(now) })
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, { rows: 'asks', before: now - REQUESTS_KEPT_MS })
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, { rows: 'questions', before: now - COMPETITOR_QUESTIONS_KEPT_MS })
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, {
@@ -65,5 +67,19 @@ export const forgetRequestsPage = internalMutation({
   handler: async (ctx, args) => {
     const next = await forgetRequests(ctx, args.cursor)
     if (next !== null) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetRequestsPage, { cursor: next })
+  },
+})
+
+export const forgetJobsPage = internalMutation({
+  args: {
+    cursor: v.object({
+      before: v.number(),
+      status: v.union(v.literal('done'), v.literal('failed')),
+      page: v.union(v.string(), v.null()),
+    }),
+  },
+  handler: async (ctx, args) => {
+    const next = await forgetJobs(ctx, args.cursor)
+    if (next !== null) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetJobsPage, { cursor: next })
   },
 })

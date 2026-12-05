@@ -226,3 +226,68 @@ describe('forgetting old requests', () => {
     await expect(t.mutation(api.private.jobs.retry, { jobId })).rejects.toThrow('the next run reads it again')
   })
 })
+
+/**
+ * A finished job of the account's, queued `daysAgo` and `order` minutes, the
+ * clock set there: a document's creation time only moves forward, so a test
+ * inserts its jobs oldest first, from a clock set back before its accounts.
+ */
+async function insertFinishedJob(
+  t: ReturnType<typeof setup>,
+  account: Doc<'accounts'>,
+  fields: { kind: 'listen' | 'match'; status: 'done' | 'failed'; daysAgo: number; order?: number }
+): Promise<Id<'jobs'>> {
+  const at = NOW - fields.daysAgo * DAY + (fields.order ?? 0) * MINUTE
+  vi.setSystemTime(at)
+  return t.run((ctx) =>
+    ctx.db.insert('jobs', {
+      kind: fields.kind,
+      role: JOB_KINDS[fields.kind].role,
+      status: fields.status,
+      accountId: account._id,
+      attempts: 1,
+      createdAt: at,
+      finishedAt: at,
+    })
+  )
+}
+
+describe('forgetting old jobs', () => {
+  it("deletes the jobs finished over 30 days ago, keeping each account's newest ten of a kind that the inbox reads", async () => {
+    const t = setup()
+    vi.setSystemTime(NOW - 41 * DAY)
+    const ada = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', handle: 'ada' }))
+    const max = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', handle: 'max' }))
+    const oldListens: Id<'jobs'>[] = []
+    for (let order = 0; order < 15; order++)
+      oldListens.push(await insertFinishedJob(t, ada, { kind: 'listen', status: 'done', daysAgo: 40, order }))
+    // Ada's last match failed long ago, and the inbox still shows it.
+    const oldMatch = await insertFinishedJob(t, ada, { kind: 'match', status: 'failed', daysAgo: 40, order: 20 })
+    const maxListens: Id<'jobs'>[] = []
+    for (let order = 30; order < 33; order++)
+      maxListens.push(await insertFinishedJob(t, max, { kind: 'listen', status: 'done', daysAgo: 40, order }))
+    const recentListen = await insertFinishedJob(t, ada, { kind: 'listen', status: 'done', daysAgo: 5 })
+    vi.setSystemTime(NOW)
+
+    await t.mutation(internal.internal.upkeep.prune, {})
+    await t.finishAllScheduledFunctions(() => {})
+
+    const left = await t.run(async (ctx) => (await ctx.db.query('jobs').collect()).map((job) => job._id))
+    expect(new Set(left)).toEqual(new Set([...oldListens.slice(6), recentListen, oldMatch, ...maxListens]))
+  })
+
+  it('goes on page by page past what it keeps', async () => {
+    const t = setup()
+    vi.setSystemTime(NOW - 41 * DAY)
+    // Each account's eleven jobs: the oldest is forgotten, the ten after it kept, more than a page of them.
+    for (let i = 0; i < 25; i++) {
+      const account = await t.run((ctx) => insertAccount(ctx, { platform: 'forum', handle: `account_${i}` }))
+      for (let order = 0; order < 11; order++)
+        await insertFinishedJob(t, account, { kind: 'listen', status: 'done', daysAgo: 40, order: i * 11 + order })
+    }
+    vi.setSystemTime(NOW)
+    await t.mutation(internal.internal.upkeep.prune, {})
+    await t.finishAllScheduledFunctions(() => {})
+    expect(await t.run(async (ctx) => (await ctx.db.query('jobs').collect()).length)).toBe(250)
+  })
+})
