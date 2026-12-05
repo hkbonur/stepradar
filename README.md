@@ -63,7 +63,7 @@ pnpm seed            # on an empty backend: a Formstep workspace with two Reddit
 pnpm dev             # the studio on http://localhost:3300, and the Convex watcher
 ```
 
-The demo workspace is Formstep's (the product Stepradar was first built for): drafted replies, a comment waiting with its answer and a switcher. Mock providers generate threads, comments and drafts so the whole loop can be walked end to end. `pnpm seed:fresh` wipes the backend first.
+The demo workspace is Formstep's (the product Stepradar was first built for): drafted replies, a comment waiting with its answer and a switcher. Mock providers generate threads, comments and drafts so the whole loop can be walked end to end. To start again on a backend that already holds a workspace, wipe it first from `packages/convex` with `npx convex run internal/seed:reset '{"confirm":"<your product name>"}'`, then `pnpm seed`.
 
 ### Layout
 
