@@ -122,7 +122,7 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
         props.add ? (
           <BackToInbox />
         ) : (
-          'About ten minutes. Each step checks itself. Keep pnpm stepradar running in its terminal; you can leave and come back, and Stepradar remembers where you stopped.'
+          'Each step checks itself. Keep pnpm stepradar running in its terminal; you can leave and come back, and Stepradar remembers where you stopped.'
         )
       }
     >

@@ -6,7 +6,7 @@ It runs on your own computer. The thinking is done by your own Claude Code sessi
 
 ## Get started
 
-About fifteen minutes from clone to your first drafted reply: a few minutes in a terminal, then about ten in the studio's setup.
+Install from a terminal, then follow the studio's setup to your first drafted reply.
 
 ### What you need
 
