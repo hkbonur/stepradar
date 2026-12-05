@@ -48,9 +48,9 @@ export function messageAsSent(text: string, program: string | null): string {
   return [text.trim(), program].filter((part) => part !== null).join('\n\n')
 }
 
-/** What the weekly budget's refusal and the studio say once it is spent. */
-export function budgetSpentWords(next: number): string {
-  return `${BACKLINK_MESSAGES_PER_WEEK} messages were drafted in the last seven days: the next can be drafted on ${new Date(next).toISOString().slice(0, 10)}.`
+/** What the weekly budget's refusal and the studio say once it is spent; `perWeek` is the budget's size (a prospect's is its own, ADR 0020). */
+export function budgetSpentWords(next: number, perWeek: number = BACKLINK_MESSAGES_PER_WEEK): string {
+  return `${perWeek} messages were drafted in the last seven days: the next can be drafted on ${new Date(next).toISOString().slice(0, 10)}.`
 }
 
 const LINKS = /\bhttps?:\/\/[^\s)>\]]+|\bwww\.[^\s)>\]]+/gi
@@ -153,9 +153,9 @@ export function tooLikeEarlier(text: string, earlier: readonly string[], carried
   return earlier.some((before) => textSimilarity(own(text), own(before)) > BACKLINK_MESSAGE_SIMILARITY_MAX)
 }
 
-/** When the next message may be drafted, given when the ones in the last week were; null while the budget has room. */
-export function nextMessageAt(draftedAt: readonly number[], now: number): number | null {
+/** When the next message may be drafted, given when the ones in the last week were; null while the budget of `perWeek` has room. */
+export function nextMessageAt(draftedAt: readonly number[], now: number, perWeek: number = BACKLINK_MESSAGES_PER_WEEK): number | null {
   const recent = draftedAt.filter((at) => at > now - BACKLINK_MESSAGE_WINDOW_MS).sort((a, b) => a - b)
-  if (recent.length < BACKLINK_MESSAGES_PER_WEEK) return null
-  return (recent[recent.length - BACKLINK_MESSAGES_PER_WEEK] ?? now) + BACKLINK_MESSAGE_WINDOW_MS
+  if (recent.length < perWeek) return null
+  return (recent[recent.length - perWeek] ?? now) + BACKLINK_MESSAGE_WINDOW_MS
 }

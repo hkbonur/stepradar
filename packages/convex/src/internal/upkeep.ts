@@ -3,6 +3,7 @@ import { internal } from '../_generated/api'
 import { internalMutation, type MutationCtx } from '../_generated/server'
 import { BACKLINK_RESULTS_KEPT_MS } from '@stepradar/shared'
 import { forgetBacklinkResults } from '../core/backlinks'
+import { forgetProspectResults } from '../core/prospects'
 import { COMPETITOR_QUESTIONS_KEPT_MS, forgetCompetitorQuestions } from '../core/competitors'
 import { failAbandonedJobs, forgetJobs, forgetJobsFrom } from '../core/jobs'
 import { forgetAsks } from '../core/model'
@@ -35,16 +36,21 @@ export const prune = internalMutation({
       rows: 'backlinkResults',
       before: now - BACKLINK_RESULTS_KEPT_MS,
     })
+    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, {
+      rows: 'prospectResults',
+      before: now - BACKLINK_RESULTS_KEPT_MS,
+    })
   },
 })
 
-const forgottenRows = v.union(v.literal('asks'), v.literal('questions'), v.literal('backlinkResults'))
+const forgottenRows = v.union(v.literal('asks'), v.literal('questions'), v.literal('backlinkResults'), v.literal('prospectResults'))
 
 /** What each kind of row forgets a page of, before a time; whether more remain. */
 const FORGET: Record<Infer<typeof forgottenRows>, (ctx: MutationCtx, before: number) => Promise<{ more: boolean }>> = {
   asks: forgetAsks,
   questions: forgetCompetitorQuestions,
   backlinkResults: forgetBacklinkResults,
+  prospectResults: forgetProspectResults,
 }
 
 /** Forgets one page of the rows of a kind made before `before`, and the next page after it while more remain. */

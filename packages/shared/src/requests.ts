@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { GoogleLocale } from './backlinks'
 
 /**
  * Requests: the work only something outside the backend can do, stored for
@@ -15,9 +16,10 @@ import { z } from 'zod'
  * extension cannot; 7 since it searches Google in an incognito window for
  * backlinks (ADR 0014, decision 9); 8 since it reads Google's AI Overview
  * (ADR 0015) and reads a thread that ranks on Google whole, saying whether
- * it still takes replies (ADR 0018).
+ * it still takes replies (ADR 0018); 9 since it searches Google in a
+ * segment's language and country for prospects (ADR 0020, decision 10).
  */
-export const STEPRADAR_PROTOCOL = 8
+export const STEPRADAR_PROTOCOL = 9
 
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
@@ -277,12 +279,16 @@ export interface SearchFeedAsk {
  * incognito window, each result read as shown. A result whose host is one
  * of `passOver` or under one, or that is among `known` by host and title,
  * is skipped; every other result's `/goto` link is followed as far as the
- * address it redirects to.
+ * address it redirects to. A prospect pass's search (`for: 'prospects'`) is
+ * asked in its segment's `locale` (ADR 0020, decision 3); a backlink pass's
+ * has neither and is asked in English.
  */
 export interface SearchGoogleAsk {
   queries: string[]
   passOver: string[]
   known: { host: string; title: string }[]
+  for?: 'prospects'
+  locale?: GoogleLocale
 }
 
 /**

@@ -6,7 +6,14 @@
  * and the ground rules win over either.
  */
 
-export const WRITING_GUIDE_KINDS = ['backlink_request', 'site_answer', 'switcher_message', 'reply', 'comment_answer'] as const
+export const WRITING_GUIDE_KINDS = [
+  'backlink_request',
+  'site_answer',
+  'switcher_message',
+  'prospect_message',
+  'reply',
+  'comment_answer',
+] as const
 export type WritingGuideKind = (typeof WRITING_GUIDE_KINDS)[number]
 
 /** A guide's name and what it covers, as the Settings page shows them. */
@@ -14,6 +21,7 @@ export const WRITING_GUIDE_LABELS: Record<WritingGuideKind, { title: string; cov
   backlink_request: { title: 'Backlink requests', covers: 'The first email to a backlink’s site, the follow-up and asking back.' },
   site_answer: { title: 'Answers to sites', covers: 'Your answer once a backlink’s site wrote back.' },
   switcher_message: { title: 'Messages to switchers', covers: 'The private message to someone stuck with a competitor.' },
+  prospect_message: { title: 'Messages to prospects', covers: 'The first email to an organization that may need your product.' },
   reply: { title: 'Replies', covers: 'A reply to a thread an account heard.' },
   comment_answer: { title: 'Answers to comments', covers: 'An answer to a comment under an account’s item.' },
 }
@@ -97,6 +105,32 @@ Does it sound like a real person? Does it show the page was read? Is the product
 5. Ask one low-pressure question: whether they want to hear more, or whether it would help.
 6. About 50 to 110 words, plain and friendly, like one person writing to another.
 7. Final check: would you be glad to get this message? If it reads like outreach, cut it down.`,
+
+  prospect_message: `Rules for a first email to an organization
+
+1. Style
+Write like one founder writing to one person at one organization: friendly, plain, short, in the language of the organization's site. No corporate language, no marketing words, no generic AI phrasing.
+
+2. Earn the first sentence
+Open with something specific their own page says that ties their work to the problem the product solves: a process they describe, a form they ask people to fill in, a deadline they run. Never pretend to have read something you have not, and never open with "I hope this email finds you well" or "I came across your website".
+
+3. The product, briefly
+Say you build it ("I'm building [Product]"), and in one or two sentences what it would do for that work in particular. No feature list. No "revolutionary", "all-in-one" or "seamlessly".
+
+4. No claims
+Name no customers, users, results or savings you cannot show.
+
+5. One low-pressure question
+"Would it be worth a short look?", "Is this something you deal with?" Never ask for a meeting slot, never imply they owe you an answer.
+
+6. Greeting and closing
+Greet the person by first name when you know it, else a plain greeting. End with a line that lets them say no ("If it's not relevant, just let me know and I won't write again."), then the sign-off with no name after it.
+
+7. Structure
+Greeting, the specific opening, the product and why it fits their work, the question, the product's link, the closing. About 70 to 130 words, short paragraphs, no bullet points.
+
+8. Final check
+Would the person be glad to get it, even if they say no? Does it show their page was read? If it reads like a campaign, cut it down.`,
 
   reply: `Rules for a reply to a thread
 

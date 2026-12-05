@@ -129,9 +129,16 @@ function bareHost(address: string): string {
 /** How many backlink searches a pass asks Google, the ones asked longest ago first (ADR 0014, decision 2). */
 export const GOOGLE_SEARCHES_PER_PASS = 10
 
-/** Google's first results page for a backlink search, in English, as a signed-out visitor opens it. */
-export function googleSearchUrl(q: string): string {
-  return `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=en`
+/** The language (`hl`) and country (`gl`) Google is asked in: a prospect pass asks in its segment's (ADR 0020, decision 3). */
+export interface GoogleLocale {
+  hl: string
+  gl: string
+}
+
+/** Google's first results page for a search, as a signed-out visitor opens it: in English, or in the locale asked. */
+export function googleSearchUrl(q: string, locale?: GoogleLocale): string {
+  const where = locale === undefined ? '&hl=en' : `&hl=${encodeURIComponent(locale.hl)}&gl=${encodeURIComponent(locale.gl)}`
+  return `https://www.google.com/search?q=${encodeURIComponent(q)}${where}`
 }
 
 /** Whether a host is one of the domains or under one (`www.zapier.com` under `zapier.com`), in any case. */

@@ -36,7 +36,7 @@ export async function searchGoogle(
   const searches: { query: string; results: GoogleResult[] }[] = []
   for (const [index, query] of ask.queries.entries()) {
     if (index > 0) await pauses.page()
-    await tab.open(googleSearchUrl(query))
+    await tab.open(googleSearchUrl(query, ask.locale))
     const page = await resultsPage(tab, query)
     const results: GoogleResult[] = []
     for (const [place, seen] of page.entries()) {

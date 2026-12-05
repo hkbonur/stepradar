@@ -79,19 +79,36 @@ const CONTACT_PAGES: { label: string; pattern: RegExp }[] = [
   { label: 'About', pattern: /\babout\b/i },
 ]
 
-/** How many linked pages a kept backlink's contact is read from (ADR 0014, decision 4). */
+/**
+ * The pages an organization's people and addresses are found on (ADR 0020,
+ * decision 5): contact, staff or team, and about, in English and the
+ * languages a segment is written in, then a German site's legal notice.
+ */
+export const PROSPECT_CONTACT_PAGES: { label: string; pattern: RegExp }[] = [
+  { label: 'Contact', pattern: /contact|kontakt|contacto|contatt|yhteystied/i },
+  {
+    label: 'Staff',
+    pattern:
+      /\b(?:staff|team|people|employees|our-people|ansatte|medarbeider|medarbetare|personal|mitarbeiter|medewerkers|equipe|équipe|equipo|henkilöstö)\b/i,
+  },
+  { label: 'About', pattern: /\babout\b|om-oss|\bom oss\b|über uns|ueber-uns|over-ons|qui-sommes|quienes-somos|meista/i },
+  { label: 'Legal notice', pattern: /impressum/i },
+]
+
+/** How many linked pages a kept backlink's or prospect's contact is read from (ADR 0014, decision 4; ADR 0020, decision 5). */
 const CONTACT_PAGES_READ = 3
 
 /**
  * The site's own pages the page links to as contact, writing for it,
  * submitting to it, advertising or about, in that order, each once: the
- * ones its contact is read from, CONTACT_PAGES_READ at most.
+ * ones its contact is read from, CONTACT_PAGES_READ at most. A prospect's
+ * are read from `PROSPECT_CONTACT_PAGES`.
  */
-export function contactPagesOf(html: string, pageUrl: string): { url: string; label: string }[] {
+export function contactPagesOf(html: string, pageUrl: string, kinds = CONTACT_PAGES): { url: string; label: string }[] {
   const site = registrableDomain(new URL(pageUrl).hostname)
   const own = linksOf(html, pageUrl).filter(({ href }) => /^https?:/.test(href) && registrableDomain(new URL(href).hostname) === site)
   const pages: { url: string; label: string }[] = []
-  for (const { label, pattern } of CONTACT_PAGES) {
+  for (const { label, pattern } of kinds) {
     const link = own.find(
       ({ href, text }) => (pattern.test(new URL(href).pathname) || pattern.test(text)) && !pages.some((page) => page.url === bare(href))
     )

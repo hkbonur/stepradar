@@ -41,6 +41,9 @@ import {
   siteAnswerValidator,
   trafficRankValidator,
   writingGuidesValidator,
+  keptProspectValidator,
+  prospectStatusValidator,
+  prospectResultOutcomeValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -347,6 +350,52 @@ export default defineSchema({
   })
     .index('by_external', ['externalId'])
     .index('by_request', ['requestId']),
+
+  // One kind of organization the sponsor is for (CONTEXT.md, "Segment"; ADR 0020, decision 2), as the operator saved it,
+  // with its prospect searches in its language and its last prospect pass.
+  segments: defineTable({
+    workspaceId: v.id('workspaces'),
+    who: v.string(),
+    need: v.string(),
+    // The language its searches and messages are written in (shared `SEGMENT_LANGUAGES`), and the country Google is asked from.
+    language: v.string(),
+    country: v.string(),
+    searches: v.array(v.string()),
+    // How its last prospect pass stands; absent until the first. A pass reads the segment read longest ago.
+    pass: v.optional(backlinkPassValidator),
+    createdAt: v.number(),
+  }).index('by_workspace', ['workspaceId']),
+
+  // An organization that may need the sponsor (CONTEXT.md, "Prospect"; ADR 0020), kept by a prospect pass for a segment,
+  // with who to write to as its own site publishes it.
+  prospects: defineTable({
+    workspaceId: v.id('workspaces'),
+    segmentId: v.id('segments'),
+    ...keptProspectValidator.fields,
+    status: prospectStatusValidator,
+    // The email the writer drafted when the operator asked; absent until they ask.
+    message: v.optional(draftedMessageValidator),
+    foundAt: v.number(),
+    mock: v.boolean(),
+  })
+    .index('by_url', ['url'])
+    .index('by_domain', ['domain'])
+    .index('by_segment', ['segmentId', 'foundAt'])
+    .index('by_status', ['status.kind', 'foundAt']),
+
+  // A result a prospect pass read, by its address, and what became of it (core/prospects.ts), so a pass reads only
+  // what is new. Forgotten after BACKLINK_RESULTS_KEPT_MS, as a backlink pass's are.
+  prospectResults: defineTable({
+    workspaceId: v.id('workspaces'),
+    url: v.string(),
+    host: v.string(),
+    title: v.string(),
+    outcome: prospectResultOutcomeValidator,
+    why: v.string(),
+    readAt: v.number(),
+  })
+    .index('by_url', ['url'])
+    .index('by_read', ['readAt']),
 
   // A result a backlink pass read, by its address, and what became of it (core/backlinks.ts), so a pass reads only
   // what is new. Forgotten after BACKLINK_RESULTS_KEPT_MS.

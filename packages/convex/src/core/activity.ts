@@ -500,7 +500,7 @@ async function runningJobs(
 }
 
 function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefined): string {
-  if (ask.kind === 'search_google') return 'The extension is searching Google for backlinks'
+  if (ask.kind === 'search_google') return `The extension is searching Google for ${ask.for === 'prospects' ? 'prospects' : 'backlinks'}`
   if (ask.kind === 'read_ai_overview') return 'The extension is reading Google’s AI answers'
   const who = whoOf(account)
   const where = account === undefined ? '' : askPlace(ask, account)

@@ -1,11 +1,9 @@
 import {
   BACKLINK_FIT_MIN,
   BACKLINK_RESULTS_KEPT_MS,
-  DOMAIN_CONTACTED_MS,
   GOOGLE_SEARCHES_PER_PASS,
   domainOf,
   hostUnder,
-  placeOf,
   hostsManySites,
   registrableDomain,
   type BacklinkKind,
@@ -19,6 +17,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { backlinkResultOutcomeValidator, keptBacklinkValidator } from '../lib/validators'
 import type { SponsorOnPage } from '../providers/backlinks/pageFacts'
 import type { BacklinkPageRead } from '../providers/classifier'
+import { LISTENED_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
 
 /**
  * A backlink pass (ADR 0014 and its amendment; CONTEXT.md, Backlink pass):
@@ -32,17 +31,8 @@ import type { BacklinkPageRead } from '../providers/classifier'
 
 type Reader = { db: QueryCtx['db'] }
 
-/**
- * The platforms the listener reads, whose pages are its to find, never
- * backlinks (ADR 0014, decision 4). Reddit's results are followed all the
- * same, since a Reddit thread on Google's first page is a ranked thread
- * (core/rankedThreads.ts, ADR 0018); X's and LinkedIn's are passed over.
- */
-const LISTENED_DOMAINS = ['reddit.com', 'x.com', 'twitter.com', 'linkedin.com']
+/** Reddit's results are followed all the same, since a Reddit thread on Google's first page is a ranked thread (core/rankedThreads.ts, ADR 0018). */
 const RANKED_DOMAINS = ['reddit.com']
-
-/** Video sites, whose pages are passed over by rule (ADR 0014, decision 4). */
-const VIDEO_DOMAINS = ['youtube.com', 'vimeo.com', 'tiktok.com']
 
 /** The searches a pass asks: never-asked ones first in the operator's order, then the ones asked longest ago, GOOGLE_SEARCHES_PER_PASS at most. */
 function searchesToAsk(workspace: Doc<'workspaces'>): string[] {
@@ -76,11 +66,10 @@ export function sponsorOnTheWeb(workspace: Doc<'workspaces'>): { name: string; d
 /**
  * The domains no result is followed on, by host alone (ADR 0014, decisions 4
  * and 8, amended): the sponsor's own, the listener's platforms but Reddit, its forums,
- * video sites, the domains that said they take no submissions, those a
- * rival or a suite's vendor owns, as the results remembered say, unless
- * many people's sites share it (ADR 0019),
- * and those a backlink already stands on: waiting, contacted, written to
- * within a year, or that said no.
+ * video sites, those a rival or a suite's vendor owns, as the results
+ * remembered say, unless many people's sites share it (ADR 0019), and the
+ * one registry's (core/domains.ts): closed, waiting, written to within a
+ * year or that said no, as a backlink or a prospect.
  */
 async function passOverDomains(
   ctx: Reader,
@@ -88,46 +77,18 @@ async function passOverDomains(
   remembered: readonly Doc<'backlinkResults'>[],
   now: number
 ): Promise<string[]> {
-  const accounts = await ctx.db
-    .query('accounts')
-    .withIndex('by_workspace', (q) => q.eq('workspaceId', workspace._id))
-    .collect()
-  const forums = accounts.flatMap((account) => {
-    const place = placeOf(account)
-    const domain = place.platform === 'forum' ? domainOf(place.forum.origin) : null
-    return domain === null ? [] : [domain]
-  })
-  const sponsor = domainOf(workspace.sponsorUrl)
-  const backlinks = await ctx.db.query('backlinks').collect()
-  const taken = backlinks.filter((backlink) => domainTaken(backlink, now)).map((backlink) => backlink.domain)
   return [
     ...new Set([
-      ...(sponsor === null ? [] : [sponsor]),
+      ...(await ownDomains(ctx, workspace)),
       ...LISTENED_DOMAINS.filter((domain) => !RANKED_DOMAINS.includes(domain)),
       ...VIDEO_DOMAINS,
-      ...forums,
-      ...(workspace.closedDomains ?? []),
       ...remembered.flatMap((result) => {
         const domain = registrableDomain(result.host)
         return result.outcome === 'rival' && !hostsManySites(domain) ? [domain] : []
       }),
-      ...taken,
+      ...(await takenDomains(ctx, workspace, now)),
     ]),
   ]
-}
-
-/** Whether a backlink keeps its domain from being kept again: one per site, a year after writing to it, never once live or after a no. */
-function domainTaken(backlink: Doc<'backlinks'>, now: number): boolean {
-  switch (backlink.status.kind) {
-    case 'new':
-    case 'contacted':
-    case 'live':
-    case 'lost':
-    case 'said_no':
-      return true
-    case 'let_go':
-      return backlink.status.contacted !== null && backlink.status.contacted.at > now - DOMAIN_CONTACTED_MS
-  }
 }
 
 /**

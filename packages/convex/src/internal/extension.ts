@@ -5,6 +5,7 @@ import { internal } from '../_generated/api'
 import { internalMutation, internalQuery } from '../_generated/server'
 import { aiOverviewReadFailed, aiOverviewsRead } from './aiAnswers'
 import { googleSearchFailed } from './backlinks'
+import { prospectSearchFailed } from './prospects'
 import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
 import { answerRequest, claimNext, failRequest, requestAccountId } from '../core/requests'
 import { refusal } from '../lib/errors'
@@ -60,8 +61,11 @@ export const answer = internalMutation({
         await enqueueJob(ctx, { kind: 'poll_comments', accountId: requestAccountId(request), requestId: request._id })
         break
       // A backlink pass is no job, since it works for no account: it is heard by an action of its own (ADR 0014, decision 7).
+      // So is a prospect pass, which asks Google in its segment's language (ADR 0020, decision 3).
       case 'search_google':
-        await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId: request._id })
+        if (request.ask.kind === 'search_google' && request.ask.for === 'prospects')
+          await ctx.scheduler.runAfter(0, internal.internal.prospects.pass, { requestId: request._id })
+        else await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId: request._id })
         break
       // An AI answer pass keeps what was read at once: code reads it, and nothing asks the session (ADR 0015, decision 5).
       case 'read_ai_overview':
@@ -80,7 +84,10 @@ export const fail = internalMutation({
     const now = Date.now()
     await failRequest(ctx, requestId, args.error, now)
     const request = await ctx.db.get(requestId)
-    if (request?.ask.kind === 'search_google') await googleSearchFailed(ctx, request, args.error, now)
+    if (request?.ask.kind === 'search_google') {
+      if (request.ask.for === 'prospects') await prospectSearchFailed(ctx, request, args.error, now)
+      else await googleSearchFailed(ctx, request, args.error, now)
+    }
     if (request?.ask.kind === 'read_ai_overview') await aiOverviewReadFailed(ctx, request, args.error, now)
     if (request?.ask.kind === 'read_threads') await forgetUnread(ctx, request._id)
   },

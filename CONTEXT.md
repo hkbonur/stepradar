@@ -20,7 +20,7 @@ _Avoid_: viewer, audience (fine for the group, not the individual), lead; never 
 
 **Customer**:
 Someone who has the problem the sponsor solves now and may come to use it: the author of a thread, or one of its readers. Nobody has signed up yet when Stepradar finds them; whether one does is the sponsor's own analytics' to say.
-_Avoid_: buyer, lead, prospect, user, possible customer (fine in copy).
+_Avoid_: buyer, lead, prospect (that is an organization, ADR 0020), user, possible customer (fine in copy).
 
 **Sponsor**:
 The product the operator builds and promotes, set up on the first run (**Setup**) and kept on the workspace: its name, its website, and its **pitch** (what it does, in one sentence the writer says in its own words, never as an ad read). A draft either names the sponsor, with the affiliation line, or leaves it out so the account helps on its own. The demo seed's sponsor is Formstep.
@@ -142,7 +142,7 @@ _Avoid_: monitor, scraper, crawler, social listening (fine casually).
 
 **Switcher**:
 Someone found stuck with one of the sponsor's competitors: they use it and are stuck, unhappy or working around a limit of it, whatever their post asks for, in words of their post the classifier quotes. The listener finds them in a thread: its author, or someone who said so in a comment under it, by their own handle and words. A post that offers or seeks work never holds one. A competitor community's pass finds them asking that competitor for help, by the name the site shows, under a stricter bar: a limit the sponsor lifts, never a how-to, a bug or a billing question; such a switcher belongs to no account. Kept apart from the replies, with the competitor, what they are stuck on and their words, and listed in the inbox for the operator to write to by hand: from the person's page, or wherever the operator finds them. The writer drafts a message only when the operator asks, after the writing guide: in the tone of the account that found them or, for one found with no account, as the operator themselves (ADR 0016), and Stepradar sends nothing. The operator marks each **contacted** or **lets them go** (ADR 0007, ADR 0011).
-_Avoid_: lead, prospect, opportunity, churn risk; dismissed, skipped (a switcher is let go).
+_Avoid_: lead, prospect (that is an organization, ADR 0020), opportunity, churn risk; dismissed, skipped (a switcher is let go).
 
 **Competitor community**:
 A competitor's own help forum, such as Jotform's answers or the Typeform Community, which Stepradar reads only for switchers (ADR 0011): tied to one competitor of the product profile, read every four hours, its newest questions each once, with no account of the operator's there, and never answered. The operator turns each on in Settings, which says when it was last read and what it read and kept over 30 days.
@@ -172,7 +172,7 @@ ADR 0014. Built: the backlink searches and the affiliate program, the backlink p
 
 **Backlink**:
 A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; a page whose owner sells a rival, or a suite with the sponsor's job as one feature (unless it names the sponsor already), is passed over, with its domain unless many people's sites share it (ADR 0019). An **independent site**, whose owner sells no software, comes first, one that earns commissions before the rest while there is an affiliate program to offer; then Google's position for a backlink search and the domain's traffic rank order the ones it lets in. A writer's site on a hosting domain (`ada.substack.com`) is a site of its own. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (the **live check**, a read of a contacted backlink's page each week for eight weeks, found the sponsor there: linked, with the link's `rel`, or a mention; a backlink kept as a mention goes live only on a link; a live one is read again each month), **lost** (a monthly read found less than went live: no link or name, or the name where a link was), or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention eight weeks after it was contacted, the live check lets it go). The writer drafts a message to its site when the operator asks, written as the operator themselves after the writing guide, from the page as read just before, with a subject where it starts a thread, naming the affiliate program in one line, judged as the site's editor would read it, ending with a way to say no (ADR 0016): one site a year, at most fifteen messages written cold a week. A self-serve directory gets none. Stepradar sends nothing.
-_Avoid_: placement (one suffix from place), prospect, lead, target, opportunity, dofollow (say followed).
+_Avoid_: placement (one suffix from place), prospect (that is an organization that may need the sponsor), lead, target, opportunity, dofollow (say followed).
 
 **Round-up**:
 A backlink whose page names one of the product profile's competitors, as code reads its text, or that a backlink search naming one found ("Tally alternatives"). A pass reads round-ups first after the pages an AI Overview cites, and the list and the inbox show them in that order, after the independent sites (ADR 0019), then in Google's and Tranco's order.
@@ -206,6 +206,30 @@ _Avoid_: domain rating, DR, domain authority, authority (Ahrefs' and Moz's own m
 The sponsor's offer to a site that sends it customers, kept on the workspace as the program states it: the page where a site signs up, the commission with its tiers, plan and window, what someone who signs up through the link gets (a discount), and the domain its links go through when that is not the sponsor's own. A first message to a backlink's site names it in one line with its signup page and no terms; an answer to a site that asked for money gives its terms as stored, never shortened to its best rate and never made up (ADR 0016); with none stored, a message offers nothing.
 _Avoid_: partner program (fine in copy), referral, kickback, deal.
 
+## Prospects
+
+ADR 0020. Built: the segments with their prospect searches, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the contact read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry.
+
+**Prospect**:
+An organization whose own site Google showed for a segment's prospect search, and that the session read as having the problem the sponsor solves: its name, what it does, why it may need the sponsor (a fit from 0 to 1, kept at 0.6 or more), the page that says so, and its **contact**. It belongs to the workspace and its segment, never to an account, and it is no signal: its work brings the problem, but nobody there said they have it. Its status is **new**, **contacted** (the operator wrote, by email or the site's form), **let go**, or **said no**, which closes its domain for backlinks too. The writer drafts one email to it when the operator asks, as the operator themselves after the writing guide, in its segment's language, from its page as read just before, judged as the person it goes to would read it, ending with a way to say no: one organization a year, at most fifteen a week. Stepradar sends nothing and never reads whether they signed up.
+_Avoid_: lead, target, account (that is the operator's own), company (fine in copy), customer (that is a person with the problem now), contact on its own (that is who to write to).
+
+**Contact** (of a prospect):
+Who a prospect's email goes to, as its own site publishes it: a **person** (name, role and address, from its contact, staff, team or about pages, picked by the session for the role that fits the segment's need), else the organization's published address, else its contact form's page. Code keeps a person only when their address is one the pages publish. Never an address guessed from a name, never one from a finder.
+_Avoid_: decision maker (explee's word, fine in copy), lead, email finder.
+
+**Segment**:
+One kind of organization the sponsor is for: who they are, why they need the sponsor, the language its searches and messages are written in and the country Google is asked from, and its prospect searches. The workspace keeps up to five; Claude proposes them from the product, its website and the product profile, and the operator edits them before they are saved. Each keeps its last prospect pass.
+_Avoid_: campaign (explee's word), ICP, persona, audience, list.
+
+**Prospect search**:
+What a segment looks up in Google's results for organizations' own sites, in its language, never under the operator's Google account, up to ten per segment. Only Google's first page is read.
+_Avoid_: keywords, queries (fine in code), backlink search (that finds pages to be listed on).
+
+**Prospect pass**:
+The weekly read of one segment, the one read longest ago, or of the one the operator asks for (Find prospects): the extension reads Google's first results page for each of its searches in an incognito window, in the segment's language and country, the backend reads each new page as any visitor reads it, the session reads it for fit, at most five are kept, and each kept one's contact is read from its own pages. It works for the workspace, so it is no job, and never runs beside a backlink pass or an AI answer pass.
+_Avoid_: crawl, scan, sweep, prospecting run.
+
 ## Rules and facts
 
 **Memory**:
@@ -221,7 +245,7 @@ Something the writer must always or never do, from the operator ("never name a c
 _Avoid_: constraint, guideline, policy, directive.
 
 **Writing guide**:
-The operator's own rules for one kind of draft, for every account: backlink requests, answers to sites, messages to switchers, replies and answers to comments. Kept on the workspace, written on the Settings page; a kind the operator wrote none for reads Stepradar's. The writer follows it after everything else its prompt says, which wins where they disagree, and the judge of a message to a backlink's site reads it too (ADR 0016).
+The operator's own rules for one kind of draft, for every account: backlink requests, answers to sites, messages to switchers, messages to prospects (ADR 0020), replies and answers to comments. Kept on the workspace, written on the Settings page; a kind the operator wrote none for reads Stepradar's. The writer follows it after everything else its prompt says, which wins where they disagree, and the judge of a message to a backlink's site reads it too (ADR 0016).
 _Avoid_: playbook, skill, template, style guide, guideline, prompt.
 
 ## Operations

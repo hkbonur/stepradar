@@ -1,0 +1,174 @@
+import { PROSPECT_MESSAGES_PER_WEEK } from '@stepradar/shared'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
+import { insertAccount } from '../test/fixtures'
+import { setup } from '../test/setup'
+
+type Test = ReturnType<typeof setup>
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-05T09:00:00Z'), toFake: ['Date'], shouldAdvanceTime: true })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const segment = {
+  who: 'Norwegian university colleges',
+  need: 'Admissions collect documents and consent from applicants by hand.',
+  language: 'no',
+  country: 'no',
+  searches: ['høgskole opptak dokumentasjon', '  høgskole  opptak dokumentasjon', ''],
+}
+
+async function workspace(t: Test): Promise<Id<'workspaces'>> {
+  return t.run(async (ctx) => (await insertAccount(ctx)).workspaceId)
+}
+
+async function oneSegment(t: Test): Promise<Id<'segments'>> {
+  await workspace(t)
+  return t.mutation(api.private.prospects.saveSegment, segment)
+}
+
+/** Find prospects for a segment, and the pass it starts run to its end (mock mode). */
+async function findProspects(t: Test, segmentId: Id<'segments'>) {
+  await t.mutation(api.private.prospects.find, { segmentId })
+  await t.finishAllScheduledFunctions(() => {})
+  return t.query(api.private.prospects.list, { now: Date.now() })
+}
+
+describe('segments (ADR 0020, decision 2)', () => {
+  it('saves a segment tidied, refuses one without searches or with an unknown language, and proposes without storing', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    const saved = await t.run(async (ctx) => ctx.db.get(segmentId))
+    expect(saved?.searches).toEqual(['høgskole opptak dokumentasjon'])
+    await expect(t.mutation(api.private.prospects.saveSegment, { ...segment, searches: [] })).rejects.toThrow(
+      'Write at least one prospect search.'
+    )
+    await expect(t.mutation(api.private.prospects.saveSegment, { ...segment, language: 'xx' })).rejects.toThrow(
+      'Pick the language its searches and messages are written in.'
+    )
+    const proposal = await t.action(api.private.prospects.proposeSegments, {})
+    expect(proposal.segments).toHaveLength(1)
+    expect((await t.query(api.private.prospects.list, { now: Date.now() })).segments).toHaveLength(1)
+  })
+})
+
+describe('a prospect pass (ADR 0020, decisions 3 to 5)', () => {
+  it('asks Google in the segment’s language for prospects, keeps organizations with a published address, and passes over their domains next time', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    const view = await findProspects(t, segmentId)
+    const request = await t.run(async (ctx) => ctx.db.query('requests').first())
+    expect(request?.ask).toMatchObject({ kind: 'search_google', for: 'prospects', locale: { hl: 'no', gl: 'no' } })
+    expect(view.prospects.length).toBeGreaterThan(0)
+    const [prospect] = view.prospects
+    expect(prospect?.status.kind).toBe('new')
+    expect(prospect?.contact).toEqual({
+      kind: 'address',
+      address: `editor@${prospect?.host}`,
+      foundOn: `https://${prospect?.host}/contact`,
+    })
+    expect(view.segments[0]?.passView).toMatchObject({ kind: 'read', kept: view.prospects.length })
+    const ask = await t.run(async (ctx) => {
+      const workspace = await ctx.db.query('workspaces').first()
+      const kept = await ctx.db.get(segmentId)
+      if (workspace === null || kept === null) throw new Error('no workspace')
+      const { prospectGoogleAsk } = await import('./core/prospects')
+      return prospectGoogleAsk(ctx, workspace, kept, Date.now())
+    })
+    expect(ask.passOver).toContain(prospect?.domain)
+  })
+
+  it('keeps a session’s pick only when its address is published', async () => {
+    const { contactFrom } = await import('./core/prospects')
+    const published = [{ address: 'post@inn.no', foundOn: 'https://inn.no/kontakt' }]
+    expect(
+      contactFrom({ person: { name: 'Anne', role: 'Head of admissions', address: 'anne@inn.no' }, general: null }, published, [])
+    ).toEqual({
+      kind: 'address',
+      address: 'post@inn.no',
+      foundOn: 'https://inn.no/kontakt',
+    })
+    expect(
+      contactFrom({ person: { name: 'Anne', role: 'Head of admissions', address: 'POST@inn.no' }, general: null }, published, [])
+    ).toMatchObject({ kind: 'person', name: 'Anne', address: 'post@inn.no' })
+    expect(contactFrom({ person: null, general: null }, [], ['https://inn.no/kontakt'])).toEqual({
+      kind: 'form',
+      url: 'https://inn.no/kontakt',
+    })
+    expect(contactFrom({ person: null, general: null }, [], [])).toBeNull()
+  })
+
+  it('refuses a second pass while one reads', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    await t.mutation(api.private.prospects.find, { segmentId })
+    await expect(t.mutation(api.private.prospects.find, { segmentId })).rejects.toThrow('A prospect pass is already running.')
+    await t.finishAllScheduledFunctions(() => {})
+  })
+})
+
+describe('what becomes of a prospect (ADR 0020, decisions 6 to 8)', () => {
+  it('drafts one email with a subject, then the operator writes, and its domain is closed for backlinks too once it says no', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    const [prospect] = (await findProspects(t, segmentId)).prospects
+    if (prospect === undefined) throw new Error('kept no prospect')
+    const text = await t.action(api.private.prospects.draftMessage, { prospectId: prospect._id })
+    expect(text).toContain('Formstep')
+    const drafted = await t.run(async (ctx) => ctx.db.get(prospect._id))
+    expect(drafted?.message?.subject).toBe(`Client documents at ${prospect.name}`)
+    await t.mutation(api.private.prospects.contacted, { prospectId: prospect._id, way: 'email' })
+    await expect(t.action(api.private.prospects.draftMessage, { prospectId: prospect._id })).rejects.toThrow('one email a year')
+    await t.mutation(api.private.prospects.saidNo, { prospectId: prospect._id })
+    const backlinkAsk = await t.run(async (ctx) => {
+      const workspace = await ctx.db.query('workspaces').first()
+      if (workspace === null) throw new Error('no workspace')
+      const { googleAsk } = await import('./core/backlinks')
+      return googleAsk(ctx, workspace, Date.now())
+    })
+    expect(backlinkAsk.passOver).toContain(prospect.domain)
+  })
+
+  it('drafts at most the week’s budget of emails in seven days', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    const [prospect] = (await findProspects(t, segmentId)).prospects
+    if (prospect === undefined) throw new Error('kept no prospect')
+    await t.run(async (ctx) => {
+      for (let index = 0; index < PROSPECT_MESSAGES_PER_WEEK; index += 1)
+        await ctx.db.insert('prospects', {
+          ...prospect,
+          _id: undefined,
+          _creationTime: undefined,
+          url: `https://other-${index}.example/`,
+          domain: `other-${index}.example`,
+          message: { text: `Email ${index}`, subject: 'Hi', draftedAt: Date.now() - index * 60_000 },
+        } as never)
+    })
+    await expect(t.action(api.private.prospects.draftMessage, { prospectId: prospect._id })).rejects.toThrow(
+      `${PROSPECT_MESSAGES_PER_WEEK} messages were drafted in the last seven days`
+    )
+  })
+})
+
+describe('the weekly pass (ADR 0020, decision 3)', () => {
+  it('reads the segment read longest ago, and none again within its week', async () => {
+    const t = setup()
+    const first = await oneSegment(t)
+    const second = await t.mutation(api.private.prospects.saveSegment, {
+      ...segment,
+      who: 'Swedish colleges',
+      language: 'sv',
+      country: 'se',
+    })
+    await t.mutation(internal.internal.prospects.weekly, {})
+    await t.finishAllScheduledFunctions(() => {})
+    const read = async (id: Id<'segments'>) => (await t.run(async (ctx) => ctx.db.get(id)))?.pass?.kind
+    expect([await read(first), await read(second)]).toEqual(['read', undefined])
+  })
+})

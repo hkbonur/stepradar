@@ -18,6 +18,7 @@ import {
   COMPETITOR_QUESTION_OUTCOMES,
   BACKLINK_KINDS,
   CONTACT_WAYS,
+  PROSPECT_CONTACT_WAYS,
   LINK_RELS,
   SITE_ANSWER_KINDS,
   BACKLINK_MESSAGE_PURPOSES,
@@ -420,6 +421,9 @@ export const requestAskValidator = v.union(
     queries: v.array(v.string()),
     passOver: v.array(v.string()),
     known: v.array(v.object({ host: v.string(), title: v.string() })),
+    // A prospect pass's search, asked in its segment's language and country (ADR 0020, decision 3).
+    for: v.optional(v.literal('prospects')),
+    locale: v.optional(v.object({ hl: v.string(), gl: v.string() })),
   }),
   v.object({ kind: v.literal('read_ai_overview'), questions: v.array(v.string()) }),
   v.object({ kind: v.literal('post_reply'), replyId: v.string(), threadUrl: v.string(), subreddit: v.string(), text: v.string() })
@@ -585,8 +589,84 @@ export const writingGuidesValidator = v.object({
   backlink_request: v.optional(v.string()),
   site_answer: v.optional(v.string()),
   switcher_message: v.optional(v.string()),
+  prospect_message: v.optional(v.string()),
   reply: v.optional(v.string()),
   comment_answer: v.optional(v.string()),
 } satisfies Record<WritingGuideKind, unknown>)
 
 export const writingGuideKindValidator = literals(WRITING_GUIDE_KINDS)
+
+/** Who a prospect's email goes to, as its own site publishes it (shared `ProspectContact`; ADR 0020, decision 5). */
+export const prospectContactValidator = v.union(
+  v.object({ kind: v.literal('person'), name: v.string(), role: v.string(), address: v.string(), foundOn: v.string() }),
+  v.object({ kind: v.literal('address'), address: v.string(), foundOn: v.string() }),
+  v.object({ kind: v.literal('form'), url: v.string() })
+)
+
+export const prospectContactWayValidator = literals(PROSPECT_CONTACT_WAYS)
+
+/**
+ * Where a prospect stands (shared `PROSPECT_STATUSES`; ADR 0020, decision 7):
+ * new; contacted, when and how; let go, with when it was contacted if it was,
+ * since a domain written to is not kept again for a year; or said no, which
+ * closes its domain for backlinks too.
+ */
+export const prospectStatusValidator = v.union(
+  v.object({ kind: v.literal('new') }),
+  v.object({ kind: v.literal('contacted'), at: v.number(), way: prospectContactWayValidator }),
+  v.object({
+    kind: v.literal('let_go'),
+    at: v.number(),
+    contacted: v.union(v.object({ at: v.number(), way: prospectContactWayValidator }), v.null()),
+  }),
+  v.object({ kind: v.literal('said_no'), at: v.number() })
+)
+
+/** A prospect as a pass keeps it (core/prospects.ts `storeProspectPass`), before it has a status. */
+export const keptProspectValidator = v.object({
+  // The organization's page Google showed, at the address it ended on, and its title there.
+  url: v.string(),
+  title: v.string(),
+  host: v.string(),
+  domain: v.string(),
+  // Its best position on Google's first page, and for which prospect search.
+  google: googlePlaceValidator,
+  // The organization as the session read it: its name, what it does, and why it may need the sponsor, from the page.
+  name: v.string(),
+  does: v.string(),
+  fit: v.number(),
+  why: v.string(),
+  contact: prospectContactValidator,
+})
+
+/** What became of a result a prospect pass read (core/prospects.ts), so no pass reads it again for 90 days. */
+export const prospectResultOutcomeValidator = v.union(
+  v.literal('kept'),
+  // Read, and not an organization that may need the sponsor: an article, a list, a vendor, or a poor fit.
+  v.literal('not_kept'),
+  // A competitor of the sponsor owns it.
+  v.literal('rival'),
+  // Kept by fit, but its site publishes no address and no contact form.
+  v.literal('no_contact'),
+  // Its robots.txt turns visitors away, or it could not be read.
+  v.literal('unreadable')
+)
+
+/** A result a prospect pass read, and what became of it (core/prospects.ts `ProspectRead`). */
+export const prospectReadValidator = v.union(
+  v.object({
+    url: v.string(),
+    host: v.string(),
+    title: v.string(),
+    outcome: v.union(v.literal('not_kept'), v.literal('rival'), v.literal('no_contact'), v.literal('unreadable')),
+    why: v.string(),
+  }),
+  v.object({
+    url: v.string(),
+    host: v.string(),
+    title: v.string(),
+    outcome: v.literal('kept'),
+    why: v.string(),
+    prospect: keptProspectValidator,
+  })
+)

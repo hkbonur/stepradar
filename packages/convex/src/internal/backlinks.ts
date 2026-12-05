@@ -25,6 +25,7 @@ import {
 } from '../core/backlinks'
 import { nextPass, passView } from '../core/backlinkList'
 import { aiAnswerPassView } from '../core/aiAnswers'
+import { prospectPassHolds, prospectPassOnGoogle } from '../core/prospects'
 import { heldByOtherPass, passBusy } from '../core/googlePasses'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import { askExtensionForWorkspace } from '../core/requests'
@@ -63,6 +64,8 @@ export async function startBacklinkPass(ctx: MutationCtx, now: number): Promise<
   // Both read Google from the operator's address (ADR 0015, decision 4).
   if ((await aiAnswerPassView(ctx, workspace, now)).kind === 'waiting')
     throw refusal('The AI answer pass is reading Google now. Find backlinks once it is done.')
+  if (await prospectPassOnGoogle(ctx, workspace._id, now))
+    throw refusal('A prospect pass is reading Google now. Find backlinks once it is done.')
   const ask = await googleAsk(ctx, workspace, now)
   if (ask.queries.length === 0) throw refusal('Save some backlink searches first, on the Backlinks page.')
   if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) throw refusal(NO_SESSION_REFUSAL)
@@ -102,6 +105,7 @@ export const weekly = internalMutation({
     if (passBusy(view) || next.kind === 'at') return
     // Never beside an AI answer pass, which reads Google too (ADR 0015, decision 4); the next hour looks again.
     if (heldByOtherPass(await aiAnswerPassView(ctx, workspace, now), now) !== null) return
+    if (await prospectPassHolds(ctx, workspace._id, now)) return
     if (providersMode() === 'real' && !(await sessionStatus(ctx, now)).listening) {
       // Said once; a failure that kept Google's answer keeps it for when a session listens.
       if (view.kind === 'failed' && failedForNoSession(view.error)) return

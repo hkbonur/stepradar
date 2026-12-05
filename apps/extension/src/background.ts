@@ -149,7 +149,8 @@ async function doRequest(ask: ReadAsk, tab: Tab): Promise<AnswerBody> {
       const answer = await withGoogleTab((google) => searchGoogle(ask, google, { page: pause, link: linkPause }))
       const found = answer.searches.flatMap((search) => search.results)
       const resolved = found.filter((result) => result.link.kind === 'resolved').length
-      await noteOutcome(`Searched Google for ${ask.queries.length} backlink searches: ${found.length} results, ${resolved} links followed.`)
+      const what = ask.for === 'prospects' ? 'prospect' : 'backlink'
+      await noteOutcome(`Searched Google for ${ask.queries.length} ${what} searches: ${found.length} results, ${resolved} links followed.`)
       return answer
     }
     case 'read_ai_overview': {

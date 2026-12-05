@@ -23,6 +23,9 @@ crons.interval('read comments on Reddit', RHYTHMS.redditComments, internal.inter
 crons.interval('read competitor communities', RHYTHMS.competitors, internal.internal.competitors.readAll, {})
 // A backlink pass once a week (ADR 0014, decision 2): checked each hour, so it runs a week after the last, by hand or not.
 crons.interval('find backlinks', RHYTHMS.backlinks, internal.internal.backlinks.weekly, {})
+// A prospect pass reads the segment read longest ago once its week is up (ADR 0020, decision 3), checked each hour,
+// never beside the other passes that read Google.
+crons.interval('find prospects', RHYTHMS.backlinks, internal.internal.prospects.weekly, {})
 // An AI answer pass once a week (ADR 0015, decision 3), checked each hour like the backlink pass, never beside it.
 crons.interval('read AI answers', RHYTHMS.backlinks, internal.internal.aiAnswers.weekly, {})
 // A contacted backlink's page is read a week after contact, then weekly, for the sponsor's link or name (decision 6).

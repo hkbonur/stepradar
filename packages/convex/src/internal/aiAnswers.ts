@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import { internalMutation, type MutationCtx } from '../_generated/server'
 import { aiAnswerPassView, nextAiAnswerPass, storeAiAnswerPassFailure, storeAiAnswers } from '../core/aiAnswers'
 import { passView } from '../core/backlinkList'
+import { prospectPassHolds, prospectPassOnGoogle } from '../core/prospects'
 import { heldByOtherPass, passBusy } from '../core/googlePasses'
 import { askExtensionForWorkspace } from '../core/requests'
 import { requireWorkspace } from '../core/workspace'
@@ -32,6 +33,8 @@ export async function startAiAnswerPass(ctx: MutationCtx, now: number): Promise<
   if (passBusy(await aiAnswerPassView(ctx, workspace, now))) throw refusal('An AI answer pass is already running.')
   if ((await passView(ctx, workspace, now)).kind === 'waiting')
     throw refusal('The backlink pass is reading Google now. Ask again once it is done.')
+  if (await prospectPassOnGoogle(ctx, workspace._id, now))
+    throw refusal('A prospect pass is reading Google now. Ask again once it is done.')
   if (providersMode() === 'mock') {
     const answer = mockAiOverviewAnswer(questions, { name: workspace.sponsorName, competitors: workspace.sponsorProfile.competitors })
     await storeAiAnswers(ctx, { questions }, answer, { now, mock: true })
@@ -55,6 +58,7 @@ export const weekly = internalMutation({
     const view = await aiAnswerPassView(ctx, workspace, now)
     if (passBusy(view) || nextAiAnswerPass(view, now).kind === 'at') return
     if (heldByOtherPass(await passView(ctx, workspace, now), now) !== null) return
+    if (await prospectPassHolds(ctx, workspace._id, now)) return
     await startAiAnswerPass(ctx, now)
   },
 })
