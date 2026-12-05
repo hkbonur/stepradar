@@ -496,6 +496,23 @@ describe('a forum that asks the reader to slow down', () => {
   })
 })
 
+describe('a forum the reader cannot reach', () => {
+  it("asks under Stepradar's own name with a time limit, and refuses a read the network fails", async () => {
+    const fetchStub = vi.fn(async (_input: string, _init?: RequestInit): Promise<Response> => {
+      throw new TypeError('fetch failed')
+    })
+    vi.stubGlobal('fetch', fetchStub)
+    const discussion = discourseReader(FORUM).discussion
+    if (!discussion) throw new Error('the Discourse reader reads a discussion')
+    await expect(discussion('41')).rejects.toMatchObject({
+      data: 'Stepradar could not reach n8n Community: fetch failed. The next read tries again.',
+    })
+    const [, init] = fetchStub.mock.calls[0] ?? []
+    expect(init?.headers).toMatchObject({ 'User-Agent': expect.stringContaining('Stepradar') })
+    expect(init?.signal).toBeInstanceOf(AbortSignal)
+  })
+})
+
 describe('the discussion a reply joins', () => {
   it("reads the other posts of the item's topic, an accepted answer marked, the forum's notes and hidden posts aside, and says a topic gone", async () => {
     stubForum({

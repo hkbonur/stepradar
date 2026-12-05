@@ -1,6 +1,7 @@
 import { discourseItemId, discourseItemOf, forumHost, type DiscussionPost, type Forum, type AccountItem } from '@stepradar/shared'
 import { z } from 'zod'
 import { refusal } from '../../lib/errors'
+import { READER_USER_AGENT } from '../competitors/page'
 import { cutShort, htmlText } from '../html'
 import { rankFound } from './found'
 import type { ActivityQuery, CommentsQuery, FoundThread, PlatformComment, PlatformReader, SearchQuery } from './types'
@@ -17,13 +18,8 @@ const basicInfoSchema = z.object({ title: z.string(), login_required: z.boolean(
  */
 export async function discourseForumAt(origin: string): Promise<Forum> {
   const host = forumHost({ origin })
-  let response: Response
-  try {
-    response = await fetch(`${origin}/site/basic-info.json`, { headers: { Accept: 'application/json' } })
-  } catch (error) {
-    throw refusal(`Stepradar could not reach ${host}: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  const info = response.ok ? basicInfoSchema.safeParse(await response.json().catch(() => null)) : null
+  const { response, body } = await fetchForum(host, `${origin}/site/basic-info.json`, 'application/json')
+  const info = response.ok ? basicInfoSchema.safeParse(jsonOrNull(body)) : null
   if (!info?.success) return { origin, name: host, software: 'other' }
   if (info.data.login_required)
     throw refusal(`${info.data.title} asks visitors to sign in, and Stepradar reads only forums anyone can read.`)
@@ -148,6 +144,9 @@ const FETCH_BATCH = 4
 /** The longest a read waits when the forum asks it to slow down, before it tries once more; a longer wait fails the read. */
 const RATE_LIMIT_WAIT_MAX_S = 60
 
+/** How long a forum has to answer one page, its whole body included. */
+const TIMEOUT_MS = 15_000
+
 /**
  * A Discourse forum, read through the public JSON every page of it has, as
  * any visitor reads it: no key, and nothing a visitor cannot see. Threads are
@@ -163,9 +162,9 @@ const RATE_LIMIT_WAIT_MAX_S = 60
  * first post are read once per reader, which lives for one job.
  */
 export function discourseReader(forum: Forum): PlatformReader {
-  const read = async (path: string) => {
-    const response = await request(forum, path, 'application/json')
-    return response === null ? null : response.json()
+  const read = async (path: string): Promise<unknown> => {
+    const body = await request(forum, path, 'application/json')
+    return body === null ? null : JSON.parse(body)
   }
   let categoriesRead: Promise<Map<number, Category>> | undefined
   const categories = () => (categoriesRead ??= read('/categories.json?include_subcategories=true').then(categoriesOf))
@@ -397,12 +396,12 @@ export function discourseReader(forum: Forum): PlatformReader {
 }
 
 /**
- * One page of the forum; null when the forum has no such page (a deleted
- * topic, a wrong username). Asked to slow down, the read waits as long as
- * the forum says, up to RATE_LIMIT_WAIT_MAX_S, and tries once more.
+ * One page of the forum, its body; null when the forum has no such page (a
+ * deleted topic, a wrong username). Asked to slow down, the read waits as
+ * long as the forum says, up to RATE_LIMIT_WAIT_MAX_S, and tries once more.
  */
-async function request(forum: Forum, path: string, accept: string, retried = false): Promise<Response | null> {
-  const response = await fetch(`${forum.origin}${path}`, { headers: { Accept: accept } })
+async function request(forum: Forum, path: string, accept: string, retried = false): Promise<string | null> {
+  const { response, body } = await fetchForum(forum.name, `${forum.origin}${path}`, accept)
   if (response.status === 404) return null
   if (response.status === 429) {
     const wait = Number(response.headers.get('Retry-After') ?? RATE_LIMIT_WAIT_MAX_S)
@@ -412,7 +411,40 @@ async function request(forum: Forum, path: string, accept: string, retried = fal
     return request(forum, path, accept, true)
   }
   if (!response.ok) throw refusal(`${forum.name} could not be read: ${response.status} ${response.statusText}.`)
-  return response
+  return body
+}
+
+/**
+ * A forum's answer to one page and its body, asked under Stepradar's own
+ * name (competitors/page.ts `READER_USER_AGENT`). A forum that cannot be
+ * reached, or does not answer within TIMEOUT_MS, is a refusal the inbox
+ * shows, since the operator reads it.
+ */
+async function fetchForum(site: string, url: string, accept: string): Promise<{ response: Response; body: string }> {
+  try {
+    const response = await fetch(url, {
+      headers: { 'User-Agent': READER_USER_AGENT, Accept: accept },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    return { response, body: await response.text() }
+  } catch (error) {
+    throw refusal(`Stepradar could not reach ${site}: ${unreachedBecause(error)}. The next read tries again.`)
+  }
+}
+
+/** Why a forum could not be reached, in the operator's words. */
+function unreachedBecause(error: unknown): string {
+  if (!(error instanceof Error)) return String(error)
+  return error.name === 'TimeoutError' ? `it did not answer within ${TIMEOUT_MS / 1000} s` : error.message
+}
+
+/** A body read as JSON; null when it is not JSON. */
+function jsonOrNull(body: string): unknown {
+  try {
+    return JSON.parse(body)
+  } catch {
+    return null
+  }
 }
 
 async function postBy(read: (path: string) => Promise<unknown>, path: string): Promise<Post | null> {
@@ -494,9 +526,8 @@ async function inBatches<T, R>(items: readonly T[], read: (item: T) => Promise<R
  * description alone, and says what it found.
  */
 async function guidelinesOf(forum: Forum): Promise<string> {
-  const response = await request(forum, '/guidelines', 'text/html')
-  if (response === null) return ''
-  const page = await response.text()
+  const page = await request(forum, '/guidelines', 'text/html')
+  if (page === null) return ''
   const start = page.indexOf("itemprop='mainContentOfPage'")
   if (start === -1) return ''
   const end = page.indexOf('<footer', start)
