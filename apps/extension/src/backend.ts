@@ -9,6 +9,16 @@ export interface Connection {
 /** How long a call to the backend may take before it counts as unanswered, so a hung backend never holds the worker. */
 const CALL_TIMEOUT_MS = 15_000
 
+/** A call the backend answered with an error status (http.ts), with the backend's own words; a call it never answered throws Chrome's error instead. */
+export class BackendRefusal extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 /** The backend's routes for the extension (packages/convex/src/http.ts); a refusal throws with the backend's own words. */
 export function backend(connection: Connection) {
   const call = async (name: ExtensionCall, body: object): Promise<Response> => {
@@ -22,7 +32,7 @@ export function backend(connection: Connection) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     })
-    if (!response.ok) throw new Error((await response.text()) || `Stepradar answered ${response.status}.`)
+    if (!response.ok) throw new BackendRefusal(response.status, (await response.text()) || `Stepradar answered ${response.status}.`)
     return response
   }
   return {

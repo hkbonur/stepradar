@@ -1,4 +1,5 @@
 import type { Connection } from './backend'
+import type { HeldPosts } from './reply-post'
 
 /** What the extension keeps in Chrome: where Stepradar answers, its token, and how the last sweep went, for the options page. */
 export interface Settings {
@@ -24,4 +25,12 @@ export async function saveConnection(connection: Connection): Promise<void> {
 
 export async function noteOutcome(outcome: string): Promise<void> {
   await chrome.storage.local.set({ last: { at: Date.now(), outcome } })
+}
+
+/** The replies posted that the backend has not heard yet (reply-post.ts), kept across the worker's restarts. */
+export const heldPosts = {
+  load: async (): Promise<HeldPosts> => ((await chrome.storage.local.get('heldPosts')).heldPosts as HeldPosts | undefined) ?? {},
+  save: async (posts: HeldPosts): Promise<void> => {
+    await chrome.storage.local.set({ heldPosts: posts })
+  },
 }

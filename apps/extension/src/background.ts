@@ -5,9 +5,10 @@ import { readAiOverview } from './ai-overview-page'
 import { readAiOverviews } from './google-ai'
 import { askGoto, readGooglePage, rejectConsent } from './google-page'
 import { findComment, postComment, readRedditPage } from './page'
-import { loadSettings, noteOutcome } from './settings'
+import { heldPosts, loadSettings, noteOutcome } from './settings'
+import { postApproved, tellHeld, type Posting } from './reply-post'
 import { linkedinSearchUrl, xSearchUrl, type AnswerBody, type RequestAsk } from '@stepradar/shared'
-import { postReply, readComments, readSubreddit, searchFeed, searchReddit, type FeedSite, type ReadPage, type Tab } from './sweep'
+import { readComments, readSubreddit, searchFeed, searchReddit, type FeedSite, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
@@ -21,6 +22,9 @@ import { postReply, readComments, readSubreddit, searchFeed, searchReddit, type 
  * Reddit reply the operator approved with Submit in the studio, and never
  * votes, likes, follows or joins anything.
  */
+
+/** A request that reads, every kind but a post (reply-post.ts). */
+type ReadAsk = Exclude<RequestAsk, { kind: 'post_reply' }>
 
 const ALARM = 'claim'
 /** How long between two pages, at least, and how much longer at most. */
@@ -71,13 +75,27 @@ async function workThrough(): Promise<void> {
   const stepradar = backend(connection)
   const reader = readingWindow()
   try {
+    const posting: Posting = {
+      held: heldPosts,
+      backend: stepradar,
+      tab: reader,
+      pause: () => wait(FIND_PAUSE_MS),
+      now: Date.now,
+      note: noteOutcome,
+    }
+    await tellHeld(posting)
     for (let request = await stepradar.claim(); request !== null; request = await stepradar.claim()) {
+      // A post is never failed once it may have gone out (reply-post.ts).
+      if (request.ask.kind === 'post_reply') {
+        await postApproved(request.id, request.ask, posting)
+        continue
+      }
       try {
         await stepradar.answer(request.id, await doRequest(request.ask, reader))
       } catch (error) {
         const why = error instanceof Error ? error.message : String(error)
         await stepradar.fail(request.id, why)
-        await noteOutcome(`${request.ask.kind === 'post_reply' ? 'Could not post' : 'Could not read'} ${whereAsked(request.ask)}: ${why}`)
+        await noteOutcome(`Could not read ${whereAsked(request.ask)}: ${why}`)
       }
     }
   } catch (error) {
@@ -97,8 +115,8 @@ async function savedConnection(): Promise<Connection | null> {
   }
 }
 
-/** What a request asks, done in the extension's tab, with a line for the options page. */
-async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
+/** What a request to read asks, done in the extension's tab, with a line for the options page. */
+async function doRequest(ask: ReadAsk, tab: Tab): Promise<AnswerBody> {
   const read: ReadPage = async (url) => {
     await tab.open(url)
     return tab.read()
@@ -143,16 +161,11 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
       return answer
     }
-    case 'post_reply': {
-      const answer = await postReply(ask, tab, () => new Promise((resolve) => setTimeout(resolve, FIND_PAUSE_MS)))
-      await noteOutcome(answer.already ? `Your reply in r/${ask.subreddit} was there already.` : `Posted your reply in r/${ask.subreddit}.`)
-      return answer
-    }
   }
 }
 
-/** Where a request reads or posts, as the options page says it. */
-function whereAsked(ask: RequestAsk): string {
+/** Where a request reads, as the options page says it. */
+function whereAsked(ask: ReadAsk): string {
   switch (ask.kind) {
     case 'search_reddit':
       return 'in Reddit’s search'
