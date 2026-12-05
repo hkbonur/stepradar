@@ -2,67 +2,82 @@ import {
   answerOfferProblems,
   backlinkMessageProblems,
   budgetSpentWords,
+  closingProblems,
   messageAsSent,
   nextMessageAt,
   programParagraph,
+  startsThread,
+  subjectProblems,
   tooLikeEarlier,
+  writingGuideFor,
   writingTells,
   writtenCold,
+  type AffiliateMention,
   type BacklinkMessagePurpose,
 } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Id } from '../_generated/dataModel'
 import { internalMutation, internalQuery, type ActionCtx } from '../_generated/server'
-import { accountBriefOf } from '../core/accounts'
 import { backlinkOf, draftedTimes } from '../core/backlinkList'
 import { purposeFor, siteAnswerText, storeBacklinkMessage, storeSiteAnswer } from '../core/backlinkOutreach'
-import { answerDisclosureProblems, messageDisclosureProblems } from '../core/disclosure'
-import { writerMemory } from '../core/memory'
+import { messageDisclosureProblems } from '../core/disclosure'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { backlinkMessagePurposeValidator, siteAnswerKindValidator } from '../lib/validators'
+import { backlinkReaders } from '../providers/backlinks'
 import { classifierProvider } from '../providers/classifier'
 import { llmProvider } from '../providers/llm'
-import type { BacklinkMessageBrief } from '../providers/llm/types'
+import type {
+  BacklinkMessageBrief,
+  BacklinkMessageDraft,
+  BacklinkMessagePurposeBrief,
+  UnreadBacklinkMessageBrief,
+} from '../providers/llm/types'
+import { pageText } from '../providers/site/http'
 import { draftChecked } from './drafting'
 
 /**
- * The messages to a backlink's site (ADR 0014, decisions 5 and 8, and the
- * operator's answers of 2026-12-05), each drafted only when the operator
- * asks, in the account they pick: the first, the one follow-up, asking back
- * what a page lost, and an answer to what the site wrote. One path for all:
- * the writer's draft is checked by code (links, length, the affiliation
- * line, any offer of money or a link in return, and for a first message how
- * alike it is to earlier ones), then read by the judge as the site's
- * editor; a miss goes back to the writer once with what to fix, and a
- * second miss is refused with it. Code adds the affiliate program where the
- * message offers it, and the line that lets the site say no to a message
- * written cold. Those count in the weekly budget; an answer does not.
+ * The messages to a backlink's site (ADR 0014, decisions 5 and 8; ADR 0016),
+ * each drafted only when the operator asks, as the operator themselves,
+ * after their writing guide: the first, the one follow-up, asking back what
+ * a page lost, and an answer to what the site wrote. One path for all: a
+ * message that speaks of the page reads it first, as any visitor does; the
+ * writer's draft is checked by code (subject, links, length, disclosure,
+ * the affiliate line, the closing that lets the site say no, any offer of
+ * money or a link in return, and for a first message how alike it is to
+ * earlier ones), then read by the judge as the site's editor; a miss goes
+ * back to the writer once with what to fix, and a second miss is refused
+ * with it. Code adds the affiliate program's terms only to an answer to a
+ * site that asked for money. Messages written cold count in the weekly
+ * budget; an answer does not.
  */
 export async function draftBacklinkMessage(
   ctx: ActionCtx,
-  args: { backlinkId: Id<'backlinks'>; accountId: Id<'accounts'>; purpose: BacklinkMessagePurpose },
+  args: { backlinkId: Id<'backlinks'>; purpose: BacklinkMessagePurpose },
   asksBy: number
 ): Promise<string> {
-  const { brief, earlier } = await ctx.runQuery(internal.internal.backlinkMessage.messageBrief, { ...args, now: Date.now() })
+  const { brief: unread, earlier } = await ctx.runQuery(internal.internal.backlinkMessage.messageBrief, { ...args, now: Date.now() })
+  const brief: BacklinkMessageBrief = { ...unread, purpose: await withPageText(unread.purpose, unread.page.url), problems: [] }
   const llm = llmProvider(ctx, asksBy)
-  const links = { sponsorUrl: brief.sponsorUrl, signupUrl: brief.affiliateProgram?.url ?? null }
-  const program = programParagraph(brief.sponsorName, brief.affiliateProgram)
-  const { purpose } = brief
-  // The program goes with a first message, and in place of the money an answer was asked for.
-  const offers = purpose.kind === 'first' || (purpose.kind === 'answer' && purpose.siteAnswer.kind === 'wants_payment')
-  const carried = [brief.affiliationLine, program ?? '']
+  const { purpose, affiliateProgram, sponsorName } = brief
+  // A first message names the program with its link; an answer to a site that asked for money gets its terms from code.
+  const affiliate: AffiliateMention =
+    purpose.kind === 'first' && affiliateProgram !== null ? { kind: 'mention', signupUrl: affiliateProgram.url } : { kind: 'none' }
+  const terms =
+    purpose.kind === 'answer' && purpose.siteAnswer.kind === 'wants_payment' ? programParagraph(sponsorName, affiliateProgram) : null
   const check = {
-    problemsOf: (text: string) => [
-      ...backlinkMessageProblems(text, links),
-      ...answerOfferProblems(text),
-      ...(purpose.kind === 'answer' ? answerDisclosureProblems(text, brief) : messageDisclosureProblems(text, brief)),
-      ...(purpose.kind === 'first' && tooLikeEarlier(text, earlier, carried)
+    problemsOf: (draft: BacklinkMessageDraft) => [
+      ...(startsThread(purpose.kind) ? subjectProblems(draft.subject ?? '') : []),
+      ...backlinkMessageProblems(draft.text, brief.sponsorUrl, affiliate),
+      ...answerOfferProblems(draft.text),
+      ...(purpose.kind === 'answer' ? [] : messageDisclosureProblems(draft.text, { sponsorName, sender: { kind: 'founder' } })),
+      ...(writtenCold(purpose.kind) ? closingProblems(draft.text) : []),
+      ...(purpose.kind === 'first' && tooLikeEarlier(draft.text, earlier, [affiliateProgram?.url ?? ''])
         ? ['It is too close to a message written to another site: write this one for this page alone.']
         : []),
     ],
-    tellsOf: (text: string) => writingTells(text, [brief.affiliationLine]),
+    tellsOf: (draft: BacklinkMessageDraft) => writingTells(draft.text, []),
   }
   // One draft, written and checked by code, then read by the judge.
   const judgedDraft = async (problems: string[]) => {
@@ -72,8 +87,9 @@ export async function draftBacklinkMessage(
     const judged = await llm.judgeBacklinkMessage({
       page: brief.page,
       purpose,
-      sponsorName: brief.sponsorName,
-      affiliateProgram: offers ? brief.affiliateProgram : null,
+      sponsorName,
+      offersProgram: affiliate.kind === 'mention' || terms !== null,
+      guide: brief.guide,
       draft: written.draft,
     })
     return { draft: written.draft, ...judged }
@@ -81,20 +97,50 @@ export async function draftBacklinkMessage(
   const first = await judgedDraft([])
   const last = first.passes ? first : await judgedDraft([first.fix])
   if (!last.passes) throw refusal(`The judge did not pass the message, read as the site’s editor: ${last.fix}`)
-  const text = messageAsSent(last.draft, offers ? program : null, writtenCold(args.purpose))
-  await ctx.runMutation(internal.internal.backlinkMessage.storeMessage, { ...args, text })
+  const text = messageAsSent(last.draft.text, terms)
+  await ctx.runMutation(internal.internal.backlinkMessage.storeMessage, {
+    ...args,
+    text,
+    ...(last.draft.subject === null ? {} : { subject: last.draft.subject }),
+  })
   return text
 }
 
+/** The purpose with the page's text, read now, where the message speaks of the page: a first message, asking back. */
+async function withPageText(purpose: UnreadBacklinkMessageBrief['purpose'], url: string): Promise<BacklinkMessagePurposeBrief> {
+  switch (purpose.kind) {
+    case 'first':
+    case 'ask_back':
+      return { ...purpose, pageText: await pageTextNow(url) }
+    case 'follow_up':
+    case 'answer':
+      return purpose
+  }
+}
+
+/** The page's text as a visitor reads it now; refused when it cannot be read, since the message speaks of what it says. */
+async function pageTextNow(url: string): Promise<string> {
+  const read = await backlinkReaders().readPage(url)
+  switch (read.kind) {
+    case 'read':
+      return pageText(read.html)
+    case 'not_now':
+      throw refusal(`The page could not be read just now (${read.why}), and the message speaks of what it says: try again in a while.`)
+    case 'unreadable':
+      throw refusal(
+        `The page can no longer be read (${read.why}), and the message speaks of what it says: write to the site yourself, or let it go.`
+      )
+  }
+}
+
 /**
- * What the writer reads, and the first messages already written to other
- * sites. Refused where the purpose does not belong (core `purposeFor`), past
- * the weekly budget for a message written cold, and for an account that is
- * gone.
+ * What the writer reads, before the page, and the first messages already
+ * written to other sites. Refused where the purpose does not belong (core
+ * `purposeFor`), and past the weekly budget for a message written cold.
  */
 export const messageBrief = internalQuery({
-  args: { backlinkId: v.id('backlinks'), accountId: v.id('accounts'), purpose: backlinkMessagePurposeValidator, now: v.number() },
-  handler: async (ctx, args): Promise<{ brief: BacklinkMessageBrief; earlier: string[] }> => {
+  args: { backlinkId: v.id('backlinks'), purpose: backlinkMessagePurposeValidator, now: v.number() },
+  handler: async (ctx, args): Promise<{ brief: UnreadBacklinkMessageBrief; earlier: string[] }> => {
     const backlink = await backlinkOf(ctx, args.backlinkId)
     const purpose = purposeFor(backlink, args.purpose, args.now)
     const rows = await ctx.db.query('backlinks').collect()
@@ -102,12 +148,9 @@ export const messageBrief = internalQuery({
       const next = nextMessageAt(draftedTimes(rows, { backlinkId: backlink._id, purpose: args.purpose }), args.now)
       if (next !== null) throw refusal(budgetSpentWords(next))
     }
-    const account = await ctx.db.get(args.accountId)
-    if (account === null) throw refusal('That account is gone: pick another.')
     const workspace = await requireWorkspace(ctx)
     return {
       brief: {
-        account: accountBriefOf(account),
         page: {
           url: backlink.url,
           title: backlink.title,
@@ -120,22 +163,24 @@ export const messageBrief = internalQuery({
         sponsorName: workspace.sponsorName,
         sponsorUrl: workspace.sponsorUrl,
         sponsorPitch: workspace.sponsorPitch,
-        affiliationLine: account.affiliationLine,
         affiliateProgram: workspace.affiliateProgram ?? null,
-        memory: await writerMemory(ctx, account._id),
+        guide: writingGuideFor(workspace.writingGuides, args.purpose === 'answer' ? 'site_answer' : 'backlink_request'),
         purpose,
-        problems: [],
       },
       earlier: rows.flatMap((row) => (row._id === backlink._id || row.message === undefined ? [] : [row.message.text])),
     }
   },
 })
 
-/** Keeps the drafted message where its purpose keeps it, in place of an earlier one, with the account it is in. */
+/** Keeps the drafted message where its purpose keeps it, in place of an earlier one, with its subject where it starts a thread. */
 export const storeMessage = internalMutation({
-  args: { backlinkId: v.id('backlinks'), accountId: v.id('accounts'), purpose: backlinkMessagePurposeValidator, text: v.string() },
+  args: { backlinkId: v.id('backlinks'), purpose: backlinkMessagePurposeValidator, text: v.string(), subject: v.optional(v.string()) },
   handler: async (ctx, args) =>
-    storeBacklinkMessage(ctx, args.backlinkId, args.purpose, { text: args.text, accountId: args.accountId, draftedAt: Date.now() }),
+    storeBacklinkMessage(ctx, args.backlinkId, args.purpose, {
+      text: args.text,
+      ...(args.subject === undefined ? {} : { subject: args.subject }),
+      draftedAt: Date.now(),
+    }),
 })
 
 /** What the session reads a site answer against: the page and the sponsor, with the pasted text checked. */

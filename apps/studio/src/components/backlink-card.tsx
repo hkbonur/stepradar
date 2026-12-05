@@ -2,7 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import { SITE_ANSWER_LABELS, SITE_ANSWER_LIMIT, liveWords, type ContactWay } from '@stepradar/shared'
 import { useAction, useMutation } from 'convex/react'
 import React from 'react'
-import { DraftButton, MessageText, useBacklinkRun, type Backlink, type BacklinkRun, type Voice } from './backlink-parts'
+import { DraftButton, MessageText, useBacklinkRun, type Backlink, type BacklinkRun } from './backlink-parts'
 import type { ItemActions } from './open-item-parts'
 import { Button, ClampedText, Collapsible, ErrorLine, Textarea } from './ui'
 import { relativeTime } from '@/lib/format'
@@ -18,7 +18,7 @@ import { relativeTime } from '@/lib/format'
  */
 
 type Status = Backlink['status']
-type CardProps = { backlink: Backlink; voices: Voice[]; nextMessageAt: number | null; actions: ItemActions | null }
+type CardProps = { backlink: Backlink; nextMessageAt: number | null; actions: ItemActions | null }
 type PartProps = CardProps & { run: BacklinkRun }
 
 const CONTACT_WORDS: Record<ContactWay, string> = { email: 'Emailed', form: 'Sent through their form', submitted: 'Submitted' }

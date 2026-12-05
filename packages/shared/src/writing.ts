@@ -5,9 +5,7 @@
  * with every draft, and `writingTells` sends back a draft that still shows
  * one of the tells a careful writer almost never makes on purpose.
  */
-export const WRITING_RULES: readonly string[] = [
-  'Write like a person in the thread, not a model. Make the point in the first sentence.',
-  'Never claim something happened to you, or a habit, setup, number, client or result of yours ("I got paged", "I always add", "in my setup"), unless your tone or memory states it. Say what to do ("add a Code node"), not what you do.',
+const SHARED_RULES: readonly string[] = [
   'Keep most sentences under 25 words and vary their length. Split a sentence that chains three clauses or more, and put a list of more than two items in its own sentence.',
   'No "not X but Y", "not just X, Y" or "it\'s not X, it\'s Y": say what is true directly.',
   'No openers that announce the point ("Here\'s the thing", "Let\'s dive in", "Honestly?", "Real talk", "This post covers") and no closing line that repeats it.',
@@ -15,8 +13,27 @@ export const WRITING_RULES: readonly string[] = [
   'No lists of three unless there are three things. No sayings that sound deep ("at its core", "the real question is").',
   'No em or en dashes: use a comma, a colon, a period or parentheses.',
   'Plain verbs: is, has, uses. Avoid delve, tapestry, testament, pivotal, crucial, robust, seamless, leverage, showcase, underscore, meticulous, vibrant, landscape.',
+]
+
+export const WRITING_RULES: readonly string[] = [
+  'Write like a person in the thread, not a model. Make the point in the first sentence.',
+  'Never claim something happened to you, or a habit, setup, number, client or result of yours ("I got paged", "I always add", "in my setup"), unless your tone or memory states it. Say what to do ("add a Code node"), not what you do.',
+  ...SHARED_RULES,
   'No chatbot phrases: "Great question", "I hope this helps", "Happy to help", "Feel free to", no offer to say more.',
   'No bold, headings or bullet labels unless the platform and the thread use them.',
+]
+
+/**
+ * How an email or a private message from the operator is written (a message
+ * to a backlink's site, to a switcher found with no account): one person
+ * writing to another, where a friendly offer to say more is fine.
+ */
+export const EMAIL_WRITING_RULES: readonly string[] = [
+  'Write like one person writing to another, not a model or a campaign.',
+  'Never claim a customer, user, number, habit or result the product or the writing guide does not state.',
+  ...SHARED_RULES,
+  'No chatbot phrases: "Great question", "I hope this helps", "Happy to help", "Feel free to".',
+  'No bold, headings or bullets.',
 ]
 
 /** A tell, and the problem the writer is sent back with when a draft shows it. */

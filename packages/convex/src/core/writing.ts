@@ -1,4 +1,4 @@
-import { asksAboutSponsor, namesSponsor, wentOutAt, type DiscussionPost } from '@stepradar/shared'
+import { asksAboutSponsor, namesSponsor, wentOutAt, writingGuideFor, type DiscussionPost, type WritingGuides } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import type { ReplyBrief } from '../providers/llm'
@@ -30,6 +30,8 @@ export interface WriterInputs {
   /** The account's communities by name, with their rules as last read. */
   communities: Doc<'communities'>[]
   memory: WriterMemory
+  /** The workspace's writing guides, the operator's own where they wrote one (shared `writingGuideFor`). */
+  guides: WritingGuides | undefined
   /** The replies the operator posted lately, newest first (core/replies.ts `postedLately`). */
   posted: string[]
 }
@@ -58,6 +60,7 @@ export async function writerInputsOf(ctx: Reader, account: Doc<'accounts'>, exce
     },
     communities: await communitiesOf(ctx, account._id),
     memory: await writerMemory(ctx, account._id),
+    guides: workspace.writingGuides,
     posted: await postedLately(ctx, account._id),
   }
 }
@@ -109,6 +112,7 @@ export function replyBriefOf(
     community: community === null ? null : { name: community.name, rules: community.rulesText },
     operatorAsked: reply.operatorAsked,
     memory: inputs.memory,
+    guide: writingGuideFor(inputs.guides, reply.origin === 'comment' ? 'comment_answer' : 'reply'),
     posted: inputs.posted,
     discussion,
     problems: [],

@@ -5,7 +5,7 @@ import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { BacklinkCard } from './backlink-card'
-import { BacklinkReading, backlinkFacts, type Backlink, type Voice } from './backlink-parts'
+import { BacklinkReading, backlinkFacts, type Backlink } from './backlink-parts'
 import { Alert, Button, Collapsible, Count, Empty, ErrorLine, Skeleton } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, relativeTime } from '@/lib/format'
@@ -34,7 +34,7 @@ const SECTIONS = [
   { kind: 'live', title: 'Live' },
 ] as const
 
-type Shared = { voices: Voice[]; sponsorName: string; nextMessageAt: number | null }
+type Shared = { sponsorName: string; nextMessageAt: number | null }
 
 /**
  * The Backlinks page under its title: what it lists with Find backlinks,
@@ -68,10 +68,10 @@ export function BacklinksBoard(props: { sponsorName: string }) {
 
 /** The backlinks by status, in the order the operator works them; none yet, a line on how to find some. */
 function BacklinkSections(props: { view: View; sponsorName: string }) {
-  const { backlinks, voices, nextMessageAt } = props.view
+  const { backlinks, nextMessageAt } = props.view
   if (backlinks.length === 0)
     return <Empty>No backlinks yet. Find backlinks searches Google, signed out, for your backlink searches and reads what it finds.</Empty>
-  const shared = { voices, nextMessageAt, sponsorName: props.sponsorName }
+  const shared = { nextMessageAt, sponsorName: props.sponsorName }
   const closed = backlinks.filter((backlink) => backlink.status.kind === 'let_go' || backlink.status.kind === 'said_no')
   return (
     <>
@@ -108,12 +108,12 @@ function BacklinkSection(props: { title: string; backlinks: Backlink[]; shared: 
 }
 
 function BacklinkList(props: { backlinks: Backlink[]; shared: Shared }) {
-  const { voices, nextMessageAt, sponsorName } = props.shared
+  const { nextMessageAt, sponsorName } = props.shared
   return (
     <ul className="flex flex-col gap-3">
       {props.backlinks.map((backlink) => (
         <li key={backlink._id}>
-          <BacklinkCard backlink={backlink} voices={voices} nextMessageAt={nextMessageAt} actions={null}>
+          <BacklinkCard backlink={backlink} nextMessageAt={nextMessageAt} actions={null}>
             <SiteHeading backlink={backlink} />
             <BacklinkReading backlink={backlink} sponsorName={sponsorName} />
           </BacklinkCard>

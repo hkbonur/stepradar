@@ -117,6 +117,7 @@ describe('the writer, asked of the session', () => {
     community: ASK.community,
     operatorAsked: false,
     memory: ASK.memory,
+    guide: 'Help first.',
     posted: [],
     discussion: [{ author: 'opsjoe', text: 'Either an all-in-one tool or Tally plus a signing tool works.', accepted: false }],
     problems: [],

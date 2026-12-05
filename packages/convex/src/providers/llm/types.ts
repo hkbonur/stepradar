@@ -32,28 +32,31 @@ export interface AccountBrief {
  * What the writer asks of a language model for a message to a switcher
  * (core/switchers.ts), drafted only when the operator asks: the post that
  * says they are stuck with a competitor, what they are stuck on, the
- * sponsor, and the account's tone and its rules and facts.
+ * sponsor, who it comes from, and the operator's writing guide.
  */
 export interface SwitcherMessageBrief {
-  /** The account whose tone it is in: the one whose listener found them, or one the operator picked. */
-  account: AccountBrief
-  /**
-   * Where they wrote it: the account's own place, where the operator writes
-   * to them from the account; or a competitor community (ADR 0011), where the
-   * operator has no account and reaches them by hand elsewhere.
-   */
-  wroteOn: { kind: 'account' } | { kind: 'competitor_community'; name: string }
+  from: SwitcherMessageFrom
   /** The post that says so, and who wrote it. */
   thread: { title: string | null; text: string; authorName: string }
   stuckWith: StuckWith
   sponsorName: string
   sponsorPitch: string
-  /** Said as written: the message names the sponsor (core/disclosure.ts, rule 1). */
-  affiliationLine: string
-  memory: WriterMemory
+  /** The operator's writing guide for messages to switchers (shared `writingGuideFor`). */
+  guide: string
   /** What was wrong with the previous draft, on a retry; empty on the first try. */
   problems: string[]
 }
+
+/**
+ * Who a message to a switcher comes from: the account whose listener found
+ * them, on its own place, in its tone, rules and facts, saying its
+ * affiliation line as written; or, for one found in a competitor community
+ * (ADR 0011) where the operator has no account, the operator themselves
+ * (ADR 0016), who reaches them by hand elsewhere.
+ */
+export type SwitcherMessageFrom =
+  | { kind: 'account'; account: AccountBrief; affiliationLine: string; memory: WriterMemory }
+  | { kind: 'founder'; communityName: string }
 
 /**
  * What the writer asks of a language model for a reply: the thread it
@@ -89,6 +92,8 @@ export interface ReplyBrief {
    */
   operatorAsked: boolean
   memory: WriterMemory
+  /** The operator's writing guide for a reply, or for an answer to a comment (shared `writingGuideFor`). */
+  guide: string
   /** The replies the operator posted lately, newest first, in the words that went out (core/replies.ts `postedLately`). */
   posted: string[]
   /**
@@ -239,12 +244,11 @@ export interface BacklinkSearchesBrief extends ProfileBrief {
 
 /**
  * What the writer reads for a message to a backlink's site (ADR 0014,
- * decision 5), drafted when the operator asks, in the account they pick:
- * the page and where the sponsor would sit on it, the sponsor, the
- * affiliate program as stored, and the account's tone, rules and facts.
+ * decision 5; ADR 0016), drafted when the operator asks, as the operator
+ * themselves: the page and where the sponsor would sit on it, the sponsor,
+ * the affiliate program as stored, and the operator's writing guide.
  */
 export interface BacklinkMessageBrief {
-  account: AccountBrief
   page: {
     url: string
     title: string
@@ -258,11 +262,10 @@ export interface BacklinkMessageBrief {
   sponsorName: string
   sponsorUrl: string
   sponsorPitch: string
-  /** Said as written: the message names the sponsor (core/disclosure.ts, rule 1). */
-  affiliationLine: string
-  /** The sponsor's affiliate program as stored, offered as stored; null when the workspace keeps none. */
+  /** The sponsor's affiliate program as stored; null when the workspace keeps none. */
   affiliateProgram: AffiliateProgram | null
-  memory: WriterMemory
+  /** The operator's writing guide for this purpose: backlink requests, or answers to sites (shared `writingGuideFor`). */
+  guide: string
   /** What the message is for: the first, the one follow-up, asking back what the page lost, or an answer to what the site wrote. */
   purpose: BacklinkMessagePurposeBrief
   /** What was wrong with the previous draft, on a retry: the rules it broke, or the judge's fix; empty on the first try. */
@@ -271,24 +274,45 @@ export interface BacklinkMessageBrief {
 
 /**
  * What the writer needs for each purpose (shared `BACKLINK_MESSAGE_PURPOSES`):
- * the first message drafted before, when there was one (the operator may
- * have changed it before sending); what the page had and has now; what the
- * site wrote back, as data, and what the session read it as.
+ * the page's text as read just before writing, for a message that speaks
+ * of the page; the first message drafted before, when there was one (the
+ * operator may have changed it before sending); what the page had and has
+ * now; what the site wrote back, as data, and what the session read it as.
  */
 export type BacklinkMessagePurposeBrief =
-  | { kind: 'first' }
+  | { kind: 'first'; pageText: string }
   | { kind: 'follow_up'; earlier: string | null }
-  | { kind: 'ask_back'; found: LiveFound; left: LiveFound | null }
+  | { kind: 'ask_back'; found: LiveFound; left: LiveFound | null; pageText: string }
   | { kind: 'answer'; siteAnswer: { text: string; kind: SiteAnswerKind }; earlier: string | null }
+
+/** A purpose as the backend states it before the page is read (core `purposeFor`): a first message and asking back still lack its text. */
+export type UnreadBacklinkMessagePurpose =
+  | { kind: 'first' }
+  | Extract<BacklinkMessagePurposeBrief, { kind: 'follow_up' }>
+  | Omit<Extract<BacklinkMessagePurposeBrief, { kind: 'ask_back' }>, 'pageText'>
+  | Extract<BacklinkMessagePurposeBrief, { kind: 'answer' }>
+
+/** A message's brief as the backend gathers it (internal/backlinkMessage.ts `messageBrief`), before the page is read. */
+export type UnreadBacklinkMessageBrief = Omit<BacklinkMessageBrief, 'purpose' | 'problems'> & { purpose: UnreadBacklinkMessagePurpose }
+
+/**
+ * The writer's message: its subject line where it starts a thread (a first
+ * message, asking back), null where it goes in one; and its text.
+ */
+export interface BacklinkMessageDraft {
+  subject: string | null
+  text: string
+}
 
 /** A message read as the site's editor would read it, before it reaches the operator (ADR 0014, decision 8). */
 export interface BacklinkMessageJudgeBrief {
   page: BacklinkMessageBrief['page']
   purpose: BacklinkMessagePurposeBrief
   sponsorName: string
-  /** The program the writer was told to offer as stored: offering it is expected, never a payment for the link. */
-  affiliateProgram: BacklinkMessageBrief['affiliateProgram']
-  draft: string
+  /** Whether the program may be offered: named with its link in a first message, its terms after an answer to a site that asked for money. */
+  offersProgram: boolean
+  guide: string
+  draft: BacklinkMessageDraft
 }
 
 /** Whether an editor would answer the message, and what the writer should change when not. */
@@ -303,7 +327,7 @@ export interface LlmProvider {
   /** A message to someone stuck with a competitor, for the operator to send by hand. */
   writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string>
   /** A message to a backlink's site, for the operator to send from their own mailbox. */
-  writeBacklinkMessage(brief: BacklinkMessageBrief): Promise<string>
+  writeBacklinkMessage(brief: BacklinkMessageBrief): Promise<BacklinkMessageDraft>
   /** Whether a message to a backlink's site reads as one person writing to one editor about one page. */
   judgeBacklinkMessage(brief: BacklinkMessageJudgeBrief): Promise<BacklinkMessageJudgment>
   /** Whether a written reply is worth posting, read as the thread's author and the place's regulars would. */

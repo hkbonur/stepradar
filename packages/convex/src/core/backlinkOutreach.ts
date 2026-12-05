@@ -12,7 +12,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { draftedMessageValidator, siteAnswerValidator } from '../lib/validators'
-import type { BacklinkMessagePurposeBrief } from '../providers/llm/types'
+import type { UnreadBacklinkMessagePurpose } from '../providers/llm/types'
 import { backlinkOf } from './backlinkList'
 
 /**
@@ -35,7 +35,7 @@ function dayWords(at: number): string {
  * a week after an email or a form with no answer; asking back once, for a
  * lost one; an answer to a site answer that is not a no.
  */
-export function purposeFor(backlink: Doc<'backlinks'>, purpose: BacklinkMessagePurpose, now: number): BacklinkMessagePurposeBrief {
+export function purposeFor(backlink: Doc<'backlinks'>, purpose: BacklinkMessagePurpose, now: number): UnreadBacklinkMessagePurpose {
   const { status } = backlink
   const earlier = backlink.message?.text ?? null
   switch (purpose) {

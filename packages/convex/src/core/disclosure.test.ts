@@ -48,19 +48,29 @@ describe('the ground rules on a reply draft', () => {
   })
 
   it('asks a message to a switcher to name the sponsor with the affiliation line (rule 1)', () => {
-    const context = { sponsorName: 'Formstep', affiliationLine: LINE }
+    const context = { sponsorName: 'Formstep', sender: { kind: 'account', affiliationLine: LINE } } as const
     expect(messageDisclosureProblems(`Hi Sam. ${LINE} Formstep does that.`, context)).toEqual([])
     expect(messageDisclosureProblems('Hi Sam, try another tool.', context)).toEqual(['Name Formstep: the message is about it.'])
     expect(messageDisclosureProblems('Formstep does that.', context)).toEqual([`A message that names Formstep says "${LINE}" as written.`])
+  })
+
+  it('asks a message from the operator to say, in their own words, that they build the sponsor (ADR 0016)', () => {
+    const context = { sponsorName: 'Formstep', sender: { kind: 'founder' } } as const
+    expect(messageDisclosureProblems("I'm building Formstep, a tool for client intake.", context)).toEqual([])
+    expect(messageDisclosureProblems('Formstep, a tool we built for intake, could fit.', context)).toEqual([])
+    expect(messageDisclosureProblems('I’m the founder of Formstep.', context)).toEqual([])
+    expect(messageDisclosureProblems('Formstep is a tool for client intake.', context)).toEqual([
+      `Say you build Formstep ("I'm building Formstep"): never write as a reviewer, a customer or someone who found it.`,
+    ])
   })
 
   it('refuses to check a reply or a message that names the sponsor for an account without an affiliation line', () => {
     expect(() => disclosureProblems('Formstep does that.', { ...CONTEXT, affiliationLine: ' ' })).toThrow(
       'the account has no affiliation line'
     )
-    expect(() => messageDisclosureProblems('Formstep does that.', { sponsorName: 'Formstep', affiliationLine: '' })).toThrow(
-      'the account has no affiliation line'
-    )
+    expect(() =>
+      messageDisclosureProblems('Formstep does that.', { sponsorName: 'Formstep', sender: { kind: 'account', affiliationLine: '' } })
+    ).toThrow('the account has no affiliation line')
   })
 })
 

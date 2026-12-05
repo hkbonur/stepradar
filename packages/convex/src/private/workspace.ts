@@ -7,12 +7,15 @@ import {
   type SponsorProblem,
   type SponsorProduct,
   STEPRADAR_PROTOCOL,
+  WRITING_GUIDE_KINDS,
+  writingGuideFor,
+  writingGuideProblem,
 } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { action, mutation, query } from '../_generated/server'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { sponsorProfileValidator } from '../lib/validators'
+import { sponsorProfileValidator, writingGuideKindValidator } from '../lib/validators'
 import { llmProvider } from '../providers/llm'
 import { asksDeadline } from '../core/model'
 import { siteProvider } from '../providers/site'
@@ -112,4 +115,42 @@ function refuseFirst([problem]: SponsorProblem[]): void {
 export const protocol = query({
   args: {},
   handler: async (): Promise<number> => STEPRADAR_PROTOCOL,
+})
+
+/**
+ * The writing guides as the Settings page shows them (ADR 0016): for each
+ * kind of draft, the guide the writer reads, and whether it is the
+ * operator's own or Stepradar's.
+ */
+export const writingGuides = query({
+  args: {},
+  handler: async (ctx) => {
+    const workspace = await requireWorkspace(ctx)
+    return WRITING_GUIDE_KINDS.map((kind) => ({
+      kind,
+      text: writingGuideFor(workspace.writingGuides, kind),
+      own: workspace.writingGuides?.[kind] !== undefined,
+    }))
+  },
+})
+
+/** The operator's own guide for a kind of draft, in place of Stepradar's or their earlier one. */
+export const saveWritingGuide = mutation({
+  args: { kind: writingGuideKindValidator, text: v.string() },
+  handler: async (ctx, args) => {
+    const problem = writingGuideProblem(args.text)
+    if (problem !== null) throw refusal(problem)
+    const workspace = await requireWorkspace(ctx)
+    await ctx.db.patch(workspace._id, { writingGuides: { ...workspace.writingGuides, [args.kind]: args.text.trim() } })
+  },
+})
+
+/** Back to Stepradar's guide for a kind of draft: the operator's own is gone. */
+export const resetWritingGuide = mutation({
+  args: { kind: writingGuideKindValidator },
+  handler: async (ctx, args) => {
+    const workspace = await requireWorkspace(ctx)
+    const { [args.kind]: _gone, ...rest } = workspace.writingGuides ?? {}
+    await ctx.db.patch(workspace._id, { writingGuides: rest })
+  },
 })

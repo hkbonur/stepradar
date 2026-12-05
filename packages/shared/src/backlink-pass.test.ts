@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BACKLINK_OPT_OUT_LINE,
   backlinkMessageProblems,
+  closingProblems,
+  subjectProblems,
   BACKLINK_MESSAGES_PER_WEEK,
   messageAsSent,
   nextMessageAt,
@@ -10,6 +11,7 @@ import {
 } from './backlink-message'
 import { byBacklinkOrder, registrableDomain, trafficRankWords } from './backlink-pass'
 import { DAY_MS } from './words'
+import { writingTells } from './writing'
 
 describe('backlinks ranked by what was measured (ADR 0014, decision 3)', () => {
   it('ranks the domain a host is registered under, as Tranco does', () => {
@@ -36,20 +38,53 @@ describe('backlinks ranked by what was measured (ADR 0014, decision 3)', () => {
   })
 })
 
-describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8)', () => {
-  const links = { sponsorUrl: 'https://formstep.io', signupUrl: 'https://formstep.affonso.io' }
+describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8; ADR 0016)', () => {
+  const sponsorUrl = 'https://formstep.io'
+  const mention = { kind: 'mention', signupUrl: 'https://formstep.affonso.io' } as const
+  // The operator's own example of a first message (ADR 0016), as the writer writes it.
+  const EXAMPLE = [
+    'Hi,',
+    'I was reading your guide to client onboarding for accounting firms and thought Formstep might be worth mentioning.',
+    "I'm building Formstep, a tool that helps businesses collect client details, documents, signatures and payments through forms or a single link. It also handles follow-ups and uses AI to check submitted answers, so there's less manual chasing when information is missing.",
+    "I noticed you recommend using standardized forms in your onboarding checklist. That's actually one of the things Formstep is built for.",
+    'Would you be open to including it in the article, either in the tools list or as a resource in the checklist?',
+    "Here's the website if you'd like to take a look: https://formstep.io",
+    "We also have an affiliate program if that's something you're interested in. It offers commissions on referred customers: https://formstep.affonso.io",
+    "No worries if it's not a fit. Just let me know, and I won't follow up.",
+    'Best,',
+  ].join('\n\n')
 
-  it('links only the sponsor’s site, and leaves the affiliate program and the opt-out line to code', () => {
-    expect(backlinkMessageProblems('See https://formstep.io.', links)).toEqual([])
-    expect(backlinkMessageProblems('See https://formstep.io/pricing', links)).toEqual([
+  it('passes the operator’s own example, which names the program with its link and closes with a way to say no', () => {
+    expect(backlinkMessageProblems(EXAMPLE, sponsorUrl, mention)).toEqual([])
+    expect(closingProblems(EXAMPLE)).toEqual([])
+    expect(writingTells(EXAMPLE, [])).toEqual([])
+  })
+
+  it('links only the sponsor’s site and the signup page, and names the program only where asked, with no terms', () => {
+    expect(backlinkMessageProblems('See https://formstep.io.', sponsorUrl, { kind: 'none' })).toEqual([])
+    expect(backlinkMessageProblems('See https://formstep.io/pricing', sponsorUrl, { kind: 'none' })).toEqual([
       'Link only formstep.io; leave out https://formstep.io/pricing.',
     ])
-    expect(backlinkMessageProblems('Our affiliate program pays well.', links)).toEqual([
-      'Leave the affiliate program out: Stepradar adds it after your text, as the program states it.',
+    expect(backlinkMessageProblems('Our affiliate program pays well.', sponsorUrl, { kind: 'none' })).toEqual([
+      'Leave the affiliate program out of this message.',
     ])
-    expect(backlinkMessageProblems('Tell me if you would rather not hear from me.', links)).toEqual([
-      'Leave out a line about not writing again: Stepradar adds its own at the end.',
+    expect(backlinkMessageProblems('See https://formstep.io.', sponsorUrl, mention)).toEqual([
+      'Mention the affiliate program once, in a short line of its own with its link: https://formstep.affonso.io',
     ])
+    expect(backlinkMessageProblems('Our affiliate program pays 20%: https://formstep.affonso.io', sponsorUrl, mention)).toEqual([
+      'Name no commission, rate, amount or window: the terms come later, if they ask.',
+    ])
+  })
+
+  it('asks a message written cold to close with a way to say no, and a thread’s start for a short subject', () => {
+    expect(closingProblems('Would you consider it?\n\nBest,')).toHaveLength(1)
+    expect(closingProblems('If it’s not relevant, I won’t write again.')).toEqual([])
+    expect(subjectProblems('A suggestion for your onboarding guide')).toEqual([])
+    expect(subjectProblems(' ')).toEqual(['Write a subject line.'])
+    expect(subjectProblems('x'.repeat(81))).toEqual(['A subject is at most 80 characters; this one is 81.'])
+  })
+
+  it('adds the program’s terms after an answer, in its own words', () => {
     const program = programParagraph('Formstep', {
       url: 'https://formstep.affonso.io',
       commission: '20% for 3 months.',
@@ -58,10 +93,8 @@ describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8)', () =>
     expect(program).toBe(
       "If it fits your readers, Formstep's affiliate program pays 20% for 3 months. You can join at https://formstep.affonso.io. Someone who signs up through your link gets 50% off Pro."
     )
-    expect(messageAsSent('Hi.  ', program, true)).toBe(`Hi.\n\n${program}\n\n${BACKLINK_OPT_OUT_LINE}`)
-    expect(messageAsSent('Hi.', null, true)).toBe(`Hi.\n\n${BACKLINK_OPT_OUT_LINE}`)
-    // An answer to what the site wrote needs no line to say no.
-    expect(messageAsSent('Thanks.', null, false)).toBe('Thanks.')
+    expect(messageAsSent('Thanks.  ', program)).toBe(`Thanks.\n\n${program}`)
+    expect(messageAsSent('Thanks.', null)).toBe('Thanks.')
   })
 
   it('opens the next message once the oldest of the week’s budget is seven days old', () => {

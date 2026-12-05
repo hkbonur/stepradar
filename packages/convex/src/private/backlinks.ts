@@ -126,12 +126,12 @@ export const saidNo = mutation({
 })
 
 /**
- * The operator asks the writer for a message to a backlink's site, in the
- * account they pick: the first, the follow-up, asking back, or an answer to
- * what the site wrote (internal/backlinkMessage.ts). They send it themselves.
+ * The operator asks the writer for a message to a backlink's site, written
+ * as them: the first, the follow-up, asking back, or an answer to what the
+ * site wrote (internal/backlinkMessage.ts). They send it themselves.
  */
 export const draftMessage = action({
-  args: { backlinkId: v.id('backlinks'), accountId: v.id('accounts'), purpose: backlinkMessagePurposeValidator },
+  args: { backlinkId: v.id('backlinks'), purpose: backlinkMessagePurposeValidator },
   handler: async (ctx, args): Promise<string> => draftBacklinkMessage(ctx, args, asksDeadline(Date.now())),
 })
 

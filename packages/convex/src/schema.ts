@@ -39,6 +39,7 @@ import {
   draftedMessageValidator,
   siteAnswerValidator,
   trafficRankValidator,
+  writingGuidesValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -71,6 +72,8 @@ export default defineSchema({
     aiQuestions: v.optional(v.array(v.string())),
     // How the last AI answer pass stands (ADR 0015, decision 7); absent until the first.
     aiAnswerPass: v.optional(aiAnswerPassValidator),
+    // The operator's own writing guides (ADR 0016); absent until they write one, and Stepradar's are read.
+    writingGuides: v.optional(writingGuidesValidator),
   }),
 
   // What the agents ask of a language model and the operator's Claude session answers (ADR 0010, decision 2): the

@@ -19,9 +19,9 @@ export const letGo = mutation({
 /**
  * The operator asks the writer for a message to someone stuck with a
  * competitor; they send it by hand (ADR 0004). One found in a competitor
- * community takes the account whose tone it is in (`voiceId`).
+ * community is written as the operator themselves (ADR 0016).
  */
 export const draftMessage = action({
-  args: { switcherId: v.id('switchers'), voiceId: v.optional(v.id('accounts')) },
+  args: { switcherId: v.id('switchers') },
   handler: async (ctx, args): Promise<string> => draftSwitcherMessage(ctx, args, asksDeadline(Date.now())),
 })

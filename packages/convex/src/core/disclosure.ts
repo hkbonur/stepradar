@@ -91,21 +91,41 @@ export function disclosureProblems(text: string, context: DisclosureContext): st
 }
 
 /**
- * A message to a switcher (core/switchers.ts) is about the sponsor, so it
- * names it, with the affiliation line as written (rule 1).
+ * Who a message to one person comes from (ADR 0016): an account, which
+ * says its affiliation line as written; or the operator themselves (a
+ * backlink's site, a switcher found with no account), who says in their own
+ * words that they build the sponsor.
  */
-export function messageDisclosureProblems(text: string, context: { sponsorName: string; affiliationLine: string }): string[] {
-  if (!namesSponsor(text, context.sponsorName)) return [`Name ${context.sponsorName}: the message is about it.`]
-  return affiliationProblems(text, 'message', context)
-}
+export type MessageSender = { kind: 'account'; affiliationLine: string } | { kind: 'founder' }
 
 /**
- * An answer to what a backlink's site wrote back need not name the sponsor,
- * since the conversation is about it already; one that does says the
- * affiliation line as written (rule 1).
+ * A message to a switcher or a backlink's site is about the sponsor, so it
+ * names it, and says who builds it (rule 1): the account's affiliation line
+ * as written, or the operator saying they build it.
  */
-export function answerDisclosureProblems(text: string, context: { sponsorName: string; affiliationLine: string }): string[] {
-  return namesSponsor(text, context.sponsorName) ? affiliationProblems(text, 'message', context) : []
+export function messageDisclosureProblems(text: string, context: { sponsorName: string; sender: MessageSender }): string[] {
+  const { sponsorName, sender } = context
+  if (!namesSponsor(text, sponsorName)) return [`Name ${sponsorName}: the message is about it.`]
+  switch (sender.kind) {
+    case 'account':
+      return affiliationProblems(text, 'message', { sponsorName, affiliationLine: sender.affiliationLine })
+    case 'founder':
+      return saysTheyBuild(text, sponsorName)
+        ? []
+        : [`Say you build ${sponsorName} ("I'm building ${sponsorName}"): never write as a reviewer, a customer or someone who found it.`]
+  }
+}
+
+/** Whether the text says, in a sentence naming the sponsor, that the writer builds it ("I'm building X", "X, a tool I built"). */
+export function saysTheyBuild(text: string, sponsorName: string): boolean {
+  const name = sponsorName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (name === '') return false
+  const near = '[^.!?\\n]{0,60}?'
+  const builds = String.raw`(?:i['’]?m|i am|we['’]?re|we are|i['’]?ve been|we['’]?ve been)\s+(?:building|making|working on|developing|the (?:founder|maker|team|people|person) (?:of|behind))\b`
+  const built = String.raw`(?:i|we)\s+(?:built|build|make|made|founded|run|created|develop(?:ed)?)\b`
+  return [`\\b${builds}${near}\\b${name}\\b`, `\\b${built}${near}\\b${name}\\b`, `\\b${name}\\b${near}\\b${built}`].some((pattern) =>
+    new RegExp(pattern, 'i').test(text)
+  )
 }
 
 /**

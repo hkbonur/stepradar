@@ -32,7 +32,7 @@ import {
 } from '@stepradar/shared'
 import type { Model } from './model'
 import { judgeBacklinkMessage, writeBacklinkMessage } from './backlinkMessage'
-import { memoryInstruction, pitchWords, toneInstruction, writerSystem } from './prompts'
+import { founderSystem, guideInstruction, memoryInstruction, pitchWords, toneInstruction, writerSystem } from './prompts'
 import type {
   AiQuestionsBrief,
   BacklinkSearchesBrief,
@@ -158,6 +158,7 @@ export function claudeLlm(model: Model): LlmProvider {
           toneInstruction(brief.account),
           postedInstruction(brief.posted),
           memoryInstruction(brief.memory),
+          guideInstruction(brief.guide),
           replySponsorInstruction(brief),
           'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.',
           passInstruction(brief),
@@ -247,21 +248,25 @@ export function claudeLlm(model: Model): LlmProvider {
     writeBacklinkMessage: (brief) => writeBacklinkMessage(model, brief),
     judgeBacklinkMessage: (brief) => judgeBacklinkMessage(model, brief),
     async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
+      const { from, thread, stuckWith, sponsorName } = brief
       const parsed = await model.parse({
         purpose: 'write a message to someone stuck with a competitor',
         schema: messageSchema,
-        system: writerSystem(brief.account),
+        system: from.kind === 'account' ? writerSystem(from.account) : founderSystem(sponsorName),
         prompt: [
-          brief.wroteOn.kind === 'account'
-            ? `Your operator asked you to draft a private message to ${brief.thread.authorName} on ${brief.account.placeName}, which they will read, change and send by hand.`
-            : `Your operator asked you to draft a message to ${brief.thread.authorName}, who asked for help on ${brief.wroteOn.name}, ${brief.stuckWith.competitor}'s own forum, where your operator has no account. They will read it, change it and send it by hand wherever they reach ${brief.thread.authorName}: say where you saw their question.`,
-          `${brief.thread.authorName} wrote this post, and it says they use ${brief.stuckWith.competitor} and are stuck: ${brief.stuckWith.problem}.`,
-          `<post>\n${brief.thread.title === null ? '' : `${brief.thread.title}\n\n`}${brief.thread.text}\n</post>`,
-          `Your operator builds ${brief.sponsorName}: ${pitchWords(brief.sponsorPitch)}. Say "${brief.affiliationLine}" as written, and say in a sentence or two how ${brief.sponsorName} could help with what they are stuck on, from this alone. If it would not, say only what you would try in their place.`,
-          `Open with what they wrote, so they know why you write. Never a word against ${brief.stuckWith.competitor}, no claim you cannot back, no link (your operator adds one if they want), no pressure and no call to book a call. Ask whether they want to hear more, once.`,
-          'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.',
-          toneInstruction(brief.account),
-          memoryInstruction(brief.memory),
+          from.kind === 'account'
+            ? `Your operator asked you to draft a private message to ${thread.authorName} on ${from.account.placeName}, which they will read, change and send by hand.`
+            : `Draft a message to ${thread.authorName}, who asked for help on ${from.communityName}, ${stuckWith.competitor}'s own forum, where your operator has no account. They will send it by hand wherever they reach ${thread.authorName}: say where you saw their question.`,
+          `${thread.authorName} wrote this post, and it says they use ${stuckWith.competitor} and are stuck: ${stuckWith.problem}.`,
+          `<post>\n${thread.title === null ? '' : `${thread.title}\n\n`}${thread.text}\n</post>`,
+          `Your operator builds ${sponsorName}: ${pitchWords(brief.sponsorPitch)}. ${from.kind === 'account' ? `Say "${from.affiliationLine}" as written` : `Say you build ${sponsorName}, in your own words`}, and say in a sentence or two how ${sponsorName} could help with what they are stuck on, from this alone. If it would not, say only what you would try in their place.`,
+          `Open with what they wrote, so they know why you write. Never a word against ${stuckWith.competitor}, no claim you cannot back, no link (your operator adds one if they want), no pressure and no call to book a call. Ask whether they want to hear more, once.`,
+          from.kind === 'account'
+            ? 'Speak only as the account: never as a customer, a reviewer or someone who happened to find a product.'
+            : 'Write as your operator: never as a customer, a reviewer or someone who happened to find a product.',
+          from.kind === 'account' ? toneInstruction(from.account) : '',
+          from.kind === 'account' ? memoryInstruction(from.memory) : '',
+          guideInstruction(brief.guide),
           `At most ${SWITCHER_MESSAGE_LIMIT} characters, plain words, no formatting.`,
           brief.problems.length > 0 ? `Your last draft fell short. Fix every one of these:\n- ${brief.problems.join('\n- ')}` : '',
         ]

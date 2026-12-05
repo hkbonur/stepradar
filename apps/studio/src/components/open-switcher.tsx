@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { SWITCHER_MESSAGE_LIMIT, accountInWords } from '@stepradar/shared'
+import { SWITCHER_MESSAGE_LIMIT } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import React from 'react'
@@ -23,8 +23,7 @@ type SwitcherState = { status: 'idle' } | { status: 'saving'; action: 'contacted
  * operator's beside them, so the operator picks whose tone the message is in.
  */
 export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; actions: ItemActions }) {
-  const { switcher, account, who, profileUrl, place, site, voices } = props.open
-  const [voiceId, setVoiceId] = React.useState(voices[0]?._id)
+  const { switcher, account, who, profileUrl, place, site } = props.open
   const contacted = useMutation(api.private.switchers.contacted)
   const letGo = useMutation(api.private.switchers.letGo)
   const draftMessage = useAction(api.private.switchers.draftMessage)
@@ -77,10 +76,9 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
             <ArrowSquareOutIcon aria-hidden size={12} />
           </ExternalLinkButton>
         )}
-        {account === null && voices.length > 0 && <VoicePicker voices={voices} value={voiceId} onChange={setVoiceId} />}
         <Button
           busy={busy('draft')}
-          onClick={() => run('draft', () => draftMessage({ switcherId: switcher._id, voiceId }), `Drafted a message to ${who}.`, false)}
+          onClick={() => run('draft', () => draftMessage({ switcherId: switcher._id }), `Drafted a message to ${who}.`, false)}
         >
           {switcher.message === undefined ? 'Draft a message' : 'Draft again'}
         </Button>
@@ -97,35 +95,6 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
       {account !== null && profileUrl === null && <p className="text-xs text-ash">Write to them from their post.</p>}
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
     </>
-  )
-}
-
-type Voice = OpenSwitcherData['voices'][number]
-
-/** Whose tone, rules and affiliation line a message is in: one of the operator's accounts (a switcher found with no account, a backlink). */
-export function VoicePicker(props: { voices: Voice[]; value: Voice['_id'] | undefined; onChange: (id: Voice['_id']) => void }) {
-  const id = React.useId()
-  return (
-    <span className="flex w-full items-center gap-2 text-[13px] sm:w-auto">
-      <label htmlFor={id} className="shrink-0 text-ash">
-        In the tone of
-      </label>
-      <select
-        id={id}
-        value={props.value}
-        onChange={(event) => {
-          const voice = props.voices.find((candidate) => candidate._id === event.target.value)
-          if (voice !== undefined) props.onChange(voice._id)
-        }}
-        className="h-9 min-w-0 flex-1 rounded-lg border border-fog bg-paper px-2 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ash sm:flex-none"
-      >
-        {props.voices.map((voice) => (
-          <option key={voice._id} value={voice._id}>
-            {accountInWords(voice)}
-          </option>
-        ))}
-      </select>
-    </span>
   )
 }
 

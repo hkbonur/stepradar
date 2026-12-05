@@ -21,6 +21,8 @@ import {
   LINK_RELS,
   SITE_ANSWER_KINDS,
   BACKLINK_MESSAGE_PURPOSES,
+  WRITING_GUIDE_KINDS,
+  type WritingGuideKind,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -110,7 +112,14 @@ export const backlinkStatusValidator = v.union(
 )
 
 /** A message the writer drafted for a backlink's site, in the account the operator picked. */
-export const draftedMessageValidator = v.object({ text: v.string(), accountId: v.id('accounts'), draftedAt: v.number() })
+// A message drafted to a backlink's site: its text, its subject where it starts a thread (ADR 0016), and when. Messages
+// drafted before ADR 0016 keep the account they were written as.
+export const draftedMessageValidator = v.object({
+  text: v.string(),
+  subject: v.optional(v.string()),
+  accountId: v.optional(v.id('accounts')),
+  draftedAt: v.number(),
+})
 
 export const siteAnswerKindValidator = literals(SITE_ANSWER_KINDS)
 
@@ -557,3 +566,15 @@ export const draftChatAnswerValidator = v.union(
   }),
   v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
 )
+
+// The operator's own writing guides, one per kind of draft they replaced Stepradar's for (shared `WRITING_GUIDE_KINDS`;
+// ADR 0016). A kind with none reads Stepradar's.
+export const writingGuidesValidator = v.object({
+  backlink_request: v.optional(v.string()),
+  site_answer: v.optional(v.string()),
+  switcher_message: v.optional(v.string()),
+  reply: v.optional(v.string()),
+  comment_answer: v.optional(v.string()),
+} satisfies Record<WritingGuideKind, unknown>)
+
+export const writingGuideKindValidator = literals(WRITING_GUIDE_KINDS)

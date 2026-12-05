@@ -2,6 +2,7 @@ import { api } from '@stepradar/convex/_generated/api'
 import {
   BACKLINK_KIND_LABELS,
   BACKLINK_MESSAGE_LIMIT,
+  BACKLINK_SUBJECT_LIMIT,
   budgetSpentWords,
   googlePlaceWords,
   trafficRankWords,
@@ -15,8 +16,7 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { CopyButton } from './copy-button'
 import type { ItemActions } from './open-item-parts'
-import { VoicePicker } from './open-switcher'
-import { Button, MailButton, Textarea } from './ui'
+import { Button, Input, MailButton, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 
 /**
@@ -30,7 +30,6 @@ import { errorMessage } from '@/lib/errors'
 
 /** A backlink as the studio shows it (core/backlinkList.ts `backlinkRowOf`): with what it waits for, and whether it is a round-up. */
 export type Backlink = FunctionReturnType<typeof api.private.backlinks.list>['backlinks'][number]
-export type Voice = React.ComponentProps<typeof VoicePicker>['voices'][number]
 
 /** What was measured and read of a backlink, in a line: its kind, Google's place, Tranco's rank, its date. */
 export function backlinkFacts(backlink: Backlink): string[] {
@@ -136,38 +135,33 @@ const MESSAGE_WORDS: Record<BacklinkMessagePurpose, string> = {
 type DraftedMessage = NonNullable<Backlink['message']>
 
 /**
- * The account picker and the button that asks the writer for a message of
- * this purpose, in the card's action band: Draft, or Draft again once one
- * is drafted. Past the week's budget a first draft written cold waits, and
- * says until when. The picker starts on the account the first message was
- * written in.
+ * The button that asks the writer for a message of this purpose, written as
+ * the operator (ADR 0016), in the card's action band: Draft, or Draft again
+ * once one is drafted. Past the week's budget a first draft written cold
+ * waits, and says until when.
  */
 export function DraftButton(props: {
   backlink: Backlink
   purpose: BacklinkMessagePurpose
   drafted: boolean
-  voices: Voice[]
   nextMessageAt: number | null
   run: BacklinkRun
 }) {
   const { backlink, purpose } = props
   const draftMessage = useAction(api.private.backlinks.draftMessage)
-  const [voiceId, setVoiceId] = React.useState(backlink.message?.accountId ?? props.voices[0]?._id)
   // Drafted again, a message takes its own place in the budget, so only a first draft waits.
   const waits = writtenCold(purpose) && !props.drafted && props.nextMessageAt !== null ? props.nextMessageAt : null
   const draft = () => {
-    if (voiceId === undefined) return
-    const send = () => draftMessage({ backlinkId: backlink._id, accountId: voiceId, purpose })
+    const send = () => draftMessage({ backlinkId: backlink._id, purpose })
     props.run.run(purpose, send, `Drafted ${MESSAGE_WORDS[purpose]} to ${backlink.host}.`, false)
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {props.voices.length > 0 && <VoicePicker voices={props.voices} value={voiceId} onChange={setVoiceId} />}
       <Button
         size="sm"
         variant={props.drafted ? 'outline' : 'primary'}
         busy={props.run.busy(purpose)}
-        disabled={voiceId === undefined || waits !== null}
+        disabled={waits !== null}
         onClick={draft}
       >
         {props.drafted ? 'Draft again' : `Draft ${MESSAGE_WORDS[purpose]}`}
@@ -180,9 +174,10 @@ export function DraftButton(props: {
 /**
  * A drafted message, to change, copy, or open in the operator's mail app
  * (to the first address the site publishes; an answer goes in the site's
- * own thread, so `mail` is off). Stepradar sends nothing, and opening the
- * mail app marks nothing. A new draft replaces what the operator typed into
- * the last one.
+ * own thread, so `mail` is off). One that starts a thread has its subject
+ * line, to change and copy too (ADR 0016). Stepradar sends nothing, and
+ * opening the mail app marks nothing. A new draft replaces what the
+ * operator typed into the last one.
  */
 export function MessageText(props: { message: DraftedMessage; label: string; mail: boolean; backlink: Backlink }) {
   return <MessageEditor key={props.message.draftedAt} {...props} />
@@ -191,11 +186,12 @@ export function MessageText(props: { message: DraftedMessage; label: string; mai
 function MessageEditor(props: React.ComponentProps<typeof MessageText>) {
   const { backlink } = props
   const [text, setText] = React.useState(props.message.text)
+  const [subject, setSubject] = React.useState(props.message.subject ?? null)
   const id = React.useId()
   const address = props.mail ? backlink.contacts.find((route) => route.kind === 'email') : undefined
   const mailto =
     address?.kind === 'email'
-      ? `mailto:${address.address}?subject=${encodeURIComponent(`About “${backlink.title}”`)}&body=${encodeURIComponent(text)}`
+      ? `mailto:${address.address}?subject=${encodeURIComponent(subject ?? `About “${backlink.title}”`)}&body=${encodeURIComponent(text)}`
       : null
   return (
     <div className="flex flex-col gap-2">
@@ -208,10 +204,25 @@ function MessageEditor(props: React.ComponentProps<typeof MessageText>) {
           {mailto !== null && <MailButton href={mailto}>Open in mail app</MailButton>}
         </div>
       </div>
+      {subject !== null && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={`${id}-subject`} className="shrink-0 text-xs text-ash">
+            Subject
+          </label>
+          <Input
+            id={`${id}-subject`}
+            value={subject}
+            maxLength={BACKLINK_SUBJECT_LIMIT * 2}
+            className="h-8 flex-1 bg-paper text-[13px]"
+            onChange={(event) => setSubject(event.target.value)}
+          />
+          <CopyButton size="sm" text={subject} what="the subject" />
+        </div>
+      )}
       <Textarea
         id={id}
         value={text}
-        rows={6}
+        rows={8}
         maxLength={BACKLINK_MESSAGE_LIMIT * 2}
         className="bg-paper [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
         onChange={(event) => setText(event.target.value)}

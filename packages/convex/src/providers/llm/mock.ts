@@ -40,23 +40,40 @@ import type {
 export const mockLlm: LlmProvider = {
   name: 'mock',
   async writeBacklinkMessage(brief) {
-    const { purpose, page, sponsorName, affiliationLine, sponsorUrl } = brief
+    const { purpose, page, sponsorName, sponsorUrl, affiliateProgram } = brief
+    const sayNo = "No worries if it's not a fit. Just let me know and I won't follow up."
     switch (purpose.kind) {
-      case 'first':
-        return `Hi, I read "${page.title}" and think ${sponsorName} could sit there: ${page.where}. ${affiliationLine} ${sponsorName} helps your readers: ${brief.sponsorPitch} Would you consider adding it? ${sponsorUrl}`
+      case 'first': {
+        const program =
+          affiliateProgram === null
+            ? ''
+            : `\n\nWe also have an affiliate program if that's something you're interested in: ${affiliateProgram.url}`
+        return {
+          subject: `A suggestion for "${page.title}"`.slice(0, 80),
+          text: `Hi,\n\nI was reading "${page.title}" and think ${sponsorName} could sit there: ${page.where}. I'm building ${sponsorName}. It helps your readers: ${brief.sponsorPitch} Would you consider adding it? ${sponsorUrl}${program}\n\n${sayNo}\n\nBest,`,
+        }
+      }
       case 'follow_up':
-        return `Hi again about "${page.title}". ${affiliationLine} ${sponsorName} fits your readers: ${brief.sponsorPitch} Would you consider it?`
+        return {
+          subject: null,
+          text: `Hi again about "${page.title}". I'm building ${sponsorName}, and it fits your readers: ${brief.sponsorPitch} Would you consider it? ${sayNo}\n\nBest,`,
+        }
       case 'ask_back':
-        return `Thanks for having listed ${sponsorName} on "${page.title}". ${affiliationLine} It no longer shows there: would you put it back? ${sponsorUrl}`
+        return {
+          subject: `${sponsorName} on "${page.title}"`.slice(0, 80),
+          text: `Hi,\n\nThanks for having listed ${sponsorName} on "${page.title}". I'm building ${sponsorName}. It no longer shows there: would you put it back? ${sponsorUrl}\n\n${sayNo}\n\nBest,`,
+        }
       case 'answer':
-        return `Thanks for writing back about "${page.title}". Happy to help with what you asked.`
+        return { subject: null, text: `Thanks for writing back about "${page.title}". Glad to help with what you asked.\n\nBest,` }
     }
   },
   async judgeBacklinkMessage() {
     return { passes: true, fix: '' }
   },
   async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
-    return `Hi ${brief.thread.authorName}, I read your post about ${brief.stuckWith.problem}. ${brief.affiliationLine} ${brief.sponsorName} might help there: ${brief.sponsorPitch} Want to hear more?`
+    const { from } = brief
+    const disclosure = from.kind === 'account' ? from.affiliationLine : `I'm building ${brief.sponsorName}.`
+    return `Hi ${brief.thread.authorName}, I read your post about ${brief.stuckWith.problem}. ${disclosure} ${brief.sponsorName} might help there: ${brief.sponsorPitch} Want to hear more?`
   },
   async writeReply(brief: ReplyBrief): Promise<ReplyDraft> {
     if (!brief.operatorAsked) {

@@ -570,8 +570,6 @@ export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
         account: account === null ? null : accountRefOf(account),
         switcher,
         ...found,
-        // A switcher found with no account is written to in the tone of an account the operator picks.
-        voices: account === null ? (await ctx.db.query('accounts').collect()).map(accountRefOf) : [],
       }
     }
     case 'backlink': {
@@ -584,8 +582,6 @@ export async function inboxItem(ctx: Reader, ref: ItemRef, now: number) {
         backlink: backlinkRowOf(backlink, workspace, now),
         sponsorName: workspace.sponsorName,
         nextMessageAt: nextMessageAt(draftedTimes(await ctx.db.query('backlinks').collect(), null), now),
-        // A backlink is the workspace's: its message is written in the tone of an account the operator picks.
-        voices: (await ctx.db.query('accounts').collect()).map(accountRefOf),
       }
     }
   }

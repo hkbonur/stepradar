@@ -42,6 +42,7 @@ describe('the mock reply writer', () => {
       community: null,
       operatorAsked: false,
       memory: { rules: ['Never reply to politics.'], facts: [] },
+      guide: 'Help first.',
       posted: [],
       discussion: null,
       problems: [],

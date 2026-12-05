@@ -10,7 +10,6 @@ import {
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
-import { accountRefOf } from './accounts'
 import { backlinkWaits, outreachNumbers } from './backlinkOutreach'
 import { passBusy, runningPassView, type PassView } from './googlePasses'
 import { failedForNoSession } from './model'
@@ -98,7 +97,6 @@ export async function backlinksView(ctx: Reader, now: number) {
     searches: (workspace.backlinkSearches ?? []).length,
     nextMessageAt: nextMessageAt(draftedTimes(rows, null), now),
     outreach: outreachNumbers(rows),
-    voices: (await ctx.db.query('accounts').collect()).map(accountRefOf),
   }
 }
 

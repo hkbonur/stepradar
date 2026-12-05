@@ -11,7 +11,7 @@ import { relativeTime } from '@/lib/format'
  * the list; Let go waits a few seconds for Undo.
  */
 export function OpenBacklink(props: { open: Extract<Open, { kind: 'backlink' }>; titleId: string; actions: ItemActions }) {
-  const { backlink, sponsorName, voices, nextMessageAt } = props.open
+  const { backlink, sponsorName, nextMessageAt } = props.open
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -22,7 +22,7 @@ export function OpenBacklink(props: { open: Extract<Open, { kind: 'backlink' }>;
         />
         <OpenTitle id={props.titleId}>{backlink.title}</OpenTitle>
       </div>
-      <BacklinkCard backlink={backlink} voices={voices} nextMessageAt={nextMessageAt} actions={props.actions}>
+      <BacklinkCard backlink={backlink} nextMessageAt={nextMessageAt} actions={props.actions}>
         <BacklinkReading backlink={backlink} sponsorName={sponsorName} />
       </BacklinkCard>
     </>

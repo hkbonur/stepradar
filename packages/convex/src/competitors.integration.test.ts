@@ -132,8 +132,6 @@ describe('competitor communities', () => {
       profileUrl: null,
       switcher: { url: question('1', STUCK).url, quote: STUCK, stuckWith: { competitor: 'Jotform' } },
     })
-    // The operator picks whose tone a message to them is in, from every account.
-    expect(open?.kind === 'switcher' ? open.voices.map((voice) => voice.handle) : []).toEqual(['ada_automates'])
 
     // Read again with nothing new: no question is read twice, and nobody kept twice.
     site.pages = []
@@ -209,7 +207,7 @@ describe('competitor communities', () => {
     expect(await switchersInInbox(t)).toHaveLength(1)
   })
 
-  it('drafts a message to a switcher with no account in the tone and affiliation line of the account the operator picks', async () => {
+  it('drafts a message to a switcher with no account as the operator, saying they build the product (ADR 0016)', async () => {
     const t = setup()
     const account = await workspaceWith(t, ['Jotform'])
     await t.mutation(api.private.competitors.setEnabled, { site: 'jotform_answers', enabled: true })
@@ -217,10 +215,8 @@ describe('competitor communities', () => {
     await pass(t)
     const [row] = await switchersInInbox(t)
     const switcherId = row?.id as Id<'switchers'>
-    await expect(t.action(api.private.switchers.draftMessage, { switcherId })).rejects.toThrow(
-      'Pick the account whose tone the message is in.'
-    )
-    const text = await t.action(api.private.switchers.draftMessage, { switcherId, voiceId: account._id })
-    expect(text).toContain(account.affiliationLine)
+    const text = await t.action(api.private.switchers.draftMessage, { switcherId })
+    expect(text).toContain("I'm building")
+    expect(text).not.toContain(account.affiliationLine)
   })
 })

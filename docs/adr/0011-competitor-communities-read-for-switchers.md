@@ -1,6 +1,6 @@
 # ADR 0011: Competitor communities read for switchers
 
-**Status**: accepted, 2026-11-24. Adds to ADR 0007 (switchers) and ADR 0010 (two platforms).
+**Status**: accepted, 2026-11-24. Adds to ADR 0007 (switchers) and ADR 0010 (two platforms). Amended by ADR 0016 (decision 4: a message to a switcher with no account is written as the operator).
 
 ## Context
 

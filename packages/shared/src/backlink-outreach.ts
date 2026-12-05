@@ -24,6 +24,11 @@ export function writtenCold(purpose: BacklinkMessagePurpose): boolean {
   return purpose !== 'answer'
 }
 
+/** Whether a message starts a thread with the site, and so has a subject line: a follow-up and an answer go in one (ADR 0016). */
+export function startsThread(purpose: BacklinkMessagePurpose): boolean {
+  return purpose === 'first' || purpose === 'ask_back'
+}
+
 /** How long after contact, with no answer from the site, the one follow-up may be drafted. */
 export const FOLLOW_UP_AFTER_MS = 7 * DAY_MS
 

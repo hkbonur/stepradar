@@ -1,4 +1,4 @@
-import { BACKLINK_MESSAGES_PER_WEEK, BACKLINK_OPT_OUT_LINE, DAY_MS } from '@stepradar/shared'
+import { BACKLINK_MESSAGES_PER_WEEK, DAY_MS } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -212,18 +212,19 @@ describe('a backlink pass (ADR 0014, decisions 2 to 4)', () => {
 })
 
 describe('what becomes of a backlink (ADR 0014, decisions 6 and 8)', () => {
-  it('drafts a message in the account picked, with the opt-out line, then the operator writes and the site says no', async () => {
+  it('drafts a message as the operator, with a subject and a way to say no, then the operator writes and the site says no', async () => {
     const t = setup()
     const backlinkId = await oneBacklink(t)
-    const [account] = await t.run(async (ctx) => ctx.db.query('accounts').collect())
-    if (account === undefined) throw new Error('no account')
-    const message = await t.action(api.private.backlinks.draftMessage, { backlinkId, accountId: account._id, purpose: 'first' })
-    expect(message).toContain(account.affiliationLine)
-    expect(message.endsWith(BACKLINK_OPT_OUT_LINE)).toBe(true)
+    const message = await t.action(api.private.backlinks.draftMessage, { backlinkId, purpose: 'first' })
+    expect(message).toContain("I'm building")
+    expect(message).toContain("won't follow up")
+    const kept = await t.run(async (ctx) => ctx.db.get(backlinkId))
+    expect(kept?.message).toMatchObject({ text: message, subject: expect.stringContaining('A suggestion for') })
+    expect(kept?.message?.accountId).toBeUndefined()
 
     await expect(t.mutation(api.private.backlinks.saidNo, { backlinkId })).rejects.toThrow('Only a site you wrote to can say no.')
     await t.mutation(api.private.backlinks.contacted, { backlinkId, way: 'email' })
-    await expect(t.action(api.private.backlinks.draftMessage, { backlinkId, accountId: account._id, purpose: 'first' })).rejects.toThrow(
+    await expect(t.action(api.private.backlinks.draftMessage, { backlinkId, purpose: 'first' })).rejects.toThrow(
       'A first message is drafted only for a new backlink.'
     )
     await t.mutation(api.private.backlinks.saidNo, { backlinkId })
@@ -239,8 +240,6 @@ describe('what becomes of a backlink (ADR 0014, decisions 6 and 8)', () => {
     const row = (await t.query(api.private.backlinks.list, { now: Date.now() })).backlinks.find((backlink) => backlink._id === backlinkId)
     expect(row?.status).toMatchObject({ kind: 'let_go', contacted: { way: 'form' } })
 
-    const [account] = await t.run(async (ctx) => ctx.db.query('accounts').collect())
-    if (account === undefined) throw new Error('no account')
     await t.run(async (ctx) => {
       const backlink = await ctx.db.get(backlinkId)
       if (backlink === null) throw new Error('no backlink')
@@ -250,7 +249,7 @@ describe('what becomes of a backlink (ADR 0014, decisions 6 and 8)', () => {
           ...fields,
           url: `https://other-${index}.example/list`,
           status: { kind: 'new' },
-          message: { text: `Message ${index}`, accountId: account._id, draftedAt: Date.now() - index * 60_000 },
+          message: { text: `Message ${index}`, draftedAt: Date.now() - index * 60_000 },
         })
     })
     expect((await t.query(api.private.backlinks.list, { now: Date.now() })).nextMessageAt).not.toBeNull()
@@ -260,9 +259,9 @@ describe('what becomes of a backlink (ADR 0014, decisions 6 and 8)', () => {
       const { _id, _creationTime, message: _message, ...fields } = backlink
       return ctx.db.insert('backlinks', { ...fields, url: 'https://fresh.example/list', status: { kind: 'new' } })
     })
-    await expect(
-      t.action(api.private.backlinks.draftMessage, { backlinkId: fresh, accountId: account._id, purpose: 'first' })
-    ).rejects.toThrow(`${BACKLINK_MESSAGES_PER_WEEK} messages were drafted in the last seven days`)
+    await expect(t.action(api.private.backlinks.draftMessage, { backlinkId: fresh, purpose: 'first' })).rejects.toThrow(
+      `${BACKLINK_MESSAGES_PER_WEEK} messages were drafted in the last seven days`
+    )
   })
 })
 
@@ -329,11 +328,9 @@ describe('the live check (ADR 0014, decision 6)', () => {
 describe('after the first message (ADR 0014, the operator’s answers of 2026-12-05)', () => {
   async function contactedBacklink(t: Test) {
     const backlinkId = await oneBacklink(t)
-    const [account] = await t.run(async (ctx) => ctx.db.query('accounts').collect())
-    if (account === undefined) throw new Error('no account')
-    await t.action(api.private.backlinks.draftMessage, { backlinkId, accountId: account._id, purpose: 'first' })
+    await t.action(api.private.backlinks.draftMessage, { backlinkId, purpose: 'first' })
     await t.mutation(api.private.backlinks.contacted, { backlinkId, way: 'email' })
-    return { backlinkId, accountId: account._id }
+    return backlinkId
   }
   async function row(t: Test, backlinkId: Id<'backlinks'>) {
     return t.run(async (ctx) => ctx.db.get(backlinkId))
@@ -341,8 +338,8 @@ describe('after the first message (ADR 0014, the operator’s answers of 2026-12
 
   it('drafts one follow-up a week after contact, cold and counted, then never a second', async () => {
     const t = setup()
-    const { backlinkId, accountId } = await contactedBacklink(t)
-    const followUp = { backlinkId, accountId, purpose: 'follow_up' } as const
+    const backlinkId = await contactedBacklink(t)
+    const followUp = { backlinkId, purpose: 'follow_up' } as const
     await expect(t.action(api.private.backlinks.draftMessage, followUp)).rejects.toThrow('a week after you wrote')
 
     const waits = async () => (await t.query(api.private.inbox.view, { now: Date.now() })).items.find((item) => item.id === backlinkId)
@@ -350,7 +347,8 @@ describe('after the first message (ADR 0014, the operator’s answers of 2026-12
     vi.setSystemTime(Date.now() + 7 * DAY_MS)
     expect((await waits())?.summary).toBe('No answer a week after you wrote: draft the one follow-up.')
     const text = await t.action(api.private.backlinks.draftMessage, followUp)
-    expect(text.endsWith(BACKLINK_OPT_OUT_LINE)).toBe(true)
+    expect(text).toContain("won't follow up")
+    expect((await row(t, backlinkId))?.followUp?.subject).toBeUndefined()
     expect((await row(t, backlinkId))?.followUp?.text).toBe(text)
     await t.mutation(api.private.backlinks.followedUp, { backlinkId })
     expect(await waits()).toBeUndefined()
@@ -360,15 +358,15 @@ describe('after the first message (ADR 0014, the operator’s answers of 2026-12
 
   it('reads what a site wrote back, drafts an answer outside the budget, and drafts nothing to a no', async () => {
     const t = setup()
-    const { backlinkId, accountId } = await contactedBacklink(t)
-    const answer = { backlinkId, accountId, purpose: 'answer' } as const
+    const backlinkId = await contactedBacklink(t)
+    const answer = { backlinkId, purpose: 'answer' } as const
     await expect(t.action(api.private.backlinks.draftMessage, answer)).rejects.toThrow('An answer is drafted only')
 
     const read = await t.action(api.private.backlinks.siteAnswered, { backlinkId, text: '  Could you send a short blurb?  ' })
     expect(read.kind).toBe('question')
     expect((await row(t, backlinkId))?.siteAnswer).toMatchObject({ text: 'Could you send a short blurb?', kind: 'question', answer: null })
     const text = await t.action(api.private.backlinks.draftMessage, answer)
-    expect(text).not.toContain(BACKLINK_OPT_OUT_LINE)
+    expect(text).not.toContain("won't follow up")
     expect((await row(t, backlinkId))?.siteAnswer?.answer?.text).toBe(text)
     // Drafted, it waits until the operator says they sent it.
     const waits = async () => (await t.query(api.private.inbox.view, { now: Date.now() })).items.some((item) => item.id === backlinkId)
@@ -388,7 +386,7 @@ describe('after the first message (ADR 0014, the operator’s answers of 2026-12
 
   it('finds a live backlink lost on its monthly read, drafts asking back once, and reads it again as contacted', async () => {
     const t = setup()
-    const { backlinkId, accountId } = await contactedBacklink(t)
+    const backlinkId = await contactedBacklink(t)
     vi.setSystemTime(Date.now() + 14 * DAY_MS)
     await t.mutation(internal.internal.backlinkLive.store, { backlinkId, found: { kind: 'linked', rel: 'followed' } })
     expect((await t.query(api.private.backlinks.list, { now: Date.now() })).outreach).toMatchObject({ live: 1, daysToLive: 14 })
@@ -399,9 +397,10 @@ describe('after the first message (ADR 0014, the operator’s answers of 2026-12
       found: { kind: 'linked', rel: 'followed' },
       left: { kind: 'mention' },
     })
-    const askBack = { backlinkId, accountId, purpose: 'ask_back' } as const
+    const askBack = { backlinkId, purpose: 'ask_back' } as const
     const text = await t.action(api.private.backlinks.draftMessage, askBack)
-    expect(text.endsWith(BACKLINK_OPT_OUT_LINE)).toBe(true)
+    expect(text).toContain("won't follow up")
+    expect((await row(t, backlinkId))?.askBack?.subject).toContain('on "')
     await t.mutation(api.private.backlinks.askedBack, { backlinkId, way: 'email' })
     expect((await row(t, backlinkId))?.status).toMatchObject({ kind: 'contacted', contacted: { way: 'email' }, checkedAt: null })
     await expect(t.action(api.private.backlinks.draftMessage, askBack)).rejects.toThrow('Asking back is only for')
