@@ -62,7 +62,7 @@ function numbers(version: string): number[] {
 }
 
 /** Whether `version` is at least `least`, compared number by number. */
-export function atLeast(version: string, least: string): boolean {
+function atLeast(version: string, least: string): boolean {
   const have = numbers(version)
   const want = numbers(least)
   for (let index = 0; index < want.length; index++) {
@@ -78,7 +78,7 @@ export function atLeast(version: string, least: string): boolean {
  * newer, behind it within its major version, which runs, older than that, or
  * missing.
  */
-export function versionFound(version: string | null, tested: string): Found {
+function versionFound(version: string | null, tested: string): Found {
   if (version === null) return { kind: 'missing' }
   if (atLeast(version, tested)) return { kind: 'found', version }
   const major = numbers(tested)[0] ?? 0
@@ -180,7 +180,7 @@ export function checkNeeds(): void {
 }
 
 /** Whether nothing listens on `port` on this machine yet. */
-export async function portFree(port: number): Promise<boolean> {
+async function portFree(port: number): Promise<boolean> {
   // A server on localhost may hold it on one family alone, which a listen on every address does not see.
   for (const host of ['127.0.0.1', '::1', undefined]) {
     if (!(await freeOn(port, host))) return false

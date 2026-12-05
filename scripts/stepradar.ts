@@ -224,12 +224,17 @@ on Stepradar's card in chrome://extensions, so both take the new build.
 function backendUrls(env: Record<string, string>, docker: boolean): { convexUrl: string; site: string } {
   const convexUrl = docker ? env.CONVEX_SELF_HOSTED_URL : env.VITE_CONVEX_URL
   const site = env.VITE_CONVEX_SITE_URL
-  if (convexUrl !== undefined && convexUrl !== '' && site !== undefined && site !== '') return { convexUrl, site }
-  const missing = docker ? 'VITE_CONVEX_SITE_URL' : 'VITE_CONVEX_URL or VITE_CONVEX_SITE_URL'
+  if (!convexUrl) throw missingUrl(docker ? 'CONVEX_SELF_HOSTED_URL' : 'VITE_CONVEX_URL', docker)
+  if (!site) throw missingUrl('VITE_CONVEX_SITE_URL', docker)
+  return { convexUrl, site }
+}
+
+/** The stop for a backend address .env.local lacks, with how to write it. */
+function missingUrl(name: string, docker: boolean): Stop {
   const fix = docker
     ? 'Run `pnpm backend:up` once: it writes it and keeps your data. Then run `pnpm stepradar` again.'
-    : 'The Convex CLI writes both as it makes the local backend. Add them by hand (on its default ports, VITE_CONVEX_URL=http://127.0.0.1:3210 and VITE_CONVEX_SITE_URL=http://127.0.0.1:3211), then run `pnpm stepradar` again.'
-  throw new Stop(`packages/convex/.env.local names no ${missing}, so Stepradar does not know where its backend answers.\n  ${fix}`)
+    : 'The Convex CLI writes it as it makes the local backend. Add it by hand (on its default ports, VITE_CONVEX_URL=http://127.0.0.1:3210 and VITE_CONVEX_SITE_URL=http://127.0.0.1:3211), then run `pnpm stepradar` again.'
+  return new Stop(`packages/convex/.env.local names no ${name}, so Stepradar does not know where its backend answers.\n  ${fix}`)
 }
 
 async function main(): Promise<void> {
