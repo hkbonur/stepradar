@@ -269,6 +269,26 @@ function checkNeeds(): void {
   if (stop) throw new Error('\nInstall what is marked ✗ above, then run `pnpm stepradar` again.')
 }
 
+/**
+ * Where the backend answers, from packages/convex/.env.local: its functions
+ * (the studio and the plugin call them) and its HTTP routes (the extension
+ * calls them). A Docker install names its backend in CONVEX_SELF_HOSTED_URL
+ * and its routes in VITE_CONVEX_SITE_URL, both written by `pnpm backend:up`;
+ * the Convex CLI's anonymous mode writes VITE_CONVEX_URL and
+ * VITE_CONVEX_SITE_URL. One missing stops the run with how to write it,
+ * rather than a guessed port.
+ */
+function backendUrls(env: Record<string, string>, docker: boolean): { convexUrl: string; site: string } {
+  const convexUrl = docker ? env.CONVEX_SELF_HOSTED_URL : env.VITE_CONVEX_URL
+  const site = env.VITE_CONVEX_SITE_URL
+  if (convexUrl !== undefined && convexUrl !== '' && site !== undefined && site !== '') return { convexUrl, site }
+  const missing = docker ? 'VITE_CONVEX_SITE_URL' : 'VITE_CONVEX_URL or VITE_CONVEX_SITE_URL'
+  const fix = docker
+    ? 'Run `pnpm backend:up` once: it writes it and keeps your data. Then run `pnpm stepradar` again.'
+    : 'The Convex CLI writes both as it makes the local backend. Add them by hand (on its default ports, VITE_CONVEX_URL=http://127.0.0.1:3210 and VITE_CONVEX_SITE_URL=http://127.0.0.1:3211), then run `pnpm stepradar` again.'
+  throw new Error(`packages/convex/.env.local names no ${missing}, so Stepradar does not know where its backend answers.\n  ${fix}`)
+}
+
 async function main(): Promise<void> {
   checkNeeds()
   const fresh = !fs.existsSync(envLocal)
@@ -279,8 +299,7 @@ async function main(): Promise<void> {
     })
   const env = readEnvLocal()
   const anonymous = env.CONVEX_DEPLOYMENT?.startsWith('anonymous:') === true
-  const convexUrl = env.VITE_CONVEX_URL ?? 'http://127.0.0.1:3220'
-  const site = env.VITE_CONVEX_SITE_URL ?? 'http://127.0.0.1:3221'
+  const { convexUrl, site } = backendUrls(env, env.CONVEX_SELF_HOSTED_URL !== undefined)
   step('Building the Chrome extension', 'pnpm', ['--filter', '@stepradar/extension', 'build'], { env: { VITE_STEPRADAR_SITE_URL: site } })
   // The plugin reads where the backend answers from this file, copied with it when it is installed.
   fs.writeFileSync(path.join(repoRoot, 'apps', 'mcp', 'plugin', 'stepradar.json'), `${JSON.stringify({ convexUrl }, null, 2)}\n`)
@@ -302,12 +321,11 @@ async function main(): Promise<void> {
     })
 
   console.log('\n▸ Running the studio')
-  // A Docker install's studio reads its own .env.local; an anonymous one is told where the backend answers. The studio
-  // knows the folder it runs from itself (apps/studio/vite.config.ts).
-  const studioEnv: Record<string, string> = env.VITE_CONVEX_URL ? { VITE_CONVEX_URL: env.VITE_CONVEX_URL } : {}
+  // The studio is told where the backend answers, over any apps/studio/.env.local; it knows the folder it runs from
+  // itself (apps/studio/vite.config.ts).
   keep('The studio (vite)', 'pnpm', ['exec', 'vite', '--port', String(STUDIO_PORT)], {
     cwd: path.join(repoRoot, 'apps', 'studio'),
-    env: studioEnv,
+    env: { VITE_CONVEX_URL: convexUrl },
   })
 
   console.log(`

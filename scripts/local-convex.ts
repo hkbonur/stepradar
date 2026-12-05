@@ -70,7 +70,18 @@ async function up(): Promise<void> {
       .filter(Boolean)
       .at(-1)
   if (!adminKey) throw new Error('generate_admin_key.sh printed no key')
-  fs.writeFileSync(envLocal, `CONVEX_SELF_HOSTED_URL=${CONVEX_URL}\nCONVEX_SELF_HOSTED_ADMIN_KEY=${adminKey}\n`)
+  // Where the backend answers, for the CLI (self-hosted) and for `pnpm stepradar`, which builds the extension and the
+  // plugin against it (VITE_*).
+  fs.writeFileSync(
+    envLocal,
+    [
+      `CONVEX_SELF_HOSTED_URL=${CONVEX_URL}`,
+      `CONVEX_SELF_HOSTED_ADMIN_KEY=${adminKey}`,
+      `VITE_CONVEX_URL=${CONVEX_URL}`,
+      `VITE_CONVEX_SITE_URL=${CONVEX_SITE_URL}`,
+      '',
+    ].join('\n')
+  )
 
   const current = convex(['env', 'list'])
   const defaults: Record<string, string> = { PROVIDERS_MODE: 'mock' }
