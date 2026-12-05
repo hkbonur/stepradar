@@ -185,7 +185,9 @@ describe('the weekly passes, kept apart (ADR 0015, decisions 3 and 4)', () => {
 
     // The backlink pass is due a week after its last, but the AI answer pass just ran.
     vi.setSystemTime(Date.now() + 7 * DAY_MS - 6 * 3_600_000)
-    await t.run(async (ctx) => ctx.db.patch(workspaceId, { aiAnswerPass: { kind: 'read', at: Date.now() - 60_000, asked: 3, shown: 2, named: 1 } }))
+    await t.run(async (ctx) =>
+      ctx.db.patch(workspaceId, { aiAnswerPass: { kind: 'read', at: Date.now() - 60_000, asked: 3, shown: 2, named: 1 } })
+    )
     await t.mutation(internal.internal.backlinks.weekly, {})
     expect((await t.run(async (ctx) => ctx.db.get(workspaceId)))?.backlinkPass).toMatchObject({ kind: 'read', at: backlinkPassAt })
 

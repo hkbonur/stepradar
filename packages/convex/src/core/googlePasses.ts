@@ -19,24 +19,21 @@ type Reader = { db: QueryCtx['db'] }
  */
 export const PASS_STOPPED_MS = 12 * 60_000
 
-/** A pass as the workspace keeps it: running on a request, or read or failed at a time. */
-type StoredPass =
-  | { kind: 'running'; startedAt: number; requestId: Id<'requests'> }
-  | { kind: 'read'; at: number }
-  | { kind: 'failed'; at: number }
-
-/** Where a pass stands, as its page says it: its stored outcome, or while it runs, what its request says. */
-export type PassView<P extends StoredPass> =
-  | { kind: 'none' }
+/** Where a pass stands while it runs, read off its request. */
+export type RunningPassView =
   | { kind: 'waiting'; startedAt: number; claimed: boolean }
   | { kind: 'reading'; startedAt: number }
   | { kind: 'stopped'; startedAt: number }
-  | Exclude<P, { kind: 'running' }>
 
-/** The pass read against its request: waiting on the extension, reading what it answered, or stopped without a word. */
-export async function passViewOf<P extends StoredPass>(ctx: Reader, pass: P | undefined, now: number): Promise<PassView<P>> {
-  if (pass === undefined) return { kind: 'none' }
-  if (pass.kind !== 'running') return pass as Exclude<P, { kind: 'running' }>
+/** Where a pass stands, as its page says it: none yet, its stored outcome, or while it runs, what its request says. */
+export type PassView<Settled> = { kind: 'none' } | RunningPassView | Settled
+
+/** A running pass read against its request: waiting on the extension, reading what it answered, or stopped without a word. */
+export async function runningPassView(
+  ctx: Reader,
+  pass: { startedAt: number; requestId: Id<'requests'> },
+  now: number
+): Promise<RunningPassView> {
   const request = await ctx.db.get(pass.requestId)
   const { startedAt } = pass
   switch (request?.status.kind) {
@@ -53,13 +50,16 @@ export async function passViewOf<P extends StoredPass>(ctx: Reader, pass: P | un
   }
 }
 
+/** A pass's view with its outcome read or failed at a time, which is all the weekly passes compare. */
+type AnyPassView = PassView<{ kind: 'read'; at: number } | { kind: 'failed'; at: number }>
+
 /** Whether a pass is at work: waiting on Google or reading what it answered. */
-export function passBusy(view: PassView<StoredPass>): boolean {
+export function passBusy(view: AnyPassView): boolean {
   return view.kind === 'waiting' || view.kind === 'reading'
 }
 
 /** When a pass last started or ended, by what it keeps; null before the first. */
-function lastAt(view: PassView<StoredPass>): number | null {
+function lastAt(view: AnyPassView): number | null {
   switch (view.kind) {
     case 'none':
       return null
@@ -78,7 +78,7 @@ function lastAt(view: PassView<StoredPass>): number | null {
  * decision 4): it waits on Google or reads, or it ran within
  * GOOGLE_PASS_GAP_MS. Null when it does not.
  */
-export function heldByOtherPass(other: PassView<StoredPass>, now: number): 'busy' | 'recent' | null {
+export function heldByOtherPass(other: AnyPassView, now: number): 'busy' | 'recent' | null {
   if (passBusy(other)) return 'busy'
   const at = lastAt(other)
   return at !== null && now - at < GOOGLE_PASS_GAP_MS ? 'recent' : null

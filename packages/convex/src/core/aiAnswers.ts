@@ -1,7 +1,7 @@
 import { AI_ANSWER_PASS_EVERY_MS, AI_OVERVIEW_PROTOCOL, STEPRADAR_PROTOCOL, namedInAnswer, type RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { passBusy, passViewOf, type PassView } from './googlePasses'
+import { passBusy, runningPassView, type PassView } from './googlePasses'
 import { providersMode } from '../lib/env'
 import { requireWorkspace } from './workspace'
 
@@ -23,10 +23,13 @@ export function aiOverviewReaderReady(): boolean {
 }
 
 /** Where the last AI answer pass stands, as the AI answers page says it. */
-export type AiAnswerPassView = PassView<NonNullable<Doc<'workspaces'>['aiAnswerPass']>>
+export type AiAnswerPassView = PassView<Exclude<NonNullable<Doc<'workspaces'>['aiAnswerPass']>, { kind: 'running' }>>
 
+/** The last AI answer pass: none yet, read or failed, or while it runs, read against its request. */
 export async function aiAnswerPassView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<AiAnswerPassView> {
-  return passViewOf(ctx, workspace.aiAnswerPass, now)
+  const pass = workspace.aiAnswerPass
+  if (pass === undefined) return { kind: 'none' }
+  return pass.kind === 'running' ? runningPassView(ctx, pass, now) : pass
 }
 
 /**
@@ -114,15 +117,16 @@ const ANSWERS_SHOWN = 2
 export async function aiAnswersView(ctx: Reader, now: number) {
   const workspace = await requireWorkspace(ctx)
   const questions = workspace.aiQuestions ?? []
-  const rows = []
-  for (const question of questions) {
-    const answers = await ctx.db
-      .query('aiAnswers')
-      .withIndex('by_question', (q) => q.eq('question', question))
-      .order('desc')
-      .take(ANSWERS_SHOWN)
-    rows.push({ question, answers: answers.map(({ overview, readAt }) => ({ overview, readAt })) })
-  }
+  const rows = await Promise.all(
+    questions.map(async (question) => {
+      const answers = await ctx.db
+        .query('aiAnswers')
+        .withIndex('by_question', (q) => q.eq('question', question))
+        .order('desc')
+        .take(ANSWERS_SHOWN)
+      return { question, answers: answers.map(({ overview, readAt }) => ({ overview, readAt })) }
+    })
+  )
   const pass = await aiAnswerPassView(ctx, workspace, now)
   const next = nextAiAnswerPass(pass, now)
   return {
