@@ -35,7 +35,7 @@ describe('the demo seed', () => {
     ])
 
     // A reset that does not name the product deletes nothing.
-    await expect(t.mutation(internal.internal.seed.reset, { confirm: 'Acme' })).rejects.toThrow('the workspace of Formstep with it')
+    await expect(t.mutation(internal.internal.seed.reset, { confirm: 'Acme' })).rejects.toThrow('your workspace with it')
     expect(await t.query(api.private.accounts.list, {})).toHaveLength(3)
     expect((await t.mutation(internal.internal.seed.reset, { confirm: 'Formstep' })).deleted).toBeGreaterThan(0)
     expect(await t.query(api.private.accounts.list, {})).toEqual([])

@@ -50,7 +50,9 @@ export const run = internalMutation({
     const existing = workspaces.find((workspace) => workspace.sponsorName === 'Formstep')
     if (existing) return { workspaceId: existing._id }
     if (workspaces.length > 0)
-      throw new Error('This backend is set up for your own product; the demo seed runs only on an empty one (pnpm seed:fresh wipes it).')
+      throw new Error(
+        "This backend is set up for your own product; the demo seed runs only on an empty one (seed:reset, given your product's name as confirm, wipes it)."
+      )
     const now = Date.now()
     const workspaceId = await ctx.db.insert('workspaces', {
       sponsorName: 'Formstep',
@@ -411,11 +413,10 @@ const TABLES = {
 export const reset = internalMutation({
   args: { confirm: v.string() },
   handler: async (ctx, args): Promise<{ deleted: number }> => {
-    const named = (await ctx.db.query('workspaces').collect()).map((workspace) => workspace.sponsorName)
-    const unconfirmed = named.find((name) => name !== args.confirm.trim())
-    if (unconfirmed !== undefined)
+    const workspaces = await ctx.db.query('workspaces').collect()
+    if (workspaces.some((workspace) => workspace.sponsorName !== args.confirm.trim()))
       throw refusal(
-        `Reset deletes everything on this backend, the workspace of ${unconfirmed} with it: name that product in confirm to say you mean it.`
+        "Reset deletes everything on this backend, your workspace with it: give your product's name as confirm to say you mean it."
       )
     let deleted = 0
     for (const scheduled of await ctx.db.system.query('_scheduled_functions').collect()) {
