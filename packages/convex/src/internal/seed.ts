@@ -1,9 +1,11 @@
 import { REPLIES_PER_DAY_DEFAULT, type Forum, type HeardFit, DAY_MS } from '@stepradar/shared'
 import type { Doc, Id, TableNames } from '../_generated/dataModel'
+import { v } from 'convex/values'
 import { internalMutation, type MutationCtx } from '../_generated/server'
 import { addMemory } from '../core/memory'
 import { storeCommunityRules } from '../core/communities'
 import { enqueueJob } from '../jobs/queue'
+import { refusal } from '../lib/errors'
 import { SEEDED_BRIEF, SEEDED_COMMUNITY_SWITCHER, SEEDED_REPLIES, SEEDED_SWITCHER, SPONSOR_PROFILE, type SeededReply } from './seedData'
 
 /**
@@ -401,10 +403,20 @@ const TABLES = {
  * that no longer exist). One transaction, which fits a seed-sized
  * deployment; a deployment with more than a few thousand rows needs this in
  * batches.
+ *
+ * A local backend holds the operator's own workspace, which may be named
+ * Formstep like the demo's, so nothing tells the two apart: `confirm` names
+ * the product of every workspace on the backend, or nothing is deleted.
  */
 export const reset = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<{ deleted: number }> => {
+  args: { confirm: v.string() },
+  handler: async (ctx, args): Promise<{ deleted: number }> => {
+    const named = (await ctx.db.query('workspaces').collect()).map((workspace) => workspace.sponsorName)
+    const unconfirmed = named.find((name) => name !== args.confirm.trim())
+    if (unconfirmed !== undefined)
+      throw refusal(
+        `Reset deletes everything on this backend, the workspace of ${unconfirmed} with it: name that product in confirm to say you mean it.`
+      )
     let deleted = 0
     for (const scheduled of await ctx.db.system.query('_scheduled_functions').collect()) {
       if (scheduled.state.kind === 'pending') await ctx.scheduler.cancel(scheduled._id)
