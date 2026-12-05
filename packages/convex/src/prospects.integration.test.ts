@@ -173,6 +173,59 @@ describe('the weekly pass (ADR 0020, decision 3)', () => {
   })
 })
 
+describe('one pass on Google at a time (ADR 0020, decision 3)', () => {
+  /** A pass of this kind left waiting on the extension's search of Google. */
+  async function waitingOnGoogle(
+    t: Test,
+    pass: { kind: 'backlinks'; workspaceId: Id<'workspaces'> } | { kind: 'segment'; segmentId: Id<'segments'> }
+  ) {
+    await t.run(async (ctx) => {
+      const requestId = await ctx.db.insert('requests', {
+        ask: { kind: 'search_google', queries: ['høgskole opptak'], passOver: [], known: [] },
+        status: { kind: 'queued' },
+        createdAt: Date.now(),
+      })
+      const running = { kind: 'running' as const, startedAt: Date.now(), requestId }
+      if (pass.kind === 'backlinks') await ctx.db.patch(pass.workspaceId, { backlinkPass: running })
+      else await ctx.db.patch(pass.segmentId, { pass: running })
+    })
+  }
+
+  it('refuses a backlink pass and an AI answer pass by hand while a prospect pass waits on Google, and holds the weekly backlink pass', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    await t.mutation(api.private.aiAnswers.setQuestions, { questions: ['best form builder for colleges'] })
+    const workspaceId = await t.run(async (ctx) => {
+      const row = await ctx.db.query('workspaces').first()
+      if (row === null) throw new Error('no workspace')
+      await ctx.db.patch(row._id, { backlinkSearches: ['best intake form tools'] })
+      return row._id
+    })
+    await waitingOnGoogle(t, { kind: 'segment', segmentId })
+    await expect(t.mutation(api.private.backlinks.find, {})).rejects.toThrow(
+      'A prospect pass is reading Google now. Find backlinks once it is done.'
+    )
+    await expect(t.mutation(api.private.aiAnswers.ask, {})).rejects.toThrow(
+      'A prospect pass is reading Google now. Ask again once it is done.'
+    )
+    await t.mutation(internal.internal.backlinks.weekly, {})
+    expect((await t.run(async (ctx) => ctx.db.get(workspaceId)))?.backlinkPass).toBeUndefined()
+  })
+
+  it('refuses a prospect pass by hand while the backlink pass waits on Google, and holds the weekly one', async () => {
+    const t = setup()
+    const segmentId = await oneSegment(t)
+    const workspaceId = await t.run(async (ctx) => (await ctx.db.query('workspaces').first())?._id)
+    if (workspaceId === undefined) throw new Error('no workspace')
+    await waitingOnGoogle(t, { kind: 'backlinks', workspaceId })
+    await expect(t.mutation(api.private.prospects.find, { segmentId })).rejects.toThrow(
+      'The backlink pass is reading Google now. Find prospects once it is done.'
+    )
+    await t.mutation(internal.internal.prospects.weekly, {})
+    expect((await t.run(async (ctx) => ctx.db.get(segmentId)))?.pass).toBeUndefined()
+  })
+})
+
 describe('prospects in the inbox (ADR 0020, decision 9)', () => {
   it('lists the new ones after the backlinks, opens one whole, and leaves it once written to', async () => {
     const t = setup()

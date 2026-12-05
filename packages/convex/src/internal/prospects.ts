@@ -1,9 +1,10 @@
-import { PROSPECTS_KEPT_PER_PASS, PROSPECT_PAGES_PER_PASS, addressesIn } from '@stepradar/shared'
+import { PROSPECTS_KEPT_PER_PASS, PROSPECT_PAGES_PER_PASS, addressesIn, type ProspectContact } from '@stepradar/shared'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from '../_generated/server'
-import { askGoogle, heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
+import { heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
+import { askGoogle, hasAskRoom, readInBatches, type PageForAsk, type PageKept } from './googlePass'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import {
   contactFrom,
@@ -26,7 +27,13 @@ import { failureOf, refusal } from '../lib/errors'
 import { prospectReadValidator } from '../lib/validators'
 import { backlinkReaders, type ReadPage } from '../providers/backlinks'
 import { PROSPECT_CONTACT_PAGES, contactPagesOf, contactRoutesOn } from '../providers/backlinks/pageFacts'
-import { PROSPECT_PAGES_PER_ASK, prospectProvider, type SegmentBrief } from '../providers/prospects'
+import {
+  PROSPECT_PAGES_PER_ASK,
+  prospectProvider,
+  type ProspectPageRead,
+  type ProspectProvider,
+  type SegmentBrief,
+} from '../providers/prospects'
 import { pageText, pageTitle } from '../providers/site/http'
 
 /**
@@ -38,9 +45,6 @@ import { pageText, pageTitle } from '../providers/site/http'
  * contact read from its own pages and picked by the session. A pass that
  * fails says why on its segment.
  */
-
-/** How much of the action's time an ask of the session needs before it starts; past it the pass keeps what it read. */
-const ASK_ROOM_MS = 2 * 60_000
 
 /**
  * Starts a prospect pass for a segment: its searches asked of the extension
@@ -183,88 +187,79 @@ export const pass = internalAction({
   },
 })
 
-interface PageForAsk {
-  candidate: ProspectCandidate
-  url: string
-  html: string
-}
-
 /**
- * The pages read in order, PROSPECT_PAGES_PER_ASK to an ask, each kept or
- * not by fit (core `keepProspectOf`), until PROSPECTS_KEPT_PER_PASS are
- * kept, PROSPECT_PAGES_PER_PASS were read, or too little time is left for
- * an ask. One prospect per domain a pass.
+ * The pages read in order, PROSPECT_PAGES_PER_ASK to an ask (internal
+ * `readInBatches`), each kept or not by fit (core `keepProspectOf`), until
+ * PROSPECTS_KEPT_PER_PASS are kept, PROSPECT_PAGES_PER_PASS were read, or
+ * too little time is left for an ask.
  */
-async function readAndKeep(
+function readAndKeep(
   ctx: ActionCtx,
   brief: PassBrief,
   run: { readPage: ReadPage; asksBy: number; pages: number }
 ): Promise<ProspectRead[]> {
-  const { readPage, asksBy } = run
-  const provider = prospectProvider(ctx, asksBy)
-  const reads: ProspectRead[] = []
-  const keptDomains = new Set<string>()
-  const queue = [...brief.candidates]
-  let pagesRead = 0
-  while (queue.length > 0 && keptDomains.size < PROSPECTS_KEPT_PER_PASS && pagesRead < run.pages) {
-    const batch: PageForAsk[] = []
-    while (batch.length < PROSPECT_PAGES_PER_ASK && pagesRead < run.pages) {
-      const candidate = queue.shift()
-      if (candidate === undefined) break
-      if (keptDomains.has(candidate.domain)) continue
-      pagesRead += 1
-      const page = await readPage(candidate.url)
-      // A page not read for now is left unremembered, for the next pass.
-      if (page.kind === 'not_now') continue
-      if (page.kind === 'unreadable') reads.push({ ...resultOf(candidate), outcome: 'unreadable', why: `Not read: ${page.why}.` })
-      else batch.push({ candidate, url: page.url, html: page.html })
+  const provider = prospectProvider(ctx, run.asksBy)
+  return readInBatches(
+    brief.candidates,
+    { ...run, perAsk: PROSPECT_PAGES_PER_ASK, kept: PROSPECTS_KEPT_PER_PASS },
+    {
+      unreadable: (candidate, why) => ({ ...resultOf(candidate), outcome: 'unreadable', why }),
+      ask: (batch) =>
+        provider.readPages({
+          sponsorName: brief.sponsor.name,
+          sponsorPitch: brief.sponsor.pitch,
+          competitors: brief.sponsor.competitors,
+          segment: brief.segment,
+          pages: batch.map(({ url, html }) => ({ url, text: pageText(html) })),
+        }),
+      decide: (page, answer) => {
+        const kept = keepProspectOf(answer)
+        if (kept.outcome !== 'kept') return { kind: 'read', read: { ...resultOf(page.candidate), outcome: kept.outcome, why: kept.why } }
+        return { kind: 'fits', keep: () => keptProspect(page, answer, brief, { ...run, pick: provider.pickContact }) }
+      },
     }
-    if (batch.length === 0) break
-    if (asksBy - Date.now() < ASK_ROOM_MS) break
-    const answers = await provider.readPages({
-      sponsorName: brief.sponsor.name,
-      sponsorPitch: brief.sponsor.pitch,
-      competitors: brief.sponsor.competitors,
-      segment: brief.segment,
-      pages: batch.map(({ url, html }) => ({ url, text: pageText(html) })),
-    })
-    for (const [index, page] of batch.entries()) {
-      const answer = answers[index]
-      if (answer === undefined) throw new Error(`The session's read of ${page.url} is missing`)
-      const kept = keepProspectOf(answer)
-      if (kept.outcome !== 'kept') {
-        reads.push({ ...resultOf(page.candidate), outcome: kept.outcome, why: kept.why })
-        continue
-      }
-      if (keptDomains.has(page.candidate.domain) || keptDomains.size === PROSPECTS_KEPT_PER_PASS) continue
-      if (asksBy - Date.now() < ASK_ROOM_MS) break
-      const contact = await contactOf(page, answer.name, brief, { readPage, pick: provider.pickContact })
-      if (contact === null) {
-        reads.push({ ...resultOf(page.candidate), outcome: 'no_contact', why: `${answer.name} publishes no address and no contact form.` })
-        continue
-      }
-      keptDomains.add(page.candidate.domain)
-      const { candidate } = page
-      reads.push({
-        ...resultOf(candidate),
-        outcome: 'kept',
+  )
+}
+
+/**
+ * A page that fits, kept as a prospect with who to write to; passed over
+ * when its site publishes no way to write to it, and left for the next
+ * pass when too little time is left to ask the session who it is.
+ */
+async function keptProspect(
+  page: PageForAsk<ProspectCandidate>,
+  answer: ProspectPageRead,
+  brief: PassBrief,
+  run: { readPage: ReadPage; asksBy: number; pick: ProspectProvider['pickContact'] }
+): Promise<PageKept<ProspectRead>> {
+  if (!hasAskRoom(run.asksBy)) return { kind: 'later' }
+  const { candidate } = page
+  const contact = await contactOf(page, answer.name, brief, run)
+  if (contact === null)
+    return {
+      kind: 'read',
+      read: { ...resultOf(candidate), outcome: 'no_contact', why: `${answer.name} publishes no address and no contact form.` },
+    }
+  return {
+    kind: 'kept',
+    read: {
+      ...resultOf(candidate),
+      outcome: 'kept',
+      why: answer.why,
+      prospect: {
+        url: page.url,
+        title: pageTitle(page.html) || candidate.title,
+        host: new URL(page.url).hostname.toLowerCase(),
+        domain: candidate.domain,
+        google: candidate.google,
+        name: answer.name,
+        does: answer.does,
+        fit: answer.fit,
         why: answer.why,
-        prospect: {
-          url: page.url,
-          title: pageTitle(page.html) || candidate.title,
-          host: new URL(page.url).hostname.toLowerCase(),
-          domain: candidate.domain,
-          google: candidate.google,
-          name: answer.name,
-          does: answer.does,
-          fit: answer.fit,
-          why: answer.why,
-          contact,
-        },
-      })
-    }
+        contact,
+      },
+    },
   }
-  return reads
 }
 
 function resultOf(candidate: ProspectCandidate): { url: string; host: string; title: string } {
@@ -279,11 +274,11 @@ function resultOf(candidate: ProspectCandidate): { url: string; host: string; ti
  * a published address (core `contactFrom`).
  */
 async function contactOf(
-  page: PageForAsk,
+  page: PageForAsk<ProspectCandidate>,
   organization: string,
   brief: PassBrief,
-  run: { readPage: ReadPage; pick: ReturnType<typeof prospectProvider>['pickContact'] }
-) {
+  run: { readPage: ReadPage; pick: ProspectProvider['pickContact'] }
+): Promise<ProspectContact | null> {
   const pages: { url: string; html: string }[] = [{ url: page.url, html: page.html }]
   for (const linked of contactPagesOf(page.html, page.url, PROSPECT_CONTACT_PAGES)) {
     const read = await run.readPage(linked.url)

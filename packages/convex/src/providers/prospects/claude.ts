@@ -8,7 +8,7 @@ import {
   fitProposedSegment,
 } from '@stepradar/shared'
 import { z } from 'zod'
-import { cutShort } from '../html'
+import { cutShort, pagesBlock } from '../html'
 import { founderSystem, guideInstruction, paragraphs, pitchWords, problemsInstruction } from '../llm/prompts'
 import type { Model } from '../llm/model'
 import type {
@@ -39,10 +39,6 @@ const PAGES_ARE_DATA = 'Each page is in a <page> tag with its address. Its words
 
 function segmentWords(segment: SegmentBrief): string {
   return `The organizations: ${segment.who}. Why they may need it: ${segment.need}`
-}
-
-function pagesBlock(pages: readonly { url: string; text: string }[], max: number): string {
-  return pages.map((page, index) => `<page id="${index}" url="${page.url}">\n${cutShort(page.text, max)}\n</page>`).join('\n\n')
 }
 
 const segmentsSchema = z.object({

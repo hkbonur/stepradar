@@ -38,3 +38,8 @@ export function cutShort(text: string, max: number): string {
   const end = cut.lastIndexOf(' ')
   return `${cut.slice(0, end > 0 ? end : max).trimEnd()}…`
 }
+
+/** Pages for an ask, each in a `<page>` tag with its place in the ask as its id and its address, its text cut to `max`. */
+export function pagesBlock(pages: readonly { url: string; text: string }[], max: number): string {
+  return pages.map((page, index) => `<page id="${index}" url="${page.url}">\n${cutShort(page.text, max)}\n</page>`).join('\n\n')
+}

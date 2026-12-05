@@ -6,9 +6,10 @@ import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { BacklinkCard } from './backlink-card'
 import { BacklinkReading, backlinkFacts, type Backlink } from './backlink-parts'
-import { Alert, Button, Collapsible, Count, Empty, ErrorLine, Skeleton } from './ui'
+import { SearchPassLine } from './search-pass-line'
+import { Button, Collapsible, Count, Empty, ErrorLine, Skeleton } from './ui'
 import { errorMessage } from '@/lib/errors'
-import { formatDateTime, relativeTime } from '@/lib/format'
+import { relativeTime } from '@/lib/format'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
@@ -56,7 +57,12 @@ export function BacklinksBoard(props: { sponsorName: string }) {
         </div>
         {view !== undefined && (
           <div className="flex flex-col gap-1 text-xs">
-            <PassLine view={view} />
+            <SearchPassLine
+              pass={view.pass}
+              name="backlink"
+              again="Find backlinks"
+              read={(pass) => `${passWords(pass)} ${relativeTime(pass.at)}.`}
+            />
             <OutreachLine outreach={view.outreach} />
           </div>
         )}
@@ -174,34 +180,6 @@ function FindButton(props: { view: View }) {
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
     </div>
   )
-}
-
-/** How the last pass stands, in a line; a failed one is red until a pass reads again. */
-function PassLine(props: { view: View }) {
-  const { pass } = props.view
-  const line = (text: string) => <p className="text-ash">{text}</p>
-  switch (pass.kind) {
-    case 'none':
-      return line('No backlink pass yet.')
-    case 'waiting':
-      return line(
-        pass.claimed
-          ? 'The extension is searching Google in an incognito window.'
-          : 'Waiting for the extension to search Google: Chrome must be open with Stepradar’s extension.'
-      )
-    case 'reading':
-      return line(`Reading the pages Google found, since ${formatDateTime(pass.startedAt)}.`)
-    case 'stopped':
-      return line('The last pass stopped before it finished. Find backlinks to run another.')
-    case 'read':
-      return line(`${passWords(pass)} ${relativeTime(pass.at)}.`)
-    case 'failed':
-      return (
-        <Alert tone="danger" title="The last backlink pass failed">
-          {pass.error}
-        </Alert>
-      )
-  }
 }
 
 /**

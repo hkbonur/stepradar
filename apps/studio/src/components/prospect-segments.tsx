@@ -13,9 +13,10 @@ import {
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { Alert, Button, ErrorLine, Field, Input, SavedNote, Textarea } from './ui'
+import { SearchPassLine } from './search-pass-line'
+import { Button, ErrorLine, Field, Input, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
-import { formatDateTime, relativeTime } from '@/lib/format'
+import { relativeTime } from '@/lib/format'
 import { useInbox } from '@/lib/use-inbox'
 
 /**
@@ -299,7 +300,14 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
           </li>
         ))}
       </ul>
-      <PassLine segment={segment} />
+      <SearchPassLine
+        pass={segment.passView}
+        name="prospect"
+        again="Find prospects"
+        read={(pass) =>
+          `${prospectPassWords(pass)} ${relativeTime(pass.at)}.${segment.next.kind === 'at' ? ` Next by itself ${relativeTime(segment.next.at)}.` : ''}`
+        }
+      />
     </article>
   )
 }
@@ -332,34 +340,4 @@ function FindButton(props: { segment: Segment }) {
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
     </div>
   )
-}
-
-/** How the segment's last pass stands, in a line; a failed one is red until a pass reads again. */
-function PassLine(props: { segment: Segment }) {
-  const { passView: pass, next } = props.segment
-  const line = (text: string) => <p className="text-xs text-ash">{text}</p>
-  switch (pass.kind) {
-    case 'none':
-      return line('No prospect pass yet.')
-    case 'waiting':
-      return line(
-        pass.claimed
-          ? 'The extension is searching Google in an incognito window.'
-          : 'Waiting for the extension to search Google: Chrome must be open with Stepradar’s extension.'
-      )
-    case 'reading':
-      return line(`Reading the pages Google found, since ${formatDateTime(pass.startedAt)}.`)
-    case 'stopped':
-      return line('The last pass stopped before it finished. Find prospects to run another.')
-    case 'read':
-      return line(
-        `${prospectPassWords(pass)} ${relativeTime(pass.at)}.${next.kind === 'at' ? ` Next by itself ${relativeTime(next.at)}.` : ''}`
-      )
-    case 'failed':
-      return (
-        <Alert tone="danger" title="The last prospect pass failed">
-          {pass.error}
-        </Alert>
-      )
-  }
 }

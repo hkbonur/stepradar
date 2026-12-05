@@ -5,6 +5,7 @@ import {
   byBacklinkPriority,
   namesWord,
   registrableDomain,
+  type BacklinkKind,
   type ContactRoute,
   type TrafficRank,
 } from '@stepradar/shared'
@@ -25,7 +26,8 @@ import {
 } from '../core/backlinks'
 import { nextPass, passView } from '../core/backlinkList'
 import { passBusy } from '../core/googlePasses'
-import { askGoogle, heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
+import { heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
+import { askGoogle, readInBatches, type PageForAsk, type PageKept } from './googlePass'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
@@ -33,7 +35,7 @@ import { failureOf, refusal } from '../lib/errors'
 import { resultReadValidator, trafficRankValidator } from '../lib/validators'
 import { backlinkReaders, type ReadPage } from '../providers/backlinks'
 import { contactPagesOf, contactRoutesOn, sameRoute, saysNoSubmissions, sponsorOnPage } from '../providers/backlinks/pageFacts'
-import { classifierProvider } from '../providers/classifier'
+import { classifierProvider, type BacklinkPageRead } from '../providers/classifier'
 import { BACKLINK_PAGES_PER_ASK } from '../providers/classifier/backlinks'
 import { pageText, pageTitle } from '../providers/site/http'
 
@@ -45,9 +47,6 @@ import { pageText, pageTitle } from '../providers/site/http'
  * or BACKLINK_PAGES_PER_PASS were read. What is left stays unremembered, for
  * the next pass. A pass that fails says why on the workspace.
  */
-
-/** How much of the action's time an ask of the session needs before it starts; past it the pass keeps what it read. */
-const ASK_ROOM_MS = 2 * 60_000
 
 /**
  * Starts a backlink pass: the searches asked longest ago, stamped as asked
@@ -277,103 +276,86 @@ async function rankedCandidates(
   )
 }
 
-/** A page read whole for the session, with the candidate it was found as. */
-interface PageForAsk {
-  candidate: Ranked
-  url: string
-  html: string
-}
-
 /**
- * The pages read in order, BACKLINK_PAGES_PER_ASK to an ask, and each kept
- * or not by the rule (core `keepOf`), until BACKLINKS_KEPT_PER_PASS are kept,
- * BACKLINK_PAGES_PER_PASS were read, or too little time is left for an ask.
- * One backlink per domain a pass: a second page of a kept domain is left
- * unremembered, and the next pass passes over its domain.
+ * The pages read in order, BACKLINK_PAGES_PER_ASK to an ask (internal
+ * `readInBatches`), each kept or not by the rule (core `keepOf`), until
+ * BACKLINKS_KEPT_PER_PASS are kept, BACKLINK_PAGES_PER_PASS were read, or
+ * too little time is left for an ask.
  */
-async function readAndKeep(
+function readAndKeep(
   ctx: ActionCtx,
   brief: PassBrief,
   ranked: Ranked[],
   run: { readPage: ReadPage; asksBy: number; pages: number }
 ): Promise<ResultRead[]> {
-  const { readPage, asksBy } = run
-  const reads: ResultRead[] = []
-  const keptDomains = new Set<string>()
-  const queue = [...ranked]
-  let pagesRead = 0
-  while (queue.length > 0 && keptDomains.size < BACKLINKS_KEPT_PER_PASS && pagesRead < run.pages) {
-    const batch: PageForAsk[] = []
-    while (batch.length < BACKLINK_PAGES_PER_ASK && pagesRead < run.pages) {
-      const candidate = queue.shift()
-      if (candidate === undefined) break
-      if (keptDomains.has(candidate.domain)) continue
-      pagesRead += 1
-      const page = await readPage(candidate.url)
-      // A page not read for now is left unremembered, for the next pass.
-      if (page.kind === 'not_now') continue
-      if (page.kind === 'unreadable') reads.push({ ...resultOf(candidate), outcome: 'unreadable', why: `Not read: ${page.why}.` })
-      else batch.push({ candidate, url: page.url, html: page.html })
+  const classifier = classifierProvider(ctx, run.asksBy)
+  return readInBatches(
+    ranked,
+    { ...run, perAsk: BACKLINK_PAGES_PER_ASK, kept: BACKLINKS_KEPT_PER_PASS },
+    {
+      unreadable: (candidate, why) => ({ ...resultOf(candidate), outcome: 'unreadable', why }),
+      ask: (batch) =>
+        classifier.readBacklinks({
+          sponsorName: brief.sponsor.name,
+          sponsorPitch: brief.sponsor.pitch,
+          competitors: brief.sponsor.competitors,
+          searchTerms: brief.sponsor.searchTerms,
+          pages: batch.map(({ url, html }) => ({ url, text: pageText(html) })),
+        }),
+      decide: (page, answer) => {
+        const kept = keepOf(answer, sponsorOnPage(page.html, page.url, brief.sponsor))
+        if (kept.outcome !== 'kept') return { kind: 'read', read: { ...resultOf(page.candidate), outcome: kept.outcome, why: kept.why } }
+        return { kind: 'fits', keep: () => keptBacklink(page, answer, kept.kind, brief, run.readPage) }
+      },
     }
-    if (batch.length === 0) break
-    if (asksBy - Date.now() < ASK_ROOM_MS) break
-    const answers = await classifierProvider(ctx, asksBy).readBacklinks({
-      sponsorName: brief.sponsor.name,
-      sponsorPitch: brief.sponsor.pitch,
-      competitors: brief.sponsor.competitors,
-      searchTerms: brief.sponsor.searchTerms,
-      pages: batch.map(({ url, html }) => ({ url, text: pageText(html) })),
-    })
-    for (const [index, page] of batch.entries()) {
-      const answer = answers[index]
-      if (answer === undefined) throw new Error(`The session's read of ${page.url} is missing`)
-      const kept = keepOf(answer, sponsorOnPage(page.html, page.url, brief.sponsor))
-      if (kept.outcome !== 'kept') {
-        reads.push({ ...resultOf(page.candidate), outcome: kept.outcome, why: kept.why })
-        continue
-      }
-      if (keptDomains.has(page.candidate.domain) || keptDomains.size === BACKLINKS_KEPT_PER_PASS) continue
-      const contact = await contactOf(page, readPage)
-      if (contact.closed) {
-        reads.push({
-          ...resultOf(page.candidate),
-          outcome: 'closed',
-          why: 'Its contact page says the site takes no submissions or link requests.',
-        })
-        continue
-      }
-      keptDomains.add(page.candidate.domain)
-      const { candidate } = page
-      const text = pageText(page.html)
-      reads.push({
-        ...resultOf(candidate),
-        outcome: 'kept',
+  )
+}
+
+/** A page that fits, kept as a backlink with how its site is reached; passed over when its contact page says it takes no submissions. */
+async function keptBacklink(
+  page: PageForAsk<Ranked>,
+  answer: BacklinkPageRead,
+  kind: BacklinkKind,
+  brief: PassBrief,
+  readPage: ReadPage
+): Promise<PageKept<ResultRead>> {
+  const contact = await contactOf(page, readPage)
+  const { candidate } = page
+  if (contact.closed)
+    return {
+      kind: 'read',
+      read: { ...resultOf(candidate), outcome: 'closed', why: 'Its contact page says the site takes no submissions or link requests.' },
+    }
+  const text = pageText(page.html)
+  return {
+    kind: 'kept',
+    read: {
+      ...resultOf(candidate),
+      outcome: 'kept',
+      why: answer.why,
+      backlink: {
+        url: page.url,
+        // A cited page's label in the AI Overview may be its site's name or a quote: its own title names it better.
+        title: (candidate.google.aiOverview === true && pageTitle(page.html)) || candidate.title,
+        host: new URL(page.url).hostname.toLowerCase(),
+        domain: candidate.domain,
+        google: candidate.google,
+        trafficRank: candidate.trafficRank,
+        kind,
+        fit: answer.fit,
         why: answer.why,
-        backlink: {
-          url: page.url,
-          // A cited page's label in the AI Overview may be its site's name or a quote: its own title names it better.
-          title: (candidate.google.aiOverview === true && pageTitle(page.html)) || candidate.title,
-          host: new URL(page.url).hostname.toLowerCase(),
-          domain: candidate.domain,
-          google: candidate.google,
-          trafficRank: candidate.trafficRank,
-          kind: kept.kind,
-          fit: answer.fit,
-          why: answer.why,
-          where: answer.where,
-          competitorsNamed: answer.competitorsNamed,
-          competitorsOnPage: brief.sponsor.competitors.filter((competitor) => namesWord(text, competitor, true)),
-          namesSponsor: kept.kind === 'mention',
-          updated: answer.updated,
-          earnsCommissions: answer.earnsCommissions,
-          independent: answer.ownerSells === 'nothing',
-          selfServe: answer.selfServe,
-          contacts: contact.routes,
-        },
-      })
-    }
+        where: answer.where,
+        competitorsNamed: answer.competitorsNamed,
+        competitorsOnPage: brief.sponsor.competitors.filter((competitor) => namesWord(text, competitor, true)),
+        namesSponsor: kind === 'mention',
+        updated: answer.updated,
+        earnsCommissions: answer.earnsCommissions,
+        independent: answer.ownerSells === 'nothing',
+        selfServe: answer.selfServe,
+        contacts: contact.routes,
+      },
+    },
   }
-  return reads
 }
 
 function resultOf(candidate: Ranked): Pick<Infer<typeof resultReadValidator>, 'url' | 'host' | 'title'> {
@@ -386,7 +368,7 @@ function resultOf(candidate: Ranked): Pick<Infer<typeof resultReadValidator>, 'u
  * writing for it, submitting to it, advertising or about, read politely.
  * One of those that says the site takes no submissions closes it.
  */
-async function contactOf(page: PageForAsk, readPage: ReadPage): Promise<{ routes: ContactRoute[]; closed: boolean }> {
+async function contactOf(page: PageForAsk<Ranked>, readPage: ReadPage): Promise<{ routes: ContactRoute[]; closed: boolean }> {
   // A form on the page itself is a comment form at best: only an address it publishes counts there.
   const routes: ContactRoute[] = contactRoutesOn(page.html, page.url).filter((route) => route.kind === 'email')
   for (const linked of contactPagesOf(page.html, page.url)) {

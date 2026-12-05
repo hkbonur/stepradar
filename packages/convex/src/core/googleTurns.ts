@@ -1,14 +1,10 @@
-import type { SearchGoogleAsk } from '@stepradar/shared'
-import type { Doc, Id } from '../_generated/dataModel'
-import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { providersMode } from '../lib/env'
+import type { Doc } from '../_generated/dataModel'
+import type { QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
-import { mockGoogleAnswer } from '../providers/backlinks/mock'
 import { aiAnswerPassView } from './aiAnswers'
 import { passView } from './backlinkList'
 import { heldByOtherPass, type AnyPassView } from './googlePasses'
 import { segmentPassViews } from './prospects'
-import { askExtensionForWorkspace } from './requests'
 
 /**
  * Whose turn it is on Google (ADR 0015, decision 4; ADR 0020, decision 3):
@@ -56,24 +52,4 @@ export async function refuseBesideOtherGooglePass(
 /** Whether another pass keeps a weekly pass from starting now: at work, or within GOOGLE_PASS_GAP_MS (core `heldByOtherPass`). */
 export async function heldByOtherGooglePass(ctx: Reader, workspace: Doc<'workspaces'>, own: GooglePass, now: number): Promise<boolean> {
   return (await googlePassViews(ctx, workspace, now)).some(({ pass, view }) => pass !== own && heldByOtherPass(view, now) !== null)
-}
-
-/**
- * Asks the extension to search Google; in mock mode the mock's results stand
- * in for its search, answered at once, and `answered` says the caller hears
- * the pass now.
- */
-export async function askGoogle(
-  ctx: MutationCtx,
-  ask: SearchGoogleAsk,
-  now: number
-): Promise<{ requestId: Id<'requests'>; answered: boolean }> {
-  if (providersMode() === 'real')
-    return { requestId: await askExtensionForWorkspace(ctx, { kind: 'search_google', ...ask }, now), answered: false }
-  const requestId = await ctx.db.insert('requests', {
-    ask: { kind: 'search_google', ...ask },
-    status: { kind: 'answered', at: now, answer: mockGoogleAnswer(ask.queries) },
-    createdAt: now,
-  })
-  return { requestId, answered: true }
 }

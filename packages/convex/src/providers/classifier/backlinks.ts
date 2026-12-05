@@ -1,6 +1,6 @@
 import { BACKLINK_KINDS, SITE_ANSWER_KINDS, type BacklinkKind } from '@stepradar/shared'
 import { z } from 'zod'
-import { cutShort } from '../html'
+import { pagesBlock } from '../html'
 import type { Model } from '../llm/model'
 import { BACKLINK_OWNER_SELLS, type BacklinkPageRead, type BacklinkPagesBrief, type SiteAnswerBrief, type SiteAnswerRead } from './types'
 
@@ -69,9 +69,7 @@ export async function readBacklinkPages(model: Model, brief: BacklinkPagesBrief)
     purpose: 'read pages for backlinks',
     schema: pagesReadSchema,
     system: system(brief),
-    prompt: brief.pages
-      .map((page, index) => `<page id="${index}" url="${page.url}">\n${cutShort(page.text, PAGE_TEXT_MAX)}\n</page>`)
-      .join('\n\n'),
+    prompt: pagesBlock(brief.pages, PAGE_TEXT_MAX),
   })
   const byId = new Map(parsed.pages.map((read) => [read.id, read]))
   return brief.pages.map((page, index) => {
