@@ -1,5 +1,6 @@
 import type { PostReplyAsk } from '@stepradar/shared'
 import { BackendRefusal } from './backend'
+import { messageOf } from './errors'
 import type { CommentSeen, OwnComment } from './page'
 import type { Tab } from './sweep'
 
@@ -18,13 +19,16 @@ export type PostedAnswer = OwnComment & { already: boolean }
 
 /**
  * What the extension keeps of a reply it posted, until the backend heard it:
- * submitted, with whose comments were there before when known, or shown,
+ * submitted, with who submitted it when known, or shown,
  * with the request to tell (null once the backend no longer waits for it)
  * and when to try again.
  */
 type HeldPost =
-  | { kind: 'submitted'; requestId: string; subreddit: string; at: number; user: string | null; before: string[] }
+  | { kind: 'submitted'; requestId: string; subreddit: string; at: number; submitter: Submitter | null }
   | { kind: 'shown'; requestId: string | null; subreddit: string; at: number; answer: PostedAnswer; tries: number; nextAt: number }
+
+/** Who submitted a comment and which of their comments the thread showed before (page.ts `PostStart`), to know it by. */
+type Submitter = { user: string; before: string[] }
 
 /** The posts kept, by reply id. */
 export type HeldPosts = Record<string, HeldPost>
@@ -98,7 +102,7 @@ async function post(posts: HeldPosts, requestId: string, ask: PostReplyAsk, post
     return failBefore(requestId, ask, messageOf(error), posting)
   }
   // Kept before Reddit's box is touched: a submit whose outcome is lost is never repeated.
-  posts[ask.replyId] = { kind: 'submitted', requestId, subreddit: ask.subreddit, at: posting.now(), user: null, before: [] }
+  posts[ask.replyId] = { kind: 'submitted', requestId, subreddit: ask.subreddit, at: posting.now(), submitter: null }
   await posting.held.save(posts)
   const start = await tab.post(ask.text).catch((error: unknown) => ({ kind: 'lost' as const, why: messageOf(error) }))
   switch (start.kind) {
@@ -115,7 +119,13 @@ async function post(posts: HeldPosts, requestId: string, ask: PostReplyAsk, post
     case 'submitted':
       break
   }
-  posts[ask.replyId] = { kind: 'submitted', requestId, subreddit: ask.subreddit, at: posting.now(), user: start.user, before: start.before }
+  posts[ask.replyId] = {
+    kind: 'submitted',
+    requestId,
+    subreddit: ask.subreddit,
+    at: posting.now(),
+    submitter: { user: start.user, before: start.before },
+  }
   await posting.held.save(posts)
   for (let tries = 0; tries < FIND_TRIES; tries++) {
     await posting.pause()
@@ -138,10 +148,10 @@ async function post(posts: HeldPosts, requestId: string, ask: PostReplyAsk, post
  * way the reply is not submitted again, and the operator reads why.
  */
 async function lookFor(kept: Extract<HeldPost, { kind: 'submitted' }>, thread: string, tab: Tab): Promise<OwnComment | null> {
-  if (kept.user === null) return null
+  if (kept.submitter === null) return null
   try {
     await tab.open(thread)
-    const seen = await tab.find(kept.user, kept.before)
+    const seen = await tab.find(kept.submitter.user, kept.submitter.before)
     return seen.kind === 'found' ? seen.comment : null
   } catch {
     return null
@@ -202,8 +212,4 @@ async function tell(
   }
   delete posts[replyId]
   await posting.note(post.answer.already ? `Your reply in ${where} was there already.` : `Posted your reply in ${where}.`)
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

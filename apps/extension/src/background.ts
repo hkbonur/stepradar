@@ -1,4 +1,5 @@
 import { backend, type Connection } from './backend'
+import { messageOf } from './errors'
 import { readLinkedInSearch, readXSearch } from './feed-page'
 import { searchGoogle, type GoogleTab } from './google'
 import { readAiOverview } from './ai-overview-page'
@@ -93,13 +94,13 @@ async function workThrough(): Promise<void> {
       try {
         await stepradar.answer(request.id, await doRequest(request.ask, reader))
       } catch (error) {
-        const why = error instanceof Error ? error.message : String(error)
+        const why = messageOf(error)
         await stepradar.fail(request.id, why)
         await noteOutcome(`Could not read ${whereAsked(request.ask)}: ${why}`)
       }
     }
   } catch (error) {
-    await noteOutcome(`Could not reach Stepradar: ${error instanceof Error ? error.message : String(error)}`)
+    await noteOutcome(`Could not reach Stepradar: ${messageOf(error)}`)
   } finally {
     await reader.close()
   }
@@ -110,7 +111,7 @@ async function savedConnection(): Promise<Connection | null> {
   try {
     return (await loadSettings()).connection
   } catch (error) {
-    await noteOutcome(`Could not read the extension’s settings: ${error instanceof Error ? error.message : String(error)}`)
+    await noteOutcome(`Could not read the extension’s settings: ${messageOf(error)}`)
     return null
   }
 }

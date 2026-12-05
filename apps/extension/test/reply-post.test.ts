@@ -93,7 +93,7 @@ describe('postApproved', () => {
     await postApproved('req1', ASK, limited.posting)
     expect(limited.calls.failed).toEqual([['req1', 'Reddit said: you are doing that too much.']])
     expect([signedOut, closed].map(({ store }) => store.posts)).toEqual([{}, {}])
-    expect(limited.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', user: 'me' })
+    expect(limited.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', submitter: { user: 'me', before: [] } })
   })
 
   it('never fails a post the backend did not hear, and tells it again after a pause until it does, across restarts', async () => {
@@ -150,7 +150,7 @@ describe('postApproved', () => {
     await postApproved('req1', ASK, first.posting)
     expect(first.calls.failed).toEqual([])
     expect(first.calls.answered).toEqual([])
-    expect(first.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', user: 'me' })
+    expect(first.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', submitter: { user: 'me', before: [] } })
 
     const stillUnseen = worker({ store: first.store })
     await postApproved('req1', ASK, stillUnseen.posting)
@@ -167,7 +167,7 @@ describe('postApproved', () => {
     const lost = worker({ start: new Error('Frame was removed') })
     await postApproved('req1', ASK, lost.posting)
     expect(lost.calls.failed).toEqual([])
-    expect(lost.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', user: null })
+    expect(lost.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', submitter: null })
 
     const handedOutAgain = worker({ store: lost.store })
     await postApproved('req1', ASK, handedOutAgain.posting)

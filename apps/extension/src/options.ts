@@ -1,3 +1,4 @@
+import { messageOf } from './errors'
 import { DEFAULT_URL, loadSettings, saveConnection, type Settings } from './settings'
 
 /** The options page: where Stepradar answers, its token, and how the last sweep went. */
@@ -24,7 +25,7 @@ function statusLine(settings: Settings): string {
 }
 
 const failed = (what: string) => (error: unknown) => {
-  status.textContent = `${what}: ${error instanceof Error ? error.message : String(error)}`
+  status.textContent = `${what}: ${messageOf(error)}`
 }
 
 form.addEventListener('submit', (event) => {
