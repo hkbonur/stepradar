@@ -11,7 +11,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import { backlinkWaits, outreachNumbers } from './backlinkOutreach'
-import { passBusy, runningPassView, type PassView } from './googlePasses'
+import { passBusy, passViewOf, type PassView } from './googlePasses'
 import { failedForNoSession } from './model'
 import { requireWorkspace } from './workspace'
 
@@ -27,10 +27,8 @@ type Reader = { db: QueryCtx['db'] }
 export type BacklinkPassView = PassView<Exclude<NonNullable<Doc<'workspaces'>['backlinkPass']>, { kind: 'running' }>>
 
 /** The last backlink pass: none yet, read or failed, or while it runs, read against its request. */
-export async function passView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<BacklinkPassView> {
-  const pass = workspace.backlinkPass
-  if (pass === undefined) return { kind: 'none' }
-  return pass.kind === 'running' ? runningPassView(ctx, pass, now) : pass
+export function passView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<BacklinkPassView> {
+  return passViewOf(ctx, workspace.backlinkPass, now)
 }
 
 /**

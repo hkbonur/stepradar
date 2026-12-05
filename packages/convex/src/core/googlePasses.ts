@@ -28,12 +28,18 @@ export type RunningPassView =
 /** Where a pass stands, as its page says it: none yet, its stored outcome, or while it runs, what its request says. */
 export type PassView<Settled> = { kind: 'none' } | RunningPassView | Settled
 
-/** A running pass read against its request: waiting on the extension, reading what it answered, or stopped without a word. */
-export async function runningPassView(
+/** A pass as the workspace keeps it: none yet, its stored outcome, or while it runs, read against its request. */
+export async function passViewOf<Settled extends { kind: 'read' | 'failed' }>(
   ctx: Reader,
-  pass: { startedAt: number; requestId: Id<'requests'> },
+  pass: { kind: 'running'; startedAt: number; requestId: Id<'requests'> } | Settled | undefined,
   now: number
-): Promise<RunningPassView> {
+): Promise<PassView<Settled>> {
+  if (pass === undefined) return { kind: 'none' }
+  return pass.kind === 'running' ? runningPassView(ctx, pass, now) : pass
+}
+
+/** A running pass read against its request: waiting on the extension, reading what it answered, or stopped without a word. */
+async function runningPassView(ctx: Reader, pass: { startedAt: number; requestId: Id<'requests'> }, now: number): Promise<RunningPassView> {
   const request = await ctx.db.get(pass.requestId)
   const { startedAt } = pass
   switch (request?.status.kind) {

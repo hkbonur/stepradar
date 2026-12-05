@@ -1,7 +1,7 @@
 import { AI_ANSWER_PASS_EVERY_MS, AI_OVERVIEW_PROTOCOL, STEPRADAR_PROTOCOL, namedInAnswer, type RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { passBusy, runningPassView, type PassView } from './googlePasses'
+import { passBusy, passViewOf, type PassView } from './googlePasses'
 import { providersMode } from '../lib/env'
 import { requireWorkspace } from './workspace'
 
@@ -26,10 +26,8 @@ export function aiOverviewReaderReady(): boolean {
 export type AiAnswerPassView = PassView<Exclude<NonNullable<Doc<'workspaces'>['aiAnswerPass']>, { kind: 'running' }>>
 
 /** The last AI answer pass: none yet, read or failed, or while it runs, read against its request. */
-export async function aiAnswerPassView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<AiAnswerPassView> {
-  const pass = workspace.aiAnswerPass
-  if (pass === undefined) return { kind: 'none' }
-  return pass.kind === 'running' ? runningPassView(ctx, pass, now) : pass
+export function aiAnswerPassView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<AiAnswerPassView> {
+  return passViewOf(ctx, workspace.aiAnswerPass, now)
 }
 
 /**
