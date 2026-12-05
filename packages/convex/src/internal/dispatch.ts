@@ -36,7 +36,10 @@ export const runJob = internalAction({
       const result = await RUNNERS[job.kind](ctx, job)
       await ctx.runMutation(internal.internal.dispatch.setDone, { jobId: args.jobId, result })
     } catch (error) {
-      await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, ...failureOf(error) })
+      const failure = failureOf(error)
+      // The row keeps the error for the inbox; the deployment's logs keep it too, beside what led to it.
+      console.error(`${job.kind} job ${job._id} of account ${job.accountId} failed${failure.refused ? ' (refused)' : ''}: ${failure.error}`)
+      await ctx.runMutation(internal.internal.dispatch.setFailed, { jobId: args.jobId, ...failure })
     }
   },
 })
