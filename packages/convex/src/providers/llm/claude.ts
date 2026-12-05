@@ -367,6 +367,7 @@ export function claudeLlm(model: Model): LlmProvider {
           [
             "Each search should bring up, on Google's first page, a page where the product could be named: a list of tools, a guide or how-to that names tools, a perk or deal site, or a directory.",
             "Reach past the product's own category to where its customers are: the tools they use beside it and the jobs they do. A page those people read may name tools without naming any like this one.",
+            'Aim at the sites that add a tool they did not make: independent reviewers and publishers for those customers, affiliate and comparison sites, and directories anyone can submit a product to ("… software directory", "submit your … tool"). Leave out searches that bring up the blogs of software companies selling to the same customers: their lists sell their own product first.',
             'Use the shapes that find pages a product is named on: "best … for …", "… alternatives", "… tools", "how to …", "perks for …".',
             'Include "<competitor> alternatives" for each competitor the profile names: the round-ups that compare them are the pages most likely to add one more.',
             `Include the product's own name searched outside its own site, which finds the pages that already name it: ${mentionSearch(brief.sponsorName, brief.sponsorUrl)}`,

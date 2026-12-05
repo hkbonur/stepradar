@@ -106,16 +106,36 @@ function rankOrder(rank: TrafficRank): number {
 const COUNTRY_SECOND_LEVELS = new Set(['co', 'com', 'org', 'net', 'ac', 'gov', 'edu', 'ne', 'or', 'ltd', 'plc'])
 
 /**
+ * Domains that host a site for each of their writers under a name of its
+ * own (`ada.substack.com`): each is a site of its own, with its own editor
+ * (ADR 0019), so writing to one closes none of the others.
+ */
+const HOSTING_DOMAINS = new Set([
+  'substack.com',
+  'beehiiv.com',
+  'ghost.io',
+  'medium.com',
+  'wordpress.com',
+  'blogspot.com',
+  'github.io',
+  'notion.site',
+  'webflow.io',
+  'hashnode.dev',
+])
+
+/**
  * The domain a host is registered under, which Tranco ranks and a site is
  * one of: the last two labels, or three under a country's second level
  * (`blog.example.co.uk` is `example.co.uk`). Tranco ranks no subdomain
  * (www.zapier.com and blog.hubspot.com have no rank; zapier.com and
- * hubspot.com do, read 2026-12-05).
+ * hubspot.com do, read 2026-12-05). A writer's site on a hosting domain is
+ * its own name under it (`ada.substack.com`), unranked.
  */
 export function registrableDomain(host: string): string {
   const labels = host.toLowerCase().replace(/\.$/, '').split('.')
-  const [tld = '', second = ''] = [labels.at(-1), labels.at(-2)]
-  const keep = tld.length === 2 && COUNTRY_SECOND_LEVELS.has(second) ? 3 : 2
+  const [tld = '', second = '', third = ''] = [labels.at(-1), labels.at(-2), labels.at(-3)]
+  const hosted = HOSTING_DOMAINS.has(`${second}.${tld}`) && third !== '' && third !== 'www'
+  const keep = hosted || (tld.length === 2 && COUNTRY_SECOND_LEVELS.has(second)) ? 3 : 2
   return labels.slice(-keep).join('.')
 }
 

@@ -31,7 +31,7 @@ import { errorMessage } from '@/lib/errors'
 /** A backlink as the studio shows it (core/backlinkList.ts `backlinkRowOf`): with what it waits for, and whether it is a round-up. */
 export type Backlink = FunctionReturnType<typeof api.private.backlinks.list>['backlinks'][number]
 
-/** What was measured and read of a backlink, in a line: its kind, Google's place, Tranco's rank, its date. */
+/** What was measured and read of a backlink, in a line: its kind, Google's place, Tranco's rank, its date, its owner. */
 export function backlinkFacts(backlink: Backlink): string[] {
   return [
     BACKLINK_KIND_LABELS[backlink.kind],
@@ -39,6 +39,7 @@ export function backlinkFacts(backlink: Backlink): string[] {
     trafficRankWords(backlink.trafficRank),
     backlink.updated === null ? null : `updated ${backlink.updated}`,
     backlink.earnsCommissions ? 'earns commissions' : null,
+    backlink.independent === true ? 'independent site' : null,
   ].filter((part) => part !== null)
 }
 

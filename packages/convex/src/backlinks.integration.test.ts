@@ -140,6 +140,33 @@ describe('a backlink pass (ADR 0014, decisions 2 to 4)', () => {
     expect(request.ask.known).toHaveLength(6)
   })
 
+  it('passes over the whole domain of a page a rival or a suite’s vendor owns, never one only read as a poor fit (ADR 0019)', async () => {
+    const t = setup()
+    const workspaceId = await workspace(t)
+    await t.mutation(api.private.backlinks.setSearches, { searches: ['best intake forms tools'] })
+    await t.run(async (ctx) => {
+      const readAt = Date.now()
+      const result = { workspaceId, title: 'Client onboarding: 6 top tools', why: 'Karbon sells a suite that does this job.', readAt }
+      await ctx.db.insert('backlinkResults', {
+        ...result,
+        url: 'https://karbonhq.com/resources/onboarding',
+        host: 'karbonhq.com',
+        outcome: 'rival',
+      })
+      await ctx.db.insert('backlinkResults', {
+        ...result,
+        url: 'https://weareocta.com/ai-tools',
+        host: 'weareocta.com',
+        outcome: 'not_kept',
+      })
+    })
+    const requestId = await t.mutation(internal.internal.backlinks.find, {})
+    const request = await t.run(async (ctx) => ctx.db.get(requestId))
+    if (request?.ask.kind !== 'search_google') throw new Error('asked no search of Google')
+    expect(request.ask.passOver).toContain('karbonhq.com')
+    expect(request.ask.passOver).not.toContain('weareocta.com')
+  })
+
   it('hears the pass from the extension’s answer, and follows a forum’s result to its address before the host rules', async () => {
     const t = setup()
     const workspaceId = await workspace(t)

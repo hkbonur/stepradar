@@ -2,7 +2,7 @@ import { BACKLINK_KINDS, SITE_ANSWER_KINDS, type BacklinkKind } from '@stepradar
 import { z } from 'zod'
 import { cutShort } from '../html'
 import type { Model } from '../llm/model'
-import type { BacklinkPageRead, BacklinkPagesBrief, SiteAnswerBrief, SiteAnswerRead } from './types'
+import { BACKLINK_OWNER_SELLS, type BacklinkPageRead, type BacklinkPagesBrief, type SiteAnswerBrief, type SiteAnswerRead } from './types'
 
 /**
  * The session's read of the pages a backlink pass found (ADR 0014, decision
@@ -26,7 +26,7 @@ const pagesReadSchema = z.object({
       id: z.string(),
       kind: z.enum(KINDS),
       owner: z.string(),
-      ownerSellsRival: z.boolean(),
+      ownerSells: z.enum(BACKLINK_OWNER_SELLS),
       fit: z.number(),
       why: z.string(),
       where: z.string(),
@@ -49,7 +49,7 @@ function system(brief: BacklinkPagesBrief): string {
     'For each page return, under its id:',
     `- kind: tool_list for a list, roundup or comparison of tools, apps or software; guide for a how-to or guide whose steps name tools; perk_site for a site of perks or deals for founders, teams or members; directory for a catalog where products are listed one entry each; other for anything else (a product's own landing, feature or pricing page, a single product's review, news, a forum thread, documentation, a job post).`,
     `- owner: who owns the site, as the page says (a company or a person).`,
-    `- ownerSellsRival: whether the owner sells a direct alternative to ${brief.sponsorName}: ${brief.competitors.length > 0 ? `one of ${brief.competitors.join(', ')}, or ` : ''}a product whose main job is the job ${brief.sponsorName} does, for the same buyers, so a reader would pick one or the other. A suite that has that job as one feature among many (a practice-management, CRM, project or accounting suite with a requests or portal feature) is adjacent, not a rival: its guides often list single-job tools. A vendor whose product only sits next to the job is never a rival. Judge the owner, never the products the page lists.`,
+    `- ownerSells: what the owner sells, judged from the site, never from the products the page lists. rival: a direct alternative to ${brief.sponsorName}${brief.competitors.length > 0 ? ` (one of ${brief.competitors.join(', ')}, or another)` : ''}, a product whose main job is the job ${brief.sponsorName} does, for the same buyers. suite: the software those buyers run their work on (a practice-management, CRM, project or accounting suite), with that job as one feature among many, such as a portal or requests: its pages sell the suite first and rarely add a tool that does one of its features. software: any other software or service, such as one that sits next to the job or serves every kind of business. nothing: an independent site that sells no software: a reviewer, a publisher or magazine, an affiliate or comparison site, a directory, an association, a person's blog.`,
     `- fit: from 0 to 1, how likely the page's readers are to need ${brief.sponsorName}: 0.6 or more only when they are the people ${brief.sponsorName} is for and the page is about the job it does or one right next to it.`,
     `- why: one sentence for the operator: who reads the page and what they need there.`,
     `- where: where ${brief.sponsorName} would sit on the page, concretely (an entry in the list under a named section, a step of the guide), or empty for other.`,

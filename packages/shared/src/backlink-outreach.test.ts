@@ -21,11 +21,24 @@ describe('round-ups (ADR 0014, the operator’s answers of 2026-12-05)', () => {
 
   it('reads and lists round-ups first, then by Google’s position', () => {
     const items = [at('best intake tools', 1), at('Tally alternatives', 6), at('forms for accountants', 2)]
-    expect(items.sort(byBacklinkPriority(['Tally'])).map((item) => item.google.query)).toEqual([
+    expect(items.sort(byBacklinkPriority({ competitors: ['Tally'], affiliateProgram: false })).map((item) => item.google.query)).toEqual([
       'Tally alternatives',
       'best intake tools',
       'forms for accountants',
     ])
+  })
+
+  it('lists an independent site before a vendor’s round-up, one earning commissions first while there is a program to offer', () => {
+    const vendor = { ...at('Tally alternatives', 1), independent: false }
+    const reviewer = { ...at('best intake tools', 5), independent: true }
+    const affiliate = { ...at('forms for accountants', 8), independent: true, earnsCommissions: true }
+    const before = { ...at('intake software', 2) }
+    const order = (affiliateProgram: boolean) =>
+      [vendor, reviewer, affiliate, before]
+        .sort(byBacklinkPriority({ competitors: ['Tally'], affiliateProgram }))
+        .map((item) => item.google.query)
+    expect(order(true)).toEqual(['forms for accountants', 'best intake tools', 'intake software', 'Tally alternatives'])
+    expect(order(false)).toEqual(['best intake tools', 'forms for accountants', 'intake software', 'Tally alternatives'])
   })
 })
 

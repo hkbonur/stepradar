@@ -81,11 +81,18 @@ export function namesWord(text: string, name: string, matchCase: boolean): boole
   return escaped !== '' && new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, matchCase ? 'u' : 'iu').test(text)
 }
 
-/** What a round-up is told by: the search it was found for, and once read, the profile's competitors its page names (read by code). */
+/**
+ * What a round-up is told by: the search it was found for, and once read,
+ * the profile's competitors its page names (read by code); and what orders
+ * backlinks once read, whether its owner sells no software and whether it
+ * earns commissions (ADR 0019).
+ */
 interface RoundUpFacts {
   google: GooglePlace
   trafficRank: TrafficRank
   competitorsOnPage?: readonly string[]
+  independent?: boolean
+  earnsCommissions?: boolean
 }
 
 /**
@@ -99,13 +106,29 @@ export function isRoundUp(item: RoundUpFacts, competitors: readonly string[]): b
 }
 
 /**
- * The order a pass reads and a list shows backlinks in: pages Google's AI
- * Overview cites first (ADR 0015, decision 6), then round-ups, then Google's
- * position and Tranco's rank (`byBacklinkOrder`).
+ * How likely a backlink's owner is to add the sponsor (ADR 0019): an
+ * independent site most, and one that earns commissions more still while the
+ * sponsor has an affiliate program to offer it; a vendor's site least. A
+ * page not read yet, or kept before owners were read, sits between.
  */
-export function byBacklinkPriority(competitors: readonly string[]) {
+function ownerOpenness(item: RoundUpFacts, affiliateProgram: boolean): number {
+  if (item.independent === undefined) return 1
+  if (!item.independent) return 0
+  return affiliateProgram && item.earnsCommissions === true ? 3 : 2
+}
+
+/**
+ * The order a pass reads and a list shows backlinks in: pages Google's AI
+ * Overview cites first (ADR 0015, decision 6), then by their owner (ADR
+ * 0019, `ownerOpenness`), then round-ups, then Google's position and
+ * Tranco's rank (`byBacklinkOrder`). Before pages are read, only the first,
+ * the third and the last tell them apart.
+ */
+export function byBacklinkPriority(sponsor: { competitors: readonly string[]; affiliateProgram: boolean }) {
+  const { competitors, affiliateProgram } = sponsor
   return (a: RoundUpFacts, b: RoundUpFacts): number =>
     Number(b.google.aiOverview === true) - Number(a.google.aiOverview === true) ||
+    ownerOpenness(b, affiliateProgram) - ownerOpenness(a, affiliateProgram) ||
     Number(isRoundUp(b, competitors)) - Number(isRoundUp(a, competitors)) ||
     byBacklinkOrder(a, b)
 }

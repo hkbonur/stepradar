@@ -274,14 +274,17 @@ async function rankedCandidates(
     ranks.set(domain, rank)
   }
   await ctx.runMutation(internal.internal.backlinks.keepRanks, { ranks: asked, now })
-  return candidates
-    .map((candidate) => {
-      const domain = registrableDomain(candidate.host)
-      const trafficRank = ranks.get(domain)
-      if (trafficRank === undefined) throw new Error(`no traffic rank for ${domain}`)
-      return { ...candidate, domain, trafficRank }
-    })
-    .sort(byBacklinkPriority(sponsor.competitors))
+  return (
+    candidates
+      .map((candidate) => {
+        const domain = registrableDomain(candidate.host)
+        const trafficRank = ranks.get(domain)
+        if (trafficRank === undefined) throw new Error(`no traffic rank for ${domain}`)
+        return { ...candidate, domain, trafficRank }
+      })
+      // No page is read yet: its owner orders nothing here.
+      .sort(byBacklinkPriority({ competitors: sponsor.competitors, affiliateProgram: false }))
+  )
 }
 
 /** A page read whole for the session, with the candidate it was found as. */
@@ -373,6 +376,7 @@ async function readAndKeep(
           namesSponsor: kept.kind === 'mention',
           updated: answer.updated,
           earnsCommissions: answer.earnsCommissions,
+          independent: answer.ownerSells === 'nothing',
           selfServe: answer.selfServe,
           contacts: contact.routes,
         },

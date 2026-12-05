@@ -112,7 +112,7 @@ export const mockClassifier: ClassifierProvider = {
     return brief.pages.map(() => ({
       kind: 'tool_list' as const,
       owner: 'An independent reviewer',
-      ownerSellsRival: false,
+      ownerSells: 'nothing' as const,
       fit: 0.8,
       why: 'Small teams choosing a tool to collect what they need from clients.',
       where: 'An entry in the list of tools',

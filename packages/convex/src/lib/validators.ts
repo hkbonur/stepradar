@@ -171,6 +171,8 @@ export const keptBacklinkValidator = v.object({
   updated: v.union(v.string(), v.null()),
   // Whether the page says it earns commissions from the tools it names.
   earnsCommissions: v.boolean(),
+  // Whether its owner sells no software (ADR 0019): an independent site comes first. Unset on backlinks kept before it was read.
+  independent: v.optional(v.boolean()),
   // A directory anyone can add a listing to: the operator submits the sponsor there, and no message is drafted.
   selfServe: v.boolean(),
   // How to reach the site, as it publishes it, read once the backlink was kept.
@@ -182,7 +184,7 @@ export const backlinkResultOutcomeValidator = v.union(
   v.literal('kept'),
   // Read, and not a page to be listed on: its fit, its kind, or the session's read said no.
   v.literal('not_kept'),
-  // A competitor of the sponsor owns it.
+  // A competitor of the sponsor owns it, or a vendor whose suite does the sponsor's job (ADR 0019).
   v.literal('rival'),
   // It already links the sponsor.
   v.literal('linked'),

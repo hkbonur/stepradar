@@ -18,6 +18,10 @@ describe('backlinks ranked by what was measured (ADR 0014, decision 3)', () => {
   it('ranks the domain a host is registered under, as Tranco does', () => {
     expect(registrableDomain('www.zapier.com')).toBe('zapier.com')
     expect(registrableDomain('blog.hubspot.com')).toBe('hubspot.com')
+    // A writer's site on a hosting domain is a site of its own (ADR 0019).
+    expect(registrableDomain('ada.substack.com')).toBe('ada.substack.com')
+    expect(registrableDomain('www.substack.com')).toBe('substack.com')
+    expect(registrableDomain('medium.com')).toBe('medium.com')
     expect(registrableDomain('shop.example.co.uk')).toBe('example.co.uk')
     expect(registrableDomain('emergent.sh')).toBe('emergent.sh')
   })

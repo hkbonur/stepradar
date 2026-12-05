@@ -6,7 +6,7 @@ import { keepOf } from './backlinks'
 const READ: BacklinkPageRead = {
   kind: 'tool_list',
   owner: 'FigsFlow',
-  ownerSellsRival: false,
+  ownerSells: 'nothing',
   fit: 0.8,
   why: 'Accounting firms choosing software for client work.',
   where: 'An entry under client intake',
@@ -27,8 +27,8 @@ describe('the keep rule (ADR 0014, decisions 4 and 8)', () => {
   })
 
   it('passes over a closed site, a rival’s page, a page linking the sponsor, another kind of page and a low fit, in that order', () => {
-    expect(keepOf({ ...READ, takesNoSubmissions: true, ownerSellsRival: true }, NOT_ON_PAGE).outcome).toBe('closed')
-    expect(keepOf({ ...READ, ownerSellsRival: true }, { link: 'followed', names: true })).toEqual({
+    expect(keepOf({ ...READ, takesNoSubmissions: true, ownerSells: 'rival' }, NOT_ON_PAGE).outcome).toBe('closed')
+    expect(keepOf({ ...READ, ownerSells: 'rival' }, { link: 'followed', names: true })).toEqual({
       outcome: 'rival',
       why: 'FigsFlow sells a rival.',
     })
@@ -38,6 +38,14 @@ describe('the keep rule (ADR 0014, decisions 4 and 8)', () => {
       outcome: 'not_kept',
       why: 'Fit 0.5: Accounting firms choosing software for client work.',
     })
+  })
+
+  it('passes over a page whose owner sells a suite that does the job, and keeps one whose owner sells other software (ADR 0019)', () => {
+    expect(keepOf({ ...READ, owner: 'Karbon', ownerSells: 'suite' }, NOT_ON_PAGE)).toEqual({
+      outcome: 'rival',
+      why: 'Karbon sells a suite that does this job: its own pages sell the suite first.',
+    })
+    expect(keepOf({ ...READ, ownerSells: 'software' }, NOT_ON_PAGE)).toEqual({ outcome: 'kept', kind: 'tool_list' })
   })
 })
 

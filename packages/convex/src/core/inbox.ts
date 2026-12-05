@@ -243,7 +243,7 @@ function backlinkWaitWords(backlink: Doc<'backlinks'>, wait: BacklinkWait): stri
 /**
  * The backlinks that wait on the operator (core `backlinkWaits`): a site
  * answer, a lost one, a follow-up due, then the new ones, pages an AI
- * Overview cites and round-ups first, then best placed (shared
+ * Overview cites, independent sites and round-ups first, then best placed (shared
  * `byBacklinkPriority`). Found for the workspace,
  * so no account's, and never stale.
  */
@@ -253,8 +253,8 @@ async function backlinkItems(ctx: Reader, now: number): Promise<InboxItem[]> {
     return wait === null ? [] : [{ backlink, wait }]
   })
   if (waiting.length === 0) return []
-  const { sponsorProfile } = await requireWorkspace(ctx)
-  const byPriority = byBacklinkPriority(sponsorProfile.competitors)
+  const { sponsorProfile, affiliateProgram } = await requireWorkspace(ctx)
+  const byPriority = byBacklinkPriority({ competitors: sponsorProfile.competitors, affiliateProgram: affiliateProgram !== undefined })
   return waiting
     .sort((a, b) => BACKLINK_WAITS.indexOf(a.wait) - BACKLINK_WAITS.indexOf(b.wait) || byPriority(a.backlink, b.backlink))
     .map(({ backlink, wait }) => ({

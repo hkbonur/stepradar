@@ -94,10 +94,19 @@ export interface SiteAnswerRead {
   summary: string
 }
 
+/**
+ * What a backlink's owner sells, as the session reads it (ADR 0019): a
+ * rival of the sponsor; a suite its buyers run their work on with the
+ * sponsor's job as one feature; other software; or nothing, an independent
+ * site (a reviewer, a publisher, an affiliate site, a directory, a person).
+ */
+export const BACKLINK_OWNER_SELLS = ['rival', 'suite', 'software', 'nothing'] as const
+export type BacklinkOwnerSells = (typeof BACKLINK_OWNER_SELLS)[number]
+
 export interface BacklinkPageRead {
   kind: Exclude<BacklinkKind, 'mention'> | 'other'
   owner: string
-  ownerSellsRival: boolean
+  ownerSells: BacklinkOwnerSells
   fit: number
   why: string
   where: string

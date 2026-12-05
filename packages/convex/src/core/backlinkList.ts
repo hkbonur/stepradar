@@ -73,7 +73,7 @@ export function backlinkRowOf(backlink: Doc<'backlinks'>, workspace: Doc<'worksp
 }
 
 /**
- * Every backlink for the Backlinks page, the new ones first, cited pages, round-ups and best first,
+ * Every backlink for the Backlinks page, the new ones first, cited pages, independent sites, round-ups and best first,
  * then the rest newest first; the last pass; when the next message may be
  * drafted; what became of them (core `outreachNumbers`); and the accounts a
  * message may be written as.
@@ -81,7 +81,10 @@ export function backlinkRowOf(backlink: Doc<'backlinks'>, workspace: Doc<'worksp
 export async function backlinksView(ctx: Reader, now: number) {
   const workspace = await requireWorkspace(ctx)
   const rows = await ctx.db.query('backlinks').collect()
-  const byPriority = byBacklinkPriority(workspace.sponsorProfile.competitors)
+  const byPriority = byBacklinkPriority({
+    competitors: workspace.sponsorProfile.competitors,
+    affiliateProgram: workspace.affiliateProgram !== undefined,
+  })
   const backlinks = rows.sort((a, b) => {
     const byStatus = STATUS_ORDER[a.status.kind] - STATUS_ORDER[b.status.kind]
     if (byStatus !== 0) return byStatus
