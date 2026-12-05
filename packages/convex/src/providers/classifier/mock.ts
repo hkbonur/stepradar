@@ -91,6 +91,22 @@ export const mockClassifier: ClassifierProvider = {
   async readCommunity(brief) {
     return brief.questions.map((question) => stuckInCommunity(question, brief.competitor))
   },
+  // Each page a list of tools that fits, owned by no rival.
+  async readBacklinks(brief) {
+    return brief.pages.map(() => ({
+      kind: 'tool_list' as const,
+      owner: 'An independent reviewer',
+      ownerSellsRival: false,
+      fit: 0.8,
+      why: 'Small teams choosing a tool to collect what they need from clients.',
+      where: 'An entry in the list of tools',
+      competitorsNamed: brief.competitors.slice(0, 2),
+      updated: null,
+      earnsCommissions: false,
+      takesNoSubmissions: false,
+      selfServe: false,
+    }))
+  },
   async communityRules(args) {
     if (FORBIDS.test(args.rules)) return { selfPromotion: 'forbidden', reason: 'a rule forbids promotion' }
     if (ALLOWS.test(args.rules)) return { selfPromotion: 'allowed', reason: 'a rule allows self-promotion' }

@@ -31,3 +31,5 @@ export function classifyBriefOf(
     examples,
   }
 }
+
+export type { BacklinkPageRead, BacklinkPagesBrief } from './types'

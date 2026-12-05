@@ -82,3 +82,37 @@ Of the three pages that could name the sponsor, Zapier's and Emergent's are on d
 - **Cost.** Each pass is up to 10 results pages, up to 100 page reads (fewer as results repeat across searches), one ask of the session per new page read, and up to three contact pages per backlink kept.
 - **Fewer backlinks.** Decision 8 trades reach for answers: a site gets one message, and a week gets five.
 - **Left for later**: the pages an AI Overview cites; broken links on a found page, offered with the sponsor as the replacement; writers' requests for an expert's quote. A follow-up is not planned (decision 8).
+
+## Amendment, 2026-12-05: a result's address is read by following its Google link
+
+Read on 2026-12-05 in the operator's Chrome, in an incognito window, for `best form builder for accountants` with `hl=en` on the All tab, by a script the operator ran in its console:
+
+- No check for unusual traffic. The structure read signed in holds: the results under `#rso`, each a link holding an `h3`, the next page `a#pnnext`, a date in some snippets.
+- Each result's link is `/goto?url=<encoded>&gsessionid=…`, the same in its `ping`, and hovering it changes nothing. The page shows the result's host and a breadcrumb in its `cite` (`https://zapier.com › App picks › Best apps`), not its address. A full address stood in a data blob inside an HTML comment for 3 of the 7 results, and nowhere in the page for the other 4.
+- `/goto` answers a fetch from the page with a redirect the page cannot read (`opaqueredirect`): the address is in the redirect alone.
+- Whether a consent page meets a first visit was not established, since the window had been used before the read.
+
+Decisions 2 and 4 read a result's link from the page; signed out, the page has none. Of following `/goto`, Startpage and the session's own web search, the operator chose following `/goto` (2026-12-05), which keeps Google's order. Decisions 2 and 4 are amended:
+
+- **A result is read as shown**: its title, its host from the `cite`, its breadcrumb, its snippet, the date shown, its position, and its `/goto` link. Still nothing is opened.
+- **The rules that need only the host come first.** A result on the sponsor's own site, on a platform the listener reads or a video site, or on a domain closed, contacted in the last year or that said no, is passed over before anything more is asked; the domain's traffic rank is looked up then. A result the pass remembers, by its host and title, is not asked again.
+- **Each result left is resolved in the incognito window.** The extension follows its `/goto` only as far as the redirect, reads the address the redirect names, and never loads the page there. That address is the result's link from then on, and the backend reads the page as decision 4 says. A `/goto` that names no address fails that result, said in the pass's outcome; Google's check fails the pass, as decision 2 says.
+- **Every result read is remembered** by its host and title until it is resolved, then by its link, for 90 days.
+
+Consequences:
+
+- **More requests to Google.** Each result resolved is one more request, which Google may count as a click, on top of the ten results pages. The first live pass shows whether the check comes sooner, as decision 2's first pass was to show for the pages alone.
+- **The operator's sign-in stays out.** The extension's background runs in the operator's normal profile, which is signed in to Google. Whether it can follow `/goto` there without that account's cookies, or only from the incognito tab, is the first thing building it tests; if neither works without the account, the route is decided again, never taken signed in.
+
+## Amendment, 2026-12-05: what a pass reads, keeps and remembers, as built
+
+Built against the operator's first incognito search (77 results for 10 backlink searches, 49 with an address) and run on it twice without keeping anything, then once keeping. Decisions 3, 4, 6 and 8 are amended where the build departs from them; the numbers stay first values.
+
+- **A pass reads at most 15 pages, five to an ask.** Decision 4 asks the session once per page. Up to 100 pages a pass, an ask each, does not fit one action's time; the session reads five pages in one ask, each tagged as data, and the pass stops at 15 pages read, five kept, or when too little time is left for an ask. The first full run read 13 pages and kept 4 in 140 seconds, Tranco's lookups included. What a pass leaves is read by the next one, since nothing remembers it.
+- **One backlink per domain a pass**, and a domain with a backlink new, contacted within the year or that said no is passed over by host, so decision 8's one message per site holds before anything is read.
+- **A rival is a direct alternative.** Asked whether the owner "sells a rival", the session passed over ten of 15 pages, among them practice-management suites whose guides list single-job tools. The ask now names the profile's competitors and a product whose main job is the sponsor's, for the same buyers; a suite with that job as one feature among many is adjacent and read for fit. Rerun on the same pages, it kept four and still passed over the direct alternatives.
+- **A mention is kept whatever its fit.** A page that names the sponsor without a link (its own listing on a directory, often) was read at a fit of 0.1 to 0.3, since it is about the sponsor rather than its readers' job. Its readers already read the sponsor's name; it is kept, to ask for the link.
+- **What is remembered.** A page not read for now (no answer, 429, a server error, a robots.txt that does not answer) is left unremembered, for the next pass; a page robots.txt turns away, gone, not a page, or with almost no text without JavaScript is remembered for 90 days, as decision 4 says. Domains that say they take no submissions are kept on the workspace as closed (decision 8), never forgotten.
+- **Contact.** A form on the page itself is not taken as its contact (a comment form is the usual one); only a linked contact, write-for-us, submit, advertise or about page's form is, with the addresses any of them publishes.
+- **The message.** The judge is told the affiliate program the writer was told to offer, so offering it as stored never reads as paying for the link; two messages are compared with what every message carries as written (the affiliation line, the commission, the offer, the line to say no) left out. The line to say no is added by code, as written, after the writer's text.
+- **Live is not built yet.** The statuses are new, contacted, let go and said no; live comes with decision 6's weekly read.

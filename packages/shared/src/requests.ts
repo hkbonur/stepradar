@@ -12,9 +12,10 @@ import { z } from 'zod'
  * 0009, decision 7). 5 since an inbox item may have no account (a competitor
  * community's switcher, ADR 0011), which an older plugin cannot list; 6
  * since the extension searches X and LinkedIn (ADR 0013), which an older
- * extension cannot.
+ * extension cannot; 7 since it searches Google in an incognito window for
+ * backlinks (ADR 0014, decision 9).
  */
-export const STEPRADAR_PROTOCOL = 6
+export const STEPRADAR_PROTOCOL = 7
 
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
@@ -122,6 +123,35 @@ const linkedinPostSchema = feedPostSchema(
 
 export type FeedPost = z.infer<typeof xPostSchema>
 
+/**
+ * Where a Google result's address stands once the extension read its page
+ * (ADR 0014, amendment of 2026-12-05): the address its `/goto` link
+ * redirects to; skipped, since the ask passed over its host or knows it; or
+ * unresolved, with why.
+ */
+const googleLinkSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('resolved'), url: z.url() }),
+  z.object({ kind: z.literal('skipped') }),
+  z.object({ kind: z.literal('unresolved'), why: z.string().min(1) }),
+])
+
+/**
+ * A result on Google's first page, as an incognito window shows it: its
+ * place among the page's results, its title, its host and breadcrumb from
+ * the address line, its snippet, the date Google showed, and its address.
+ */
+const googleResultSchema = z.object({
+  position: z.number().int().positive(),
+  title: z.string().min(1),
+  host: z.string().min(1),
+  breadcrumb: z.string(),
+  snippet: z.string(),
+  dateShown: z.string().nullable(),
+  link: googleLinkSchema,
+})
+
+export type GoogleResult = z.infer<typeof googleResultSchema>
+
 /** What each kind of request is answered with, as the extension sends it. */
 const ANSWER_SCHEMAS = {
   // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
@@ -138,6 +168,8 @@ const ANSWER_SCHEMAS = {
   search_linkedin: z.object({ posts: z.array(linkedinPostSchema) }),
   // The replies under the operator's comments in one thread, and its subreddit's rules when the request asked for them.
   read_comments: z.object({ replies: z.array(redditReplySchema), rules: z.string().nullable() }),
+  // Google's first results page for each backlink search asked, in order (ADR 0014, decision 2).
+  search_google: z.object({ searches: z.array(z.object({ query: z.string(), results: z.array(googleResultSchema) })) }),
   // A reply posted as the operator approved it (ADR 0009, decision 5): the comment as Reddit shows it, read back, and
   // whether it was there already, from a post whose outcome was not known.
   post_reply: z.object({
@@ -190,6 +222,20 @@ export interface SearchFeedAsk {
   known: string[]
 }
 
+/**
+ * What the extension is asked to search Google for (ADR 0014, decision 2 and
+ * its amendment): each of `queries` in turn, its first results page in an
+ * incognito window, each result read as shown. A result whose host is one
+ * of `passOver` or under one, or that is among `known` by host and title,
+ * is skipped; every other result's `/goto` link is followed as far as the
+ * address it redirects to.
+ */
+export interface SearchGoogleAsk {
+  queries: string[]
+  passOver: string[]
+  known: { host: string; title: string }[]
+}
+
 /** The answer to a request of `kind`, checked before anything reads it: the answer, or what is wrong with it, field by field. */
 export function checkRequestAnswer(
   kind: RequestKind,
@@ -218,6 +264,10 @@ export function checkRequestAnswer(
     }
     case 'read_comments': {
       const parsed = ANSWER_SCHEMAS.read_comments.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+    case 'search_google': {
+      const parsed = ANSWER_SCHEMAS.search_google.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
     case 'post_reply': {
@@ -260,6 +310,7 @@ export type RequestAsk =
   | ({ kind: 'search_x' } & SearchFeedAsk)
   | ({ kind: 'search_linkedin' } & SearchFeedAsk)
   | ({ kind: 'read_comments' } & ReadCommentsAsk)
+  | ({ kind: 'search_google' } & SearchGoogleAsk)
   | ({ kind: 'post_reply' } & PostReplyAsk)
 
 /** How many replies Stepradar posts in one community a day for one account at most (ADR 0009, decision 5): a person's pace. */

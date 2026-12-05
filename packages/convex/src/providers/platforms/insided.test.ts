@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import type { Forum } from '@stepradar/shared'
 import { describe, expect, it } from 'vitest'
-import { insidedForumAt, insidedReader, robotsAllow } from './insided'
+import { robotsAllow } from '../robots'
+import { insidedForumAt, insidedReader } from './insided'
 
 /** A page saved from community.zapier.com on 2026-11-25, trimmed to its widget's JSON, its members renamed (fixtures/). */
 function fixture(name: string): string {

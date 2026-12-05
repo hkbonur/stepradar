@@ -1,9 +1,11 @@
 import { checkRequestAnswer, type RequestAsk } from '@stepradar/shared'
 import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
+import { internal } from '../_generated/api'
 import { internalMutation, internalQuery } from '../_generated/server'
+import { googleSearchFailed } from './backlinks'
 import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
-import { answerRequest, claimNext, failRequest } from '../core/requests'
+import { answerRequest, claimNext, failRequest, requestAccountId } from '../core/requests'
 import { refusal } from '../lib/errors'
 import { enqueueJob } from '../jobs/queue'
 import { heardPosted } from '../core/posting'
@@ -49,10 +51,14 @@ export const answer = internalMutation({
       case 'search_reddit':
       case 'search_x':
       case 'search_linkedin':
-        await enqueueJob(ctx, { kind: 'listen', accountId: request.accountId, requestId: request._id })
+        await enqueueJob(ctx, { kind: 'listen', accountId: requestAccountId(request), requestId: request._id })
         break
       case 'read_comments':
-        await enqueueJob(ctx, { kind: 'poll_comments', accountId: request.accountId, requestId: request._id })
+        await enqueueJob(ctx, { kind: 'poll_comments', accountId: requestAccountId(request), requestId: request._id })
+        break
+      // A backlink pass is no job, since it works for no account: it is heard by an action of its own (ADR 0014, decision 7).
+      case 'search_google':
+        await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId: request._id })
         break
     }
     return { kind: 'answered' }
@@ -64,6 +70,9 @@ export const fail = internalMutation({
   handler: async (ctx, args): Promise<void> => {
     const requestId = ctx.db.normalizeId('requests', args.requestId)
     if (!requestId) throw refusal('This request does not exist.')
-    await failRequest(ctx, requestId, args.error, Date.now())
+    const now = Date.now()
+    await failRequest(ctx, requestId, args.error, now)
+    const request = await ctx.db.get(requestId)
+    if (request?.ask.kind === 'search_google') await googleSearchFailed(ctx, request, args.error, now)
   },
 })

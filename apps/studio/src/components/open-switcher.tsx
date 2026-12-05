@@ -100,12 +100,10 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
   )
 }
 
-/** Whose tone, rules and affiliation line a message to someone found with no account is in: one of the operator's accounts. */
-function VoicePicker(props: {
-  voices: OpenSwitcherData['voices']
-  value: OpenSwitcherData['voices'][number]['_id'] | undefined
-  onChange: (id: OpenSwitcherData['voices'][number]['_id']) => void
-}) {
+type Voice = OpenSwitcherData['voices'][number]
+
+/** Whose tone, rules and affiliation line a message is in: one of the operator's accounts (a switcher found with no account, a backlink). */
+export function VoicePicker(props: { voices: Voice[]; value: Voice['_id'] | undefined; onChange: (id: Voice['_id']) => void }) {
   const id = React.useId()
   return (
     <span className="flex w-full items-center gap-2 text-[13px] sm:w-auto">

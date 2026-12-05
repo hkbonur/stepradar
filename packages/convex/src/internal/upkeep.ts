@@ -1,6 +1,8 @@
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { internalMutation } from '../_generated/server'
+import { BACKLINK_RESULTS_KEPT_MS } from '@stepradar/shared'
+import { forgetBacklinkResults } from '../core/backlinks'
 import { COMPETITOR_QUESTIONS_KEPT_MS, forgetCompetitorQuestions } from '../core/competitors'
 import { failStoppedJobs } from '../core/jobs'
 import { forgetAsks } from '../core/model'
@@ -16,8 +18,9 @@ export const failStuckJobs = internalMutation({
 
 /**
  * Forgets the requests and the asks of the session older than
- * REQUESTS_KEPT_MS, and the competitor communities' questions read before
- * COMPETITOR_QUESTIONS_KEPT_MS, each table page by page.
+ * REQUESTS_KEPT_MS, the competitor communities' questions read before
+ * COMPETITOR_QUESTIONS_KEPT_MS, and the results backlink passes read before
+ * BACKLINK_RESULTS_KEPT_MS, each table page by page.
  */
 export const prune = internalMutation({
   args: {},
@@ -26,6 +29,15 @@ export const prune = internalMutation({
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetRequestsPage, { cursor: forgetFrom(now) })
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetAsksPage, { before: now - REQUESTS_KEPT_MS })
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetQuestionsPage, { before: now - COMPETITOR_QUESTIONS_KEPT_MS })
+    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetBacklinkResultsPage, { before: now - BACKLINK_RESULTS_KEPT_MS })
+  },
+})
+
+export const forgetBacklinkResultsPage = internalMutation({
+  args: { before: v.number() },
+  handler: async (ctx, args) => {
+    const { more } = await forgetBacklinkResults(ctx, args.before)
+    if (more) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetBacklinkResultsPage, { before: args.before })
   },
 })
 

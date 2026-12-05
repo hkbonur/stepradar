@@ -6,9 +6,12 @@ import {
   type ReplyOrigin,
   fitSponsorProfile,
   fitProposedSearches,
+  mentionSearch,
+  fitProposedBacklinkSearches,
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
+  BacklinkSearchesBrief,
   BriefAnswer,
   BriefAsk,
   DraftChatAnswer,
@@ -34,6 +37,16 @@ import type {
  */
 export const mockLlm: LlmProvider = {
   name: 'mock',
+  async writeBacklinkMessage(brief) {
+    const offer =
+      brief.affiliateProgram === null
+        ? ''
+        : ` If it fits, our affiliate program pays ${brief.affiliateProgram.commission} (${brief.affiliateProgram.url}).`
+    return `Hi, I read "${brief.page.title}" and think ${brief.sponsorName} could sit there: ${brief.page.where}. ${brief.affiliationLine} ${brief.sponsorName} helps your readers: ${brief.sponsorPitch} Would you consider adding it? ${brief.sponsorUrl}${offer}`
+  },
+  async judgeBacklinkMessage() {
+    return { passes: true, fix: '' }
+  },
   async writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string> {
     return `Hi ${brief.thread.authorName}, I read your post about ${brief.stuckWith.problem}. ${brief.affiliationLine} ${brief.sponsorName} might help there: ${brief.sponsorPitch} Want to hear more?`
   },
@@ -69,6 +82,18 @@ export const mockLlm: LlmProvider = {
   async proposeSearches(brief) {
     return searchesFor(brief)
   },
+  async proposeBacklinkSearches(brief) {
+    return backlinkSearchesFor(brief)
+  },
+}
+
+/** Mock backlink searches, deterministic from the profile: the best tools for each term, each competitor's alternatives, then the sponsor's name off its own site. */
+function backlinkSearchesFor(brief: BacklinkSearchesBrief): string[] {
+  return fitProposedBacklinkSearches([
+    ...brief.profile.searchTerms.map((term) => `best ${term} tools`),
+    ...brief.profile.competitors.map((competitor) => `${competitor} alternatives`),
+    mentionSearch(brief.sponsorName, brief.sponsorUrl),
+  ])
 }
 
 /** Mock searches, deterministic from the profile: someone leaving each competitor, then each term asked for. */

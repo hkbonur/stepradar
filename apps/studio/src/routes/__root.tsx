@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { GearSixIcon, PlusIcon, PulseIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
+import { GearSixIcon, LinkIcon, PlusIcon, PulseIcon, QuestionIcon, TrayIcon } from '@phosphor-icons/react'
 import { Link, Navigate, Outlet, createRootRoute, useLocation, useMatchRoute } from '@tanstack/react-router'
 import { STEPRADAR_PROTOCOL, handleOf, placeLabel, placeOf } from '@stepradar/shared'
 import { useMutation, useQuery } from 'convex/react'
@@ -19,6 +19,7 @@ import { useNow } from '@/lib/use-now'
 // shows two selections at once.
 const INBOX = { to: '/', label: 'Inbox', icon: TrayIcon, exact: true } as const
 const ACTIVITY = { to: '/activity', label: 'Activity', icon: PulseIcon, exact: false } as const
+const BACKLINKS = { to: '/backlinks', label: 'Backlinks', icon: LinkIcon, exact: false } as const
 const SETTINGS = { to: '/settings', label: 'Settings', icon: GearSixIcon, exact: false } as const
 const HELP = { to: '/help', label: 'How it works', icon: QuestionIcon, exact: false } as const
 
@@ -85,9 +86,10 @@ function Sidebar(props: {
         </button>
         {!props.collapsed && <span className="font-semibold tracking-tight">Stepradar</span>}
       </div>
-      <nav aria-label="Inbox and activity" className="flex shrink-0 flex-col gap-0.5 px-2">
+      <nav aria-label="Inbox, activity and backlinks" className="flex shrink-0 flex-col gap-0.5 px-2">
         <NavItem item={INBOX} count={inbox?.count ?? 0} collapsed={props.collapsed} />
         <NavItem item={ACTIVITY} count={0} dot={activity.view?.state ?? 'idle'} collapsed={props.collapsed} />
+        <NavItem item={BACKLINKS} count={0} collapsed={props.collapsed} />
       </nav>
       <AccountRoster collapsed={props.collapsed} inbox={inbox} />
       <nav aria-label="Help and settings" className="flex shrink-0 flex-col gap-0.5 px-2 py-3">
@@ -116,7 +118,7 @@ const ACTIVITY_DOTS = {
  * dot instead of a count.
  */
 function NavItem(props: {
-  item: typeof INBOX | typeof ACTIVITY | typeof SETTINGS | typeof HELP
+  item: typeof INBOX | typeof ACTIVITY | typeof BACKLINKS | typeof SETTINGS | typeof HELP
   count: number
   dot?: 'working' | 'waits' | 'idle'
   collapsed: boolean

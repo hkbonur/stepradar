@@ -179,7 +179,7 @@ export function profileSearchTerms(profile: SponsorProfile): string[] {
 }
 
 /** Whether the text is an http or https address, as the product's website must be. */
-function isWebUrl(value: string): boolean {
+export function isWebUrl(value: string): boolean {
   if (!URL.canParse(value)) return false
   const protocol = new URL(value).protocol
   return protocol === 'http:' || protocol === 'https:'

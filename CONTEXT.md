@@ -164,7 +164,7 @@ _Avoid_: reply (that is the operator's), message, response, feedback; dismissed,
 
 ## Backlinks
 
-ADR 0014; not built yet.
+ADR 0014. Built so far: the backlink searches and the affiliate program, Find backlinks and the backlink pass, the backlinks list with contacted, let go and said no, and the message, all on the Backlinks page. Not built yet: the weekly pass, the inbox item and blocker, and the live check (so no backlink is **live** yet).
 
 **Backlink**:
 A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; Google's position for a backlink search, then the domain's traffic rank, order the ones it lets in. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (a later read found the page naming the sponsor: linked, with the link's `rel`, or a mention) or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention after eight weeks it is let go too). The writer drafts a message to its site when the operator asks, written as the account they pick, offering the affiliate program as stored, judged as the site's editor would read it, ending with a way to say no: one site a year, at most five messages a week, no follow-up. A self-serve directory gets none. Stepradar sends nothing.
@@ -175,7 +175,7 @@ What the workspace looks up in Google's results for backlinks, never under the o
 _Avoid_: keywords, queries (fine in code), searches on its own (those are an account's).
 
 **Backlink pass**:
-The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most five are kept. It works for the workspace, so it is no job; its last outcome stays on the workspace.
+The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most five are kept. It works for the workspace, so it is no job; its last outcome stays on the workspace.
 _Avoid_: crawl, scan, sweep (that is an account's listen).
 
 **Traffic rank**:

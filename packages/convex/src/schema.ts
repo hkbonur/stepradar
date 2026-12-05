@@ -28,6 +28,12 @@ import {
   competitorSiteValidator,
   competitorQuestionOutcomeValidator,
   competitorPassValidator,
+  affiliateProgramValidator,
+  backlinkPassValidator,
+  backlinkStatusValidator,
+  backlinkResultOutcomeValidator,
+  keptBacklinkValidator,
+  trafficRankValidator,
 } from './lib/validators'
 
 export default defineSchema({
@@ -42,6 +48,19 @@ export default defineSchema({
     sponsorProfile: sponsorProfileValidator,
     // The IANA timezone of the operator's computer, as the studio's browser reports it: the reply budget counts from its midnight.
     timezone: v.string(),
+    // What the workspace looks up in Google's results for backlinks (ADR 0014, decision 2), as the operator saved them
+    // (shared `backlinkSearchesProblem`). Absent until they save some.
+    backlinkSearches: v.optional(v.array(v.string())),
+    // The sponsor's affiliate program, as it states it (ADR 0014, decision 5): a message to a backlink's site offers it as
+    // stored. Absent until the operator gives its signup page and commission.
+    affiliateProgram: v.optional(affiliateProgramValidator),
+    // When each backlink search was last asked, so a pass asks the ones asked longest ago first (ADR 0014, decision 2).
+    // A search never asked has no entry; absent until the first pass.
+    backlinkSearchesAsked: v.optional(v.array(v.object({ search: v.string(), at: v.number() }))),
+    // How the last backlink pass stands (ADR 0014, decision 7); absent until the first.
+    backlinkPass: v.optional(backlinkPassValidator),
+    // Domains whose pages said the site takes no submissions or link requests, never kept again (ADR 0014, decision 8).
+    closedDomains: v.optional(v.array(v.string())),
   }),
 
   // What the agents ask of a language model and the operator's Claude session answers (ADR 0010, decision 2): the
@@ -262,6 +281,44 @@ export default defineSchema({
     .index('by_community_external', ['communityId', 'externalId'])
     .index('by_community_read', ['communityId', 'readAt']),
 
+  // A page on someone else's site whose readers may need the sponsor (CONTEXT.md, "Backlink"; ADR 0014), kept by a
+  // backlink pass with what Google, Tranco and the session's read said of it, for the operator to write to its site.
+  backlinks: defineTable({
+    workspaceId: v.id('workspaces'),
+    ...keptBacklinkValidator.fields,
+    status: backlinkStatusValidator,
+    // The message the writer drafted when the operator asked, in the account's tone; absent until they ask.
+    message: v.optional(v.object({ text: v.string(), accountId: v.id('accounts'), draftedAt: v.number() })),
+    foundAt: v.number(),
+    mock: v.boolean(),
+  })
+    .index('by_url', ['url'])
+    .index('by_domain', ['domain'])
+    .index('by_status', ['status.kind', 'foundAt']),
+
+  // A result a backlink pass read, by its address, and what became of it (core/backlinks.ts), so a pass reads only
+  // what is new. Forgotten after BACKLINK_RESULTS_KEPT_MS.
+  backlinkResults: defineTable({
+    workspaceId: v.id('workspaces'),
+    url: v.string(),
+    host: v.string(),
+    title: v.string(),
+    outcome: backlinkResultOutcomeValidator,
+    // Why, in a few words: the session's reason, or what stopped the read.
+    why: v.string(),
+    readAt: v.number(),
+  })
+    .index('by_url', ['url'])
+    .index('by_read', ['readAt']),
+
+  // A domain's traffic rank as Tranco answered it (ADR 0014, decision 3), asked again after TRAFFIC_RANK_KEPT_MS. A
+  // rank Tranco did not answer for is not kept.
+  trafficRanks: defineTable({
+    domain: v.string(),
+    rank: trafficRankValidator,
+    checkedAt: v.number(),
+  }).index('by_domain', ['domain']),
+
   // A turn of a draft chat (CONTEXT.md, "Draft chat", ADR 0012): the operator's message about a reply draft that waits,
   // and Claude's answer, which may ask questions back or propose a revised draft the operator may use. Ordered by when
   // the operator asked; one waits at a time per draft (core/draftChat.ts).
@@ -328,7 +385,8 @@ export default defineSchema({
   // Work only the extension can do, in the operator's Chrome (shared requests.ts, ADR 0009, decision 3): one row per
   // request, claimed once and answered with a checked result.
   requests: defineTable({
-    accountId: v.id('accounts'),
+    // The account the request works for; absent on the workspace's own (a backlink pass's search_google, ADR 0014).
+    accountId: v.optional(v.id('accounts')),
     ask: requestAskValidator,
     status: requestStatusValidator,
     createdAt: v.number(),

@@ -65,11 +65,19 @@ export function tidySearches(written: readonly string[]): string[] {
 
 /** What is wrong with an account's searches as it would keep them (`tidySearches`), in the operator's words; null when the backend takes them. */
 export function searchesProblem(written: readonly string[]): string | null {
+  return searchListProblem(written, ACCOUNT_SEARCH_LIMITS, { one: 'search', many: 'searches' })
+}
+
+/** What is wrong with a list of searches as it would be kept (`tidySearches`) against its limits, named by its noun; null when it fits. */
+export function searchListProblem(
+  written: readonly string[],
+  limits: { count: number; length: number },
+  noun: { one: string; many: string }
+): string | null {
   const searches = tidySearches(written)
-  const { count, length } = ACCOUNT_SEARCH_LIMITS
-  if (searches.length > count) return `Keep to ${count} searches.`
-  const long = searches.find((search) => search.length > length)
-  if (long !== undefined) return `Keep each search to ${length} characters: "${long.slice(0, 40)}…" is longer.`
+  if (searches.length > limits.count) return `Keep to ${limits.count} ${noun.many}.`
+  const long = searches.find((search) => search.length > limits.length)
+  if (long !== undefined) return `Keep each ${noun.one} to ${limits.length} characters: "${long.slice(0, 40)}…" is longer.`
   return null
 }
 

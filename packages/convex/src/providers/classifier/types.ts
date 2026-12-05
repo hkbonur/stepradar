@@ -1,4 +1,4 @@
-import type { ClassifierExample, HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
+import type { BacklinkKind, ClassifierExample, HeardFit, Platform, ReplyOrigin, SelfPromotion, StuckWith } from '@stepradar/shared'
 
 /** One account's heard posts, with what the classifier reads them against: the niche and the sponsor. */
 export interface ClassifyBrief {
@@ -57,6 +57,35 @@ export interface CommunityStuck {
   quote: string
 }
 
+/** The pages a backlink pass read (ADR 0014, decision 4), each as text, with what they are read against: the sponsor and its profile. */
+export interface BacklinkPagesBrief {
+  sponsorName: string
+  sponsorPitch: string
+  competitors: string[]
+  searchTerms: string[]
+  pages: { url: string; text: string }[]
+}
+
+/**
+ * The session's read of one page (`readBacklink`): its kind, or other; who
+ * owns its site and whether they sell a rival; its fit and why; where the
+ * sponsor would sit; what it names, says of its date and of commissions;
+ * and whether its site takes submissions, or lets anyone list themselves.
+ */
+export interface BacklinkPageRead {
+  kind: Exclude<BacklinkKind, 'mention'> | 'other'
+  owner: string
+  ownerSellsRival: boolean
+  fit: number
+  why: string
+  where: string
+  competitorsNamed: string[]
+  updated: string | null
+  earnsCommissions: boolean
+  takesNoSubmissions: boolean
+  selfServe: boolean
+}
+
 /**
  * Sorts what the listener heard (docs/plan.md, slice 3): a read per post, in
  * the posts' order. It reads every heard post, so one ask reads them all.
@@ -66,6 +95,8 @@ export interface ClassifierProvider {
   classify(brief: ClassifyBrief): Promise<ClassifiedPost[]>
   /** Each question of a competitor community, in order: its asker stuck with that competitor, or null (ADR 0011). */
   readCommunity(brief: CommunityClassifyBrief): Promise<(CommunityStuck | null)[]>
+  /** Each page a backlink pass read, in order, BACKLINK_PAGES_PER_ASK at most (ADR 0014, decision 4). */
+  readBacklinks(brief: BacklinkPagesBrief): Promise<BacklinkPageRead[]>
   /** Whether a community's rules let an account name its own product, and why (docs/plan.md, ground rule 3). */
   communityRules(args: {
     platform: Platform

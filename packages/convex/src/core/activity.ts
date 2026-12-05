@@ -313,7 +313,8 @@ function askPlace(ask: Doc<'requests'>['ask'], account: Doc<'accounts'>): string
     return communityLabel(account.platform, ask.subreddit)
   if (ask.kind === 'search_reddit') return 'Reddit search'
   if (ask.kind === 'search_x') return 'X search'
-  return 'LinkedIn search'
+  if (ask.kind === 'search_linkedin') return 'LinkedIn search'
+  return 'Google search'
 }
 
 /**
@@ -482,6 +483,7 @@ async function runningJobs(
 }
 
 function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefined): string {
+  if (ask.kind === 'search_google') return 'The extension is searching Google for backlinks'
   const who = account === undefined ? 'a deleted account' : accountInWords(account)
   const where = account === undefined ? '' : askPlace(ask, account)
   if (ask.kind === 'read_subreddit') return `The extension is reading ${where} for ${who}`
@@ -514,7 +516,7 @@ async function extensionWork(
             key: `request-${request._id}`,
             since: request.status.at,
             tone: 'working',
-            text: askWords(request.ask, byId.get(request.accountId)),
+            text: askWords(request.ask, request.accountId === undefined ? undefined : byId.get(request.accountId)),
           },
         ]
       : []

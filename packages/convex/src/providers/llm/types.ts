@@ -1,5 +1,7 @@
 import type {
   AccountProposal,
+  AffiliateProgram,
+  BacklinkKind,
   BriefVerdict,
   DiscussionPost,
   Platform,
@@ -215,11 +217,71 @@ export interface SearchesBrief extends ProfileBrief {
   asked: { query: string; read: number; kept: number }[]
 }
 
+/**
+ * What Claude reads to propose the workspace's backlink searches (ADR 0014,
+ * decision 2), on the Backlinks page: the product, its website and its
+ * profile, and the backlink searches saved now.
+ */
+export interface BacklinkSearchesBrief extends ProfileBrief {
+  profile: SponsorProfile
+  /** The backlink searches the workspace keeps now; empty before the operator saves any. */
+  saved: string[]
+}
+
+/**
+ * What the writer reads for a message to a backlink's site (ADR 0014,
+ * decision 5), drafted when the operator asks, in the account they pick:
+ * the page and where the sponsor would sit on it, the sponsor, the
+ * affiliate program as stored, and the account's tone, rules and facts.
+ */
+export interface BacklinkMessageBrief {
+  account: AccountBrief
+  page: {
+    url: string
+    title: string
+    kind: BacklinkKind
+    /** Who reads it and what they need there, as the session read it. */
+    readers: string
+    where: string
+    competitorsNamed: string[]
+    earnsCommissions: boolean
+  }
+  sponsorName: string
+  sponsorUrl: string
+  sponsorPitch: string
+  /** Said as written: the message names the sponsor (core/disclosure.ts, rule 1). */
+  affiliationLine: string
+  /** The sponsor's affiliate program as stored, offered as stored; null when the workspace keeps none. */
+  affiliateProgram: AffiliateProgram | null
+  memory: WriterMemory
+  /** What was wrong with the previous draft, on a retry: the rules it broke, or the judge's fix; empty on the first try. */
+  problems: string[]
+}
+
+/** A message read as the site's editor would read it, before it reaches the operator (ADR 0014, decision 8). */
+export interface BacklinkMessageJudgeBrief {
+  page: BacklinkMessageBrief['page']
+  sponsorName: string
+  /** The program the writer was told to offer as stored: offering it is expected, never a payment for the link. */
+  affiliateProgram: BacklinkMessageBrief['affiliateProgram']
+  draft: string
+}
+
+/** Whether an editor would answer the message, and what the writer should change when not. */
+export interface BacklinkMessageJudgment {
+  passes: boolean
+  fix: string
+}
+
 export interface LlmProvider {
   readonly name: string
   writeReply(brief: ReplyBrief): Promise<ReplyDraft>
   /** A message to someone stuck with a competitor, for the operator to send by hand. */
   writeSwitcherMessage(brief: SwitcherMessageBrief): Promise<string>
+  /** A message to a backlink's site, for the operator to send from their own mailbox. */
+  writeBacklinkMessage(brief: BacklinkMessageBrief): Promise<string>
+  /** Whether a message to a backlink's site reads as one person writing to one editor about one page. */
+  judgeBacklinkMessage(brief: BacklinkMessageJudgeBrief): Promise<BacklinkMessageJudgment>
   /** Whether a written reply is worth posting, read as the thread's author and the place's regulars would. */
   judgeReply(brief: ReplyJudgeBrief): Promise<ReplyJudgment>
   /** A brief on a draft that waits for the operator: the thread, its comments and rules read, a call, alternatives and guidance. */
@@ -232,4 +294,6 @@ export interface LlmProvider {
   proposeProfile(brief: ProfileBrief): Promise<SponsorProfile>
   /** An account's own searches of its site, made to fit (shared `fitProposedSearches`), which the operator edits before they are saved. */
   proposeSearches(brief: SearchesBrief): Promise<string[]>
+  /** The workspace's backlink searches, made to fit (shared `fitProposedBacklinkSearches`), which the operator edits before they are saved. */
+  proposeBacklinkSearches(brief: BacklinkSearchesBrief): Promise<string[]>
 }

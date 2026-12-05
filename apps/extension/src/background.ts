@@ -1,5 +1,7 @@
 import { backend } from './backend'
 import { readLinkedInSearch, readXSearch } from './feed-page'
+import { searchGoogle, type GoogleTab } from './google'
+import { askGoto, readGooglePage, rejectConsent } from './google-page'
 import { findComment, postComment, readRedditPage } from './page'
 import { loadSettings, noteOutcome } from './settings'
 import { linkedinSearchUrl, xSearchUrl, type AnswerBody, type RequestAsk } from '@stepradar/shared'
@@ -10,7 +12,9 @@ import { postReply, readComments, readSubreddit, searchFeed, searchReddit, type 
  * Stepradar for work and does it: each request reads a subreddit, or
  * Reddit's search, on old.reddit, or X's or LinkedIn's search (ADR 0013),
  * in a tab of a minimized window of its own, a few seconds between pages,
- * and answers with what it read or says why it could not. It posts only a
+ * and answers with what it read or says why it could not. A backlink pass's
+ * search of Google runs in a minimized incognito window instead, opened for
+ * that request alone and closed once it is answered (ADR 0014). It posts only a
  * Reddit reply the operator approved with Submit in the studio, and never
  * votes, likes, follows or joins anything.
  */
@@ -23,6 +27,14 @@ const PAUSE_JITTER_MS = 2_000
 const FIND_PAUSE_MS = 1_000
 /** How long a page may take to load before it counts as unreadable. */
 const LOAD_TIMEOUT_MS = 30_000
+/** How long between two of Google's links followed, at least, and how much longer at most: a person's clicks, not a page's read. */
+const LINK_PAUSE_MS = 1_000
+const LINK_PAUSE_JITTER_MS = 1_000
+/** How long the worker waits to hear a `/goto` link's redirect after the page's fetch of it returned. */
+const REDIRECT_WAIT_MS = 2_000
+/** Why a Google search cannot run while Chrome keeps the extension out of incognito windows (ADR 0014, decision 2). */
+const INCOGNITO_NOT_ALLOWED = 'Allow Stepradar in Incognito in chrome://extensions'
+
 /** How long X's or LinkedIn's search may take to draw its first result once loaded; a search with none waits it out. */
 const RESULTS_WAIT_MS = 15_000
 
@@ -99,6 +111,13 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Searched ${site.name} for ${ask.queries.join(', ')}: ${answer.posts.length} new posts.`)
       return answer
     }
+    case 'search_google': {
+      const answer = await withGoogleTab((google) => searchGoogle(ask, google, { page: pause, link: linkPause }))
+      const found = answer.searches.flatMap((search) => search.results)
+      const resolved = found.filter((result) => result.link.kind === 'resolved').length
+      await noteOutcome(`Searched Google for ${ask.queries.length} backlink searches: ${found.length} results, ${resolved} links followed.`)
+      return answer
+    }
     case 'read_comments': {
       const answer = await readComments(ask, read, pause)
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
@@ -121,17 +140,31 @@ function whereAsked(ask: RequestAsk): string {
       return 'in X’s search'
     case 'search_linkedin':
       return 'in LinkedIn’s search'
+    case 'search_google':
+      return 'in Google’s results'
     default:
       return `in r/${ask.subreddit}`
   }
 }
 
 function pause(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, PAUSE_MS + Math.random() * PAUSE_JITTER_MS))
+  return wait(PAUSE_MS + Math.random() * PAUSE_JITTER_MS)
 }
 
-/** One minimized window with one tab, opened on the first page a run opens and closed when the run ends. */
-function readingWindow(): Tab & { close: () => Promise<void> } {
+function linkPause(): Promise<void> {
+  return wait(LINK_PAUSE_MS + Math.random() * LINK_PAUSE_JITTER_MS)
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * One minimized window with one tab, opened on the first page asked for and
+ * closed with `close`; incognito when asked, which then carries none of the
+ * operator's sign-ins or cookies.
+ */
+function windowTab(incognito: boolean) {
   let tabId: number | null = null
   let windowId: number | null = null
   const navigate = async (url: string): Promise<number> => {
@@ -139,31 +172,116 @@ function readingWindow(): Tab & { close: () => Promise<void> } {
       await chrome.tabs.update(tabId, { url })
       return tabId
     }
-    const opened = await chrome.windows.create({ url, focused: false, state: 'minimized' })
+    const opened = await chrome.windows.create({ url, focused: false, state: 'minimized', incognito })
     windowId = opened?.id ?? null
     tabId = opened?.tabs?.[0]?.id ?? null
     if (tabId === null) throw new Error('Chrome opened no tab to read in.')
     return tabId
   }
-  /** Runs one of page.ts's self-contained functions in the tab. */
-  const run = async <A extends unknown[], R>(func: (...args: A) => R, ...args: A): Promise<Awaited<R>> => {
+  /** The tab, once a page is open in it. */
+  const openTab = (): number => {
     if (tabId === null) throw new Error('No page is open to run in.')
-    const [result] = await chrome.scripting.executeScript({ target: { tabId }, func, args })
+    return tabId
+  }
+  /** Runs one of the page readers' self-contained functions in the tab. */
+  const run = async <A extends unknown[], R>(func: (...args: A) => R, ...args: A): Promise<Awaited<R>> => {
+    const [result] = await chrome.scripting.executeScript({ target: { tabId: openTab() }, func, args })
     if (result?.result === undefined) throw new Error('Nothing could be read on the page.')
     return result.result as Awaited<R>
   }
   return {
-    open: async (url) => {
+    open: async (url: string) => {
       await loaded(() => navigate(url))
     },
+    /** Runs `func` in the tab and waits for the page it leads to. */
+    runThenLoad: async <A extends unknown[], R>(func: (...args: A) => R, ...args: A): Promise<void> => {
+      await loaded(async () => {
+        await run(func, ...args)
+        return openTab()
+      })
+    },
+    run,
+    tabId: openTab,
+    close: async () => {
+      if (windowId !== null) await chrome.windows.remove(windowId).catch(() => {})
+    },
+  }
+}
+
+/** One minimized window with one tab, opened on the first page a run opens and closed when the run ends. */
+function readingWindow(): Tab & { close: () => Promise<void> } {
+  const { open, run, close } = windowTab(false)
+  return {
+    open,
+    close,
     read: () => run(readRedditPage),
     readX: () => run(readXSearch, RESULTS_WAIT_MS),
     readLinkedIn: () => run(readLinkedInSearch, RESULTS_WAIT_MS),
     post: (text) => run(postComment, text),
     find: (user, before) => run(findComment, user, before),
-    close: async () => {
-      if (windowId !== null) await chrome.windows.remove(windowId).catch(() => {})
+  }
+}
+
+/**
+ * Runs a Google search in a minimized incognito window of its own, closed
+ * once it is done (ADR 0014, decision 2). Chrome keeps the extension out of
+ * incognito windows until the operator allows it there, and the search then
+ * fails rather than run in a normal window, which is signed in to Google.
+ */
+async function withGoogleTab<R>(search: (tab: GoogleTab) => Promise<R>): Promise<R> {
+  if (!(await chrome.extension.isAllowedIncognitoAccess())) throw new Error(INCOGNITO_NOT_ALLOWED)
+  const tab = windowTab(true)
+  const redirects = gotoRedirects()
+  try {
+    return await search({
+      open: tab.open,
+      read: () => tab.run(readGooglePage),
+      rejectConsent: async () => {
+        if (!(await tab.run(rejectConsent, false))) return false
+        await tab.runThenLoad(rejectConsent, true)
+        return true
+      },
+      resolve: async (href) => {
+        await tab.run(askGoto, href)
+        return redirects.addressOf(href, tab.tabId())
+      },
+    })
+  } finally {
+    redirects.stop()
+    await tab.close()
+  }
+}
+
+/**
+ * The addresses Google's `/goto` links redirect to, read off each response
+ * as the incognito tab's page asks for it (`askGoto`): the page cannot read
+ * a redirect, but the worker sees its `Location` (ADR 0014, amendment of
+ * 2026-12-05). The redirect itself is never followed. A response with no
+ * `Location`, or none heard, is said with its status, so a live pass shows
+ * why a link was not followed.
+ */
+function gotoRedirects() {
+  const heard = new Map<string, { status: number; location: string | null }>()
+  const key = (tabId: number, url: string) => `${tabId} ${url}`
+  const listener = (details: chrome.webRequest.OnHeadersReceivedDetails): undefined => {
+    const location = details.responseHeaders?.find((header) => header.name.toLowerCase() === 'location')?.value
+    heard.set(key(details.tabId, details.url), {
+      status: details.statusCode,
+      location: location === undefined ? null : new URL(location, details.url).href,
+    })
+  }
+  chrome.webRequest.onHeadersReceived.addListener(listener, { urls: ['https://www.google.com/goto*'] }, ['responseHeaders'])
+  return {
+    addressOf: async (href: string, tabId: number): Promise<{ kind: 'address'; url: string } | { kind: 'none'; why: string }> => {
+      for (let waited = 0; waited <= REDIRECT_WAIT_MS; waited += 100) {
+        const response = heard.get(key(tabId, href))
+        if (response?.location != null) return { kind: 'address', url: response.location }
+        if (response !== undefined) return { kind: 'none', why: `Google answered its link with ${response.status} and no redirect.` }
+        await wait(100)
+      }
+      return { kind: 'none', why: `The extension heard no answer to Google’s link within ${REDIRECT_WAIT_MS / 1000} s.` }
     },
+    stop: () => chrome.webRequest.onHeadersReceived.removeListener(listener),
   }
 }
 

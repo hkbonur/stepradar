@@ -16,6 +16,8 @@ import {
   SWITCHER_STATUSES,
   COMPETITOR_SITES,
   COMPETITOR_QUESTION_OUTCOMES,
+  BACKLINK_KINDS,
+  CONTACT_WAYS,
 } from '@stepradar/shared'
 
 /** One validator per shared enum, so the schema and the app read the same list. */
@@ -35,6 +37,127 @@ export const sponsorProfileValidator = v.object({
 })
 
 export const platformValidator = literals(PLATFORMS)
+
+/** The sponsor's affiliate program, as it states it (shared `AffiliateProgram`, ADR 0014 decision 5). */
+export const affiliateProgramValidator = v.object({
+  url: v.string(),
+  commission: v.string(),
+  offer: v.optional(v.string()),
+  linkDomain: v.optional(v.string()),
+})
+
+/** A domain's traffic rank as measured (shared `TrafficRank`). */
+export const trafficRankValidator = v.union(
+  v.object({ kind: v.literal('ranked'), rank: v.number() }),
+  v.object({ kind: v.literal('outside') }),
+  v.object({ kind: v.literal('unknown'), why: v.string() })
+)
+
+/** How to reach a backlink's site, as it publishes it (shared `ContactRoute`). */
+export const contactRouteValidator = v.union(
+  v.object({ kind: v.literal('email'), address: v.string(), foundOn: v.string() }),
+  v.object({ kind: v.literal('form'), url: v.string() }),
+  v.object({ kind: v.literal('page'), url: v.string(), label: v.string() })
+)
+
+export const backlinkKindValidator = literals(BACKLINK_KINDS)
+export const contactWayValidator = literals(CONTACT_WAYS)
+const contactedValidator = v.object({ at: v.number(), way: contactWayValidator })
+
+/**
+ * Where a backlink stands (shared `BACKLINK_STATUSES`): new; contacted, when
+ * and how; let go, with when it was contacted if it was, since a domain
+ * written to is not kept again for a year; or said no, which closes its
+ * domain for good.
+ */
+export const backlinkStatusValidator = v.union(
+  v.object({ kind: v.literal('new') }),
+  v.object({ kind: v.literal('contacted'), contacted: contactedValidator }),
+  v.object({ kind: v.literal('let_go'), at: v.number(), contacted: v.union(contactedValidator, v.null()) }),
+  v.object({ kind: v.literal('said_no'), at: v.number() })
+)
+
+/** A backlink as a pass keeps it (core/backlinks.ts `storeBacklinkPass`), before it has a status. */
+export const keptBacklinkValidator = v.object({
+  url: v.string(),
+  title: v.string(),
+  // The page's host, and the domain it is registered under (shared `registrableDomain`): a site is written to once.
+  host: v.string(),
+  domain: v.string(),
+  // Its best position on Google's first page, and for which backlink search.
+  google: v.object({ position: v.number(), query: v.string() }),
+  trafficRank: trafficRankValidator,
+  kind: backlinkKindValidator,
+  // How likely its readers are to need the sponsor, from 0 to 1, and why, as the session read the page.
+  fit: v.number(),
+  why: v.string(),
+  // Where the sponsor would sit on the page: a section, a step, an entry.
+  where: v.string(),
+  // The competitors it names, as the session read them.
+  competitorsNamed: v.array(v.string()),
+  // Whether the page names the sponsor already, without linking it (a mention), as code read it.
+  namesSponsor: v.boolean(),
+  // When the page says it was last updated, as written; null when it says nothing.
+  updated: v.union(v.string(), v.null()),
+  // Whether the page says it earns commissions from the tools it names.
+  earnsCommissions: v.boolean(),
+  // A directory anyone can add a listing to: the operator submits the sponsor there, and no message is drafted.
+  selfServe: v.boolean(),
+  // How to reach the site, as it publishes it, read once the backlink was kept.
+  contacts: v.array(contactRouteValidator),
+})
+
+/** What became of a result a backlink pass read (core/backlinks.ts), so no pass reads it again for 90 days. */
+export const backlinkResultOutcomeValidator = v.union(
+  v.literal('kept'),
+  // Read, and not a page to be listed on: its fit, its kind, or the session's read said no.
+  v.literal('not_kept'),
+  // A competitor of the sponsor owns it.
+  v.literal('rival'),
+  // It already links the sponsor.
+  v.literal('linked'),
+  // It says the site takes no submissions; its domain is closed.
+  v.literal('closed'),
+  // Its robots.txt turns visitors away, or it could not be read.
+  v.literal('unreadable')
+)
+
+/** A result a backlink pass read, and what became of it (core/backlinks.ts `ResultRead`). */
+export const resultReadValidator = v.union(
+  v.object({
+    url: v.string(),
+    host: v.string(),
+    title: v.string(),
+    outcome: v.union(v.literal('not_kept'), v.literal('rival'), v.literal('linked'), v.literal('closed'), v.literal('unreadable')),
+    why: v.string(),
+  }),
+  v.object({
+    url: v.string(),
+    host: v.string(),
+    title: v.string(),
+    outcome: v.literal('kept'),
+    why: v.string(),
+    backlink: keptBacklinkValidator,
+  })
+)
+
+/**
+ * How the workspace's last backlink pass stands (ADR 0014, decision 7):
+ * waiting on the extension's search of Google, read, with what it read and
+ * kept, or failed with why.
+ */
+export const backlinkPassValidator = v.union(
+  v.object({ kind: v.literal('running'), startedAt: v.number(), requestId: v.id('requests') }),
+  v.object({
+    kind: v.literal('read'),
+    at: v.number(),
+    searched: v.number(),
+    read: v.number(),
+    kept: v.number(),
+    unresolved: v.number(),
+  }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string(), refused: v.boolean() })
+)
 
 /** The forum a forum account takes part on (shared `Forum`). */
 export const forumValidator = v.object({ origin: v.string(), name: v.string(), software: literals(FORUM_SOFTWARE) })
@@ -177,8 +300,29 @@ export const requestAskValidator = v.union(
     items: v.array(v.object({ externalId: v.string(), url: v.string() })),
     rules: v.boolean(),
   }),
+  v.object({
+    kind: v.literal('search_google'),
+    queries: v.array(v.string()),
+    passOver: v.array(v.string()),
+    known: v.array(v.object({ host: v.string(), title: v.string() })),
+  }),
   v.object({ kind: v.literal('post_reply'), replyId: v.string(), threadUrl: v.string(), subreddit: v.string(), text: v.string() })
 )
+
+/** A result on Google's first page (shared `GoogleResult`). */
+const googleResultValidator = v.object({
+  position: v.number(),
+  title: v.string(),
+  host: v.string(),
+  breadcrumb: v.string(),
+  snippet: v.string(),
+  dateShown: v.union(v.string(), v.null()),
+  link: v.union(
+    v.object({ kind: v.literal('resolved'), url: v.string() }),
+    v.object({ kind: v.literal('skipped') }),
+    v.object({ kind: v.literal('unresolved'), why: v.string() })
+  ),
+})
 
 /** A Reddit post the extension read whole (shared `RedditPost`). */
 const redditPostFields = {
@@ -230,6 +374,10 @@ export const requestAnswerValidator = v.union(
       })
     ),
     rules: v.union(v.string(), v.null()),
+  }),
+  v.object({
+    kind: v.literal('search_google'),
+    searches: v.array(v.object({ query: v.string(), results: v.array(googleResultValidator) })),
   }),
   v.object({ kind: v.literal('post_reply'), permalink: v.string(), externalId: v.string(), text: v.string(), already: v.boolean() })
 )

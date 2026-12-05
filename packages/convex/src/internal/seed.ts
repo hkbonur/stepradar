@@ -389,6 +389,9 @@ const TABLES = {
   draftChatTurns: true,
   competitorCommunities: true,
   competitorQuestions: true,
+  backlinks: true,
+  backlinkResults: true,
+  trafficRanks: true,
 } satisfies Record<TableNames, true>
 
 /**

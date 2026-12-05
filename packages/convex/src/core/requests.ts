@@ -59,10 +59,11 @@ export function postsThroughExtension(account: Doc<'accounts'>): boolean {
   return account.platform === 'reddit' && providersMode() === 'real'
 }
 
-/** Whether two asks are the same work: one subreddit's sweep, a search of one site (one at a time), or the comments read in one thread. */
+/** Whether two asks are the same work: one subreddit's sweep, a search of one site (one at a time, Google's too), or the comments read in one thread. */
 function sameAsk(a: Doc<'requests'>['ask'], b: RequestAsk): boolean {
   if (a.kind === 'read_subreddit' && b.kind === 'read_subreddit') return sameCommunity(a.subreddit, b.subreddit)
-  if (a.kind === 'search_reddit' || a.kind === 'search_x' || a.kind === 'search_linkedin') return a.kind === b.kind
+  if (a.kind === 'search_reddit' || a.kind === 'search_x' || a.kind === 'search_linkedin' || a.kind === 'search_google')
+    return a.kind === b.kind
   if (a.kind === 'read_comments' && b.kind === 'read_comments') return a.threadId === b.threadId
   return false
 }
@@ -73,6 +74,24 @@ export async function askExtension(ctx: MutationCtx, accountId: Id<'accounts'>, 
   const waiting = open.find((request) => sameAsk(request.ask, ask))
   if (waiting) return waiting._id
   return ctx.db.insert('requests', { accountId, ask, status: { kind: 'queued' }, createdAt: now })
+}
+
+/**
+ * Asks the extension to do something for the workspace (a backlink pass's
+ * search of Google, ADR 0014), working for no account; while the same ask is
+ * open, that request is the one returned.
+ */
+export async function askExtensionForWorkspace(ctx: MutationCtx, ask: RequestAsk, now: number): Promise<Id<'requests'>> {
+  const open = (await Promise.all(OPEN_STATUSES.map((status) => withStatus(ctx, status)))).flat()
+  const waiting = open.find((request) => request.accountId === undefined && sameAsk(request.ask, ask))
+  if (waiting) return waiting._id
+  return ctx.db.insert('requests', { ask, status: { kind: 'queued' }, createdAt: now })
+}
+
+/** The account an account's request works for; a workspace's request has none, and asking it for one is a bug in the caller. */
+export function requestAccountId(request: Doc<'requests'>): Id<'accounts'> {
+  if (request.accountId === undefined) throw new Error(`request ${request._id} (${request.ask.kind}) works for no account`)
+  return request.accountId
 }
 
 /** How long a post may wait for the extension after Submit: past it, the operator presses Submit again rather than it going out late. */
