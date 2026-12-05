@@ -77,6 +77,14 @@
   ::selection {
     @apply bg-field-green-soft;
   }
+  /*
+   * Keyboard focus is a 2px ash ring everywhere (DESIGN.md, Focus), the browser's own blue included: a link or a control
+   * that draws its own ring with `outline-none` and `ring-ash` keeps it, since utilities win over this layer.
+   */
+  :focus-visible {
+    outline: 2px solid var(--color-ash);
+    outline-offset: 2px;
+  }
 }
 
 @utility tabular {

@@ -77,7 +77,7 @@ function Sidebar(props: {
         <button
           type="button"
           onClick={props.onToggle}
-          className="flex size-8 items-center justify-center rounded-lg hover:bg-hairline-strong"
+          className="flex size-8 items-center justify-center rounded-lg hover:bg-hairline-strong focus-visible:ring-2 focus-visible:ring-ash focus-visible:outline-none"
           aria-label={props.collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           <span aria-hidden className="flex size-4 items-center justify-center rounded-[5px] bg-ink">
@@ -123,9 +123,12 @@ function NavItem(props: {
     <Link
       to={props.item.to}
       activeOptions={{ exact: props.item.exact, includeSearch: false }}
-      className={cn('flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm text-graphite hover:bg-hairline-strong', {
-        'justify-center px-0': props.collapsed,
-      })}
+      className={cn(
+        'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm text-graphite hover:bg-hairline-strong focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset focus-visible:outline-none',
+        {
+          'justify-center px-0': props.collapsed,
+        }
+      )}
       activeProps={{ className: 'bg-hairline-strong text-ink font-medium' }}
       title={props.collapsed ? name : undefined}
       aria-label={props.collapsed ? name : undefined}
@@ -174,10 +177,13 @@ function AccountRoster(props: { collapsed: boolean; inbox: Inbox | undefined }) 
             search={{ add: true }}
             aria-label={props.collapsed ? 'Add account' : undefined}
             title={props.collapsed ? 'Add account' : undefined}
-            className={cn('mt-0.5 flex items-center rounded-lg text-sm text-ash hover:bg-paper-warm hover:text-ink', {
-              'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
-              'mx-auto size-9 justify-center': props.collapsed,
-            })}
+            className={cn(
+              'mt-0.5 flex items-center rounded-lg text-sm text-ash hover:bg-paper-warm hover:text-ink focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset focus-visible:outline-none',
+              {
+                'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
+                'mx-auto size-9 justify-center': props.collapsed,
+              }
+            )}
           >
             <span aria-hidden className="flex size-7 shrink-0 items-center justify-center">
               <PlusIcon size={14} />
@@ -201,7 +207,10 @@ function RosterBody(props: {
     // The rail has no room for the sentence; its + button already leads to the flow.
     if (props.collapsed) return null
     return (
-      <Link to="/setup" className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink">
+      <Link
+        to="/setup"
+        className="block rounded-lg px-2 py-1.5 text-ash hover:bg-paper-warm hover:text-ink focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset focus-visible:outline-none"
+      >
         No account yet.
       </Link>
     )
@@ -232,11 +241,14 @@ function AccountLink(props: { account: AccountRow; waiting: number; selected: bo
       title={summary}
       aria-label={summary}
       aria-current={props.selected ? 'true' : undefined}
-      className={cn('flex items-center rounded-lg hover:bg-paper-warm', {
-        'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
-        'size-9 justify-center': props.collapsed,
-        'bg-paper-warm': props.selected,
-      })}
+      className={cn(
+        'flex items-center rounded-lg hover:bg-paper-warm focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-inset focus-visible:outline-none',
+        {
+          'h-9 gap-2.5 pr-2 pl-1': !props.collapsed,
+          'size-9 justify-center': props.collapsed,
+          'bg-paper-warm': props.selected,
+        }
+      )}
     >
       <span className="relative flex shrink-0">
         <AccountMark platform={props.account.platform} size={28} state={accountState(props.account)} />
