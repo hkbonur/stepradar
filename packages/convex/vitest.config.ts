@@ -6,6 +6,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // A deployment sets it (lib/env.ts); the tests run in mock mode, and a test that needs real mode stubs it.
+    env: { PROVIDERS_MODE: 'mock' },
     testTimeout: 120000,
     hookTimeout: 120000,
     disableConsoleIntercept: true,
