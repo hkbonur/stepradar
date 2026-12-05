@@ -98,22 +98,15 @@ export async function inboxView(ctx: Reader, now: number) {
   const extension = await extensionStatus(ctx)
   // The accounts whose reads wait on the extension (Reddit, X, LinkedIn): the ones it reads for and that are not paused.
   const onExtension = accounts.filter((account) => !account.paused && readsThroughExtension(account))
-  const failed = await failedJobs(ctx, accounts)
-  const passes = await failedPasses(ctx)
-  const backlinkPass = await failedBacklinkPass(ctx)
+  const workspace = await ctx.db.query('workspaces').first()
+  const failed = await failures(ctx, accounts, workspace)
   const blockers = [
-    ...sessionBlocker(session, [
-      ...failed.map(({ job }) => ({ error: job.error ?? '', at: job.finishedAt ?? job.createdAt })),
-      ...passes.map(({ failure }) => ({ error: failure.error, at: failure.at })),
-      ...backlinkPass,
-    ]),
+    ...sessionBlocker(session, failed),
     ...extensionBlocker(extension.lastClaimAt, extension.tokenMadeAt, onExtension, now),
     ...subredditBlockers(onExtension),
     ...unreadableBlockers(accounts),
-    ...jobBlockers(failed),
-    ...passBlockers(passes),
-    ...backlinkPassBlockers(backlinkPass),
-    ...(await aiAnswerPassBlockers(ctx)),
+    ...failed.flatMap(({ error, blocker }) => (blocker === null || failedForNoSession(error) ? [] : [blocker])),
+    ...aiAnswerPassBlockers(workspace),
   ]
   return {
     blockers,
@@ -309,6 +302,60 @@ async function foundBy(
 }
 
 /**
+ * A failure the inbox may block on: its error and when, and the blocker it
+ * raises (null for one that raises none of its own), until later work of its
+ * kind replaces it. One that failed for want of a session raises the session
+ * blocker instead.
+ */
+interface Failure {
+  error: string
+  at: number
+  blocker: Blocker | null
+}
+
+/**
+ * What failed and still stands: each account's latest job of a kind, which
+ * blocks when it failed with a refusal, whose words say what to do; each
+ * competitor community that is on and whose last pass failed, with why,
+ * until a pass reads again (core/competitors.ts); and the last backlink
+ * pass, when it failed, in red with Retry, until a pass reads again
+ * (core/backlinks.ts).
+ */
+async function failures(ctx: Reader, accounts: Doc<'accounts'>[], workspace: Doc<'workspaces'> | null): Promise<Failure[]> {
+  const jobs = (await failedJobs(ctx, accounts)).map(({ job, account }): Failure => ({
+    error: job.error ?? '',
+    at: job.finishedAt ?? job.createdAt,
+    blocker:
+      job.refused === true
+        ? {
+            kind: 'job',
+            title: `${JOB_KIND_LABELS[job.kind]} failed for ${accountInWords(account)}`,
+            text: job.error ?? 'It failed without saying why.',
+            jobId: job._id,
+            accountId: account._id,
+          }
+        : null,
+  }))
+  const communities = (await ctx.db.query('competitorCommunities').collect()).flatMap(({ enabled, lastPass, site }): Failure[] =>
+    enabled && lastPass?.kind === 'failed'
+      ? [
+          {
+            error: lastPass.error,
+            at: lastPass.at,
+            blocker: { kind: 'community', title: `Reading ${COMPETITOR_COMMUNITIES[site].name} failed`, text: lastPass.error, site },
+          },
+        ]
+      : []
+  )
+  const pass = workspace?.backlinkPass
+  const backlinks: Failure[] =
+    pass?.kind === 'failed'
+      ? [{ error: pass.error, at: pass.at, blocker: { kind: 'backlinks', title: 'Finding backlinks failed', text: pass.error } }]
+      : []
+  return [...jobs, ...communities, ...backlinks]
+}
+
+/**
  * The latest finished job of each kind for each account that is not paused,
  * when it failed: a failure later work of its kind did not replace. A paused
  * account runs nothing, so its failure would never close.
@@ -427,55 +474,9 @@ function unreadableBlockers(accounts: Doc<'accounts'>[]): Blocker[] {
     }))
 }
 
-/** A job that failed with a refusal, whose words say what to do; a failure for want of a session is the session's blocker. */
-function jobBlockers(failed: { job: Doc<'jobs'>; account: Doc<'accounts'> }[]): Blocker[] {
-  return failed
-    .filter(({ job }) => job.refused === true && !failedForNoSession(job.error ?? ''))
-    .map(({ job, account }) => ({
-      kind: 'job',
-      title: `${JOB_KIND_LABELS[job.kind]} failed for ${accountInWords(account)}`,
-      text: job.error ?? 'It failed without saying why.',
-      jobId: job._id,
-      accountId: account._id,
-    }))
-}
-
-/** The competitor communities that are on and whose last pass failed (core/competitors.ts). */
-async function failedPasses(ctx: Reader) {
-  const communities = await ctx.db.query('competitorCommunities').collect()
-  return communities.flatMap((community) =>
-    community.enabled && community.lastPass?.kind === 'failed' ? [{ site: community.site, failure: community.lastPass }] : []
-  )
-}
-
-/** A competitor community's pass that failed, with why, until a pass reads again; a failure for want of a session is the session's blocker. */
-function passBlockers(passes: { site: CompetitorSite; failure: { error: string } }[]): Blocker[] {
-  return passes
-    .filter(({ failure }) => !failedForNoSession(failure.error))
-    .map(({ site, failure }) => ({
-      kind: 'community',
-      title: `Reading ${COMPETITOR_COMMUNITIES[site].name} failed`,
-      text: failure.error,
-      site,
-    }))
-}
-
-/** The last backlink pass, when it failed (core/backlinks.ts), as the session blocker and its own read it. */
-async function failedBacklinkPass(ctx: Reader): Promise<{ error: string; at: number }[]> {
-  const pass = (await ctx.db.query('workspaces').first())?.backlinkPass
-  return pass?.kind === 'failed' ? [{ error: pass.error, at: pass.at }] : []
-}
-
-/** A backlink pass that failed, with why, in red with Retry, until a pass reads again; a failure for want of a session is the session's blocker. */
-function backlinkPassBlockers(failed: { error: string }[]): Blocker[] {
-  return failed
-    .filter(({ error }) => !failedForNoSession(error))
-    .map(({ error }) => ({ kind: 'backlinks', title: 'Finding backlinks failed', text: error }))
-}
-
 /** An AI answer pass that failed, with why, in red with Retry, until a pass reads again (ADR 0015, decision 7). It asks no session. */
-async function aiAnswerPassBlockers(ctx: Reader): Promise<Blocker[]> {
-  const pass = (await ctx.db.query('workspaces').first())?.aiAnswerPass
+function aiAnswerPassBlockers(workspace: Doc<'workspaces'> | null): Blocker[] {
+  const pass = workspace?.aiAnswerPass
   return pass?.kind === 'failed' ? [{ kind: 'ai_answers', title: 'Reading AI answers failed', text: pass.error }] : []
 }
 
