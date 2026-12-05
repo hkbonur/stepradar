@@ -1,4 +1,4 @@
-import { v } from 'convex/values'
+import { v, type Infer } from 'convex/values'
 import { internal } from '../_generated/api'
 import { internalMutation, type MutationCtx } from '../_generated/server'
 import { BACKLINK_RESULTS_KEPT_MS } from '@stepradar/shared'
@@ -36,16 +36,18 @@ export const prune = internalMutation({
   },
 })
 
+const forgottenRows = v.union(v.literal('asks'), v.literal('questions'), v.literal('backlinkResults'))
+
 /** What each kind of row forgets a page of, before a time; whether more remain. */
-const FORGET = {
+const FORGET: Record<Infer<typeof forgottenRows>, (ctx: MutationCtx, before: number) => Promise<{ more: boolean }>> = {
   asks: forgetAsks,
   questions: forgetCompetitorQuestions,
   backlinkResults: forgetBacklinkResults,
-} as const satisfies Record<string, (ctx: MutationCtx, before: number) => Promise<{ more: boolean }>>
+}
 
 /** Forgets one page of the rows of a kind made before `before`, and the next page after it while more remain. */
 export const forgetPage = internalMutation({
-  args: { rows: v.union(v.literal('asks'), v.literal('questions'), v.literal('backlinkResults')), before: v.number() },
+  args: { rows: forgottenRows, before: v.number() },
   handler: async (ctx, args) => {
     const { more } = await FORGET[args.rows](ctx, args.before)
     if (more) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, args)

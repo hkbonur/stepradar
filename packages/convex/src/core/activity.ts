@@ -511,18 +511,18 @@ function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefi
   return `The extension is posting ${who}'s reply in ${where}`
 }
 
-/** What waits in a queue, as one line after what its worker holds: at work while the worker is there, else the operator's to do. */
+/** What waits in a queue, as one line after what the extension or the session holds: at work while it is there, else the operator's to do. */
 function withQueue(
   holding: NowLine[],
   queued: { createdAt: number }[],
-  queue: { key: string; noun: readonly [string, string]; worker: string; present: boolean; todo: string }
+  queue: { key: string; noun: readonly [string, string]; by: string; present: boolean; todo: string }
 ): NowLine[] {
   const oldest = queued[0]
   if (oldest === undefined) return holding
   const count = `${queued.length} ${plural(queued.length, ...queue.noun)}`
   const text = queue.present
-    ? `${count} queued for ${queue.worker}`
-    : `${count} ${plural(queued.length, 'waits', 'wait')} for ${queue.worker}: ${queue.todo}`
+    ? `${count} queued for ${queue.by}`
+    : `${count} ${plural(queued.length, 'waits', 'wait')} for ${queue.by}: ${queue.todo}`
   return [...holding, { key: queue.key, since: oldest.createdAt, tone: queue.present ? 'working' : 'waits', text }]
 }
 
@@ -560,7 +560,7 @@ async function extensionWork(
   return withQueue(holding, queued, {
     key: 'extension-queue',
     noun: ['request', 'requests'],
-    worker: 'the extension',
+    by: 'the extension',
     present: extensionSeen(lastClaimAt, now),
     todo: "open Chrome with Stepradar's extension",
   })
@@ -584,7 +584,7 @@ async function sessionWork(ctx: Reader, listening: boolean, now: number): Promis
   return withQueue(answering, queued, {
     key: 'session-queue',
     noun: ['ask', 'asks'],
-    worker: 'Claude Code',
+    by: 'Claude Code',
     present: listening,
     todo: `run ${LISTEN_COMMAND}`,
   })
