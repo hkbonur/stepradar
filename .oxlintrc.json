@@ -120,15 +120,6 @@
       }
     },
     {
-      // The runner is a Node daemon without React Compiler, and its Playwright recipes are not hooks.
-      "files": ["apps/runner/**"],
-      "rules": {
-        "no-restricted-properties": "off",
-        "no-restricted-imports": "off",
-        "react/rules-of-hooks": "off"
-      }
-    },
-    {
       // Route files are named by TanStack Router; catalogs and locales by language code.
       "files": ["**/src/routes/**", "**/i18n/catalog/**", "**/i18n/**/locales/**"],
       "rules": {
