@@ -172,7 +172,7 @@ function InboxPage() {
           </div>
         )}
       </div>
-      {/* Beside the inbox where the open item keeps its width; below that, the sidebar's Activity leads to its page. */}
+      {/* Beside the inbox where the open item keeps its width; below that, the sidebar's Agents line leads to its page. */}
       <aside
         aria-label="Activity"
         className="hidden w-[19rem] shrink-0 flex-col border-l border-mist bg-paper @min-[70rem]/page:flex @min-[80rem]/page:w-[21rem]"

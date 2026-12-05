@@ -81,7 +81,12 @@ export function Health(props: { status: Inbox['status']; agents: AgentsState; no
             ) : (
               <Link
                 to={row.to}
-                className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 hover:bg-hairline-strong"
+                aria-label={props.collapsed ? `${row.name}: ${row.text}. Open Activity` : undefined}
+                className={cn('flex items-center gap-2 rounded-md hover:bg-hairline-strong', {
+                  // On the rail the dot alone is the link, so it takes an icon's hit area.
+                  'size-8 justify-center': props.collapsed,
+                  '-mx-1 w-[calc(100%+0.5rem)] px-1': !props.collapsed,
+                })}
                 activeProps={{ className: 'bg-hairline-strong text-ink' }}
               >
                 {words}

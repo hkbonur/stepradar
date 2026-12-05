@@ -10,7 +10,7 @@ import { Card, PageHeader, Skeleton } from '@/components/ui'
 export const Route = createFileRoute('/help')({ component: HelpPage })
 
 /**
- * How it works (DESIGN.md, Help): one page an operator new to Stepradar
+ * Help (DESIGN.md, Help): one page an operator new to Stepradar
  * reads once and comes back to. What it does and does not do, a day in five
  * steps, how to work a draft, what Activity, the sidebar's dots and the blockers mean,
  * and the words the studio uses (CONTEXT.md), in plain sentences.
@@ -71,10 +71,11 @@ function HelpPage() {
             <Term name="Claude Code">
               Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
             </Term>
+            <Term name="Agents">Green while the agents work, amber while something waits on you. Opens Activity.</Term>
             <Term name="Activity">
-              Beside the inbox, or on its own page: what runs now, what runs next and when, and what ran today, a line per look for an
-              account with how many threads it read and how many it kept with someone who may need {sponsor}. Amber waits on you; red
-              failed, with why.
+              Beside the inbox, or on its own page from the Agents line: what runs now, what runs next and when, and what ran today, a line
+              per look for an account with how many threads it read and how many it kept with someone who may need {sponsor}. Amber waits on
+              you; red failed, with why.
             </Term>
             <Term name="Listen now">In Activity, under Next: looks now instead of at the next hour.</Term>
           </dl>
