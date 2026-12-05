@@ -101,10 +101,16 @@ function Contact(props: { contact: Prospect['contact'] }) {
     <span>
       {contactWords(contact)}, found on{' '}
       <a href={contact.foundOn} target="_blank" rel="noreferrer" className="text-ink hover:underline">
-        {new URL(contact.foundOn).pathname}
+        {pageWords(contact.foundOn)}
       </a>
     </span>
   )
+}
+
+/** A page as a short link text: its host, and its path unless it is the home page. */
+function pageWords(url: string): string {
+  const page = new URL(url)
+  return page.pathname === '/' ? page.host : `${page.host}${page.pathname}`
 }
 
 function StatusContent(props: { prospect: Prospect }) {
