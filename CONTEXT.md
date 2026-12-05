@@ -250,6 +250,22 @@ _Avoid_: scraper, client, API (fine as the mechanism).
 The operator's kill switch on an account: nothing listens or drafts for it until it is resumed. Nothing is lost.
 _Avoid_: disable, stop, archive, mute.
 
+## AI answers
+
+ADR 0015. Built: the AI questions, the AI answer pass (weekly, and by hand with Ask now) and the AI answers page; a failed pass is a blocker with Retry. The extension's reader of Google's AI Overview waits on a signed-out read of it.
+
+**AI answer**:
+What Google's AI Overview tells a signed-out visitor for one AI question, read as shown: its text, whether it names the sponsor and which competitors (read by code from the text, never by Claude), the pages it cites, and when it was read. Google showing no AI Overview is kept as such, never as one that leaves the sponsor out. It is no signal and no backlink: it points to the threads and pages the answers are built from. Each question gets one a week.
+_Avoid_: answer on its own (that is a site answer's word), AI Overview (Google's name for its box; fine when saying where it was read), response, ranking, visibility score, share of voice.
+
+**AI question**:
+What a customer would ask an AI assistant when they have the problem the sponsor solves, written as a person asks it, not in search words. The workspace keeps up to ten; Claude proposes them from the product, its website and the product profile, and the operator edits them before they are saved.
+_Avoid_: prompt, query, keyword, AI search.
+
+**AI answer pass**:
+The weekly read of every AI question, or the one the operator asks for (Ask now): the extension reads Google's AI Overview for each in an incognito window, and code reads what it names. It asks nothing of the session, works for the workspace (so it is no job), and never runs beside a backlink pass; its last outcome stays on the workspace.
+_Avoid_: scan, check, audit, sweep.
+
 ## Screen words
 
 The studio's screens say some things in everyday words where the code keeps the term above (slice 68, 2026-11-27). The glossary terms (account, draft, reply, comment, switcher, community, rule, fact, blocker, inbox) are said as they are.
