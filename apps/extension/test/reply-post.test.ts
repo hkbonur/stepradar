@@ -82,7 +82,7 @@ describe('postApproved', () => {
     expect(calls.answered).toEqual([['req1', { ...COMMENT, already: true }]])
   })
 
-  it('fails with why when nothing reached Reddit, or with Reddit’s own words when it took no comment', async () => {
+  it('fails with why when nothing reached Reddit, or with Reddit’s own words, keeping that submit to look for first', async () => {
     const signedOut = worker({ start: { kind: 'signed-out' } })
     await postApproved('req1', ASK, signedOut.posting)
     expect(signedOut.calls.failed).toEqual([['req1', expect.stringMatching(/Sign in to Reddit/)]])
@@ -92,7 +92,8 @@ describe('postApproved', () => {
     const limited = worker({ seen: [{ kind: 'error', message: 'you are doing that too much.' }] })
     await postApproved('req1', ASK, limited.posting)
     expect(limited.calls.failed).toEqual([['req1', 'Reddit said: you are doing that too much.']])
-    expect([signedOut, closed, limited].map(({ store }) => store.posts)).toEqual([{}, {}, {}])
+    expect([signedOut, closed].map(({ store }) => store.posts)).toEqual([{}, {}])
+    expect(limited.store.posts.reply1).toMatchObject({ kind: 'submitted', requestId: 'req1', user: 'me' })
   })
 
   it('never fails a post the backend did not hear, and tells it again after a pause until it does, across restarts', async () => {

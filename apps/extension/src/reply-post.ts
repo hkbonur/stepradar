@@ -6,10 +6,11 @@ import type { Tab } from './sweep'
 /**
  * Posting a reply the operator approved (ADR 0009, decision 5), so that it
  * goes out once whatever fails after. Once the comment may have been
- * submitted, the request is never failed: what the extension knows of it is
- * kept in Chrome by reply id, the comment once Reddit shows it, and told to
- * the backend until it hears it, at each alarm and on every request to post
- * that reply again. A reply kept that way is never submitted a second time.
+ * submitted, the request is failed only with Reddit's own words under the
+ * box: what the extension knows of it is kept in Chrome by reply id, the
+ * comment once Reddit shows it, and told to the backend until it hears it,
+ * at each alarm and on every request to post that reply again. A reply
+ * kept that way is never submitted again before the extension looked for it.
  */
 
 /** The comment as the backend hears it (shared ANSWER_SCHEMAS.post_reply). */
@@ -121,9 +122,9 @@ async function post(posts: HeldPosts, requestId: string, ask: PostReplyAsk, post
     // A look the page could not run counts as not shown yet: the post went out, or may have.
     const seen = await tab.find(start.user, start.before).catch((): CommentSeen => ({ kind: 'waiting' }))
     if (seen.kind === 'found') return shown(posts, requestId, ask, { ...seen.comment, already: false }, posting)
-    // Reddit's words under the box mean it took no comment: nothing went out, so the request fails and may be asked again.
+    // Reddit's words under the box (too fast, banned) most likely mean it took no comment, and the operator needs them to
+    // act on, so the request fails with them. The submit stays kept all the same: the next Submit looks for the comment first.
     if (seen.kind === 'error') {
-      delete posts[ask.replyId]
       await posting.backend.fail(requestId, `Reddit said: ${seen.message}`)
       return posting.note(`Could not post in r/${ask.subreddit}: Reddit said: ${seen.message}`)
     }
