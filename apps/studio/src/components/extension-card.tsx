@@ -8,6 +8,7 @@ import { extensionTone } from '@/components/health'
 import { Button, Card, Collapsible, ErrorLine, Mono, Skeleton, StatusLine } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
+import { SETTINGS_ANCHORS } from '@/lib/settings-anchors'
 import { EXTENSION_FOLDER } from '@/lib/plugin-install'
 import { useInbox } from '@/lib/use-inbox'
 import { useNow } from '@/lib/use-now'
@@ -30,24 +31,25 @@ export function ExtensionCard() {
   const now = useNow(60_000)
   return (
     <Card
-      id="chrome-extension"
+      id={SETTINGS_ANCHORS.extension}
       title="Chrome extension"
       description="Reads the subreddits your Reddit accounts listen in, searches Reddit, X and LinkedIn, and posts the Reddit replies you approve, in your own Chrome."
     >
       {(status === undefined || inbox === undefined) && <Skeleton className="h-24" />}
       {status !== undefined && inbox !== undefined && (
         <div className="space-y-4">
+          {/* As the sidebar's line reads it, so the two never disagree. */}
           <StatusLine tone={extensionTone(inbox.status.extension, now)}>
-            {status.lastClaimAt === null ? (
+            {inbox.status.extension.lastSeenAt === null ? (
               'It has never asked for work.'
             ) : (
               <>
-                Last asked for work <span className="text-ash">{relativeTime(status.lastClaimAt)}</span>.
+                Last asked for work <span className="text-ash">{relativeTime(inbox.status.extension.lastSeenAt)}</span>.
               </>
             )}
           </StatusLine>
           <div className="border-t border-mist pt-3">
-            <Collapsible summary="Load it and pair it" defaultOpen={!extensionSeen(status.lastClaimAt, now)}>
+            <Collapsible summary="Load it and pair it" defaultOpen={!extensionSeen(inbox.status.extension.lastSeenAt, now)}>
               <div className="space-y-4 pt-2 text-sm text-graphite">
                 <div className="space-y-2">
                   <p>

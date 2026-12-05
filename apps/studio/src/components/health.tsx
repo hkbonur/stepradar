@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { StatusDot, type StatusTone } from './ui'
 import { cn } from '@/lib/cn'
 import { formatAge } from '@/lib/format'
+import { SETTINGS_ANCHORS, type SettingsAnchor } from '@/lib/settings-anchors'
 import type { Inbox } from '@/lib/use-inbox'
 
 /**
@@ -43,7 +44,7 @@ const AGENT_LINES: Record<AgentsState, { tone: StatusTone; text: string }> = {
 }
 
 /** Where a row leads: a card in Settings, or Activity, which has no entry of its own and so lights this row while open. */
-type RowTarget = { to: '/settings'; hash: 'chrome-extension' | 'claude-code'; opens: string } | { to: '/activity'; opens: string }
+type RowTarget = { to: '/settings'; hash: SettingsAnchor; opens: string } | { to: '/activity'; opens: string }
 
 export function Health(props: { status: Inbox['status']; agents: AgentsState; now: number; collapsed: boolean }) {
   const rows: { name: string; tone: StatusTone; text: string; mono: boolean; target: RowTarget }[] = [
@@ -51,14 +52,14 @@ export function Health(props: { status: Inbox['status']; agents: AgentsState; no
       name: 'Chrome extension',
       ...extensionLine(props.status.extension, props.now),
       mono: props.status.extension.lastSeenAt !== null,
-      target: { to: '/settings', hash: 'chrome-extension', opens: 'Open its settings' },
+      target: { to: '/settings', hash: SETTINGS_ANCHORS.extension, opens: 'Open its settings' },
     },
     {
       name: 'Claude Code',
       tone: sessionTone(props.status.session),
       text: props.status.session.listening ? 'listening' : 'not listening',
       mono: false,
-      target: { to: '/settings', hash: 'claude-code', opens: 'Open its settings' },
+      target: { to: '/settings', hash: SETTINGS_ANCHORS.session, opens: 'Open its settings' },
     },
     { name: 'Agents', ...AGENT_LINES[props.agents], mono: false, target: { to: '/activity', opens: 'Open Activity' } },
   ]

@@ -12,6 +12,7 @@ import { sessionTone } from '@/components/health'
 import { Button, Card, Collapsible, ErrorLine, PageHeader, SavedNote, type SaveState, Skeleton, StatusLine } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
+import { SETTINGS_ANCHORS } from '@/lib/settings-anchors'
 import { useInbox } from '@/lib/use-inbox'
 
 export const Route = createFileRoute('/settings')({ component: SettingsPage })
@@ -144,7 +145,7 @@ function ClaudeCodeCard() {
   const session = inbox?.status.session
   return (
     <Card
-      id="claude-code"
+      id={SETTINGS_ANCHORS.session}
       title="Claude Code"
       description="Your own Claude Code session classifies, writes and judges for Stepradar, on your subscription."
     >
