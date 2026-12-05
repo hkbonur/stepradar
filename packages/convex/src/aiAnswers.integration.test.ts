@@ -199,3 +199,22 @@ describe('the weekly passes, kept apart (ADR 0015, decisions 3 and 4)', () => {
     expect(answers).toHaveLength(3)
   })
 })
+
+describe('what the cited pages become (ADR 0015, decision 6)', () => {
+  it('has the next backlink pass read the pages an AI Overview cites first, never a cited Reddit thread', async () => {
+    const t = setup()
+    await withQuestions(t)
+    await t.mutation(api.private.aiAnswers.ask, {})
+    await t.mutation(api.private.backlinks.setSearches, { searches: ['best intake forms tools'] })
+    await t.mutation(api.private.backlinks.find, {})
+    await t.finishAllScheduledFunctions(() => {})
+    const { backlinks } = await t.query(api.private.backlinks.list, { now: Date.now() })
+    // The page cited for a question naming a competitor is a round-up, so it comes first of the two.
+    expect(backlinks.slice(0, 2).map((backlink) => [backlink.host, backlink.google])).toEqual([
+      ['tools-2.example', { position: 1, query: QUESTIONS[1], aiOverview: true }],
+      ['tools-1.example', { position: 1, query: QUESTIONS[0], aiOverview: true }],
+    ])
+    expect(backlinks.some((backlink) => backlink.host.endsWith('reddit.com'))).toBe(false)
+    expect(backlinks.some((backlink) => backlink.google.aiOverview !== true)).toBe(true)
+  })
+})

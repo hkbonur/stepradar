@@ -191,7 +191,7 @@ What the workspace looks up in Google's results for backlinks, never under the o
 _Avoid_: keywords, queries (fine in code), searches on its own (those are an account's).
 
 **Backlink pass**:
-The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most ten are kept, round-ups first. It works for the workspace, so it is no job; its last outcome stays on the workspace.
+The weekly read of the backlink searches, or the one the operator asks for: the extension reads Google's first results page for each in an incognito window, follows the Google link of each result the rules leave (by its host) as far as the address it redirects to, the backend reads each new page as any visitor reads it, the session reads it for fit, and at most ten are kept, round-ups first. The pages the newest AI answers cite, on sites the rules leave, are read with them and before them (ADR 0015, decision 6). It works for the workspace, so it is no job; its last outcome stays on the workspace.
 _Avoid_: crawl, scan, sweep (that is an account's listen).
 
 **Traffic rank**:

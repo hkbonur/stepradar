@@ -64,14 +64,20 @@ export function trafficRankWords(rank: TrafficRank): string {
   }
 }
 
-/** Where a result stood on Google: its best position, and for which backlink search. */
+/**
+ * Where a page stood on Google: its best position among the results for a
+ * backlink search, or, with `aiOverview`, among the pages Google's AI
+ * Overview cites for an AI question (ADR 0015, decision 6).
+ */
 export interface GooglePlace {
   position: number
   query: string
+  aiOverview?: true
 }
 
 /** A Google place as a backlink shows it. */
 export function googlePlaceWords(place: GooglePlace): string {
+  if (place.aiOverview === true) return `Cited by Google’s AI Overview for “${place.query}”`
   return `#${place.position} on Google for “${place.query}”`
 }
 

@@ -138,28 +138,43 @@ export interface BacklinkCandidate {
 }
 
 /**
- * The results of Google's answer the pass reads: each address once, at its
- * best place, unless its host is passed over now (the rules apply again to
- * the address a forum's result resolved to) or it is remembered or kept
- * already. Says how many results Google gave no address for.
+ * The pages the pass reads: those an AI Overview cites in the newest AI
+ * answer for each AI question (ADR 0015, decision 6), then the results of
+ * Google's answer; each address once, at its best place, a cited one at its
+ * place in the AI Overview, unless its host is passed over now (the rules
+ * apply again to the address a forum's result resolved to) or it is
+ * remembered or kept already. Says how many results Google gave no address
+ * for.
  */
 export async function candidatesOf(
   ctx: Reader,
   answer: Extract<RequestAnswer, { kind: 'search_google' }>,
-  passOver: readonly string[]
+  passOver: readonly string[],
+  aiQuestions: readonly string[]
 ): Promise<{ candidates: BacklinkCandidate[]; unresolved: number }> {
   const best = new Map<string, BacklinkCandidate>()
+  const consider = (url: string, title: string, google: GooglePlace) => {
+    const host = new URL(url).hostname.toLowerCase()
+    if (hostUnder(host, passOver)) return
+    const known = best.get(url)
+    if (known === undefined || (known.google.aiOverview !== true && google.position < known.google.position))
+      best.set(url, { url, host, title, google })
+  }
+  for (const question of aiQuestions) {
+    const newest = await ctx.db
+      .query('aiAnswers')
+      .withIndex('by_question', (q) => q.eq('question', question))
+      .order('desc')
+      .first()
+    if (newest?.overview.kind !== 'shown') continue
+    for (const [index, { title, link }] of newest.overview.citations.entries())
+      if (link.kind === 'resolved') consider(link.url, title, { position: index + 1, query: question, aiOverview: true })
+  }
   let unresolved = 0
   for (const { query, results } of answer.searches) {
     for (const result of results) {
       if (result.link.kind === 'unresolved') unresolved += 1
-      if (result.link.kind !== 'resolved') continue
-      const { url } = result.link
-      const host = new URL(url).hostname.toLowerCase()
-      if (hostUnder(host, passOver)) continue
-      const known = best.get(url)
-      if (known === undefined || result.position < known.google.position)
-        best.set(url, { url, host, title: result.title, google: { position: result.position, query } })
+      if (result.link.kind === 'resolved') consider(result.link.url, result.title, { position: result.position, query })
     }
   }
   const candidates: BacklinkCandidate[] = []

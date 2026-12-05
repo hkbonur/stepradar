@@ -93,8 +93,14 @@ export function isRoundUp(item: RoundUpFacts, competitors: readonly string[]): b
   return competitors.some((competitor) => namesWord(item.google.query, competitor, false))
 }
 
-/** The order a pass reads and a list shows backlinks in: round-ups first, then Google's position and Tranco's rank (`byBacklinkOrder`). */
+/**
+ * The order a pass reads and a list shows backlinks in: pages Google's AI
+ * Overview cites first (ADR 0015, decision 6), then round-ups, then Google's
+ * position and Tranco's rank (`byBacklinkOrder`).
+ */
 export function byBacklinkPriority(competitors: readonly string[]) {
   return (a: RoundUpFacts, b: RoundUpFacts): number =>
-    Number(isRoundUp(b, competitors)) - Number(isRoundUp(a, competitors)) || byBacklinkOrder(a, b)
+    Number(b.google.aiOverview === true) - Number(a.google.aiOverview === true) ||
+    Number(isRoundUp(b, competitors)) - Number(isRoundUp(a, competitors)) ||
+    byBacklinkOrder(a, b)
 }

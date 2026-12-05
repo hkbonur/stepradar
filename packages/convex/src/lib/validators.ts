@@ -140,8 +140,8 @@ export const keptBacklinkValidator = v.object({
   // The page's host, and the domain it is registered under (shared `registrableDomain`): a site is written to once.
   host: v.string(),
   domain: v.string(),
-  // Its best position on Google's first page, and for which backlink search.
-  google: v.object({ position: v.number(), query: v.string() }),
+  // Its best position on Google's first page, and for which backlink search; or among the pages an AI Overview cites, for which AI question (shared `GooglePlace`).
+  google: v.object({ position: v.number(), query: v.string(), aiOverview: v.optional(v.literal(true)) }),
   trafficRank: trafficRankValidator,
   kind: backlinkKindValidator,
   // How likely its readers are to need the sponsor, from 0 to 1, and why, as the session read the page.

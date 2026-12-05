@@ -150,7 +150,7 @@ export const passBrief = internalQuery({
     if (request === null || request.ask.kind !== 'search_google' || request.status.kind !== 'answered')
       throw new Error(`request ${args.requestId} is no answered search of Google`)
     if (request.status.answer.kind !== 'search_google') throw new Error(`request ${args.requestId} was answered for another ask`)
-    const { candidates, unresolved } = await candidatesOf(ctx, request.status.answer, request.ask.passOver)
+    const { candidates, unresolved } = await candidatesOf(ctx, request.status.answer, request.ask.passOver, workspace.aiQuestions ?? [])
     const noSession = providersMode() === 'real' && !(await sessionStatus(ctx, Date.now())).listening
     return {
       workspaceId: workspace._id,
