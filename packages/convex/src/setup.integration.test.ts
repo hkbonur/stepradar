@@ -1,7 +1,7 @@
 import { STEPRADAR_PROTOCOL, emptySponsorProfile } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
-import { insertAccount } from '../test/fixtures'
+import { insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
 
 type T = ReturnType<typeof setup>
@@ -38,6 +38,7 @@ describe('the setup as Stepradar sees it', () => {
     const t = setup()
     expect(await progress(t)).toMatchObject({
       product: false,
+      mode: 'mock',
       session: { needed: false, listening: false, lastSeenAt: null, waiting: 0 },
       extension: { lastClaimAt: null },
       account: null,
@@ -58,6 +59,7 @@ describe('the setup as Stepradar sees it', () => {
     const t = setup()
     await t.mutation(api.private.model.claim, {})
     const later = await t.query(api.private.setup.progress, { now: Date.now() + 3 * 60_000 })
+    expect(later.mode).toBe('real')
     expect(later.session).toMatchObject({ needed: true, listening: false, lastSeenAt: expect.any(Number) })
   })
 
@@ -65,7 +67,15 @@ describe('the setup as Stepradar sees it', () => {
     const t = setup()
     const first = await t.run(async (ctx) => insertAccount(ctx, { platform: 'reddit', handle: 'ada_builds' }))
     const second = await t.run(async (ctx) => insertAccount(ctx, { handle: 'ada' }))
-    expect((await progress(t)).account).toMatchObject({ _id: first._id, listensIn: [], listened: false, reads: [], jobs: [] })
+    expect((await progress(t)).account).toMatchObject({
+      _id: first._id,
+      listensIn: [],
+      listened: false,
+      reads: [],
+      jobs: [],
+      writes: [],
+      replies: { heard: 0, drafts: 0, newestDraft: null },
+    })
     expect((await progress(t, second._id)).account).toMatchObject({ _id: second._id, platform: 'forum', listened: false })
     const named = await t.query(api.private.setup.progress, { now: Date.now(), accountId: 'not an account' })
     expect(named.account).toBeNull()
@@ -110,5 +120,32 @@ describe('the setup as Stepradar sees it', () => {
     // Hours later, a read the extension still holds or has not taken is still shown: it still waits on it.
     const later = await t.query(api.private.setup.progress, { now: Date.now() + 2 * 60 * 60_000 })
     expect(later.account?.reads.map((read) => read.status).sort()).toEqual(['claimed', 'queued', 'queued'])
+  })
+
+  it('says what the listening came to: the threads waiting for the writer, the drafts, and the newest draft to open', async () => {
+    const t = setup()
+    const { account, newest } = await t.run(async (ctx) => {
+      const account = await insertAccount(ctx)
+      const ofStatus = async (status: 'heard' | 'draft', heardAt: number) => {
+        const id = await insertPostedReply(ctx, account, { heardAt })
+        await ctx.db.patch(id, { status, posted: undefined })
+        return id
+      }
+      await ofStatus('heard', 1)
+      await ofStatus('draft', 2)
+      return { account, newest: await ofStatus('draft', 3) }
+    })
+    expect((await progress(t, account._id)).account?.replies).toEqual({ heard: 1, drafts: 2, newestDraft: newest })
+  })
+
+  it("shows the writer's job once a first listen in mock mode kept something", async () => {
+    const t = setup()
+    const account = await t.run(async (ctx) => insertAccount(ctx))
+    await t.mutation(api.private.replies.listenNow, { accountId: account._id })
+    await t.finishAllScheduledFunctions(() => {})
+    const seen = (await progress(t)).account
+    const kept = seen?.jobs[0]?.kept ?? 0
+    expect(seen?.writes.length).toBe(kept > 0 ? 1 : 0)
+    for (const write of seen?.writes ?? []) expect(write).toMatchObject({ status: 'done', error: null })
   })
 })

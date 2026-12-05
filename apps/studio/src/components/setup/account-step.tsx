@@ -262,6 +262,11 @@ function NewAccount(props: {
             />
           </Field>
         </div>
+        {draft.platform === 'reddit' && (
+          <p className="text-[13px] text-ash">
+            Post to Reddit posts as whoever is signed in to Reddit in your Chrome: sign in there as this account.
+          </p>
+        )}
         <div className="space-y-4 border-t border-mist pt-5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {props.cannotPropose && (

@@ -11,7 +11,7 @@ import { ExtensionStep } from '@/components/setup/extension-step'
 import { FirstListenStep } from '@/components/setup/first-listen-step'
 import { ListenWhereStep } from '@/components/setup/listen-where-step'
 import { ProductStep } from '@/components/setup/product-step'
-import { BackToInbox, SetupFrame, type SetupProgress } from '@/components/setup/setup-frame'
+import { BackToInbox, MockModeNote, SetupFrame, type SetupProgress } from '@/components/setup/setup-frame'
 import { Skeleton } from '@/components/ui'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
@@ -102,7 +102,15 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
     if (!props.add) writeSkipped(kept)
     setOpened(stepAfter(steps, step, facts, kept))
   }
-  const finish = () => void navigate({ to: '/', search: props.add && progress.account !== null ? { account: progress.account._id } : {} })
+  // The inbox, opened on the first draft when there is one; Add account's filtered to the account it made.
+  const finish = (item?: Id<'replies'>) =>
+    void navigate({
+      to: '/',
+      search: {
+        ...(props.add && progress.account !== null ? { account: progress.account._id } : {}),
+        ...(item === undefined ? {} : { item }),
+      },
+    })
 
   return (
     <SetupFrame
@@ -110,8 +118,15 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
       steps={entries}
       current={step}
       onOpen={setOpened}
-      aside={props.add ? <BackToInbox /> : 'Each step checks itself. You can leave and come back: Stepradar remembers where you stopped.'}
+      aside={
+        props.add ? (
+          <BackToInbox />
+        ) : (
+          'About ten minutes. Each step checks itself. Keep pnpm stepradar running in its terminal; you can leave and come back, and Stepradar remembers where you stopped.'
+        )
+      }
     >
+      {progress.mode === 'mock' && <MockModeNote />}
       <CurrentStep
         // Each step starts from what is saved, and its heading takes focus as it opens.
         key={step}
@@ -130,6 +145,7 @@ function SetupSteps(props: { add: boolean; workspace: Doc<'workspaces'> | null; 
           // The answer is not about the new account yet: the next step is worked out from where it takes part.
           setOpened(stepAfter(steps, step, { ...facts, account: { platform, listensIn: 0, listened: false } }, skipped))
         }}
+        onOpenExtension={steps.includes('extension') ? () => setOpened('extension') : undefined}
         onFinish={finish}
       />
     </SetupFrame>
@@ -150,7 +166,8 @@ function CurrentStep(props: {
   onDone: () => void
   onSkip: (what: Skippable) => void
   onCreated: (accountId: Id<'accounts'>, platform: Platform) => void
-  onFinish: () => void
+  onOpenExtension: (() => void) | undefined
+  onFinish: (item?: Id<'replies'>) => void
 }) {
   const { progress } = props
   const account = progress.account
@@ -164,8 +181,10 @@ function CurrentStep(props: {
       return (
         <ClaudeCodeStep
           done={props.done}
+          needed={progress.session.needed}
           listening={progress.session.listening}
           lastSeenAt={progress.session.lastSeenAt}
+          now={props.now}
           onBack={props.onBack}
           onDone={props.onDone}
           onSkip={() => props.onSkip('session')}
@@ -199,6 +218,17 @@ function CurrentStep(props: {
       return <ListenWhereStep accountId={account._id} sponsorName={sponsorName} onBack={props.onBack} onDone={props.onDone} />
     case 'firstListen':
       if (account === null) return null
-      return <FirstListenStep account={account} session={progress.session} onBack={props.onBack} onFinish={props.onFinish} />
+      return (
+        <FirstListenStep
+          account={account}
+          mode={progress.mode}
+          session={progress.session}
+          extensionLastClaimAt={progress.extension.lastClaimAt}
+          now={props.now}
+          onBack={props.onBack}
+          onOpenExtension={props.onOpenExtension}
+          onFinish={props.onFinish}
+        />
+      )
   }
 }

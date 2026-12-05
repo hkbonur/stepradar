@@ -2,7 +2,8 @@ import { api } from '@stepradar/convex/_generated/api'
 import { Link } from '@tanstack/react-router'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { Button } from '@/components/ui'
+import { CopyCommand } from '@/components/copy-button'
+import { Alert, Button, Collapsible } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import type { SetupStep, StepState } from '@/lib/setup-step'
 
@@ -187,7 +188,7 @@ export function QuietButton(props: { children: React.ReactNode; onClick: () => v
  * extension): waiting in fog on paper-tint until Stepradar sees it, then
  * green. A polite live region, so the change is said.
  */
-export function LiveCheck(props: { connected: boolean; waiting: string; done: React.ReactNode }) {
+export function LiveCheck(props: { connected: boolean; waiting: React.ReactNode; done: React.ReactNode }) {
   return (
     <p
       aria-live="polite"
@@ -202,6 +203,43 @@ export function LiveCheck(props: { connected: boolean; waiting: string; done: Re
       />
       <span>{props.connected ? props.done : props.waiting}</span>
     </p>
+  )
+}
+
+/** How long a live check waits before it offers what to check: the extension asks every minute, a listening session sooner. */
+export const WAITED_MS = 2 * 60_000
+
+/**
+ * What to check when a live check waited past WAITED_MS: a numbered list
+ * under a fold, open, since by then the operator likely looks for it.
+ */
+export function StillWaiting(props: { children: React.ReactNode }) {
+  return (
+    <Collapsible summary="Still waiting? Check these" defaultOpen>
+      <ol className="list-decimal space-y-1.5 pl-5 text-sm text-graphite marker:text-ash">{props.children}</ol>
+    </Collapsible>
+  )
+}
+
+/** The command that has a backend read real platforms (ADR 0002), from the folder Stepradar is in. */
+const REAL_MODE_COMMAND = 'pnpm --filter @stepradar/convex exec convex env set PROVIDERS_MODE real'
+
+/**
+ * Says so when the backend reads mock data (ADR 0002): the threads, drafts
+ * and session the setup shows are then made up, which an operator who ran
+ * the demo's `pnpm backend:up` would not otherwise know.
+ */
+export function MockModeNote() {
+  return (
+    <Alert tone="warning" title="This backend reads mock data" className="mb-4">
+      <div className="space-y-2">
+        <p>
+          The threads, drafts and Claude Code session in this setup are made up: the demo’s backend (pnpm backend:up) starts that way. To
+          read real platforms, run this in a terminal in the folder Stepradar is in, then open this page again:
+        </p>
+        <CopyCommand command={REAL_MODE_COMMAND} />
+      </div>
+    </Alert>
   )
 }
 

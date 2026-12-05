@@ -8,10 +8,11 @@ import { sessionStatus } from './model'
 
 /**
  * The setup as Stepradar sees it (CONTEXT.md, Setup): whether the product
- * is set up, when a session and the extension were last seen, and for the
- * account the last steps are about, where it listens
- * and how its first listen goes. The studio works out the step from it, so a
- * setup left halfway resumes where it stopped.
+ * is set up, whether the providers are real or the demo's mock (ADR 0002),
+ * when a session and the extension were last seen, and for the account the
+ * last steps are about, where it listens, how its first listen goes and the
+ * drafts it came to. The studio works out the step from it, so a setup left
+ * halfway resumes where it stopped.
  */
 
 type Reader = { db: QueryCtx['db'] }
@@ -34,6 +35,19 @@ export interface FirstListenJob {
   error: string | null
 }
 
+/** One write of replies after the first listen: where it stands, and why it failed. */
+export interface FirstListenWrite {
+  status: JobStatus
+  error: string | null
+}
+
+/**
+ * How many of the account's replies a first listen shows by status, at most:
+ * enough to say "3 drafts", while the query, read again every 15 seconds,
+ * stays small. The inbox lists them all.
+ */
+const REPLIES_COUNTED = 25
+
 /** The account the last steps are about: the first run's, the oldest, or the one the studio names (none when its id names none). */
 export type SetupAccountChoice = { kind: 'oldest' } | { kind: 'named'; id: Id<'accounts'> | null }
 
@@ -43,11 +57,13 @@ export async function setupProgress(ctx: Reader, now: number, choice: SetupAccou
   const session = await sessionStatus(ctx, now)
   const extension = await ctx.db.query('extension').first()
   const account = choice.kind === 'oldest' ? accounts[0] : accounts.find((candidate) => candidate._id === choice.id)
+  const mode = providersMode()
   return {
     product: workspace !== null,
+    mode,
     // Only real mode asks the session anything; the tests and the demo seed run on the mock.
     session: {
-      needed: providersMode() === 'real',
+      needed: mode === 'real',
       listening: session.listening,
       lastSeenAt: session.lastSeenAt,
       waiting: session.waiting,
@@ -65,6 +81,8 @@ async function setupAccount(ctx: Reader, account: Doc<'accounts'>, now: number) 
     listened: await listenedEver(ctx, account._id),
     reads: await recentReads(ctx, account._id, since),
     jobs: await recentListens(ctx, account._id, since),
+    writes: await recentWrites(ctx, account._id, since),
+    replies: await repliesSoFar(ctx, account._id),
   }
 }
 
@@ -134,4 +152,29 @@ async function recentListens(ctx: Reader, accountId: Id<'accounts'>, since: numb
     const sweep = sweepOf(job)
     return { status: job.status, read: sweep?.read ?? null, kept: sweep?.kept ?? null, error: job.error ?? null }
   })
+}
+
+/** The account's writes of replies of the last hour, oldest first: what the first listen kept, being drafted. */
+async function recentWrites(ctx: Reader, accountId: Id<'accounts'>, since: number): Promise<FirstListenWrite[]> {
+  const jobs = await ctx.db
+    .query('jobs')
+    .withIndex('by_account_kind', (q) => q.eq('accountId', accountId).eq('kind', 'write_replies').gte('_creationTime', since))
+    .collect()
+  return jobs.map((job) => ({ status: job.status, error: job.error ?? null }))
+}
+
+/**
+ * What the account's listening came to so far: the threads heard and not yet
+ * written, and the drafts that wait for the operator, with the newest, which
+ * the setup opens in the inbox. Each counted up to REPLIES_COUNTED.
+ */
+async function repliesSoFar(ctx: Reader, accountId: Id<'accounts'>) {
+  const of = (status: 'heard' | 'draft') =>
+    ctx.db
+      .query('replies')
+      .withIndex('by_account_status', (q) => q.eq('accountId', accountId).eq('status', status))
+      .order('desc')
+      .take(REPLIES_COUNTED)
+  const [heard, drafts] = await Promise.all([of('heard'), of('draft')])
+  return { heard: heard.length, drafts: drafts.length, newestDraft: drafts[0]?._id ?? null }
 }
