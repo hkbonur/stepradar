@@ -1,6 +1,6 @@
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
-import { internalMutation } from '../_generated/server'
+import { internalMutation, type MutationCtx } from '../_generated/server'
 import { BACKLINK_RESULTS_KEPT_MS } from '@stepradar/shared'
 import { forgetBacklinkResults } from '../core/backlinks'
 import { COMPETITOR_QUESTIONS_KEPT_MS, forgetCompetitorQuestions } from '../core/competitors'
@@ -27,25 +27,28 @@ export const prune = internalMutation({
   handler: async (ctx) => {
     const now = Date.now()
     await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetRequestsPage, { cursor: forgetFrom(now) })
-    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetAsksPage, { before: now - REQUESTS_KEPT_MS })
-    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetQuestionsPage, { before: now - COMPETITOR_QUESTIONS_KEPT_MS })
-    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetBacklinkResultsPage, { before: now - BACKLINK_RESULTS_KEPT_MS })
+    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, { rows: 'asks', before: now - REQUESTS_KEPT_MS })
+    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, { rows: 'questions', before: now - COMPETITOR_QUESTIONS_KEPT_MS })
+    await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, {
+      rows: 'backlinkResults',
+      before: now - BACKLINK_RESULTS_KEPT_MS,
+    })
   },
 })
 
-export const forgetBacklinkResultsPage = internalMutation({
-  args: { before: v.number() },
-  handler: async (ctx, args) => {
-    const { more } = await forgetBacklinkResults(ctx, args.before)
-    if (more) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetBacklinkResultsPage, { before: args.before })
-  },
-})
+/** What each kind of row forgets a page of, before a time; whether more remain. */
+const FORGET = {
+  asks: forgetAsks,
+  questions: forgetCompetitorQuestions,
+  backlinkResults: forgetBacklinkResults,
+} as const satisfies Record<string, (ctx: MutationCtx, before: number) => Promise<{ more: boolean }>>
 
-export const forgetQuestionsPage = internalMutation({
-  args: { before: v.number() },
+/** Forgets one page of the rows of a kind made before `before`, and the next page after it while more remain. */
+export const forgetPage = internalMutation({
+  args: { rows: v.union(v.literal('asks'), v.literal('questions'), v.literal('backlinkResults')), before: v.number() },
   handler: async (ctx, args) => {
-    const { more } = await forgetCompetitorQuestions(ctx, args.before)
-    if (more) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetQuestionsPage, { before: args.before })
+    const { more } = await FORGET[args.rows](ctx, args.before)
+    if (more) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetPage, args)
   },
 })
 
@@ -60,13 +63,5 @@ export const forgetRequestsPage = internalMutation({
   handler: async (ctx, args) => {
     const next = await forgetRequests(ctx, args.cursor)
     if (next !== null) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetRequestsPage, { cursor: next })
-  },
-})
-
-export const forgetAsksPage = internalMutation({
-  args: { before: v.number() },
-  handler: async (ctx, args) => {
-    const { more } = await forgetAsks(ctx, args.before)
-    if (more) await ctx.scheduler.runAfter(0, internal.internal.upkeep.forgetAsksPage, { before: args.before })
   },
 })
