@@ -428,7 +428,7 @@ async function fetchForum(site: string, url: string, accept: string): Promise<{ 
     })
     return { response, body: await response.text() }
   } catch (error) {
-    throw refusal(`Stepradar could not reach ${site}: ${unreachedBecause(error)}. The next read tries again.`)
+    throw refusal(`Stepradar could not reach ${site}: ${unreachedBecause(error)}.`)
   }
 }
 

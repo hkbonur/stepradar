@@ -505,7 +505,7 @@ describe('a forum the reader cannot reach', () => {
     const discussion = discourseReader(FORUM).discussion
     if (!discussion) throw new Error('the Discourse reader reads a discussion')
     await expect(discussion('41')).rejects.toMatchObject({
-      data: 'Stepradar could not reach n8n Community: fetch failed. The next read tries again.',
+      data: 'Stepradar could not reach n8n Community: fetch failed.',
     })
     const [, init] = fetchStub.mock.calls[0] ?? []
     expect(init?.headers).toMatchObject({ 'User-Agent': expect.stringContaining('Stepradar') })
