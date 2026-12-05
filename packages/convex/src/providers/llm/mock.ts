@@ -7,10 +7,12 @@ import {
   fitSponsorProfile,
   fitProposedSearches,
   mentionSearch,
+  fitProposedAiQuestions,
   fitProposedBacklinkSearches,
   type SponsorProfile,
 } from '@stepradar/shared'
 import type {
+  AiQuestionsBrief,
   BacklinkSearchesBrief,
   BriefAnswer,
   BriefAsk,
@@ -91,6 +93,9 @@ export const mockLlm: LlmProvider = {
   async proposeBacklinkSearches(brief) {
     return backlinkSearchesFor(brief)
   },
+  async proposeAiQuestions(brief) {
+    return aiQuestionsFor(brief)
+  },
 }
 
 /** Mock backlink searches, deterministic from the profile: the best tools for each term, each competitor's alternatives, then the sponsor's name off its own site. */
@@ -99,6 +104,14 @@ function backlinkSearchesFor(brief: BacklinkSearchesBrief): string[] {
     ...brief.profile.searchTerms.map((term) => `best ${term} tools`),
     ...brief.profile.competitors.map((competitor) => `${competitor} alternatives`),
     mentionSearch(brief.sponsorName, brief.sponsorUrl),
+  ])
+}
+
+/** Mock AI questions, deterministic from the profile: the best tool for each term, then an alternative to each competitor. */
+function aiQuestionsFor(brief: AiQuestionsBrief): string[] {
+  return fitProposedAiQuestions([
+    ...brief.profile.searchTerms.map((term) => `What is the best ${term} for a small team?`),
+    ...brief.profile.competitors.map((competitor) => `What is a good alternative to ${competitor}?`),
   ])
 }
 

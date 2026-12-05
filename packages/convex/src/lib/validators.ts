@@ -224,6 +224,37 @@ export const backlinkPassValidator = v.union(
   })
 )
 
+/** A page an AI Overview cites (shared `AiCitation`). */
+export const aiCitationValidator = v.object({ title: v.string(), url: v.string() })
+
+/**
+ * An AI answer as kept (ADR 0015, decision 1): Google showed no AI Overview,
+ * or one with its text, what code read it naming, and the pages it cites.
+ */
+export const aiOverviewValidator = v.union(
+  v.object({ kind: v.literal('none') }),
+  v.object({
+    kind: v.literal('shown'),
+    text: v.string(),
+    namesSponsor: v.boolean(),
+    competitorsNamed: v.array(v.string()),
+    citations: v.array(aiCitationValidator),
+  })
+)
+
+/**
+ * How the workspace's last AI answer pass stands (ADR 0015, decision 7):
+ * waiting on the extension's read of Google, read, with how many questions
+ * were asked, how many showed an AI Overview and how many named the sponsor,
+ * or failed with why. A pass asks nothing of the session, so a failure keeps
+ * no answer to read again.
+ */
+export const aiAnswerPassValidator = v.union(
+  v.object({ kind: v.literal('running'), startedAt: v.number(), requestId: v.id('requests') }),
+  v.object({ kind: v.literal('read'), at: v.number(), asked: v.number(), shown: v.number(), named: v.number() }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+)
+
 /** The forum a forum account takes part on (shared `Forum`). */
 export const forumValidator = v.object({ origin: v.string(), name: v.string(), software: literals(FORUM_SOFTWARE) })
 export const agentRoleValidator = literals(AGENT_ROLES)
@@ -371,6 +402,7 @@ export const requestAskValidator = v.union(
     passOver: v.array(v.string()),
     known: v.array(v.object({ host: v.string(), title: v.string() })),
   }),
+  v.object({ kind: v.literal('read_ai_overview'), questions: v.array(v.string()) }),
   v.object({ kind: v.literal('post_reply'), replyId: v.string(), threadUrl: v.string(), subreddit: v.string(), text: v.string() })
 )
 
@@ -443,6 +475,15 @@ export const requestAnswerValidator = v.union(
   v.object({
     kind: v.literal('search_google'),
     searches: v.array(v.object({ query: v.string(), results: v.array(googleResultValidator) })),
+  }),
+  v.object({
+    kind: v.literal('read_ai_overview'),
+    questions: v.array(
+      v.object({
+        question: v.string(),
+        overview: v.union(v.object({ text: v.string(), citations: v.array(aiCitationValidator) }), v.null()),
+      })
+    ),
   }),
   v.object({ kind: v.literal('post_reply'), permalink: v.string(), externalId: v.string(), text: v.string(), already: v.boolean() })
 )

@@ -30,6 +30,8 @@ import {
   competitorQuestionOutcomeValidator,
   competitorPassValidator,
   affiliateProgramValidator,
+  aiAnswerPassValidator,
+  aiOverviewValidator,
   backlinkPassValidator,
   backlinkStatusValidator,
   backlinkResultOutcomeValidator,
@@ -64,6 +66,11 @@ export default defineSchema({
     backlinkPass: v.optional(backlinkPassValidator),
     // Domains whose pages said the site takes no submissions or link requests, never kept again (ADR 0014, decision 8).
     closedDomains: v.optional(v.array(v.string())),
+    // What a customer would ask an AI assistant, as the operator saved them (ADR 0015, decision 2; shared
+    // `aiQuestionsProblem`). Absent until they save some.
+    aiQuestions: v.optional(v.array(v.string())),
+    // How the last AI answer pass stands (ADR 0015, decision 7); absent until the first.
+    aiAnswerPass: v.optional(aiAnswerPassValidator),
   }),
 
   // What the agents ask of a language model and the operator's Claude session answers (ADR 0010, decision 2): the
@@ -308,6 +315,16 @@ export default defineSchema({
     .index('by_url', ['url'])
     .index('by_domain', ['domain'])
     .index('by_status', ['status.kind', 'foundAt']),
+
+  // What Google's AI Overview told a signed-out visitor for one AI question at one pass (CONTEXT.md, "AI answer";
+  // ADR 0015), with what code read it naming. Kept by question, newest last, for the AI answers page.
+  aiAnswers: defineTable({
+    workspaceId: v.id('workspaces'),
+    question: v.string(),
+    overview: aiOverviewValidator,
+    readAt: v.number(),
+    mock: v.boolean(),
+  }).index('by_question', ['question', 'readAt']),
 
   // A result a backlink pass read, by its address, and what became of it (core/backlinks.ts), so a pass reads only
   // what is new. Forgotten after BACKLINK_RESULTS_KEPT_MS.

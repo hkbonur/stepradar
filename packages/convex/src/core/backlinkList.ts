@@ -12,6 +12,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import { accountRefOf } from './accounts'
 import { backlinkWaits, outreachNumbers } from './backlinkOutreach'
+import { passBusy, passViewOf, type PassView } from './googlePasses'
 import { failedForNoSession } from './model'
 import { requireWorkspace } from './workspace'
 
@@ -23,45 +24,12 @@ import { requireWorkspace } from './workspace'
 
 type Reader = { db: QueryCtx['db'] }
 
-/**
- * How long after the extension answered a pass may still be reading pages:
- * past an action's limit, one still marked running was stopped before it
- * could say so, and Find backlinks starts another.
- */
-export const PASS_STOPPED_MS = 12 * 60_000
-
 /** Where the last backlink pass stands, as the Backlinks page says it. */
-export type PassView =
-  | { kind: 'none' }
-  | { kind: 'waiting'; startedAt: number; claimed: boolean }
-  | { kind: 'reading'; startedAt: number }
-  | { kind: 'stopped'; startedAt: number }
-  | Exclude<NonNullable<Doc<'workspaces'>['backlinkPass']>, { kind: 'running' }>
+export type BacklinkPassView = PassView<NonNullable<Doc<'workspaces'>['backlinkPass']>>
 
-/** The last pass, read against its request: waiting on the extension, reading the pages, or stopped without a word. */
-export async function passView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<PassView> {
-  const pass = workspace.backlinkPass
-  if (pass === undefined) return { kind: 'none' }
-  if (pass.kind !== 'running') return pass
-  const request = await ctx.db.get(pass.requestId)
-  const { startedAt } = pass
-  switch (request?.status.kind) {
-    case 'queued':
-      return { kind: 'waiting', startedAt, claimed: false }
-    case 'claimed':
-      return { kind: 'waiting', startedAt, claimed: true }
-    case 'answered':
-      return now - request.status.at > PASS_STOPPED_MS ? { kind: 'stopped', startedAt } : { kind: 'reading', startedAt }
-    // A failed search fails its pass (internal/backlinks.ts `googleSearchFailed`); a request forgotten under a pass stopped it.
-    case 'failed':
-    case undefined:
-      return { kind: 'stopped', startedAt }
-  }
-}
-
-/** Whether Find backlinks may start a pass now: not while one waits on Google or reads pages. */
-export function passBusy(view: PassView): boolean {
-  return view.kind === 'waiting' || view.kind === 'reading'
+/** The last backlink pass, read against its request (core `passViewOf`). */
+export async function passView(ctx: Reader, workspace: Doc<'workspaces'>, now: number): Promise<BacklinkPassView> {
+  return passViewOf(ctx, workspace.backlinkPass, now)
 }
 
 /**
@@ -75,7 +43,7 @@ export function passBusy(view: PassView): boolean {
  */
 export type NextPass = { kind: 'search' } | { kind: 'read_again'; requestId: Id<'requests'> } | { kind: 'at'; at: number }
 
-export function nextPass(view: PassView, now: number): NextPass {
+export function nextPass(view: BacklinkPassView, now: number): NextPass {
   const weekAfter = (at: number): NextPass =>
     now - at >= BACKLINK_PASS_EVERY_MS ? { kind: 'search' } : { kind: 'at', at: at + BACKLINK_PASS_EVERY_MS }
   switch (view.kind) {

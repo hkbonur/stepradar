@@ -23,6 +23,8 @@ crons.interval('read comments on Reddit', RHYTHMS.redditComments, internal.inter
 crons.interval('read competitor communities', RHYTHMS.competitors, internal.internal.competitors.readAll, {})
 // A backlink pass once a week (ADR 0014, decision 2): checked each hour, so it runs a week after the last, by hand or not.
 crons.interval('find backlinks', RHYTHMS.backlinks, internal.internal.backlinks.weekly, {})
+// An AI answer pass once a week (ADR 0015, decision 3), checked each hour like the backlink pass, never beside it.
+crons.interval('read AI answers', RHYTHMS.backlinks, internal.internal.aiAnswers.weekly, {})
 // A contacted backlink's page is read a week after contact, then weekly, for the sponsor's link or name (decision 6).
 // Each check reads only the pages due, so every six hours keeps up on a backend that sleeps with the laptop.
 crons.interval('check backlinks for the sponsor', RHYTHMS.liveCheck, internal.internal.backlinkLive.checkAll, {})

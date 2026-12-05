@@ -3,6 +3,7 @@ import { v } from 'convex/values'
 import type { Id } from '../_generated/dataModel'
 import { internal } from '../_generated/api'
 import { internalMutation, internalQuery } from '../_generated/server'
+import { aiOverviewReadFailed, aiOverviewsRead } from './aiAnswers'
 import { googleSearchFailed } from './backlinks'
 import { holdsToken, markClaimed, replaceTokenHash } from '../core/extension'
 import { answerRequest, claimNext, failRequest, requestAccountId } from '../core/requests'
@@ -60,6 +61,10 @@ export const answer = internalMutation({
       case 'search_google':
         await ctx.scheduler.runAfter(0, internal.internal.backlinks.pass, { requestId: request._id })
         break
+      // An AI answer pass keeps what was read at once: code reads it, and nothing asks the session (ADR 0015, decision 5).
+      case 'read_ai_overview':
+        await aiOverviewsRead(ctx, request, checked.answer, Date.now())
+        break
     }
     return { kind: 'answered' }
   },
@@ -74,5 +79,6 @@ export const fail = internalMutation({
     await failRequest(ctx, requestId, args.error, now)
     const request = await ctx.db.get(requestId)
     if (request?.ask.kind === 'search_google') await googleSearchFailed(ctx, request, args.error, now)
+    if (request?.ask.kind === 'read_ai_overview') await aiOverviewReadFailed(ctx, request, args.error, now)
   },
 })

@@ -62,7 +62,13 @@ export function postsThroughExtension(account: Doc<'accounts'>): boolean {
 /** Whether two asks are the same work: one subreddit's sweep, a search of one site (one at a time, Google's too), or the comments read in one thread. */
 function sameAsk(a: Doc<'requests'>['ask'], b: RequestAsk): boolean {
   if (a.kind === 'read_subreddit' && b.kind === 'read_subreddit') return sameCommunity(a.subreddit, b.subreddit)
-  if (a.kind === 'search_reddit' || a.kind === 'search_x' || a.kind === 'search_linkedin' || a.kind === 'search_google')
+  if (
+    a.kind === 'search_reddit' ||
+    a.kind === 'search_x' ||
+    a.kind === 'search_linkedin' ||
+    a.kind === 'search_google' ||
+    a.kind === 'read_ai_overview'
+  )
     return a.kind === b.kind
   if (a.kind === 'read_comments' && b.kind === 'read_comments') return a.threadId === b.threadId
   return false

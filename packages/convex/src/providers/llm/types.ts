@@ -224,6 +224,13 @@ export interface SearchesBrief extends ProfileBrief {
  * decision 2), on the Backlinks page: the product, its website and its
  * profile, and the backlink searches saved now.
  */
+/** What Claude reads to propose the workspace's AI questions (ADR 0015, decision 2): the product, its website and profile, and the ones saved now. */
+export interface AiQuestionsBrief extends ProfileBrief {
+  profile: SponsorProfile
+  /** The AI questions the workspace keeps now; empty before the operator saves any. */
+  saved: string[]
+}
+
 export interface BacklinkSearchesBrief extends ProfileBrief {
   profile: SponsorProfile
   /** The backlink searches the workspace keeps now; empty before the operator saves any. */
@@ -313,4 +320,6 @@ export interface LlmProvider {
   proposeSearches(brief: SearchesBrief): Promise<string[]>
   /** The workspace's backlink searches, made to fit (shared `fitProposedBacklinkSearches`), which the operator edits before they are saved. */
   proposeBacklinkSearches(brief: BacklinkSearchesBrief): Promise<string[]>
+  /** The workspace's AI questions, made to fit (shared `fitProposedAiQuestions`), which the operator edits before they are saved. */
+  proposeAiQuestions(brief: AiQuestionsBrief): Promise<string[]>
 }

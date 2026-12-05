@@ -30,9 +30,9 @@ export const KIND_LABELS: Record<InboxItem['kind'], string> = {
 type Blocker = Inbox['blockers'][number]
 
 /** The blockers that say something failed, in red: the rest wait on a step only the operator takes. */
-const FAILURES: ReadonlySet<Blocker['kind']> = new Set(['job', 'community', 'backlinks'])
+const FAILURES: ReadonlySet<Blocker['kind']> = new Set(['job', 'community', 'backlinks', 'ai_answers'])
 
-/** Something only the operator can do, in amber, or in red for a job, a competitor community's read or a backlink pass that failed, with its one action. */
+/** Something only the operator can do, in amber, or in red for a job, a competitor community's read, a backlink pass or an AI answer pass that failed, with its one action. */
 export function BlockerRow(props: { blocker: Blocker }) {
   const { blocker } = props
   return (
@@ -72,6 +72,8 @@ function BlockerAction(props: { blocker: Blocker }) {
       return <ReadAgain site={blocker.site} />
     case 'backlinks':
       return <FindAgain />
+    case 'ai_answers':
+      return <AskAgain />
   }
 }
 
@@ -93,6 +95,12 @@ function ReadAgain(props: { site: CompetitorSite }) {
 function FindAgain() {
   const find = useMutation(api.private.backlinks.find)
   return <RetryButton send={() => find({})} />
+}
+
+/** Retry runs an AI answer pass now; the blocker closes once a pass reads. */
+function AskAgain() {
+  const ask = useMutation(api.private.aiAnswers.ask)
+  return <RetryButton send={() => ask({})} />
 }
 
 function RetryButton(props: { send: () => Promise<unknown> }) {

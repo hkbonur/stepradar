@@ -118,6 +118,9 @@ async function doRequest(ask: RequestAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Searched Google for ${ask.queries.length} backlink searches: ${found.length} results, ${resolved} links followed.`)
       return answer
     }
+    // Stepradar asks this only from protocol 8 (ADR 0015, decision 8), whose extension reads the AI Overview.
+    case 'read_ai_overview':
+      throw new Error('This extension cannot read Google’s AI Overview yet.')
     case 'read_comments': {
       const answer = await readComments(ask, read, pause)
       await noteOutcome(`Read the replies under your comments in r/${ask.subreddit}: ${answer.replies.length}.`)
@@ -142,6 +145,8 @@ function whereAsked(ask: RequestAsk): string {
       return 'in LinkedIn’s search'
     case 'search_google':
       return 'in Google’s results'
+    case 'read_ai_overview':
+      return 'Google’s AI Overview'
     default:
       return `in r/${ask.subreddit}`
   }

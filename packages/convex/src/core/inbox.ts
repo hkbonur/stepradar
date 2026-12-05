@@ -59,6 +59,7 @@ export type Blocker =
   | { kind: 'job'; title: string; text: string; jobId: Id<'jobs'>; accountId: Id<'accounts'> }
   | { kind: 'community'; title: string; text: string; site: CompetitorSite }
   | { kind: 'backlinks'; title: string; text: string }
+  | { kind: 'ai_answers'; title: string; text: string }
 
 /** Where a waiting comment's answer stands: drafted, being drafted, or not coming, since the account's replies are off or it is paused. */
 export type CommentAnswerKind = 'draft' | 'drafting' | 'replies_off' | 'paused'
@@ -112,6 +113,7 @@ export async function inboxView(ctx: Reader, now: number) {
     ...jobBlockers(failed),
     ...passBlockers(passes),
     ...backlinkPassBlockers(backlinkPass),
+    ...(await aiAnswerPassBlockers(ctx)),
   ]
   return {
     blockers,
@@ -468,6 +470,12 @@ function backlinkPassBlockers(failed: { error: string }[]): Blocker[] {
   return failed
     .filter(({ error }) => !failedForNoSession(error))
     .map(({ error }) => ({ kind: 'backlinks', title: 'Finding backlinks failed', text: error }))
+}
+
+/** An AI answer pass that failed, with why, in red with Retry, until a pass reads again (ADR 0015, decision 7). It asks no session. */
+async function aiAnswerPassBlockers(ctx: Reader): Promise<Blocker[]> {
+  const pass = (await ctx.db.query('workspaces').first())?.aiAnswerPass
+  return pass?.kind === 'failed' ? [{ kind: 'ai_answers', title: 'Reading AI answers failed', text: pass.error }] : []
 }
 
 /** The newest sweep across the accounts that read something, with what it read and kept; null before the first. */

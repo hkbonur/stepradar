@@ -12,6 +12,7 @@ import {
 import { z } from 'zod'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
+import { aiAnswerPassView, aiOverviewReaderReady, nextAiAnswerPass } from './aiAnswers'
 import { nextPass, passView } from './backlinkList'
 import { listens } from './budget'
 import { commentTargets } from './comments'
@@ -485,6 +486,7 @@ async function runningJobs(
 
 function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefined): string {
   if (ask.kind === 'search_google') return 'The extension is searching Google for backlinks'
+  if (ask.kind === 'read_ai_overview') return 'The extension is reading Google’s AI answers'
   const who = account === undefined ? 'a deleted account' : accountInWords(account)
   const where = account === undefined ? '' : askPlace(ask, account)
   if (ask.kind === 'read_subreddit') return `The extension is reading ${where} for ${who}`
@@ -656,6 +658,11 @@ async function nextLines(ctx: Reader, accounts: Doc<'accounts'>[], jobs: JobsByK
     const next = nextPass(await passView(ctx, workspace, now), now)
     const when: NextWhen = next.kind === 'at' && next.at > now ? { kind: 'at', at: next.at } : { kind: 'due' }
     lines.push({ key: 'backlinks', text: 'Search Google for backlinks', when })
+  }
+  if (workspace !== null && (workspace.aiQuestions ?? []).length > 0 && aiOverviewReaderReady()) {
+    const next = nextAiAnswerPass(await aiAnswerPassView(ctx, workspace, now), now)
+    const when: NextWhen = next.kind === 'at' && next.at > now ? { kind: 'at', at: next.at } : { kind: 'due' }
+    lines.push({ key: 'ai-answers', text: 'Read Google’s AI answers', when })
   }
   return lines
 }

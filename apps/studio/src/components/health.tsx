@@ -1,13 +1,15 @@
 import { extensionSeen } from '@stepradar/shared'
+import { Link } from '@tanstack/react-router'
 import { cn } from '@/lib/cn'
 import { formatAge } from '@/lib/format'
 import type { Inbox } from '@/lib/use-inbox'
 
 /**
  * What Stepradar works with, at the foot of the sidebar (DESIGN.md, Shell):
- * the extension and the Claude session, a dot and a few words each. Green
- * while it works, amber where the operator is needed, grey where nothing
- * needs it (mock mode, no account that reads through it).
+ * the extension, the Claude session and the agents, a dot and a few words
+ * each. Green while it works, amber where the operator is needed, grey where
+ * nothing needs it (mock mode, no account that reads through it). The
+ * agents' row leads to Activity.
  */
 
 type Tone = 'ok' | 'waits' | 'off'
@@ -28,10 +30,25 @@ function sessionLine(session: Inbox['status']['session']): { tone: Tone; text: s
   return { tone: session.needed ? 'waits' : 'off', text: 'not listening' }
 }
 
-export function Health(props: { status: Inbox['status']; now: number; collapsed: boolean }) {
+/** The agents as Activity sums them: working now, something waits on the operator, or idle. */
+type AgentsState = 'working' | 'waits' | 'idle'
+
+const AGENT_LINES: Record<AgentsState, { tone: Tone; text: string }> = {
+  working: { tone: 'ok', text: 'working' },
+  waits: { tone: 'waits', text: 'waits on you' },
+  idle: { tone: 'off', text: 'idle' },
+}
+
+export function Health(props: { status: Inbox['status']; agents: AgentsState; now: number; collapsed: boolean }) {
   const rows = [
-    { name: 'Chrome extension', ...extensionLine(props.status.extension, props.now), mono: props.status.extension.lastSeenAt !== null },
-    { name: 'Claude Code', ...sessionLine(props.status.session), mono: false },
+    {
+      name: 'Chrome extension',
+      ...extensionLine(props.status.extension, props.now),
+      mono: props.status.extension.lastSeenAt !== null,
+      to: null,
+    },
+    { name: 'Claude Code', ...sessionLine(props.status.session), mono: false, to: null },
+    { name: 'Agents', ...AGENT_LINES[props.agents], mono: false, to: '/activity' as const },
   ]
   return (
     <ul
@@ -40,21 +57,39 @@ export function Health(props: { status: Inbox['status']; now: number; collapsed:
         'px-2.5': !props.collapsed,
       })}
     >
-      {rows.map((row) => (
-        <li key={row.name} className="flex items-center gap-2" title={props.collapsed ? `${row.name}: ${row.text}` : undefined}>
-          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOTS[row.tone])} />
-          <span className={cn('truncate', { 'sr-only': props.collapsed })}>{row.name}</span>
-          <span
-            className={cn('ml-auto shrink-0 text-ash', {
-              'sr-only': props.collapsed,
-              'font-mono text-[11px] tabular': row.mono,
-              'font-medium text-alert-amber-deep': row.tone === 'waits',
-            })}
-          >
-            {row.text}
-          </span>
-        </li>
-      ))}
+      {rows.map((row) => {
+        const words = (
+          <>
+            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOTS[row.tone])} />
+            <span className={cn('truncate', { 'sr-only': props.collapsed })}>{row.name}</span>
+            <span
+              className={cn('ml-auto shrink-0 text-ash', {
+                'sr-only': props.collapsed,
+                'font-mono text-[11px] tabular': row.mono,
+                'font-medium text-alert-amber-deep': row.tone === 'waits',
+              })}
+            >
+              {row.text}
+            </span>
+          </>
+        )
+        const title = props.collapsed ? `${row.name}: ${row.text}` : undefined
+        return (
+          <li key={row.name} className="flex" title={title}>
+            {row.to === null ? (
+              <span className="flex w-full items-center gap-2">{words}</span>
+            ) : (
+              <Link
+                to={row.to}
+                className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 hover:bg-hairline-strong"
+                activeProps={{ className: 'bg-hairline-strong text-ink' }}
+              >
+                {words}
+              </Link>
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }

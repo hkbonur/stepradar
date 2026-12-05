@@ -152,6 +152,23 @@ const googleResultSchema = z.object({
 
 export type GoogleResult = z.infer<typeof googleResultSchema>
 
+/**
+ * Google's AI Overview for one AI question, as an incognito window shows it
+ * (ADR 0015, decision 3): its text, opened whole, and the pages it cites,
+ * each by its title and address; null when Google showed none.
+ */
+const aiOverviewSchema = z.object({
+  question: z.string(),
+  overview: z
+    .object({
+      text: z.string().min(1),
+      citations: z.array(z.object({ title: z.string(), url: z.url() })),
+    })
+    .nullable(),
+})
+
+export type AiOverviewRead = z.infer<typeof aiOverviewSchema>
+
 /** What each kind of request is answered with, as the extension sends it. */
 const ANSWER_SCHEMAS = {
   // A subreddit's newest posts it had not read before, each read whole, and its rules when the request asked for them.
@@ -170,6 +187,8 @@ const ANSWER_SCHEMAS = {
   read_comments: z.object({ replies: z.array(redditReplySchema), rules: z.string().nullable() }),
   // Google's first results page for each backlink search asked, in order (ADR 0014, decision 2).
   search_google: z.object({ searches: z.array(z.object({ query: z.string(), results: z.array(googleResultSchema) })) }),
+  // Google's AI Overview for each AI question asked, in order (ADR 0015, decision 3).
+  read_ai_overview: z.object({ questions: z.array(aiOverviewSchema) }),
   // A reply posted as the operator approved it (ADR 0009, decision 5): the comment as Reddit shows it, read back, and
   // whether it was there already, from a post whose outcome was not known.
   post_reply: z.object({
@@ -236,6 +255,15 @@ export interface SearchGoogleAsk {
   known: { host: string; title: string }[]
 }
 
+/**
+ * What the extension is asked to read on Google for an AI answer pass (ADR
+ * 0015, decision 3): each of `questions` in turn, its results page in an
+ * incognito window, and the AI Overview on it, opened whole.
+ */
+export interface ReadAiOverviewAsk {
+  questions: string[]
+}
+
 /** The answer to a request of `kind`, checked before anything reads it: the answer, or what is wrong with it, field by field. */
 export function checkRequestAnswer(
   kind: RequestKind,
@@ -268,6 +296,10 @@ export function checkRequestAnswer(
     }
     case 'search_google': {
       const parsed = ANSWER_SCHEMAS.search_google.safeParse(body)
+      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
+    }
+    case 'read_ai_overview': {
+      const parsed = ANSWER_SCHEMAS.read_ai_overview.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
     case 'post_reply': {
@@ -311,6 +343,7 @@ export type RequestAsk =
   | ({ kind: 'search_linkedin' } & SearchFeedAsk)
   | ({ kind: 'read_comments' } & ReadCommentsAsk)
   | ({ kind: 'search_google' } & SearchGoogleAsk)
+  | ({ kind: 'read_ai_overview' } & ReadAiOverviewAsk)
   | ({ kind: 'post_reply' } & PostReplyAsk)
 
 /** How many replies Stepradar posts in one community a day for one account at most (ADR 0009, decision 5): a person's pace. */
