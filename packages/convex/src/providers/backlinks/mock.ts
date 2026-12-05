@@ -10,6 +10,8 @@ import type { RankDomain } from './tranco'
 
 export const mockReadPage: ReadPage = async (url) => {
   const { origin, pathname } = new URL(url)
+  // A page that is gone by the time a message is drafted (tests of internal/backlinkMessage.ts).
+  if (pathname.startsWith('/gone')) return { kind: 'unreadable', why: 'it answered 404' }
   if (pathname.startsWith('/contact'))
     return {
       kind: 'read',

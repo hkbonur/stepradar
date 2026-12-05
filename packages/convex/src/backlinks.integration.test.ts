@@ -336,6 +336,34 @@ describe('after the first message (ADR 0014, the operator’s answers of 2026-12
     return t.run(async (ctx) => ctx.db.get(backlinkId))
   }
 
+  it('names a stored program in a first message with its link and no terms, and gives its terms to a site that asks for money (ADR 0016)', async () => {
+    const t = setup()
+    await workspace(t)
+    await t.mutation(api.private.backlinks.setAffiliateProgram, {
+      url: 'formstep.affonso.io',
+      commission: '20% for 3 months',
+      offer: '',
+      linkDomain: '',
+    })
+    const backlinkId = await contactedBacklink(t)
+    const first = (await row(t, backlinkId))?.message?.text ?? ''
+    expect(first).toContain('https://formstep.affonso.io')
+    expect(first).not.toContain('20%')
+    await t.action(api.private.backlinks.siteAnswered, { backlinkId, text: 'We charge a fee to list tools.' })
+    const answer = await t.action(api.private.backlinks.draftMessage, { backlinkId, purpose: 'answer' })
+    expect(answer).toContain('affiliate program pays 20% for 3 months')
+  })
+
+  it('refuses a first message when the page can no longer be read, since the message speaks of it (ADR 0016)', async () => {
+    const t = setup()
+    const backlinkId = await oneBacklink(t)
+    await t.run((ctx) => ctx.db.patch(backlinkId, { url: 'https://gone.example/gone/list' }))
+    await expect(t.action(api.private.backlinks.draftMessage, { backlinkId, purpose: 'first' })).rejects.toThrow(
+      'The page can no longer be read (it answered 404)'
+    )
+    expect((await row(t, backlinkId))?.message).toBeUndefined()
+  })
+
   it('drafts one follow-up a week after contact, cold and counted, then never a second', async () => {
     const t = setup()
     const backlinkId = await contactedBacklink(t)

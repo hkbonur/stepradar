@@ -85,13 +85,28 @@ export function backlinkMessageProblems(text: string, sponsorUrl: string, affili
       const linked = [...text.matchAll(LINKS)].some(([link]) => comparableLink(link) === comparableLink(affiliate.signupUrl))
       if (!linked || !/affiliate/i.test(text))
         problems.push(`Mention the affiliate program once, in a short line of its own with its link: ${affiliate.signupUrl}`)
-      if (TERMS.test(text)) problems.push('Name no commission, rate, amount or window: the terms come later, if they ask.')
+      if (paragraphsOf(text).some((paragraph) => /affiliate|commission/i.test(paragraph) && TERMS.test(paragraph)))
+        problems.push('Name no commission, rate, amount or window: the terms come later, if they ask.')
       break
     }
     case 'none':
       if (/affiliate|commission/i.test(text)) problems.push('Leave the affiliate program out of this message.')
   }
   return problems
+}
+
+function paragraphsOf(text: string): string[] {
+  return text.split(/\n\s*\n/).filter((paragraph) => paragraph.trim() !== '')
+}
+
+/**
+ * The paragraphs of a message the writing guide holds word for word (its
+ * example's greeting, closing or affiliate line): carried as written, so
+ * `tooLikeEarlier` leaves them out.
+ */
+export function paragraphsFromGuide(text: string, guide: string): string[] {
+  const known = guide.toLowerCase()
+  return paragraphsOf(text).filter((paragraph) => known.includes(paragraph.trim().toLowerCase()))
 }
 
 /** A closing that lets the site say no: not a fit, no worries, no more messages. */
@@ -129,8 +144,8 @@ function comparableLink(link: string): string {
 /**
  * Whether a message is too close to one drafted before, which the writer
  * then writes again. What every message carries as written (the program's
- * terms, its signup link) is left out of both before they are compared, so
- * it never makes two messages alike.
+ * signup link, a closing copied from the writing guide) is left out of both
+ * before they are compared, so it never makes two messages alike.
  */
 export function tooLikeEarlier(text: string, earlier: readonly string[], carried: readonly string[]): boolean {
   const own = (message: string) =>

@@ -27,5 +27,7 @@ An account's rules and facts (CONTEXT.md, "Memory") hold short sentences, up to 
 
 - Messages read like one founder writing to one editor about one page, and name what the page says. A page that blocks Stepradar's reader between the pass and the draft gets no message: the operator writes it themselves.
 - The account picker is gone from the backlink card and from a switcher found with no account. Messages drafted before keep the account they were written as; nothing reads it.
+- A reply draft's brief and its draft chat (ADR 0012) do not read the reply guide yet: their variants and revisions keep the account's tone, rules and facts only.
+- Two first messages of a guide's shape share its greeting, closing and affiliate line; the paragraphs a message copies word for word from the guide are left out before it is compared with earlier ones.
 - A guide sits in every reply's prompt, so a long reply or comment guide lengthens every draft's ask. Stepradar's are kept short.
 - The judge fails a message that breaks the operator's guide. Where an operator's guide asks for what code forbids (a second link, say), code wins: the writer is told so, and a draft that keeps the guide over the rule is written again.

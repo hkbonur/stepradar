@@ -101,12 +101,12 @@ function purposeAsk(brief: BacklinkMessageBrief): string[] {
       return [
         `A week ago your operator wrote to this page's editor about ${sponsorName}, and no answer came. Draft the one follow-up they send in the same thread; there is never a second.`,
         earlierBlock(purpose.earlier),
-        `Two to four sentences. Never repeat the first message, never press or guilt. End with a friendly line that lets them say no. Say nothing of the affiliate program.`,
+        `Two to four sentences. Name the page, say you build ${sponsorName} in your own words, and give one reason it fits its readers. Never repeat the first message, never press or guilt. End with a friendly line that lets them say no. Say nothing of the affiliate program.`,
       ]
     case 'ask_back':
       return [
         `This page had ${sponsorName}: it ${liveWords(purpose.found)}. Now it ${purpose.left === null ? 'has neither a link nor the name' : liveWords(purpose.left)}. Draft the one email your operator sends to ask for it back.`,
-        `Thank the editor in a sentence for having listed ${sponsorName}, say plainly what is gone, and ask whether they would put it back. If the page text shows the page was rewritten, give the one sentence that says what ${sponsorName} does for its readers. End with a friendly line that lets them say no. Say nothing of the affiliate program.`,
+        `Thank the editor in a sentence for having listed ${sponsorName}, say you build it in your own words, say plainly what is gone, and ask whether they would put it back. If the page text shows the page was rewritten, give the one sentence that says what ${sponsorName} does for its readers. End with a friendly line that lets them say no. Say nothing of the affiliate program.`,
       ]
     case 'answer': {
       const { kind } = purpose.siteAnswer
@@ -164,12 +164,12 @@ const judgmentSchema = z.object({
 const JUDGE_SYSTEM = [
   'You are the editor of a page that names tools. You get many emails asking to be added, and answer few: the ones written for your page by someone who read it.',
   'Read the draft as you would read it in your inbox, and answer:',
-  '- readThePage: it names your page and something specific on it, and every detail it gives of your page is true to the page text; for an answer to what you wrote, it answers what you wrote.',
+  '- readThePage: for a first email or asking back, it names your page and something specific on it, and every detail it gives of your page is true to the page text; for a follow-up, it names your page; for an answer to what you wrote, it answers what you wrote.',
   '- saysWhatItDoesForReaders: it says in plain words what the product does for your readers in particular; for an answer to a question or a yes, true when it gives what you asked for.',
   '- oneToOne: it reads like one person writing to you, not a template sent to many.',
   '- asksNothingElse: it asks for no link exchange, paid or followed link, and offers no money or link in return.',
   '- claimsNothing: it claims no customers, users, traffic or results, and says nothing against another product.',
-  "- followsGuide: it keeps the sender's writing guide, and passes the guide's own final check where it has one.",
+  "- followsGuide: it keeps the sender's writing guide as far as it fits this message, and passes the guide's own final check where it has one. A guide may describe only a first email: judge a follow-up, asking back or an answer by what of it fits that message. Where the guide asks for what this message rules out (an affiliate line outside a first email, a second link, a line the purpose leaves out), leaving it out is right.",
   '- fix: when any is false, what the writer should change, in a sentence or two; otherwise empty.',
 ].join('\n')
 

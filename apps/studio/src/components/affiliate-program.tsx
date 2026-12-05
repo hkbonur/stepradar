@@ -14,7 +14,9 @@ import { Button, Card, ErrorLine, Field, Input, SavedNote, Textarea, type SaveSt
 
 /**
  * The sponsor's affiliate program (ADR 0014, decision 5), as the program
- * itself states it: a message to a backlink's site offers it as stored,
+ * itself states it: a first message to a backlink's site names it in one
+ * line with its signup page, and an answer to a site that asked for money
+ * gives its terms as stored (ADR 0016),
  * never shortened to its best rate. Empty until the operator gives its
  * signup page and commission; Remove takes it back, and a message then
  * offers nothing. Its fields are saved together; what Stepradar kept
@@ -58,7 +60,7 @@ export function AffiliateProgramCard(props: { saved: AffiliateProgram | undefine
   return (
     <Card
       title="Affiliate program"
-      description="What a message to a backlink’s site offers, exactly as your program states it. With none here, a message offers nothing."
+      description="A first message to a backlink’s site names it in one line with its signup page. A site that asks for money gets its terms exactly as stated here. With none here, a message offers nothing."
     >
       <form
         className="space-y-4"
@@ -104,7 +106,7 @@ export function AffiliateProgramCard(props: { saved: AffiliateProgram | undefine
             aria-describedby={`${commissionId}-counter ${commissionId}-hint`}
           />
           <span id={`${commissionId}-hint`} className="text-xs text-ash">
-            As the program states it, with its tiers, plans and window: a message offers it as written, never its best rate alone.
+            As the program states it, with its tiers, plans and window: a site that asks gets it as written, never its best rate alone.
           </span>
         </div>
         <Field label="What someone who signs up through the link gets (optional)" hint="A discount, if the program gives one.">

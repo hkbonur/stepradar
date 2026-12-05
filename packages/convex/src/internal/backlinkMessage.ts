@@ -5,6 +5,7 @@ import {
   closingProblems,
   messageAsSent,
   nextMessageAt,
+  paragraphsFromGuide,
   programParagraph,
   startsThread,
   subjectProblems,
@@ -73,7 +74,8 @@ export async function draftBacklinkMessage(
       ...answerOfferProblems(draft.text),
       ...(purpose.kind === 'answer' ? [] : messageDisclosureProblems(draft.text, { sponsorName, sender: { kind: 'founder' } })),
       ...(writtenCold(purpose.kind) ? closingProblems(draft.text) : []),
-      ...(purpose.kind === 'first' && tooLikeEarlier(draft.text, earlier, [affiliateProgram?.url ?? ''])
+      ...(purpose.kind === 'first' &&
+      tooLikeEarlier(draft.text, earlier, [affiliateProgram?.url ?? '', ...paragraphsFromGuide(draft.text, brief.guide)])
         ? ['It is too close to a message written to another site: write this one for this page alone.']
         : []),
     ],

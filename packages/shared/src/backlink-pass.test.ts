@@ -6,6 +6,7 @@ import {
   BACKLINK_MESSAGES_PER_WEEK,
   messageAsSent,
   nextMessageAt,
+  paragraphsFromGuide,
   programParagraph,
   tooLikeEarlier,
 } from './backlink-message'
@@ -95,6 +96,28 @@ describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8; ADR 001
     )
     expect(messageAsSent('Thanks.  ', program)).toBe(`Thanks.\n\n${program}`)
     expect(messageAsSent('Thanks.', null)).toBe('Thanks.')
+  })
+
+  it('keeps two first messages of the guide’s shape apart, once the paragraphs copied from the guide are left out', () => {
+    const other = [
+      'Hi,',
+      'Your roundup of Typeform alternatives for small agencies caught my attention, especially the part about tools that handle file uploads.',
+      "I'm building Formstep, a tool that helps businesses collect client details, documents, signatures and payments through forms or a single link. It also chases missing answers, so there's less manual follow-up.",
+      'You mention that most tools stop at the form and leave the documents to email. That is the gap Formstep fills.',
+      'Would you consider adding it to the list, maybe as an option for agencies that also need signatures?',
+      "Here's the website if you'd like to take a look: https://formstep.io",
+      "We also have an affiliate program if that's something you're interested in. It offers commissions on referred customers: https://formstep.affonso.io",
+      "No worries if it's not a fit. Just let me know, and I won't follow up.",
+      'Best,',
+    ].join('\n\n')
+    const carried = [mention.signupUrl, ...paragraphsFromGuide(other, EXAMPLE)]
+    expect(paragraphsFromGuide(other, EXAMPLE)).toContain('Best,')
+    expect(tooLikeEarlier(other, [EXAMPLE], carried)).toBe(false)
+  })
+
+  it('reads a commission only where the program is named, never a figure from the page', () => {
+    const text = `${EXAMPLE.replace('onboarding checklist', '30-day onboarding checklist')}`
+    expect(backlinkMessageProblems(text, sponsorUrl, mention)).toEqual([])
   })
 
   it('opens the next message once the oldest of the week’s budget is seven days old', () => {
