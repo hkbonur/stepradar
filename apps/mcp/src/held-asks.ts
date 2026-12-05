@@ -53,3 +53,32 @@ export function heldAsks<Ask extends { id: string }>() {
     },
   }
 }
+
+type HeldAsks<Ask extends { id: string }> = ReturnType<typeof heldAsks<Ask>>
+
+/**
+ * The asks one wait hands over: the first that came, then any others
+ * already waiting, up to `max`. A claim that fails ends the batch rather
+ * than the wait: the asks claimed before it are the backend's no longer,
+ * so they are handed over all the same, and the next wait meets the
+ * failure again.
+ */
+export async function claimBatch<Ask extends { id: string }>(
+  first: Ask,
+  claim: () => Promise<Ask | null>,
+  held: HeldAsks<Ask>,
+  options: { max: number; now: () => number }
+): Promise<Ask[]> {
+  const asks = [first]
+  try {
+    while (asks.length < options.max) {
+      const ask = await claim()
+      if (ask === null) break
+      asks.push(ask)
+    }
+  } catch {
+    // The batch ends at the failed claim; the asks claimed before it are handed over below.
+  }
+  held.handOver(asks, options.now())
+  return asks
+}

@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { api } from '@stepradar/convex/_generated/api'
-import type { Id } from '@stepradar/convex/_generated/dataModel'
 import { SKIP_WHYS, STEPRADAR_PROTOCOL, accountInWords, verdictLabel } from '@stepradar/shared'
 import { ConvexHttpClient } from 'convex/browser'
 import type { FunctionReturnType } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { z } from 'zod'
-import { heldAsks } from './held-asks'
+import { claimBatch, heldAsks } from './held-asks'
+import { ToolRefusal, checkedId } from './ids'
 import { dailySummaryText, inboxText } from './inbox'
 
 /**
@@ -44,10 +44,12 @@ type Result = { content: { type: 'text'; text: string }[]; isError?: boolean }
 let spoken: Promise<void> | null = null
 
 /**
- * Checks once that the backend speaks this plugin's protocol (shared
+ * Checks that the backend speaks this plugin's protocol (shared
  * `STEPRADAR_PROTOCOL`); one older than the other refuses every tool. A
- * check that failed, a mismatch or a backend not up yet, is asked again by
- * the next tool, so the session can answer once the backend runs.
+ * check that passed is kept until a call fails other than with a refusal
+ * (`answer`), since the backend may have been updated since; one that
+ * failed, a mismatch or a backend not up yet, is asked again by the next
+ * tool, so the session can answer once the backend runs.
  */
 function sameProtocol(): Promise<void> {
   if (url === null)
@@ -70,17 +72,40 @@ function sameProtocol(): Promise<void> {
   return spoken
 }
 
-/** A tool's answer: its text, or a refusal's own words (lib/errors.ts) as an error the session reads. */
+/**
+ * A tool's answer: its text, or as an error the session reads, a refusal's
+ * own words (the backend's, lib/errors.ts, or this server's). Any other
+ * failure may be a backend updated since the protocol was checked, which
+ * then refuses this plugin's arguments: the protocol is checked again, and
+ * a mismatch said instead of the backend's validator text.
+ */
 async function answer(run: () => Promise<string>): Promise<Result> {
   try {
     await sameProtocol()
     return { content: [{ type: 'text', text: await run() }] }
   } catch (error) {
-    const text =
-      error instanceof ConvexError && typeof error.data === 'string' ? error.data : error instanceof Error ? error.message : String(error)
-    return { content: [{ type: 'text', text }], isError: true }
+    return { content: [{ type: 'text', text: await failureText(error) }], isError: true }
   }
 }
+
+async function failureText(error: unknown): Promise<string> {
+  if (error instanceof ConvexError && typeof error.data === 'string') return error.data
+  if (error instanceof ToolRefusal) return error.message
+  spoken = null
+  try {
+    await sameProtocol()
+  } catch (mismatch) {
+    return mismatch instanceof Error ? mismatch.message : String(mismatch)
+  }
+  const text = error instanceof Error ? error.message : String(error)
+  if (!text.includes('ArgumentValidationError')) return text
+  return `Stepradar refused this call's arguments: an id from another list (a reply id for a comment, say) is the likely cause. Its words: ${text}`
+}
+
+/** The ids each tool takes, checked before the backend is asked (ids.ts). */
+const replyIdOf = (raw: string) => checkedId<'replies'>(raw, 'a reply', 'inbox or passed_replies')
+const accountIdOf = (raw: string) => checkedId<'accounts'>(raw, 'an account', 'accounts')
+const askIdOf = (raw: string) => checkedId<'modelRequests'>(raw, 'an ask', 'model_wait')
 
 server.registerTool(
   'inbox',
@@ -116,7 +141,7 @@ server.registerTool(
   },
   ({ replyId }) =>
     answer(async () => {
-      const item = { kind: 'reply' as const, id: replyId as Id<'replies'> }
+      const item = { kind: 'reply' as const, id: replyIdOf(replyId) }
       const open = await stepradar.query(api.private.inbox.item, { item, now: Date.now() })
       if (open?.kind !== 'reply') return `Reply ${replyId} no longer waits in the inbox.`
       const { thread, text, judgeNote, brief } = open.reply
@@ -140,7 +165,7 @@ server.registerTool(
   },
   ({ replyId, why }) =>
     answer(async () => {
-      await stepradar.mutation(api.private.replies.skip, { replyId: replyId as Id<'replies'>, why })
+      await stepradar.mutation(api.private.replies.skip, { replyId: replyIdOf(replyId), why })
       return `Skipped ${replyId}.`
     })
 )
@@ -154,7 +179,7 @@ server.registerTool(
   },
   ({ accountId }) =>
     answer(async () => {
-      const passed = await stepradar.query(api.private.replies.passed, { accountId: accountId as Id<'accounts'> })
+      const passed = await stepradar.query(api.private.replies.passed, { accountId: accountIdOf(accountId) })
       if (passed === null) return `Account ${accountId} does not exist.`
       if (passed.length === 0) return 'The writer passed on nothing in the last 7 days.'
       return passed
@@ -172,7 +197,7 @@ server.registerTool(
   },
   ({ replyId }) =>
     answer(async () => {
-      await stepradar.mutation(api.private.replies.draftAnyway, { replyId: replyId as Id<'replies'> })
+      await stepradar.mutation(api.private.replies.draftAnyway, { replyId: replyIdOf(replyId) })
       return `The writer is drafting ${replyId}. It waits in the inbox once written.`
     })
 )
@@ -185,7 +210,7 @@ server.registerTool(
   },
   ({ commentId }) =>
     answer(async () => {
-      await stepradar.mutation(api.private.comments.letGo, { commentId: commentId as Id<'comments'> })
+      await stepradar.mutation(api.private.comments.letGo, { commentId: checkedId<'comments'>(commentId, 'a comment', 'inbox') })
       return `Let ${commentId} go.`
     })
 )
@@ -195,7 +220,7 @@ server.registerTool(
   { description: 'Let someone stuck with a competitor go. Use only when the operator says so.', inputSchema: { switcherId: z.string() } },
   ({ switcherId }) =>
     answer(async () => {
-      await stepradar.mutation(api.private.switchers.letGo, { switcherId: switcherId as Id<'switchers'> })
+      await stepradar.mutation(api.private.switchers.letGo, { switcherId: checkedId<'switchers'>(switcherId, 'a switcher', 'inbox') })
       return `Let ${switcherId} go.`
     })
 )
@@ -205,7 +230,7 @@ server.registerTool(
   { description: "Run an account's sweep now instead of at the next hour.", inputSchema: { accountId: z.string() } },
   ({ accountId }) =>
     answer(async () => {
-      await stepradar.mutation(api.private.replies.listenNow, { accountId: accountId as Id<'accounts'> })
+      await stepradar.mutation(api.private.replies.listenNow, { accountId: accountIdOf(accountId) })
       return 'Listening. New drafts show in the inbox.'
     })
 )
@@ -231,18 +256,6 @@ const BATCH_MAX = 6
 type Ask = NonNullable<FunctionReturnType<typeof api.private.model.claim>>
 
 const held = heldAsks<Ask>()
-
-/** The asks one wait hands over: the first that came, then any others already waiting, up to BATCH_MAX. */
-async function claimBatch(first: Ask): Promise<Ask[]> {
-  const asks = [first]
-  while (asks.length < BATCH_MAX) {
-    const ask = await stepradar.mutation(api.private.model.claim, {})
-    if (ask === null) break
-    asks.push(ask)
-  }
-  held.handOver(asks, Date.now())
-  return asks
-}
 
 /** What model_wait says of asks: how many and why, their ids, and the subagents they need. */
 function askList(heading: string, asks: Ask[], then: string): string {
@@ -276,7 +289,7 @@ server.registerTool(
         }
         const first = await stepradar.mutation(api.private.model.claim, {})
         if (first === null) continue
-        const asks = await claimBatch(first)
+        const asks = await claimBatch(first, () => stepradar.mutation(api.private.model.claim, {}), held, { max: BATCH_MAX, now: Date.now })
         return askList(
           `${asksWord(asks.length)}:`,
           asks,
@@ -298,7 +311,9 @@ server.registerTool(
     answer(async () => {
       const ask = held.read(id)
       if (ask === null)
-        throw new Error(`Ask ${id} is not one this session holds: it was answered, or the plugin restarted. Call model_wait for the next.`)
+        throw new ToolRefusal(
+          `Ask ${id} is not one this session holds: it was answered, or the plugin restarted. Call model_wait for the next.`
+        )
       return [
         `Ask ${ask.id}: ${ask.purpose}.`,
         'Do what the system prompt says, as that agent. Answer through model_answer with this id and JSON that fits the schema, and nothing else.',
@@ -318,7 +333,7 @@ server.registerTool(
   ({ id, output }) =>
     answer(async () => {
       if (held.isSettled(id)) return `Ask ${id} is settled already and the first call stands. Do not call model_answer again.`
-      await stepradar.mutation(api.private.model.answer, { id: id as Id<'modelRequests'>, output })
+      await stepradar.mutation(api.private.model.answer, { id: askIdOf(id), output })
       held.settle(id)
       return `Answered ${id}. This ask is done: do not call model_answer again.`
     })
@@ -332,7 +347,7 @@ server.registerTool(
   },
   ({ id, why }) =>
     answer(async () => {
-      await stepradar.mutation(api.private.model.decline, { id: id as Id<'modelRequests'>, why })
+      await stepradar.mutation(api.private.model.decline, { id: askIdOf(id), why })
       held.settle(id)
       return `Declined ${id}.`
     })
