@@ -12,8 +12,8 @@ export async function communitiesOf(ctx: Reader, accountId: Id<'accounts'>): Pro
     .collect()
 }
 
-/** What the listener knows of a community's rules: nothing yet, or what they say of self-promotion, and when it read them. */
-export type CommunityRules = { kind: 'unread' } | { kind: 'read'; at: number; selfPromotion: SelfPromotion; reason: string }
+/** What the listener knows of a community's rules: nothing yet, or the rules as read, what they say of self-promotion and why, and when it read them. */
+export type CommunityRules = { kind: 'unread' } | { kind: 'read'; at: number; selfPromotion: SelfPromotion; reason: string; text: string }
 
 /**
  * Where the account listens, as its page lists it: on Reddit the subreddits
@@ -27,7 +27,13 @@ export function listensWhere(
   const rulesOf = (community: Doc<'communities'> | undefined): CommunityRules =>
     community === undefined
       ? { kind: 'unread' }
-      : { kind: 'read', at: community.rulesReadAt, selfPromotion: community.selfPromotion, reason: community.reason }
+      : {
+          kind: 'read',
+          at: community.rulesReadAt,
+          selfPromotion: community.selfPromotion,
+          reason: community.reason,
+          text: community.rulesText,
+        }
   if (account.platform === 'forum') return communities.map((community) => ({ name: community.name, rules: rulesOf(community) }))
   return (account.listensIn ?? []).map((name) => ({
     name,

@@ -1,5 +1,5 @@
 import { ArrowLeftIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
+import { Link, type LinkProps } from '@tanstack/react-router'
 import React from 'react'
 import type { ItemActions } from './open-item-parts'
 import { Button, Empty } from './ui'
@@ -8,7 +8,8 @@ import { errorMessage } from '@/lib/errors'
 
 /**
  * A list beside the one item open in it (DESIGN.md, List and detail): the
- * inbox, Backlinks, Prospects and AI answers. The list is
+ * inbox, Backlinks, Prospects, AI answers and an account's communities.
+ * The list is
  * 22.5rem wide on a wide screen, scrolling on its own; the open item takes
  * the rest, at most 42.5rem of reading width. On a narrow screen the two
  * stack: an item the operator opened takes the page, with a way back.
@@ -57,7 +58,7 @@ export function listRowProps(id: string, open: OpenRow): { 'aria-current': 'true
   }
 }
 
-/** The pages that list their items under status tabs, an item open in the address (`?id=`) beside the list. */
+/** The pages that list their items with the open one in the address (`?id=`) beside the list. */
 type ItemPage = '/backlinks' | '/prospects' | '/ai-answers'
 
 /** One row of such a page: its title, then where it is and what was measured. */
@@ -88,14 +89,14 @@ export function ItemGroup(props: { name: string; to: ItemPage; rows: Row[]; open
   )
 }
 
+/** Each row links from its own page, so the search it keeps is that page's and not any route's. */
 function RowList(props: { to: ItemPage; rows: Row[]; open: OpenRow }) {
   return (
     <ul className="flex flex-col gap-px">
       {props.rows.map((row) => (
         <li key={row.id}>
-          <Link to={props.to} search={(prev) => ({ ...prev, id: row.id })} {...listRowProps(row.id, props.open)}>
-            <span className="truncate text-sm font-medium text-ink">{row.title}</span>
-            <span className="truncate text-[13px] text-ash">{row.meta}</span>
+          <Link from={props.to} to={props.to} search={(prev) => ({ ...prev, id: row.id })} {...listRowProps(row.id, props.open)}>
+            <RowLines title={row.title} meta={row.meta} />
           </Link>
         </li>
       ))}
@@ -103,17 +104,36 @@ function RowList(props: { to: ItemPage; rows: Row[]; open: OpenRow }) {
   )
 }
 
-/** On a narrow screen the open item takes the page: the quiet way back to its tab's list. */
-export function BackToList(props: { to: ItemPage; children: React.ReactNode }) {
+/** A row's two lines: its title, then where it is and what was measured. */
+export function RowLines(props: { title: string; meta: string }) {
+  return (
+    <>
+      <span className="truncate text-sm font-medium text-ink">{props.title}</span>
+      <span className="truncate text-[13px] text-ash">{props.meta}</span>
+    </>
+  )
+}
+
+/** On a narrow screen the open item takes the page: the quiet way back to the list, wherever the page keeps its open item in the address. */
+export function BackLink(props: LinkProps & { children: React.ReactNode }) {
+  const { children, ...rest } = props
   return (
     <Link
-      to={props.to}
-      search={(prev) => ({ ...prev, id: undefined })}
+      {...rest}
       className="inline-flex items-center gap-1.5 self-start rounded-md text-[13px] text-ash outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11 lg:hidden"
     >
       <ArrowLeftIcon aria-hidden size={14} />
-      {props.children}
+      {children}
     </Link>
+  )
+}
+
+/** The way back to an item page's list, which keeps its tab. */
+export function BackToList(props: { to: ItemPage; children: React.ReactNode }) {
+  return (
+    <BackLink from={props.to} to={props.to} search={(prev) => ({ ...prev, id: undefined })}>
+      {props.children}
+    </BackLink>
   )
 }
 

@@ -155,7 +155,11 @@ describe('account setup', () => {
       storeCommunityRules(ctx, accountId, { name: 'n8n', rulesText: 'Be kind.', selfPromotion: 'allowed', reason: 'It says so.' }, 1)
     )
     expect((await t.query(api.private.accounts.get, { accountId }))?.communities).toEqual([
-      { name: 'n8n', rules: { kind: 'read', at: 1, selfPromotion: 'allowed', reason: 'It says so.' }, heard: { read: 0, kept: 0 } },
+      {
+        name: 'n8n',
+        rules: { kind: 'read', at: 1, selfPromotion: 'allowed', reason: 'It says so.', text: 'Be kind.' },
+        heard: { read: 0, kept: 0 },
+      },
       { name: 'nocode', rules: { kind: 'unread' }, heard: { read: 0, kept: 0 } },
     ])
   })

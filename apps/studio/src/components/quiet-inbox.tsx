@@ -78,7 +78,7 @@ function countLine(summary: Summary, counted: Exclude<Summary['counted'], { kind
   return `${read} and found ${summary.kept} with someone who may need ${sponsor}.`
 }
 
-/** Places in a sentence, each linking to its account's page, with the account named when there are several. */
+/** Places in a sentence, each linking to its tab of its account's page (a community opens there), with the account named when there are several. */
 function Places(props: { places: PlaceCount[]; several: boolean; detail: (count: PlaceCount['count']) => string }) {
   return props.places.map((entry, index) => (
     <span key={`${entry.account._id}-${placeKey(entry)}`}>
@@ -86,6 +86,7 @@ function Places(props: { places: PlaceCount[]; several: boolean; detail: (count:
       <Link
         to="/accounts/$accountId"
         params={{ accountId: entry.account._id }}
+        search={entry.place.kind === 'community' ? { tab: 'communities', community: entry.place.name } : { tab: 'searches' }}
         className="font-medium text-ink underline decoration-fog underline-offset-2 outline-none hover:decoration-ash focus-visible:ring-2 focus-visible:ring-focus"
       >
         {placeWords(entry)}

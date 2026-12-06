@@ -303,7 +303,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
 
 /**
  * A field's label (DESIGN.md, Field): 13px 500 ink. A label that carries a counter or a Save at its right is written
- * by hand, and reads the same through this; so does the name of a part of a section (Searches, under Where it listens).
+ * by hand, and reads the same through this; so does the name of a part of a section (Searches, on an account's page).
  */
 export const FIELD_LABEL = 'text-[13px] font-medium text-ink'
 

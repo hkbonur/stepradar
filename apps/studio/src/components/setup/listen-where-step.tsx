@@ -46,7 +46,11 @@ export function ListenWhereStep(props: { accountId: Id<'accounts'>; sponsorName:
     >
       {reddit && <SubredditsForm accountId={account._id} saved={listensIn} />}
       <CommunityList account={account} communities={data.communities} />
-      {place.platform !== 'forum' && <AccountSearches account={account} site={place.platform} asked={data.asked} />}
+      {place.platform !== 'forum' && (
+        <div className="mt-1 border-t border-mist pt-3">
+          <AccountSearches account={account} site={place.platform} asked={data.asked} />
+        </div>
+      )}
     </StepCard>
   )
 }

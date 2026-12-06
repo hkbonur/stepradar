@@ -42,7 +42,7 @@ export function AccountSearches(props: { account: Doc<'accounts'>; site: SitePla
   const syntax = SITE_SEARCH_WORDS[props.site]
 
   return (
-    <section aria-label="Searches" className="mt-1 border-t border-mist pt-3 text-xs">
+    <section aria-label="Searches" className="text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={FIELD_LABEL}>Searches</h3>
         {editing === null && (
