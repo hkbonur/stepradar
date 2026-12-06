@@ -140,8 +140,8 @@ function Toggle(props: { labelledBy: string; on: boolean; disabled: boolean; onC
       disabled={props.disabled}
       onClick={() => props.onChange(!props.on)}
       className={cn(
-        'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ash focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-        { 'border-ink bg-ink': props.on, 'border-fog bg-paper-tint': !props.on }
+        'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        { 'border-accent bg-accent': props.on, 'border-fog bg-paper-tint': !props.on }
       )}
     >
       <span

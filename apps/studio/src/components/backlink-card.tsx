@@ -11,15 +11,15 @@ import { relativeTime } from '@/lib/format'
 /**
  * One backlink as a card (ADR 0014, decisions 5, 6 and 8, and the
  * operator's answers of 2026-12-05; DESIGN.md, Backlinks), on the Backlinks
- * page and in the inbox. The body holds what the operator reads: what is
- * above it (`children`: the site and what was read), then where it stands,
- * the drafted message and what the site wrote back. The paper-tint band at
- * its foot holds what the operator does next, and nothing else, so a card's
- * actions never mix with its words. In the inbox Let go waits for Undo.
+ * page and in the inbox. Above its box what was read (`children`); in the
+ * box where it stands, the drafted message and what the site wrote back,
+ * and at the box's foot, past a hairline, what the operator does next and
+ * nothing else, so its actions never mix with its words. Its steps are said
+ * through `actions`: in the inbox Let go waits for Undo.
  */
 
 type Status = Backlink['status']
-type CardProps = { backlink: Backlink; nextMessageAt: number | null; actions: ItemActions | null }
+type CardProps = { backlink: Backlink; nextMessageAt: number | null; actions: ItemActions }
 type PartProps = CardProps & { run: CardRun }
 
 const CONTACT_WORDS: Record<ContactWay, string> = { email: 'Emailed', form: 'Sent through their form', submitted: 'Submitted' }
@@ -27,13 +27,15 @@ const CONTACT_WORDS: Record<ContactWay, string> = { email: 'Emailed', form: 'Sen
 export function BacklinkCard(props: CardProps & { children: React.ReactNode }) {
   const run = useCardRun(props.actions)
   return (
-    <article className="surface overflow-hidden">
-      <div className="card-x flex flex-col gap-4 py-4">
-        {props.children}
-        <StatusContent {...props} run={run} />
-      </div>
-      <ActionBand {...props} run={run} />
-    </article>
+    <div className="flex flex-col gap-4">
+      {props.children}
+      <article className="surface overflow-hidden has-[:is(textarea,input):focus]:border-accent has-[:is(textarea,input):focus]:ring-2 has-[:is(textarea,input):focus]:ring-accent/20">
+        <div className="flex flex-col gap-3 px-4 py-3 empty:hidden">
+          <StatusContent {...props} run={run} />
+        </div>
+        <ActionBand {...props} run={run} />
+      </article>
+    </div>
   )
 }
 
@@ -52,7 +54,9 @@ function StatusContent(props: PartProps) {
   switch (status.kind) {
     case 'new':
       if (backlink.message === undefined) return null
-      return <MessageText message={backlink.message} label={`Message to ${backlink.host}, to send yourself`} mail backlink={backlink} />
+      return (
+        <MessageText message={backlink.message} label={`Message to ${backlink.host}, to send yourself`} mail backlink={backlink} flush />
+      )
 
     case 'contacted':
       return <ContactedContent {...props} status={status} />
@@ -122,7 +126,7 @@ function ContactedContent(props: PartProps & { status: Extract<Status, { kind: '
 function SiteAnswer(props: { backlink: Backlink; answer: NonNullable<Backlink['siteAnswer']> }) {
   const { backlink, answer } = props
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-mist bg-paper-tint p-3">
+    <div className="flex flex-col gap-2 rounded-lg bg-paper-tint p-3">
       <p className="text-xs text-ash">
         <span className="font-semibold text-graphite">They wrote back: {SITE_ANSWER_LABELS[answer.kind]}</span> · read{' '}
         {relativeTime(answer.at)}
@@ -187,7 +191,7 @@ function ActionBand(props: PartProps) {
   const { status } = props.backlink
   if (status.kind !== 'new' && status.kind !== 'contacted' && status.kind !== 'lost') return null
   return (
-    <footer className="flex flex-col gap-1.5 border-t border-mist bg-paper-tint card-x py-2.5">
+    <footer className="flex flex-col gap-1.5 border-t border-paper-warm px-3 py-2.5 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
         <StatusActions {...props} status={status} />
       </div>
@@ -207,14 +211,13 @@ function StatusActions(props: PartProps & { status: Extract<Status, { kind: 'new
   }
 }
 
-/** Let go, for a new, contacted or lost backlink; in the inbox it waits a few seconds for Undo. */
+/** Let go, for a new, contacted or lost backlink, through `actions`: in the inbox it waits a few seconds for Undo. */
 function LetGoButton(props: PartProps) {
   const letGo = useMutation(api.private.backlinks.letGo)
   const { backlink } = props
   const release = () => {
     const send = () => letGo({ backlinkId: backlink._id })
-    if (props.actions === null) props.run.run('let_go', send, '', true)
-    else props.actions.later(`Let ${backlink.host} go.`, send)
+    props.actions.later(`Let ${backlink.host} go.`, send)
   }
   return (
     <Button size="sm" variant="ghost" busy={props.run.busy('let_go')} onClick={release}>

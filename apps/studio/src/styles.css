@@ -2,35 +2,46 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
 
-/* DESIGN.md tokens. Light-first; the operator reads this on a laptop in daylight. */
+/*
+ * DESIGN.md tokens: the category standard, made to Linear's level of craft. White to work on, a cool grey sidebar, one
+ * indigo accent for the primary action, selection and focus, and colour otherwise only for state.
+ */
 @theme {
   --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-paper: oklch(99.4% 0.002 90);
-  --color-paper-tint: oklch(98.2% 0.002 90);
-  --color-paper-warm: oklch(96.8% 0.003 90);
-  /* The page behind the cards: one step under paper, so a card reads as one group. */
-  --color-canvas: oklch(97.4% 0.003 90);
-  --color-mist: oklch(92% 0.003 90);
-  --color-fog: oklch(86% 0.004 90);
-  --color-smoke: oklch(70% 0.006 90);
-  --color-ash: oklch(53% 0.008 90);
-  --color-graphite: oklch(34% 0.008 90);
-  --color-ink: oklch(24% 0.008 90);
-  --color-ink-deep: oklch(14% 0.008 90);
-  --color-hairline: oklch(0% 0 0 / 4%);
-  --color-hairline-strong: oklch(0% 0 0 / 8%);
+  --color-paper: #ffffff;
+  /* The sidebar, a toolbar's band, a code chip: the second neutral layer. */
+  --color-paper-tint: #f9f9fa;
+  /* Hover and the selected row. */
+  --color-paper-warm: #f1f1f4;
+  --color-mist: #ebebef;
+  --color-fog: #e1e1e6;
+  --color-smoke: #a1a1aa;
+  --color-ash: #6b6b76;
+  --color-graphite: #3c3d44;
+  --color-ink: #1f2023;
+  --color-ink-deep: #111113;
+  --color-hairline: oklch(0% 0 0 / 3.5%);
+  --color-hairline-strong: oklch(0% 0 0 / 6.5%);
 
-  --color-field-green: oklch(69.6% 0.17 162);
-  --color-field-green-deep: oklch(50.8% 0.118 165);
-  --color-field-green-soft: oklch(97.9% 0.021 166);
-  --color-signal-red: oklch(63.7% 0.237 25);
-  --color-signal-red-deep: oklch(50.5% 0.213 27);
-  --color-alert-amber: oklch(76.9% 0.188 70);
-  --color-alert-amber-deep: oklch(55.5% 0.163 48);
-  --color-note-blue: oklch(62.3% 0.214 259);
-  --color-note-blue-deep: oklch(48.8% 0.243 264);
+  /* The one accent: the primary action, the current selection, keyboard focus, a link. */
+  --color-accent: #5e6ad2;
+  --color-accent-deep: #4c57c2;
+  --color-accent-soft: #eef0fb;
+  --color-focus: #5e6ad2;
+
+  --color-field-green: #16a34a;
+  --color-field-green-deep: #15803d;
+  --color-field-green-soft: #f0fdf4;
+  --color-signal-red: #dc2626;
+  --color-signal-red-deep: #b91c1c;
+  --color-alert-amber: #d97706;
+  --color-alert-amber-deep: #92400e;
+  --color-alert-amber-soft: #fef8ec;
+  --color-alert-amber-line: #f3e3c3;
+  --color-signal-red-soft: #fdf3f3;
+  --color-signal-red-line: #f6d4d4;
 
   --color-chart-1: oklch(68.5% 0.169 237);
   --color-chart-2: oklch(62.7% 0.265 304);
@@ -44,18 +55,25 @@
   --radius-xl: 0.75rem;
   --radius-2xl: 1rem;
 
-  --text-label: 0.6875rem;
-  --text-label--line-height: 1.45;
-  --text-label--letter-spacing: 0.18em;
-  --text-label--font-weight: 600;
-  --text-title: 0.9375rem;
-  --text-title--line-height: 1.4;
-  --text-title--letter-spacing: -0.005em;
+  /* A group's name in the sidebar or a list: sentence case, never a shouted eyebrow. */
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.5;
+  --text-label--letter-spacing: 0;
+  --text-label--font-weight: 500;
+  --text-title: 0.875rem;
+  --text-title--line-height: 1.45;
+  --text-title--letter-spacing: -0.003em;
   --text-title--font-weight: 600;
-  --text-metric: 1.5rem;
-  --text-metric--line-height: 1.15;
-  --text-metric--letter-spacing: -0.02em;
+  /* The page's name in its 44px bar. */
+  --text-metric: 0.875rem;
+  --text-metric--line-height: 1.45;
+  --text-metric--letter-spacing: -0.003em;
   --text-metric--font-weight: 600;
+  /* The open item's title, or a detail's. */
+  --text-heading: 1.375rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--letter-spacing: -0.015em;
+  --text-heading--font-weight: 600;
 
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -65,7 +83,7 @@
     color-scheme: light;
   }
   body {
-    @apply bg-paper text-ink font-sans text-sm antialiased;
+    @apply bg-paper text-ink font-sans text-[13px] leading-normal antialiased;
     font-feature-settings: 'cv11', 'ss01';
   }
   input,
@@ -75,14 +93,17 @@
     font: inherit;
   }
   ::selection {
-    @apply bg-field-green-soft;
+    background: #dcdff7;
+  }
+  a {
+    text-underline-offset: 3px;
   }
   /*
-   * Keyboard focus is a 2px ash ring everywhere (DESIGN.md, Focus), the browser's own blue included: a link or a control
-   * that draws its own ring with `outline-none` and `ring-ash` keeps it, since utilities win over this layer.
+   * Keyboard focus is a 2px accent ring everywhere (DESIGN.md, Focus), the browser's own blue included: a link or a
+   * control that draws its own ring with `outline-none` and `ring-focus` keeps it, since utilities win over this layer.
    */
   :focus-visible {
-    outline: 2px solid var(--color-ash);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 }
@@ -91,32 +112,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A group's name: the sidebar's Accounts, a list's Replies. Sentence case, 12px, ash. */
 @utility eyebrow {
-  @apply text-label uppercase text-ash;
+  @apply text-label text-ash;
 }
 
-/* A card's paper over the canvas; `card` pads it for content that is not a Card component. */
+/* A bordered block on white: a draft box, a message, a form. Flat, no shadow. */
 @utility surface {
-  @apply bg-paper border border-mist rounded-xl shadow-[0_1px_2px_0_oklch(0%_0_0/0.04)];
+  @apply bg-paper border border-mist rounded-[10px];
 }
 @utility card {
   @apply surface card-pad;
 }
-/* A card's inner padding: 16px on a phone, 20px from 640px. `card-x` is the sideways part, for rows that pad themselves. */
+/* A bordered block's inner padding. `card-x` is a row's sideways padding, which a flush section pulls back out. */
 @utility card-pad {
-  @apply p-4 sm:p-5;
+  @apply p-4;
 }
 @utility card-x {
-  @apply px-4 sm:px-5;
+  @apply px-3;
 }
 /*
- * A field: the placeholder in ash and the focused border in ash, so both read at 4.5:1 and 3:1. Under a finger
+ * A field: white with a fog border, the placeholder in ash, the focused border in the accent with a soft ring. Under a finger
  * it is 44px high and its text 16px, since a phone's browser zooms the page into a smaller field on focus.
  */
 @utility field {
-  @apply w-full rounded-lg bg-hairline px-3 h-8 text-sm text-ink placeholder:text-ash outline-none border border-transparent pointer-coarse:h-11 pointer-coarse:text-base;
+  @apply w-full rounded-md bg-paper px-2.5 h-8 text-[13px] text-ink placeholder:text-ash outline-none border border-fog pointer-coarse:h-11 pointer-coarse:text-base;
   &:focus {
-    @apply border-ash bg-paper;
+    @apply border-accent ring-2 ring-accent/20;
   }
   &:disabled {
     @apply opacity-50;
@@ -144,13 +166,9 @@
   --tint: var(--color-signal-red);
   --tint-deep: var(--color-signal-red-deep);
 }
-@utility tint-note-blue {
-  --tint: var(--color-note-blue);
-  --tint-deep: var(--color-note-blue-deep);
-}
 
 /*
- * Activity's timeline (components/activity-feed.tsx): a mist rule with a dot per row, as the status strip's dots were.
+ * Activity's timeline (components/activity-feed.tsx): a mist rule with a dot per row.
  * Fog for what ran, field green for what runs now, hollow smoke for what runs next, amber for what waits on the operator,
  * red for what failed. A dot is ringed in paper so the rule breaks around it.
  */

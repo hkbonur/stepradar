@@ -42,8 +42,7 @@ export function AiAnswersBoard() {
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <p className="max-w-[62ch] min-w-0 flex-1 text-[13px] text-graphite">
-            What Google’s AI Overview tells someone who asks your customers’ questions, read once a week, signed out. The pages it cites are
-            the ones its answers are built from: being named there is how an answer comes to name you.
+            What Google’s AI Overview tells someone who asks your customers’ questions, read weekly, signed out.
           </p>
           {view !== undefined && <AskButton view={view} />}
         </div>
@@ -203,7 +202,7 @@ function CitationLine(props: { citation: AiCitation }) {
       rel="noreferrer"
       className="inline-flex max-w-full items-center gap-1.5 text-graphite underline decoration-fog underline-offset-2 hover:decoration-ink"
     >
-      <span className="shrink-0 font-mono text-ink">{new URL(link.url).hostname.replace(/^www\./, '')}</span>
+      <span className="shrink-0 text-ink">{new URL(link.url).hostname.replace(/^www\./, '')}</span>
       <span className="truncate">{title}</span>
       <ArrowSquareOutIcon size={12} aria-hidden className="shrink-0" />
     </a>

@@ -14,7 +14,7 @@ type Line = { key: string; tone: 'waits' | 'works' | 'done' | 'failed'; text: Re
 
 const DOTS: Record<Line['tone'], string> = {
   waits: 'bg-smoke',
-  works: 'bg-note-blue',
+  works: 'bg-accent',
   done: 'bg-field-green',
   failed: 'bg-signal-red',
 }

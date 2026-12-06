@@ -1,7 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Id } from '@stepradar/convex/_generated/dataModel'
 import { accountInWords, plural } from '@stepradar/shared'
-import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
@@ -13,7 +12,7 @@ import { useStableQuery } from '@/lib/use-stable-query'
 
 /**
  * Activity (DESIGN.md, Activity; CONTEXT.md, "Activity"): what Stepradar's
- * agents do behind the scenes, beside the inbox and on its own page. What
+ * agents do behind the scenes, on its own page. What
  * runs now, what runs next and when, and what ran today, newest first: a line
  * per sweep, amber where it waits on the operator, red where it failed. A
  * line that arrives while the page is open slides in once; nothing loops.
@@ -59,36 +58,20 @@ export function useActivity(): { view: View | undefined; now: number } {
   return { view, now }
 }
 
-/**
- * The feed: a header with the state in a word and the next look, then Now,
- * Next and Today. `column` is the inbox's right-hand column, with a footer
- * that leads to the page; `page` is the Activity page.
- */
-export function ActivityFeed(props: { layout: 'column' | 'page'; accountId: Id<'accounts'> | null }) {
+/** The state in a word with its dot and the next look, for the Activity page's bar. */
+export function ActivityState() {
+  const { view } = useActivity()
+  if (view === undefined) return null
+  return <StateWord view={view} nextLook />
+}
+
+/** The feed on the Activity page: Now, Next and Today, then the day's totals in a line. */
+export function ActivityFeed(props: { accountId: Id<'accounts'> | null }) {
   const { view, now } = useActivity()
   const arrived = useArrivals(view?.lines)
-  const headingId = React.useId()
   return (
-    <section aria-labelledby={headingId} className="flex min-h-0 flex-1 flex-col">
-      {/* The inbox header's paddings and title size on one line, so in the column the two heads share their rule. */}
-      <header
-        className={cn('flex shrink-0 items-baseline justify-between gap-x-3 gap-y-1', {
-          'border-b border-mist bg-paper px-4 pt-5 pb-3.5 sm:px-5': props.layout === 'column',
-          'mb-6 flex-wrap justify-start': props.layout === 'page',
-        })}
-      >
-        <h2 id={headingId} className="text-metric">
-          Activity
-        </h2>
-        {view !== undefined && <StateWord view={view} nextLook={props.layout === 'page'} />}
-      </header>
-      {/* On its page the feed is one card over the canvas, its timeline's dots ringed in the card's paper. */}
-      <div
-        className={cn('min-h-0 flex-1 pb-4', {
-          'overflow-y-auto px-4 sm:px-5': props.layout === 'column',
-          'surface card-x pt-1': props.layout === 'page',
-        })}
-      >
+    <section aria-label="Activity" className="flex flex-col">
+      <div className="pb-4">
         {view === undefined ? (
           <FeedSkeleton />
         ) : (
@@ -129,19 +112,8 @@ export function ActivityFeed(props: { layout: 'column' | 'page'; accountId: Id<'
           </>
         )}
       </div>
-      {props.layout === 'column' && view !== undefined && (
-        <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-mist bg-paper-tint px-4 py-2.5 text-xs text-graphite sm:px-5">
-          <Totals totals={view.totals} />
-          <Link
-            to="/activity"
-            className="ml-auto font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:py-3"
-          >
-            All activity
-          </Link>
-        </footer>
-      )}
-      {props.layout === 'page' && view !== undefined && (
-        <p className="pt-3 text-xs text-graphite">
+      {view !== undefined && (
+        <p className="border-t border-mist pt-3 text-xs text-ash">
           <Totals totals={view.totals} />
         </p>
       )}
@@ -166,8 +138,8 @@ const STATE_WORDS: Record<View['state'], { dot: string; word: string }> = {
   idle: { dot: 'bg-fog', word: 'Idle' },
 }
 
-/** A time or a count in a row: mono, tabular, as the inbox writes its counts. */
-const TIME = 'font-mono text-[11px] tabular text-ash'
+/** A time or a count in a row: tabular, as the inbox writes its counts. */
+const TIME = 'text-xs tabular text-ash'
 
 /** The state in a word, and on the page, where there is room, when it looks again for every account (Next says it in the column). */
 function StateWord(props: { view: View; nextLook: boolean }) {
@@ -186,7 +158,7 @@ function Group(props: { title: string; aside: React.ReactNode; children: React.R
   return (
     <section className="pt-4">
       <div className="flex h-7 items-center justify-between gap-3">
-        <h3 className="eyebrow">{props.title}</h3>
+        <h3 className="text-title">{props.title}</h3>
         {props.aside}
       </div>
       <div className="pt-1">{props.children}</div>

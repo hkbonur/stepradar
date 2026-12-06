@@ -25,9 +25,9 @@ export function SavedNote(props: { children: React.ReactNode }) {
 type ButtonVariant = 'primary' | 'ghost' | 'destructive' | 'outline'
 
 const BUTTON: Record<ButtonVariant, string> = {
-  primary: 'bg-ink text-paper hover:bg-ink-deep disabled:hover:bg-ink',
-  outline: 'border border-mist bg-paper text-ink hover:bg-paper-tint',
-  ghost: 'text-ink hover:bg-hairline-strong',
+  primary: 'border border-accent bg-accent text-paper hover:bg-accent-deep hover:border-accent-deep disabled:hover:bg-accent',
+  outline: 'border border-fog bg-paper text-ink hover:bg-paper-warm',
+  ghost: 'text-graphite hover:bg-paper-warm hover:text-ink',
   destructive: 'text-signal-red-deep hover:bg-signal-red/10',
 }
 
@@ -36,9 +36,9 @@ type ButtonSize = 'sm' | 'md'
 /** Shared by Button and LinkButton, so a link that looks like a button is the same size, focus ring and all. */
 function buttonClass(variant: ButtonVariant, size: ButtonSize, className: string | undefined): string {
   return cn(
-    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-ash disabled:cursor-not-allowed disabled:opacity-50',
+    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50',
     // A finger needs 44px where a pointer needs 28 or 32.
-    { 'h-8 px-3 text-sm': size === 'md', 'h-7 px-2.5 text-xs': size === 'sm' },
+    { 'h-[30px] px-3 text-[13px]': size === 'md', 'h-[26px] px-2.5 text-xs': size === 'sm' },
     'pointer-coarse:h-11',
     BUTTON[variant],
     className
@@ -109,19 +109,51 @@ export function Spinner() {
   return <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />
 }
 
-/** The page's one title, which names the browser tab too. */
-export function PageHeader(props: { title: string }) {
-  usePageTitle(props.title)
+/**
+ * The page's 44px bar (DESIGN.md, Shell): its one title, which names the browser tab too, then what the page offers at
+ * the right, its one primary action among them. A hairline under it runs the page's full width.
+ */
+export function PageHeader(props: {
+  title: string
+  /** What the browser tab says, where it says more than the title ("Inbox (3)"). */
+  tabTitle?: string
+  tabs?: React.ReactNode
+  /** An item the operator opened, which takes the page on a narrow screen: its way back is the list, so the tabs and actions wait there. */
+  itemOpen?: boolean
+  children?: React.ReactNode
+}) {
+  usePageTitle(props.tabTitle ?? props.title)
   return (
-    <header className="mb-6">
+    <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-mist px-4 py-1.5 sm:px-5">
       <h1 className="text-metric">{props.title}</h1>
+      {filled(props.tabs) && (
+        <nav aria-label="Show" className={cn('flex flex-wrap gap-1', { 'hidden lg:flex': props.itemOpen })}>
+          {props.tabs}
+        </nav>
+      )}
+      {filled(props.children) && (
+        <div className={cn('ml-auto flex flex-wrap items-center gap-2', { 'hidden lg:flex': props.itemOpen })}>{props.children}</div>
+      )}
     </header>
   )
 }
 
+/** A tab in a page's bar: a small bordered button, the current one on the selection grey; a count beside its name in ash. */
+export function tabClass(current: boolean): string {
+  return cn(
+    'inline-flex h-[26px] items-center gap-1.5 rounded-md border border-fog px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:h-11',
+    current ? 'bg-paper-warm text-ink' : 'bg-paper text-graphite hover:bg-paper-warm hover:text-ink'
+  )
+}
+
+/** A page's body under its bar: one column, at most 50rem, sections between generous gaps. */
+export function PageBody(props: { children: React.ReactNode }) {
+  return <div className="flex max-w-[50rem] flex-col gap-10 px-4 py-6 sm:px-10 sm:py-8">{props.children}</div>
+}
+
 export function Empty(props: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-fog px-4 py-6 text-ash">
+    <div className="flex flex-col items-start gap-3 py-2 text-ash">
       <p className="max-w-[55ch]">{props.children}</p>
       {props.action}
     </div>
@@ -132,10 +164,10 @@ export function Mono(props: { children: React.ReactNode; className?: string }) {
   return <span className={cn('font-mono text-[0.8125rem] tabular', props.className)}>{props.children}</span>
 }
 
-/** A state that waits on the operator, such as Paused, in alert-amber (DESIGN.md, Pill). */
+/** A state that waits on the operator, such as Paused: an amber dot and its word (DESIGN.md, Pill). */
 export function Pill(props: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex h-5 items-center gap-1.5 rounded-full tint-alert-amber bg-[color-mix(in_oklch,var(--tint)_18%,transparent)] px-2 text-xs font-medium whitespace-nowrap text-[var(--tint-deep)]">
+    <span className="inline-flex h-5 items-center gap-1.5 rounded-full border border-fog px-2 text-xs font-medium whitespace-nowrap text-alert-amber-deep tint-alert-amber">
       <span aria-hidden className="size-1.5 rounded-full bg-[var(--tint)]" />
       {props.children}
     </span>
@@ -213,7 +245,7 @@ export function Textarea(props: React.ComponentProps<'textarea'>) {
  * them whole, so a long thread never pushes the operator's own draft off the
  * screen. The control shows only when the clamp hides something.
  */
-export function ClampedText(props: { text: string; more: string; className?: string }) {
+export function ClampedText(props: { text: string; more: string; lines?: 3 | 6; className?: string }) {
   const [whole, setWhole] = React.useState(false)
   const [clipped, setClipped] = React.useState(false)
   const node = React.useRef<HTMLParagraphElement>(null)
@@ -229,7 +261,11 @@ export function ClampedText(props: { text: string; more: string; className?: str
   }, [props.text, whole])
   return (
     <>
-      <p ref={node} id={id} className={cn('whitespace-pre-line', { 'line-clamp-6': !whole }, props.className)}>
+      <p
+        ref={node}
+        id={id}
+        className={cn('whitespace-pre-line', { [props.lines === 3 ? 'line-clamp-3' : 'line-clamp-6']: !whole }, props.className)}
+      >
         {props.text}
       </p>
       {(clipped || whole) && (
@@ -238,7 +274,7 @@ export function ClampedText(props: { text: string; more: string; className?: str
           aria-expanded={whole}
           aria-controls={id}
           onClick={() => setWhole((current) => !current)}
-          className="mt-1 inline-flex items-center rounded-sm text-xs font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11"
+          className="mt-1 inline-flex items-center self-start rounded-sm text-xs font-medium text-ash outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11"
         >
           {whole ? 'Show less' : props.more}
         </button>
@@ -265,7 +301,7 @@ export function Field(props: { label: string; hint?: string; children: React.Rea
   return (
     <div className="flex flex-col gap-1.5">
       <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-graphite">{props.label}</span>
+        <span className="text-[13px] font-medium text-ink">{props.label}</span>
         {described}
       </label>
       {props.hint && (
@@ -282,7 +318,7 @@ export function Skeleton(props: { className?: string }) {
 }
 
 export function ErrorLine(props: { children: React.ReactNode }) {
-  return <p className="rounded-lg bg-signal-red/8 px-3 py-2 font-mono text-xs break-words text-signal-red-deep">{props.children}</p>
+  return <p className="text-[13px] break-words text-signal-red-deep">{props.children}</p>
 }
 
 /**
@@ -294,20 +330,16 @@ function filled(node: React.ReactNode): boolean {
   return node !== undefined && node !== null && node !== false && node !== ''
 }
 
-/** A count beside a title or a tab: mono, quiet, never a status. */
+/** A count beside a title or a tab: plain ash numerals, never a status. */
 export function Count(props: { value: number; className?: string }) {
-  return (
-    <span className={cn('rounded-full bg-hairline-strong px-1.5 py-px font-mono text-[11px] text-graphite tabular', props.className)}>
-      {props.value}
-    </span>
-  )
+  return <span className={cn('text-xs font-normal text-ash tabular', props.className)}>{props.value}</span>
 }
 
 /**
- * Things that belong together, on paper over the canvas (DESIGN.md, Card): a
- * title row with its count, a one-line description and its actions, then the
- * body. `flush` hands the body the card's full width, for a list divided by
- * hairlines whose rows pad themselves. Never nested in another card.
+ * A section of a page (DESIGN.md, Section): a title with its count, at most one
+ * line under it, its actions at the right, then the body, on white with no box
+ * around it. `flush` pulls the body out by a row's padding, for a list whose
+ * rows pad themselves, so their words line up with the title. Never nested.
  */
 export function Card(props: {
   /** Where a link elsewhere lands on the page (`/settings#claude-code`). */
@@ -322,18 +354,9 @@ export function Card(props: {
   const titleId = React.useId()
   const hasHeader = filled(props.title) || filled(props.actions)
   return (
-    <section
-      id={props.id}
-      aria-labelledby={props.title === undefined ? undefined : titleId}
-      className={cn('surface min-w-0 scroll-mt-6', { 'overflow-hidden': props.flush })}
-    >
+    <section id={props.id} aria-labelledby={props.title === undefined ? undefined : titleId} className="min-w-0 scroll-mt-6">
       {hasHeader && (
-        <header
-          className={cn('flex flex-wrap items-start justify-between gap-x-4 gap-y-2 card-x pt-4', {
-            'pb-3': !props.flush,
-            'border-b border-mist pb-3': props.flush,
-          })}
-        >
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pb-3">
           {/* The words take the room the actions leave, so a long line wraps beside them instead of pushing them under it. */}
           <div className="min-w-0 flex-1 basis-[18rem]">
             {props.title !== undefined && (
@@ -342,14 +365,12 @@ export function Card(props: {
                 {props.count !== undefined && <Count value={props.count} />}
               </h2>
             )}
-            {filled(props.description) && <p className="mt-0.5 text-xs text-ash">{props.description}</p>}
+            {filled(props.description) && <p className="mt-0.5 text-[13px] text-ash">{props.description}</p>}
           </div>
           {filled(props.actions) && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
         </header>
       )}
-      {filled(props.children) && (
-        <div className={cn({ 'card-x pb-4 sm:pb-5': !props.flush, 'pt-4': !props.flush && !hasHeader })}>{props.children}</div>
-      )}
+      {filled(props.children) && <div className={cn({ '-mx-3': props.flush })}>{props.children}</div>}
     </section>
   )
 }
@@ -373,14 +394,14 @@ export function Alert(props: { tone: AlertTone; title: React.ReactNode; children
     <div
       className={cn(
         tone.tint,
-        'flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-[color-mix(in_oklch,var(--tint)_35%,transparent)] bg-[color-mix(in_srgb,var(--tint)_7%,var(--color-paper))] px-4 py-3',
+        'flex flex-wrap items-start gap-x-2.5 gap-y-2 rounded-lg border border-[color-mix(in_srgb,var(--tint)_25%,var(--color-paper))] bg-[color-mix(in_srgb,var(--tint)_6%,var(--color-paper))] px-3.5 py-2.5',
         props.className
       )}
     >
-      <ToneIcon aria-hidden size={18} weight="fill" className="mt-px shrink-0 text-[var(--tint-deep)]" />
+      <ToneIcon aria-hidden size={16} weight="fill" className="mt-0.5 shrink-0 text-[var(--tint)]" />
       <div className="min-w-0 flex-1 basis-48">
         <p className="font-medium text-ink">{props.title}</p>
-        {filled(props.children) && <div className="mt-0.5 text-sm text-graphite">{props.children}</div>}
+        {filled(props.children) && <div className="mt-0.5 text-[13px] text-graphite">{props.children}</div>}
       </div>
     </div>
   )
@@ -405,8 +426,8 @@ export function Collapsible(props: {
     <details className="group" open={props.defaultOpen}>
       <summary
         className={cn(
-          'flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden',
-          { 'rounded-md py-1': !props.inset, 'card-x py-3 hover:bg-paper-tint': props.inset }
+          'flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden',
+          { 'rounded-md py-1': !props.inset, 'card-x rounded-lg py-2.5 hover:bg-paper-warm': props.inset }
         )}
       >
         <CaretRightIcon
@@ -419,7 +440,7 @@ export function Collapsible(props: {
         {props.count !== undefined && <Count value={props.count} />}
         {filled(props.meta) && <span className="ml-auto text-xs font-normal text-ash">{props.meta}</span>}
       </summary>
-      <div className={cn({ 'pt-2': !props.inset, 'border-t border-mist': props.inset })}>{props.children}</div>
+      <div className={cn({ 'pt-2': !props.inset })}>{props.children}</div>
     </details>
   )
 }

@@ -28,7 +28,7 @@ import { useInbox } from '@/lib/use-inbox'
  */
 
 type View = FunctionReturnType<typeof api.private.prospects.list>
-export type Segment = View['segments'][number]
+type Segment = View['segments'][number]
 
 type Editing =
   | { kind: 'closed' }
@@ -295,7 +295,7 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
       <p className="text-sm text-graphite">{segment.need}</p>
       <ul className="gap-x-6 text-xs sm:columns-2">
         {segment.searches.map((search) => (
-          <li key={search} className="truncate py-0.5 font-mono text-graphite" title={search}>
+          <li key={search} className="truncate py-0.5 text-graphite" title={search}>
             {search}
           </li>
         ))}

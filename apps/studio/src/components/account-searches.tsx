@@ -12,7 +12,7 @@ import {
 } from '@stepradar/shared'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Button } from './ui'
+import { Button, Collapsible } from './ui'
 import { EditingNotes, SearchesEditor, useSearchesEditing } from './searches-editor'
 
 /** Each query the account's site search asks now, with what it read and kept (private/accounts.ts `askedSearches`). */
@@ -123,25 +123,29 @@ function leadWords(site: SitePlatform, own: boolean): string {
 function AskedList(props: { asked: Asked }) {
   const working = props.asked.filter((asked) => asked.always || asked.count.read > 0)
   const quiet = props.asked.filter((asked) => !asked.always && asked.count.read === 0)
+  const found = props.asked.reduce((sum, asked) => sum + asked.count.kept, 0)
+  // Measures sit one fold away: the fold says how many searches run and what they found.
   return (
     <div className="mt-1.5">
-      <ul className="divide-y divide-mist">
-        {working.map((asked) => (
-          <AskedLine key={asked.query} asked={asked} />
-        ))}
-      </ul>
-      {quiet.length > 0 && (
-        <details className="mt-1">
-          <summary className="cursor-pointer py-1 text-ash hover:text-graphite">
-            {quiet.length} more read nothing in {LISTEN_COUNTS_DAYS} days
-          </summary>
-          <ul className="divide-y divide-mist">
-            {quiet.map((asked) => (
-              <AskedLine key={asked.query} asked={asked} />
-            ))}
-          </ul>
-        </details>
-      )}
+      <Collapsible summary="What each search read" count={props.asked.length} meta={`${found} found in ${LISTEN_COUNTS_DAYS} days`}>
+        <ul className="divide-y divide-mist pl-5">
+          {working.map((asked) => (
+            <AskedLine key={asked.query} asked={asked} />
+          ))}
+        </ul>
+        {quiet.length > 0 && (
+          <details className="mt-1 pl-5">
+            <summary className="cursor-pointer py-1 text-ash hover:text-graphite">
+              {quiet.length} more read nothing in {LISTEN_COUNTS_DAYS} days
+            </summary>
+            <ul className="divide-y divide-mist">
+              {quiet.map((asked) => (
+                <AskedLine key={asked.query} asked={asked} />
+              ))}
+            </ul>
+          </details>
+        )}
+      </Collapsible>
     </div>
   )
 }
@@ -151,7 +155,7 @@ function AskedLine(props: { asked: Asked[number] }) {
   const { query, count, always } = props.asked
   return (
     <li className="flex items-baseline justify-between gap-4 py-1">
-      <span className="min-w-0 truncate font-mono text-graphite" title={query}>
+      <span className="min-w-0 truncate text-graphite" title={query}>
         {query}
       </span>
       <span className="tabular shrink-0 text-ash">

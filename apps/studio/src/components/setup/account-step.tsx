@@ -215,7 +215,7 @@ function NewAccount(props: {
             {PLATFORMS.map((candidate) => (
               <label
                 key={candidate}
-                className="flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-mist pr-3.5 pl-1.5 text-sm transition-colors duration-150 ease-out-quint has-[:checked]:border-ink has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ash"
+                className="flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-mist pr-3.5 pl-1.5 text-sm transition-colors duration-150 ease-out-quint has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus"
               >
                 <input
                   type="radio"

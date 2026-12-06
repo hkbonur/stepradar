@@ -43,8 +43,8 @@ export function SetupFrame(props: {
     <div className="flex flex-col gap-6 md:flex-row md:items-start md:gap-10">
       <aside className="flex shrink-0 flex-col gap-4 md:sticky md:top-10 md:w-64">
         <div className="flex items-center gap-2">
-          <span aria-hidden className="flex size-5 items-center justify-center rounded-[6px] bg-ink">
-            <span className="size-2 rounded-full bg-field-green" />
+          <span aria-hidden className="flex size-5 items-center justify-center rounded-[5px] bg-accent">
+            <span className="size-1.5 rounded-full bg-paper" />
           </span>
           <span className="font-semibold tracking-tight">{props.title}</span>
         </div>
@@ -94,10 +94,10 @@ function StepButton(props: {
       onClick={props.onOpen}
       className={cn(
         // On a phone the step is its mark alone, in a 40px target a finger can hit.
-        'flex items-center justify-center rounded-[10px] text-left transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-ash disabled:cursor-default max-md:size-10 md:w-full md:items-start md:justify-start md:gap-3 md:px-3 md:py-2.5',
+        'flex items-center justify-center rounded-[10px] text-left transition-colors duration-150 ease-out-quint outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default max-md:size-10 md:w-full md:items-start md:justify-start md:gap-3 md:px-3 md:py-2.5',
         {
-          'md:bg-paper md:shadow-[0_0_0_1px_var(--color-hairline-strong)]': props.current,
-          'enabled:hover:bg-hairline-strong': !props.current,
+          'md:bg-paper-warm': props.current,
+          'enabled:hover:bg-paper-warm': !props.current,
         }
       )}
     >
@@ -110,16 +110,16 @@ function StepButton(props: {
   )
 }
 
-/** A step's mark: always its number, so the steps count without a gap; green once done, ink while it is the current one. */
+/** A step's mark: always its number, so the steps count without a gap; green once done, the accent while it is the current one. */
 function StepMark(props: { number: number; state: StepState; current: boolean }) {
   return (
     <span
       aria-hidden
       className={cn('tabular flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold', {
-        'bg-ink text-paper': props.current,
+        'bg-accent text-paper': props.current,
         'bg-field-green text-paper': !props.current && props.state === 'done',
         'bg-mist text-graphite': !props.current && props.state !== 'done',
-        'ring-2 ring-ink ring-offset-2 ring-offset-canvas md:ring-0 md:ring-offset-0': props.current,
+        'ring-2 ring-accent ring-offset-2 ring-offset-paper md:ring-0 md:ring-offset-0': props.current,
       })}
     >
       {props.number}
@@ -149,7 +149,7 @@ export function StepCard(props: {
     <section aria-labelledby={headingId} className="surface">
       <div className="space-y-6 p-5 sm:p-8">
         <div>
-          <h1 id={headingId} ref={ref} tabIndex={-1} className="text-metric text-balance outline-none">
+          <h1 id={headingId} ref={ref} tabIndex={-1} className="text-lg font-semibold tracking-[-0.01em] text-balance outline-none">
             {props.title}
           </h1>
           <p className="mt-1.5 max-w-[60ch] text-graphite">{props.lead}</p>
@@ -176,7 +176,7 @@ export function QuietButton(props: { children: React.ReactNode; onClick: () => v
     <button
       type="button"
       onClick={props.onClick}
-      className="rounded-sm text-sm text-ash underline decoration-fog underline-offset-2 outline-none hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash"
+      className="rounded-sm text-[13px] text-ash outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-focus"
     >
       {props.children}
     </button>

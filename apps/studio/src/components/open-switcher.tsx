@@ -47,7 +47,7 @@ export function OpenSwitcher(props: { open: OpenSwitcherData; titleId: string; a
         <OpenTitle id={props.titleId}>
           {switcher.author.name}{' '}
           {/* A competitor community shows one name; a platform's handle is shown beside the name only where it differs. */}
-          {who !== switcher.author.name && <span className="font-mono text-[0.8125rem] font-normal text-ash">{who} </span>}
+          {who !== switcher.author.name && <span className="font-normal text-ash">{who} </span>}
           is stuck with {switcher.stuckWith.competitor}
         </OpenTitle>
         <Said who="Stuck on:">{switcher.stuckWith.problem}</Said>

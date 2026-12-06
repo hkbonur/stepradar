@@ -5,7 +5,7 @@ import { CheckIcon } from '@phosphor-icons/react'
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { SessionAway, type SessionState } from './open-item-parts'
-import { Button, ErrorLine, Spinner, Textarea } from './ui'
+import { Button, Collapsible, ErrorLine, Spinner, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { useNow } from '@/lib/use-now'
 
@@ -52,56 +52,57 @@ export function DraftChat(props: {
     )
   }
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 pt-1">
-      <div>
-        <h3 id={`${id}-title`} className="text-sm font-medium">
-          Ask Claude about this draft
-        </h3>
+    <Collapsible
+      summary="Talk it through with Claude"
+      count={turns === undefined || turns.length === 0 ? undefined : turns.length}
+      defaultOpen={turns !== undefined && turns.length > 0}
+    >
+      <div className="flex flex-col gap-3 pb-2 pl-5">
         <p className="text-xs text-ash">
           Claude reads the thread, its comments and rules, and the draft as it is above. It can change the draft or ask you back; it never
           posts.
         </p>
+        {turns !== undefined && turns.length > 0 && (
+          <ol aria-live="polite" className="flex flex-col gap-4">
+            {turns.map((turn) => (
+              <TurnView key={turn._id} turn={turn} now={now} draft={props.draft} session={props.session} onUse={props.onUse} />
+            ))}
+          </ol>
+        )}
+        <form onSubmit={submit} className="flex flex-col gap-2">
+          <label htmlFor={id} className="sr-only">
+            Your message to Claude about the draft
+          </label>
+          <Textarea
+            id={id}
+            value={message}
+            rows={2}
+            placeholder="Is this within the rules? Should it name the product? Make it shorter…"
+            className="min-h-16"
+            onChange={(event) => {
+              setMessage(event.target.value)
+              if (state.status === 'error') setState({ status: 'idle' })
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event)
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button type="submit" size="sm" busy={state.status === 'sending'} disabled={message.trim() === '' || waiting || tooLong}>
+              Send
+            </Button>
+            <span className="text-xs text-ash">
+              {waiting
+                ? 'Claude answers one message at a time.'
+                : tooLong
+                  ? `At most ${DRAFT_CHAT_LIMITS.message} characters.`
+                  : 'Send with ⌘ Enter.'}
+            </span>
+          </div>
+          {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+        </form>
       </div>
-      {turns !== undefined && turns.length > 0 && (
-        <ol aria-live="polite" className="flex flex-col gap-4">
-          {turns.map((turn) => (
-            <TurnView key={turn._id} turn={turn} now={now} draft={props.draft} session={props.session} onUse={props.onUse} />
-          ))}
-        </ol>
-      )}
-      <form onSubmit={submit} className="flex flex-col gap-2">
-        <label htmlFor={id} className="sr-only">
-          Your message to Claude about the draft
-        </label>
-        <Textarea
-          id={id}
-          value={message}
-          rows={2}
-          placeholder="Is this within the rules? Should it name the product? Make it shorter…"
-          className="min-h-16 bg-paper text-sm [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
-          onChange={(event) => {
-            setMessage(event.target.value)
-            if (state.status === 'error') setState({ status: 'idle' })
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event)
-          }}
-        />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button type="submit" size="sm" busy={state.status === 'sending'} disabled={message.trim() === '' || waiting || tooLong}>
-            Send
-          </Button>
-          <span className="text-xs text-ash">
-            {waiting
-              ? 'Claude answers one message at a time.'
-              : tooLong
-                ? `At most ${DRAFT_CHAT_LIMITS.message} characters.`
-                : 'Send with ⌘ Enter.'}
-          </span>
-        </div>
-        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
-      </form>
-    </section>
+    </Collapsible>
   )
 }
 
@@ -174,7 +175,7 @@ function ProposedDraft(props: {
 }) {
   const inDraft = sameDraft(props.draft.text, props.current)
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-mist bg-paper-tint px-3 py-2.5">
+    <div className="surface flex flex-col gap-2 px-3 py-2.5">
       <p className="text-xs font-semibold text-graphite">A revised draft</p>
       <p className="whitespace-pre-line">{props.draft.text}</p>
       {props.draft.problems.length > 0 ? (

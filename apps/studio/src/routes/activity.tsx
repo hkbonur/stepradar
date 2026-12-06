@@ -1,19 +1,23 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ActivityFeed } from '@/components/activity-feed'
-import { usePageTitle } from '@/lib/use-page-title'
+import { ActivityFeed, ActivityState } from '@/components/activity-feed'
+import { PageBody, PageHeader } from '@/components/ui'
 
 export const Route = createFileRoute('/activity')({ component: ActivityPage })
 
 /**
- * Activity on a page of its own (DESIGN.md, Activity): the feed the inbox
- * shows beside it, for a screen too narrow for four columns and for reading
- * the whole day at once.
+ * Activity on a page of its own (DESIGN.md, Activity): what the agents run
+ * now, what runs next and what ran today, with the state in its bar. The
+ * sidebar's status line and its Activity entry lead here.
  */
 function ActivityPage() {
-  usePageTitle('Activity')
   return (
-    <div className="flex max-w-[44rem] flex-col">
-      <ActivityFeed layout="page" accountId={null} />
-    </div>
+    <>
+      <PageHeader title="Activity">
+        <ActivityState />
+      </PageHeader>
+      <PageBody>
+        <ActivityFeed accountId={null} />
+      </PageBody>
+    </>
   )
 }

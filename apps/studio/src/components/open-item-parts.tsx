@@ -27,7 +27,7 @@ export type Open = NonNullable<FunctionReturnType<typeof api.private.inbox.item>
 /** The title of the open item: the page's second heading, focusable so the page can hand focus to it. */
 export function OpenTitle(props: { id: string; children: React.ReactNode }) {
   return (
-    <h2 id={props.id} tabIndex={-1} className="text-[1.1875rem] leading-snug font-semibold tracking-[-0.01em] text-balance outline-none">
+    <h2 id={props.id} tabIndex={-1} className="text-heading text-balance outline-none">
       {props.children}
     </h2>
   )
@@ -36,7 +36,7 @@ export function OpenTitle(props: { id: string; children: React.ReactNode }) {
 /** The line above the title: where, who and when, then a link to it on its site. */
 export function MetaLine(props: { parts: (string | null)[]; href: string; site: string; onOpen?: () => void }) {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-ash">
+    <p className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] text-ash">
       {props.parts
         .filter((part) => part !== null)
         .map((part) => (
@@ -47,7 +47,7 @@ export function MetaLine(props: { parts: (string | null)[]; href: string; site: 
         target="_blank"
         rel="noreferrer"
         onClick={props.onOpen}
-        className="inline-flex items-center gap-1 rounded-sm text-graphite underline decoration-fog underline-offset-2 outline-none hover:text-ink hover:decoration-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:min-h-11"
+        className="inline-flex items-center gap-1 rounded-sm text-ash outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11"
       >
         Open on {props.site}
         <ArrowSquareOutIcon aria-hidden size={12} />

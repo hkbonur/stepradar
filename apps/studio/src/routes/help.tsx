@@ -5,26 +5,26 @@ import { useQuery } from 'convex/react'
 import type React from 'react'
 import { CopyCommand } from '@/components/copy-button'
 import { DraftSteps } from '@/components/draft-guide'
-import { Card, PageHeader, Skeleton } from '@/components/ui'
+import { Card, PageBody, PageHeader, Skeleton } from '@/components/ui'
 
 export const Route = createFileRoute('/help')({ component: HelpPage })
 
 /**
  * Help (DESIGN.md, Help): one page an operator new to Stepradar
  * reads once and comes back to. What it does and does not do, a day in five
- * steps, how to work a draft, what Activity, the sidebar's dots and the blockers mean,
+ * steps, how to work a draft, what Activity, the sidebar's status line and the blockers mean,
  * and the words the studio uses (CONTEXT.md), in plain sentences.
  */
 function HelpPage() {
   const workspace = useQuery(api.private.workspace.get, {})
-  if (workspace === undefined) return <Skeleton className="h-96 max-w-[52rem] rounded-xl" />
+  if (workspace === undefined) return <Skeleton className="m-6 h-96 max-w-[46rem] rounded-[10px]" />
   // The root sends every page to the setup until the product exists.
   if (workspace === null) return null
   const sponsor = workspace.sponsorName
   return (
-    <div className="max-w-[52rem]">
+    <>
       <PageHeader title="How Stepradar works" />
-      <div className="space-y-6 text-graphite">
+      <PageBody>
         <Card title="What it does">
           <div className="max-w-[65ch] space-y-3">
             <p>
@@ -43,7 +43,7 @@ function HelpPage() {
         </Card>
 
         <Card title="A day with Stepradar">
-          <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 marker:font-mono marker:text-ash">
+          <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 marker:text-ash">
             <li>
               Every hour it looks in the subreddits and forums each account listens in, and searches Reddit, X and LinkedIn for your
               product’s words, or the searches you set on the account’s page.
@@ -67,29 +67,28 @@ function HelpPage() {
 
         <Card
           title="Activity, and the foot of the sidebar"
-          description="What Stepradar does behind the scenes, and what it works with. Each line at the foot opens where it is set up or read."
+          description="What Stepradar does behind the scenes, and the one line at the foot of the sidebar that says how it stands."
         >
           <dl className="max-w-[65ch] space-y-3">
+            <Term name="The line at the foot">
+              One dot and a few words, the most pressing first. “Claude Code isn’t listening” (amber) opens its section in Settings;
+              “Waiting for Chrome” (amber) means an account needs the extension and it has not asked for work in the last{' '}
+              {EXTENSION_SEEN_MS / 60_000} minutes, and opens its section in Settings, where you pair it. Otherwise it says what the agents
+              do: Working (green), Waits on you (amber) or Idle (grey), and opens Activity.
+            </Term>
+            <Term name="Claude Code">Your Claude Code session does the reading and writing, on your subscription.</Term>
             <Term name="Chrome extension">
-              Reads Reddit, X and LinkedIn and posts the Reddit replies you approve, in your own Chrome, signed in to each. Green: it asked
-              for work in the last {EXTENSION_SEEN_MS / 60_000} minutes. Amber: an account needs it and it is not connected or has gone
-              quiet. Opens its card in Settings, where you pair it.
+              Reads Reddit, X and LinkedIn and posts the Reddit replies you approve, in your own Chrome, signed in to each.
             </Term>
-            <Term name="Claude Code">
-              Your Claude Code session does the reading and writing, on your subscription. Green: it is listening. Amber: work waits for it.
-              Opens its card in Settings.
-            </Term>
-            <Term name="Agents">Green while the agents work, amber while something waits on you. Opens Activity.</Term>
             <Term name="Activity">
-              Beside the inbox, or on its own page from the Agents line: what runs now, what runs next and when, and what ran today, a line
-              per look for an account with how many threads it read and how many it kept with someone who may need {sponsor}. Amber waits on
-              you; red failed, with why.
+              In the sidebar: what runs now, what runs next and when, and what ran today, a line per look for an account with how many
+              threads it read and how many it kept with someone who may need {sponsor}. Amber waits on you; red failed, with why.
             </Term>
             <Term name="Listen now">In Activity, under Next: looks now instead of at the next hour.</Term>
           </dl>
         </Card>
 
-        <Card title="When something waits on you" description="Shown at the top of the inbox until it is cleared, then gone by itself.">
+        <Card title="When something waits on you" description="A strip under the inbox’s bar until it is cleared, then gone by itself.">
           <dl className="max-w-[65ch] space-y-3">
             <Term name="Claude Code is not listening">
               Nothing is read or written until a session listens. Run this in Claude Code and leave it running:
@@ -135,8 +134,8 @@ function HelpPage() {
             <Term name="Blocker">Something only you can do before Stepradar can go on.</Term>
           </dl>
         </Card>
-      </div>
-    </div>
+      </PageBody>
+    </>
   )
 }
 

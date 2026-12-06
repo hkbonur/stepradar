@@ -50,7 +50,7 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
         </div>
         <Link
           to="/help"
-          className="mt-4 inline-block text-sm font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ash pointer-coarse:py-3"
+          className="mt-4 inline-block text-sm font-medium text-graphite underline decoration-fog underline-offset-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:py-3"
         >
           How Stepradar works
         </Link>
@@ -83,7 +83,7 @@ function Places(props: { places: PlaceCount[]; several: boolean; detail: (count:
       <Link
         to="/accounts/$accountId"
         params={{ accountId: entry.account._id }}
-        className="font-medium text-ink underline decoration-fog underline-offset-2 outline-none hover:decoration-ash focus-visible:ring-2 focus-visible:ring-ash"
+        className="font-medium text-ink underline decoration-fog underline-offset-2 outline-none hover:decoration-ash focus-visible:ring-2 focus-visible:ring-focus"
       >
         {placeWords(entry)}
       </Link>

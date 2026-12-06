@@ -9,7 +9,18 @@ import { ExtensionCard } from '@/components/extension-card'
 import { WritingGuidesCard } from '@/components/writing-guides'
 import { ProductFields, ProfileFields, productDraft, productFields, productProblems, type ProductDraft } from '@/components/product-fields'
 import { sessionTone } from '@/components/health'
-import { Button, Card, Collapsible, ErrorLine, PageHeader, SavedNote, type SaveState, Skeleton, StatusLine } from '@/components/ui'
+import {
+  Button,
+  Card,
+  Collapsible,
+  ErrorLine,
+  PageBody,
+  PageHeader,
+  SavedNote,
+  type SaveState,
+  Skeleton,
+  StatusLine,
+} from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
 import { SETTINGS_ANCHORS } from '@/lib/settings-anchors'
@@ -30,9 +41,9 @@ function SettingsPage() {
   const inbox = useInbox()
   useScrollToHash(inbox !== undefined)
   return (
-    <div className="max-w-[52rem]">
+    <>
       <PageHeader title="Settings" />
-      <div className="space-y-6">
+      <PageBody>
         <ClaudeCodeCard />
         <ExtensionCard />
         <Card title="Your product" description="What every account promotes.">
@@ -40,8 +51,8 @@ function SettingsPage() {
         </Card>
         <WritingGuidesCard />
         <CompetitorCommunitiesCard />
-      </div>
-    </div>
+      </PageBody>
+    </>
   )
 }
 

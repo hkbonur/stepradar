@@ -20,13 +20,32 @@ const LOGOS: Record<Platform, (props: { size: number }) => React.ReactNode> = {
 }
 
 /**
- * Whose a row is: the platform's logo in monochrome graphite on a round
- * paper-warm chip, beside the handle (DESIGN.md, identity rule). A working
- * account carries a note-blue dot; a paused one is fog. Hidden from screen
+ * Whose a row is: the platform's logo beside the handle (DESIGN.md, Account
+ * mark), bare in ash in a row or a bar, on a round paper-warm chip on the
+ * rail. A working account carries a field-green dot; a paused one is fog. Hidden from screen
  * readers: the handle beside it says whose it is.
  */
-export function AccountMark(props: { platform: Platform; size: number; state: AccountState; className?: string }) {
+export function AccountMark(props: { platform: Platform; size: number; state: AccountState; bare?: boolean; className?: string }) {
   const Logo = LOGOS[props.platform]
+  // Bare, in a sidebar row: the logo alone in ash, the size of an icon, with the working dot on its corner.
+  if (props.bare) {
+    return (
+      <span
+        aria-hidden
+        className={cn(
+          'relative inline-flex shrink-0 items-center justify-center',
+          props.state === 'paused' ? 'text-fog' : 'text-ash',
+          props.className
+        )}
+        style={{ width: props.size, height: props.size }}
+      >
+        <Logo size={props.size} />
+        {props.state === 'working' && (
+          <span className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-field-green ring-2 ring-paper-tint" />
+        )}
+      </span>
+    )
+  }
   return (
     <span
       aria-hidden
@@ -39,7 +58,7 @@ export function AccountMark(props: { platform: Platform; size: number; state: Ac
     >
       <Logo size={Math.round(props.size * 0.55)} />
       {props.state === 'working' && (
-        <span className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full border border-paper bg-note-blue" />
+        <span className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full border border-paper bg-field-green" />
       )}
     </span>
   )

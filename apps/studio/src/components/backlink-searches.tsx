@@ -73,7 +73,7 @@ function SavedList(props: { saved: string[] }) {
   return (
     <ul className="gap-x-6 sm:columns-2">
       {props.saved.map((search) => (
-        <li key={search} className="truncate py-0.5 font-mono text-graphite" title={search}>
+        <li key={search} className="truncate py-0.5 text-graphite" title={search}>
           {search}
         </li>
       ))}

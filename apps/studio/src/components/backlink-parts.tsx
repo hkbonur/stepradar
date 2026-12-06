@@ -13,7 +13,7 @@ import { useAction } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { MessageDraft, type CardRun } from './outreach-parts'
-import { Button } from './ui'
+import { Button, Collapsible } from './ui'
 
 /**
  * What a backlink shows wherever it is open (ADR 0014, decisions 3, 5 to
@@ -28,7 +28,7 @@ import { Button } from './ui'
 export type Backlink = FunctionReturnType<typeof api.private.backlinks.list>['backlinks'][number]
 
 /** What was measured and read of a backlink, in a line: its kind, Google's place, Tranco's rank, its date, its owner. */
-export function backlinkFacts(backlink: Backlink): string[] {
+function backlinkFacts(backlink: Backlink): string[] {
   return [
     BACKLINK_KIND_LABELS[backlink.kind],
     googlePlaceWords(backlink.google),
@@ -39,20 +39,23 @@ export function backlinkFacts(backlink: Backlink): string[] {
   ].filter((part) => part !== null)
 }
 
-/** Who reads the page, where the sponsor would sit, what it names, and how to reach the site. */
+/** Who reads the page, in a line; then folded what was measured, where the sponsor would sit, what it names, and how to reach the site. */
 export function BacklinkReading(props: { backlink: Backlink; sponsorName: string }) {
   const { backlink } = props
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-sm text-graphite">{backlink.why}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-        {backlink.where !== '' && <Fact term="Would sit">{backlink.where}</Fact>}
-        {backlink.namesSponsor && <Fact term={`Names ${props.sponsorName}`}>Without a link: ask for one.</Fact>}
-        {backlink.competitorsNamed.length > 0 && <Fact term="Also names">{backlink.competitorsNamed.join(', ')}</Fact>}
-        <Fact term={backlink.selfServe ? 'Listing' : 'Contact'}>
-          <Contacts routes={backlink.contacts} selfServe={backlink.selfServe} />
-        </Fact>
-      </dl>
+      <p className="max-w-[65ch] text-sm leading-relaxed text-graphite">{backlink.why}</p>
+      <Collapsible summary="Details">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pb-1 pl-5 text-[13px]">
+          <Fact term="Measured">{backlinkFacts(backlink).join(' · ')}</Fact>
+          {backlink.where !== '' && <Fact term="Would sit">{backlink.where}</Fact>}
+          {backlink.namesSponsor && <Fact term={`Names ${props.sponsorName}`}>Without a link: ask for one.</Fact>}
+          {backlink.competitorsNamed.length > 0 && <Fact term="Also names">{backlink.competitorsNamed.join(', ')}</Fact>}
+          <Fact term={backlink.selfServe ? 'Listing' : 'Contact'}>
+            <Contacts routes={backlink.contacts} selfServe={backlink.selfServe} />
+          </Fact>
+        </dl>
+      </Collapsible>
     </div>
   )
 }
@@ -76,11 +79,11 @@ function Contacts(props: { routes: ContactRoute[]; selfServe: boolean }) {
       {props.routes.map((route) => (
         <li key={route.kind === 'email' ? route.address : `${route.kind} ${route.url}`}>
           {route.kind === 'email' ? (
-            <a href={`mailto:${route.address}`} className="font-mono text-ink hover:underline">
+            <a href={`mailto:${route.address}`} className="text-accent hover:underline">
               {route.address}
             </a>
           ) : (
-            <a href={route.url} target="_blank" rel="noreferrer" className="text-ink hover:underline">
+            <a href={route.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
               {route.kind === 'form' ? 'Contact form' : route.label}
               <ArrowSquareOutIcon aria-hidden size={11} className="ml-0.5 inline" />
             </a>
@@ -146,12 +149,13 @@ export function DraftButton(props: {
  * opening the mail app marks nothing. A new draft replaces what the
  * operator typed into the last one.
  */
-export function MessageText(props: { message: DraftedMessage; label: string; mail: boolean; backlink: Backlink }) {
+export function MessageText(props: { message: DraftedMessage; label: string; mail: boolean; backlink: Backlink; flush?: boolean }) {
   const { backlink } = props
   const address = props.mail ? backlink.contacts.find((route) => route.kind === 'email') : undefined
   return (
     <MessageDraft
       message={props.message}
+      flush={props.flush}
       label={props.label}
       to={address?.kind === 'email' ? address.address : null}
       what={backlink.host}

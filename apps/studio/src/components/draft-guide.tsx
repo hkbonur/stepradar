@@ -10,7 +10,7 @@ import { Button } from './ui'
  */
 export function DraftSteps(props: { sponsor: string }) {
   return (
-    <ol className="list-decimal space-y-2 pl-5 text-graphite marker:font-mono marker:text-ash">
+    <ol className="list-decimal space-y-2 pl-5 text-graphite marker:text-ash">
       <li>
         <span className="font-medium text-ink">Read Claude’s call first.</span> Post it, post it without naming {props.sponsor}, ask a
         question first, or skip it, with why. Under it: what the thread asks, what its comments already say and what the community’s rules
@@ -54,7 +54,7 @@ export function FirstDraftGuide(props: { sponsor: string }) {
     setShown(false)
   }
   return (
-    <section aria-label="How to work a draft" className="rounded-xl border border-mist bg-paper-tint px-4 py-3.5 text-sm sm:px-5">
+    <section aria-label="How to work a draft" className="surface px-4 py-3.5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <h2 className="text-title">Your first draft: three steps</h2>
         <Button size="sm" variant="ghost" onClick={dismiss}>

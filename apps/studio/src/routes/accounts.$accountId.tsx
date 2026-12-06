@@ -12,7 +12,7 @@ import { DeleteAccount } from '@/components/delete-account'
 import { MemoryCard } from '@/components/memory-card'
 import { QueuedLine, useQueuedAction } from '@/components/queued-action'
 import { answering } from '@/components/reply-actions'
-import { Button, Card, Collapsible, Empty, ErrorLine, type FormState, Pill, SavedNote, Skeleton } from '@/components/ui'
+import { Button, Card, Collapsible, Empty, ErrorLine, type FormState, PageBody, Pill, SavedNote, Skeleton } from '@/components/ui'
 import { WhereItListens } from '@/components/where-it-listens'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
@@ -32,24 +32,26 @@ function AccountPage() {
   const params = Route.useParams()
   const data = useQuery(api.private.accounts.get, { accountId: params.accountId })
   usePageTitle(data ? handleOf(data.account) : null)
-  if (data === undefined) return <Skeleton className="h-96 max-w-[52rem] rounded-xl" />
+  if (data === undefined) return <Skeleton className="m-6 h-96 max-w-[46rem] rounded-[10px]" />
   if (data === null) {
     return (
-      <Empty
-        action={
-          <Link to="/" className="text-sm font-medium text-graphite underline decoration-fog underline-offset-2 hover:text-ink">
-            Back to the inbox
-          </Link>
-        }
-      >
-        This account does not exist, or it was deleted.
-      </Empty>
+      <PageBody>
+        <Empty
+          action={
+            <Link to="/" className="text-[13px] font-medium text-accent hover:underline">
+              Back to the inbox
+            </Link>
+          }
+        >
+          This account does not exist, or it was deleted.
+        </Empty>
+      </PageBody>
     )
   }
   return (
-    <div className="max-w-[52rem]">
+    <>
       <AccountHeader account={data.account} working={data.working} />
-      <div className="space-y-6">
+      <PageBody>
         <WhereItListens account={data.account} communities={data.communities} asked={data.asked} offered={data.offered} />
         <PostedCard account={data.account} />
         <Collapsible summary="How it writes" meta="Who it talks to, tone, rules and facts">
@@ -59,8 +61,8 @@ function AccountPage() {
           </div>
         </Collapsible>
         <ReadNotKept account={data.account} />
-      </div>
-    </div>
+      </PageBody>
+    </>
   )
 }
 
@@ -75,25 +77,15 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
   const { state, run, busy } = useQueuedAction<'pause'>()
   return (
     <>
-      <header className="relative mb-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <AccountMark platform={account.platform} size={40} state={accountState({ working: props.working, paused: account.paused })} />
-          <div className="min-w-0">
-            <h1 className="truncate font-mono text-metric">{handleOf(account)}</h1>
-            <p className="mt-1 flex flex-col items-start gap-x-2 gap-y-1 text-sm text-ash sm:flex-row sm:flex-wrap sm:items-center">
-              <span className="flex items-center gap-2">
-                on {placeLabel(placeOf(account))}
-                {account.paused && <Pill>Paused</Pill>}
-              </span>
-              {/* A phone stacks the two, so the dot never dangles at the end of a line. */}
-              <span aria-hidden className="hidden sm:inline">
-                ·
-              </span>
-              <WaitingLink account={account} />
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+      <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 border-b border-mist px-4 py-1.5 sm:px-5">
+        <AccountMark platform={account.platform} size={16} bare state={accountState({ working: props.working, paused: account.paused })} />
+        <h1 className="min-w-0 truncate text-metric">{handleOf(account)}</h1>
+        <span className="text-[13px] text-ash">on {placeLabel(placeOf(account))}</span>
+        {account.paused && <Pill>Paused</Pill>}
+        <span className="text-[13px]">
+          <WaitingLink account={account} />
+        </span>
+        <div className="ml-auto flex items-center gap-2">
           <Button
             size="sm"
             variant={account.paused ? 'primary' : 'outline'}
@@ -113,7 +105,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
           <AccountMenu account={account} />
         </div>
       </header>
-      <QueuedLine state={state} className="mb-4 min-h-4" />
+      <QueuedLine state={state} className="px-4 sm:px-10 [&>p]:pt-2" />
     </>
   )
 }
@@ -125,11 +117,7 @@ function WaitingLink(props: { account: Doc<'accounts'> }) {
   const count = waitingFor(inbox, props.account._id)
   if (count === 0) return <span>Nothing waits in the inbox</span>
   return (
-    <Link
-      to="/"
-      search={{ account: props.account._id }}
-      className="font-medium text-alert-amber-deep underline decoration-alert-amber/40 underline-offset-2 hover:decoration-alert-amber-deep"
-    >
+    <Link to="/" search={{ account: props.account._id }} className="font-medium text-alert-amber-deep hover:underline">
       <span className="tabular">{count}</span> {plural(count, 'waits', 'wait')} in the inbox
     </Link>
   )

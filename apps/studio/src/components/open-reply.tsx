@@ -22,7 +22,7 @@ import { DraftChat } from './draft-chat'
 import { FirstDraftGuide } from './draft-guide'
 import type { SessionState } from './open-item-parts'
 import { BriefCall, BriefFolds } from './reply-brief'
-import { Button, Collapsible, ErrorLine, SavedNote, Textarea } from './ui'
+import { Button, ClampedText, Collapsible, ErrorLine, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatCount, relativeTime } from '@/lib/format'
 import { useKeptText } from '@/lib/use-kept-text'
@@ -33,9 +33,9 @@ type OpenDraft = Extract<Open, { kind: 'reply' }>
 
 /**
  * A reply draft to a found thread, in the order the operator decides: the
- * thread's line and title with the judge's sentence, Claude's call, the draft
- * with its actions, then what backs the call and the thread itself folded
- * (DESIGN.md, Inbox), and the draft chat last. The brief's variants and the
+ * thread's line, title and first lines, Claude's call in one line, the draft
+ * box with its actions, then folded why this draft, what backs the call and
+ * the draft chat (DESIGN.md, The open reply). The brief's variants and the
  * chat's drafts go into the same editor the operator types in.
  */
 export function OpenReply(props: { open: OpenDraft; titleId: string; actions: ItemActions; session: SessionState }) {
@@ -53,11 +53,11 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
   return (
     <>
       <FirstDraftGuide sponsor={props.open.sponsorName} />
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <MetaLine
           parts={[
             placeOfItem({ account, community: thread.community }),
-            thread.author === null ? null : `asked by ${author}`,
+            thread.author === null ? null : author,
             thread.postedAt === null ? null : relativeTime(thread.postedAt),
             thread.reach === null || thread.reach === 0 ? null : `${formatCount(thread.reach)} ${REACH_LABELS[account.platform]}`,
             // A ranked thread is answered for those who find it on Google (ADR 0018).
@@ -68,7 +68,7 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
           onOpen={() => void opened({ replyId: reply._id })}
         />
         <OpenTitle id={props.titleId}>{thread.title ?? firstWords(thread.text)}</OpenTitle>
-        {reply.judgeNote !== undefined && <Said who="The judge:">{reply.judgeNote}</Said>}
+        <ClampedText text={thread.text} more="Show the whole post" lines={3} className="text-sm leading-relaxed text-graphite" />
       </div>
       <BriefCall reply={reply} sponsorName={props.open.sponsorName} draft={draft.text} session={props.session} />
       <DraftEditor
@@ -80,15 +80,18 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
         answersComment={false}
         actions={props.actions}
       />
-      <ul aria-label="More on this thread" className="divide-y divide-mist border-y border-mist [&>li]:py-2">
-        {reply.brief !== undefined && <BriefFolds brief={reply.brief} draft={draft.text} onUse={use} />}
-        <li>
-          <Collapsible summary="The thread" meta={`What ${author} wrote`}>
-            <ThreadText thread={thread} />
+      <div className="flex flex-col gap-1">
+        {(reply.judgeNote !== undefined || reply.brief !== undefined) && (
+          <Collapsible summary="Why this draft">
+            <div className="flex max-w-[65ch] flex-col gap-2 pb-2 pl-5 text-[13px] leading-relaxed text-graphite">
+              {reply.brief !== undefined && <p>{reply.brief.why}</p>}
+              {reply.judgeNote !== undefined && <Said who="The judge:">{reply.judgeNote}</Said>}
+            </div>
           </Collapsible>
-        </li>
-      </ul>
-      <DraftChat replyId={reply._id} draft={draft.text} session={props.session} onUse={use} />
+        )}
+        {reply.brief !== undefined && <BriefFolds brief={reply.brief} draft={draft.text} onUse={use} />}
+        <DraftChat replyId={reply._id} draft={draft.text} session={props.session} onUse={use} />
+      </div>
     </>
   )
 }
@@ -97,16 +100,6 @@ export function OpenReply(props: { open: OpenDraft; titleId: string; actions: It
 function firstWords(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > 90 ? `${flat.slice(0, 89)}…` : flat
-}
-
-/** The thread a reply joins, whole: what was asked. */
-function ThreadText(props: { thread: OpenDraft['reply']['thread'] }) {
-  return (
-    <div className="max-w-[70ch] pb-2 text-[13px] leading-relaxed whitespace-pre-line text-graphite">
-      {props.thread.title !== null && <p className="mb-2 font-medium text-ink">{props.thread.title}</p>}
-      {props.thread.text}
-    </div>
-  )
 }
 
 /** How near its platform's long limit a draft must come before its counter shows. */
@@ -182,96 +175,103 @@ export function DraftEditor(props: {
       (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) })
     )
   }
+  const yours = props.answersComment ? 'Your answer' : 'Your reply'
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
-          <label htmlFor={id} className="font-medium">
-            {props.answersComment ? 'Your answer' : 'Your reply'}, as {handleOf(props.account)}
-            {reply.operatorAsked && <span className="font-normal text-ash"> · you asked for this one</span>}
+    <div className="flex flex-col gap-2">
+      {props.used && (
+        <p role="status" className="text-xs text-graphite">
+          <SavedNote>Put {props.used.what} into your draft.</SavedNote> Edit it as you like before you post.
+        </p>
+      )}
+      <section
+        aria-label={yours}
+        className="surface flex flex-col has-[textarea:focus]:border-accent has-[textarea:focus]:ring-2 has-[textarea:focus]:ring-accent/20"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 pt-3 text-[13px]">
+          <label htmlFor={id} className="text-ash">
+            {yours} as {handleOf(props.account)}
+            {reply.operatorAsked && ' · you asked for this one'}
           </label>
           {counted ? (
             <CharacterCounter id={`${id}-counter`} length={length} limit={limit} />
           ) : (
-            <span id={`${id}-hint`} className="text-xs text-ash">
+            <span id={`${id}-hint`} className="sr-only">
               Rewrite it in your words if you like
             </span>
           )}
         </div>
-        {props.used && (
-          <p role="status" className="text-xs text-graphite">
-            <SavedNote>Put {props.used.what} into your draft.</SavedNote> Edit it as you like before you post.
-          </p>
-        )}
         <Textarea
           id={id}
           value={text}
-          rows={8}
+          rows={4}
           aria-describedby={`${counted ? `${id}-counter` : `${id}-hint`} ${id}-problems`}
           aria-invalid={problems.length > 0}
-          className="min-h-40 bg-paper text-sm leading-[1.55] [border-color:var(--color-fog)] focus:[border-color:var(--color-ash)]"
+          className="min-h-24 rounded-none border-0 bg-transparent px-4 pt-2 pb-3 text-[15px] leading-[1.6] focus:ring-0 aria-invalid:border-0"
           onChange={(event) => {
             setText(event.target.value)
             props.used?.clear()
             if (state.status === 'error') setState({ status: 'idle' })
           }}
         />
-        <ul id={`${id}-problems`} aria-live="polite" className="space-y-0.5 text-xs text-signal-red-deep empty:hidden">
+        <ul id={`${id}-problems`} aria-live="polite" className="space-y-0.5 px-4 pb-2 text-xs text-signal-red-deep empty:hidden">
           {problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}
         </ul>
-      </div>
-      {reply.asksForLink && post.kind === 'by_hand' && (
-        <p className="text-xs text-ash">Posted it already? Paste its link and say so, so the comments under it come back.</p>
-      )}
-      {post.kind === 'by_hand' && (
-        <PostedLinkField
-          place={props.account}
-          label={`Link to your reply to ${props.author}`}
-          value={url}
-          onChange={setUrl}
-          placeholder="Link to your reply, once posted (optional)"
-          className="max-w-md"
-        />
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {post.kind === 'submit' ? (
-          <PostToReddit
-            replyId={reply._id}
-            text={text}
-            author={props.author}
-            disabled={problems.length > 0}
-            state={post.state ?? undefined}
-            onPosted={() => {
-              forget()
-              props.actions.done(`Sent your reply to ${props.author}: the extension posts it as you approved it.`, true)
-            }}
-          />
-        ) : (
-          <Button variant="primary" busy={state.status === 'saving'} disabled={problems.length > 0 || linkInvalid} onClick={posted}>
-            I posted it
-            <span className="sr-only">: your reply to {props.author}</span>
-          </Button>
+        {post.kind === 'by_hand' && (
+          <div className="flex flex-col gap-1 border-t border-paper-warm px-4 py-2.5">
+            {reply.asksForLink && (
+              <p className="text-xs text-ash">Posted it already? Paste its link and say so, so the comments under it come back.</p>
+            )}
+            <PostedLinkField
+              place={props.account}
+              label={`Link to your reply to ${props.author}`}
+              value={url}
+              onChange={setUrl}
+              placeholder="Link to your reply, once posted (optional)"
+              className="max-w-md"
+            />
+          </div>
         )}
-        <CopyButton text={text} what={`your reply to ${props.author}`} size="md" onCopied={() => void opened({ replyId: reply._id })} />
-        <Button
-          variant="ghost"
-          aria-expanded={props.answersComment ? undefined : askingWhy}
-          onClick={() => (props.answersComment ? skipFor(undefined) : setAskingWhy((asking) => !asking))}
-        >
-          {props.answersComment ? 'Let it go' : 'Skip…'}
-          <span className="sr-only">
-            {' '}
-            {props.author}'s {props.answersComment ? 'comment' : 'post'}
-          </span>
-        </Button>
-        <span className="text-xs text-ash">
-          {post.kind === 'submit'
-            ? `Posts exactly this text from ${handleOf(props.account)}.`
-            : `Post it yourself on ${placeLabel(props.account)}, then say so here.`}
-        </span>
-      </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-paper-warm px-3 py-2.5">
+          <Button
+            aria-expanded={props.answersComment ? undefined : askingWhy}
+            onClick={() => (props.answersComment ? skipFor(undefined) : setAskingWhy((asking) => !asking))}
+          >
+            {props.answersComment ? 'Let it go' : 'Skip…'}
+            <span className="sr-only">
+              {' '}
+              {props.author}'s {props.answersComment ? 'comment' : 'post'}
+            </span>
+          </Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <CopyButton text={text} what={`your reply to ${props.author}`} size="md" onCopied={() => void opened({ replyId: reply._id })} />
+            {post.kind === 'submit' ? (
+              <PostToReddit
+                replyId={reply._id}
+                text={text}
+                author={props.author}
+                disabled={problems.length > 0}
+                state={post.state ?? undefined}
+                onPosted={() => {
+                  forget()
+                  props.actions.done(`Sent your reply to ${props.author}: the extension posts it as you approved it.`, true)
+                }}
+              />
+            ) : (
+              <Button variant="primary" busy={state.status === 'saving'} disabled={problems.length > 0 || linkInvalid} onClick={posted}>
+                I posted it
+                <span className="sr-only">: your reply to {props.author}</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
+      <p className="text-xs text-ash">
+        {post.kind === 'submit'
+          ? `Post to Reddit posts exactly this text from ${handleOf(props.account)}.`
+          : `Post it yourself on ${placeLabel(props.account)}, then say so here.`}
+      </p>
       {askingWhy && <SkipWhyPicker question={`Why skip ${props.author}'s post?`} onPick={skipFor} onCancel={() => setAskingWhy(false)} />}
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
     </div>

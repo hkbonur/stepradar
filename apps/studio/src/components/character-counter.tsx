@@ -16,7 +16,7 @@ export function CharacterCounter(props: { id: string; length: number; limit: num
       id={props.id}
       aria-live="polite"
       aria-atomic="true"
-      className={cn('tabular font-mono text-[11px]', {
+      className={cn('tabular text-xs', {
         'text-ash': tone === 'quiet',
         'text-alert-amber-deep': tone === 'near',
         'text-signal-red-deep': tone === 'over',
