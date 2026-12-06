@@ -151,6 +151,19 @@ export function PageBody(props: { children: React.ReactNode }) {
   return <div className="flex max-w-[50rem] flex-col gap-10 px-4 py-6 sm:px-10 sm:py-8">{props.children}</div>
 }
 
+/**
+ * A page body as a tab of a page that fills the window beside a list
+ * (Backlinks, Prospects): on a wide screen it scrolls on its own, so the bar
+ * and the sidebar stay where they are.
+ */
+export function PagePane(props: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-0 flex-1 lg:overflow-y-auto">
+      <PageBody>{props.children}</PageBody>
+    </div>
+  )
+}
+
 export function Empty(props: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-3 py-2 text-ash">

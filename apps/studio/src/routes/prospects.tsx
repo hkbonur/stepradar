@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { BackToList, ItemRows, ListDetail, shownTabs, usePageActions } from '@/components/list-detail'
 import { ProspectDetail, prospectRowMeta, type Prospect } from '@/components/prospect-card'
 import { SegmentsSection } from '@/components/prospect-segments'
-import { Count, PageBody, PageHeader, Skeleton, tabClass } from '@/components/ui'
+import { Count, PagePane, PageHeader, Skeleton, tabClass } from '@/components/ui'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
@@ -71,9 +71,9 @@ function ProspectsPage() {
           <Skeleton className="h-40" />
         </div>
       ) : tab === 'segments' ? (
-        <PageBody>
+        <PagePane>
           <SegmentsSection view={view} />
-        </PageBody>
+        </PagePane>
       ) : (
         <ProspectTab view={view} tab={tab} id={search.id} />
       )}

@@ -6,7 +6,7 @@ import { AffiliateProgramCard } from '@/components/affiliate-program'
 import { BacklinkDetail, BacklinkPassLines, FindButton, backlinkRowMeta, type BacklinksView } from '@/components/backlink-list'
 import type { Backlink } from '@/components/backlink-parts'
 import { BackToList, ItemRows, ListDetail, shownTabs, usePageActions } from '@/components/list-detail'
-import { Count, PageBody, PageHeader, Skeleton, tabClass } from '@/components/ui'
+import { Count, PagePane, PageHeader, Skeleton, tabClass } from '@/components/ui'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 import { BacklinkSearchesCard } from '@/components/backlink-searches'
@@ -79,10 +79,10 @@ function BacklinksPage() {
           <Skeleton className="h-40" />
         </div>
       ) : tab === 'searches' ? (
-        <PageBody>
+        <PagePane>
           <BacklinkSearchesCard saved={workspace.backlinkSearches ?? []} />
           <AffiliateProgramCard saved={workspace.affiliateProgram} sponsorUrl={workspace.sponsorUrl} />
-        </PageBody>
+        </PagePane>
       ) : (
         <BacklinkTab view={view} tab={tab} id={search.id} sponsorName={workspace.sponsorName} />
       )}
