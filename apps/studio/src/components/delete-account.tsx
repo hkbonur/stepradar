@@ -48,7 +48,7 @@ export function DeleteAccount(props: { accountId: Id<'accounts'>; title: string 
       </Button>
       {confirming && (
         <div id={confirmId} className="flex flex-col items-start gap-2">
-          <p className="text-xs">
+          <p className="text-[13px]">
             Delete {props.title} from Stepradar, with its replies, comments, switchers, items, rules and facts? This cannot be undone. The
             account on its platform stays as it is; only Stepradar forgets it.
           </p>

@@ -45,11 +45,11 @@ function buttonClass(variant: ButtonVariant, size: ButtonSize, className: string
   )
 }
 
-/** Takes a `ref` like the element (React 19 passes it as a prop), so a confirm step can hand focus back to the button that opened it. */
 /**
  * While `busy`, the button says so (aria-busy) and ignores clicks, a form's
  * submit included, but is never disabled: a disabled button drops the focus
- * it holds to the page body.
+ * it holds to the page body. It takes a `ref` like the element (React 19 passes
+ * it as a prop), so a confirm step can hand focus back to the button that opened it.
  */
 export function Button(props: React.ComponentProps<'button'> & { variant?: ButtonVariant; size?: ButtonSize; busy?: boolean }) {
   const { variant = 'outline', size = 'md', busy, className, children, onClick, ...rest } = props

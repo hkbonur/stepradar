@@ -77,7 +77,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
   const { state, run, busy } = useQueuedAction<'pause'>()
   return (
     <>
-      <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 border-b border-mist px-4 py-1.5 sm:px-5">
+      <header className="relative flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2 border-b border-mist px-4 py-1.5 sm:px-5">
         <AccountMark platform={account.platform} size={16} bare state={accountState({ working: props.working, paused: account.paused })} />
         <h1 className="min-w-0 truncate text-metric">{handleOf(account)}</h1>
         <span className="text-[13px] text-ash">on {placeLabel(placeOf(account))}</span>
@@ -166,7 +166,7 @@ function AccountMenu(props: { account: Doc<'accounts'> }) {
       {open && (
         <div
           id={panelId}
-          className="absolute top-full right-0 z-10 mt-2 w-full max-w-96 rounded-xl border border-mist bg-paper p-3 shadow-lg"
+          className="absolute top-full right-0 z-10 mt-2 w-full max-w-96 rounded-lg border border-mist bg-paper p-3 shadow-lg"
         >
           <DeleteAccount accountId={props.account._id} title={accountInWords(props.account)} />
         </div>
