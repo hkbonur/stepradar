@@ -360,8 +360,6 @@ export function Count(props: { value: number; className?: string }) {
  * around it. Its rows and their hairlines keep to the column's edges. Never nested.
  */
 export function Card(props: {
-  /** Where a link elsewhere lands on the page (`/settings#claude-code`). */
-  id?: string
   title?: React.ReactNode
   description?: React.ReactNode
   count?: number
@@ -371,7 +369,7 @@ export function Card(props: {
   const titleId = React.useId()
   const hasHeader = filled(props.title) || filled(props.actions)
   return (
-    <section id={props.id} aria-labelledby={props.title === undefined ? undefined : titleId} className="min-w-0 scroll-mt-6">
+    <section aria-labelledby={props.title === undefined ? undefined : titleId} className="min-w-0">
       {hasHeader && (
         <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pb-3">
           {/* The words take the room the actions leave, so a long line wraps beside them instead of pushing them under it. */}

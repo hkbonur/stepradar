@@ -8,8 +8,8 @@ import { errorMessage } from '@/lib/errors'
 
 /**
  * A list beside the one item open in it (DESIGN.md, List and detail): the
- * inbox, Backlinks, Prospects, AI answers and an account's communities.
- * The list is
+ * inbox, Backlinks, Prospects, AI answers, an account's communities and
+ * Settings. The list is
  * 22.5rem wide on a wide screen, scrolling on its own; the open item takes
  * the rest, at most 42.5rem of reading width. On a narrow screen the two
  * stack: an item the operator opened takes the page, with a way back.
@@ -59,7 +59,7 @@ export function listRowProps(id: string, open: OpenRow): { 'aria-current': 'true
 }
 
 /** The pages that list their items with the open one in the address (`?id=`) beside the list. */
-type ItemPage = '/backlinks' | '/prospects' | '/ai-answers'
+type ItemPage = '/backlinks' | '/prospects' | '/ai-answers' | '/settings'
 
 /** One row of such a page: its title, then where it is and what was measured. */
 type Row = { id: string; title: string; meta: string }
@@ -89,8 +89,8 @@ export function ItemGroup(props: { name: string; to: ItemPage; rows: Row[]; open
   )
 }
 
-/** Each row links from its own page, so the search it keeps is that page's and not any route's. */
-function RowList(props: { to: ItemPage; rows: Row[]; open: OpenRow }) {
+/** A page's rows, each a link that opens it. Each links from its own page, so the search it keeps is that page's and not any route's. */
+export function RowList(props: { to: ItemPage; rows: Row[]; open: OpenRow }) {
   return (
     <ul className="flex flex-col gap-px">
       {props.rows.map((row) => (

@@ -2,7 +2,7 @@ import { extensionSeen } from '@stepradar/shared'
 import { Link } from '@tanstack/react-router'
 import { StatusDot, type StatusTone } from './ui'
 import { cn } from '@/lib/cn'
-import { SETTINGS_ANCHORS, type SettingsAnchor } from '@/lib/settings-anchors'
+import { SETTINGS_SECTIONS, type SettingsSection } from '@/lib/settings-sections'
 import type { Inbox } from '@/lib/use-inbox'
 
 /**
@@ -31,15 +31,15 @@ type AgentsState = 'working' | 'waits' | 'idle'
 /** The one line: what it says, its dot, and where it leads. */
 type HealthLine =
   | { tone: StatusTone; text: string; to: '/activity' }
-  | { tone: StatusTone; text: string; to: '/settings'; hash: SettingsAnchor }
+  | { tone: StatusTone; text: string; to: '/settings'; section: SettingsSection }
 
 /** What waits on the operator first (the session, then the extension), else what the agents do. */
 function healthLine(status: Inbox['status'], agents: AgentsState, now: number): HealthLine {
   if (sessionTone(status.session) === 'waits') {
-    return { tone: 'waits', text: 'Claude Code isn’t listening', to: '/settings', hash: SETTINGS_ANCHORS.session }
+    return { tone: 'waits', text: 'Claude Code isn’t listening', to: '/settings', section: SETTINGS_SECTIONS.session }
   }
   if (extensionTone(status.extension, now) === 'waits') {
-    return { tone: 'waits', text: 'Waiting for Chrome', to: '/settings', hash: SETTINGS_ANCHORS.extension }
+    return { tone: 'waits', text: 'Waiting for Chrome', to: '/settings', section: SETTINGS_SECTIONS.extension }
   }
   if (agents === 'working') return { tone: 'ok', text: 'Working', to: '/activity' }
   if (agents === 'waits') return { tone: 'waits', text: 'Waits on you', to: '/activity' }
@@ -67,7 +67,7 @@ export function Health(props: { status: Inbox['status']; agents: AgentsState; no
     )
   }
   return (
-    <Link to="/settings" hash={line.hash} aria-label={label} title={label} className={className}>
+    <Link to="/settings" search={{ id: line.section }} aria-label={label} title={label} className={className}>
       {words}
     </Link>
   )

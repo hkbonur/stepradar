@@ -10,7 +10,7 @@ import { Button, ErrorLine, LinkButton } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { formatAge } from '@/lib/format'
-import { SETTINGS_ANCHORS } from '@/lib/settings-anchors'
+import { SETTINGS_SECTIONS } from '@/lib/settings-sections'
 import type { Inbox, InboxItem } from '@/lib/use-inbox'
 
 /**
@@ -76,7 +76,7 @@ function BlockerAction(props: { blocker: Blocker }) {
       return <CopyCommand command={blocker.command} />
     case 'extension':
       return (
-        <LinkButton to="/settings" hash={SETTINGS_ANCHORS.extension} size="sm">
+        <LinkButton to="/settings" search={{ id: SETTINGS_SECTIONS.extension }} size="sm">
           Open Settings
         </LinkButton>
       )

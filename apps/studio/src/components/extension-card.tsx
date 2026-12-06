@@ -8,7 +8,6 @@ import { extensionTone } from '@/components/health'
 import { Button, Card, Collapsible, ErrorLine, Mono, Skeleton, StatusLine } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
-import { SETTINGS_ANCHORS } from '@/lib/settings-anchors'
 import { EXTENSION_FOLDER } from '@/lib/plugin-install'
 import { useInbox } from '@/lib/use-inbox'
 import { useNow } from '@/lib/use-now'
@@ -31,7 +30,6 @@ export function ExtensionCard() {
   const now = useNow(60_000)
   return (
     <Card
-      id={SETTINGS_ANCHORS.extension}
       title="Chrome extension"
       description="Reads the subreddits your Reddit accounts listen in, searches Reddit, X and LinkedIn, and posts the Reddit replies you approve, in your own Chrome."
     >
