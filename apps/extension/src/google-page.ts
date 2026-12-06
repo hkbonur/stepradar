@@ -104,12 +104,32 @@ export function rejectConsent(press: boolean): boolean {
 }
 
 /**
+ * How the results page saw Google's answer to a `/goto` link: a redirect,
+ * which a page cannot read (an `opaqueredirect`), or a page, with its
+ * status, its content type, how long it is and its first 200,000 characters,
+ * and whether the results still show a link with that address.
+ */
+export type GotoSeen =
+  | { kind: 'redirect' }
+  | { kind: 'page'; status: number; contentType: string; length: number; text: string; shown: boolean }
+
+/**
  * Asks for a result's `/goto` link from the results page, the way a click
  * would, without following where it redirects: the page cannot read the
- * redirect (an `opaqueredirect`), so the extension's worker reads its
- * address off the response (background.ts). Returns the status the page saw.
+ * redirect, so the extension's worker reads its address off the response
+ * (background.ts). Where Google answers with a page instead, the page reads
+ * it, and goto.ts says where it sends a visitor.
  */
-export async function askGoto(href: string): Promise<string> {
+export async function askGoto(href: string): Promise<GotoSeen> {
   const response = await fetch(href, { redirect: 'manual', credentials: 'include' })
-  return response.type
+  if (response.type === 'opaqueredirect') return { kind: 'redirect' }
+  const text = await response.text()
+  return {
+    kind: 'page',
+    status: response.status,
+    contentType: response.headers.get('content-type') ?? '',
+    length: text.length,
+    text: text.slice(0, 200_000),
+    shown: [...document.querySelectorAll('a')].some((link) => link.href === href),
+  }
 }

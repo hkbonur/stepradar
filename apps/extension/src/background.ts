@@ -5,6 +5,7 @@ import { searchGoogle, type GoogleTab } from './google'
 import { readAiOverview } from './ai-overview-page'
 import { readAiOverviews } from './google-ai'
 import { askGoto, readGooglePage, rejectConsent } from './google-page'
+import type { GotoHeard } from './goto'
 import { findComment, postComment, readRedditPage } from './page'
 import { heldPosts, loadSettings, noteOutcome } from './settings'
 import { postApproved, tellHeld, type Posting } from './reply-post'
@@ -277,10 +278,15 @@ function readingWindow(): Tab & { close: () => Promise<void> } {
 async function withGoogleTab<R>(search: (tab: GoogleTab) => Promise<R>): Promise<R> {
   if (!(await chrome.extension.isAllowedIncognitoAccess())) throw new Error(INCOGNITO_NOT_ALLOWED)
   const tab = windowTab(true)
-  const redirects = gotoRedirects()
+  const answers = gotoAnswers()
+  // The results page open, for what goto.ts says of a link Google did not redirect: when it opened, and how many links were asked of it.
+  let page = { openedAt: Date.now(), asked: 0 }
   try {
     return await search({
-      open: tab.open,
+      open: async (url) => {
+        await tab.open(url)
+        page = { openedAt: Date.now(), asked: 0 }
+      },
       read: () => tab.run(readGooglePage),
       readOverview: () => tab.run(readAiOverview),
       rejectConsent: async () => {
@@ -289,26 +295,26 @@ async function withGoogleTab<R>(search: (tab: GoogleTab) => Promise<R>): Promise
         return true
       },
       resolve: async (href) => {
-        await tab.run(askGoto, href)
-        return redirects.addressOf(href, tab.tabId())
+        page.asked += 1
+        const asked = { nth: page.asked, afterMs: Date.now() - page.openedAt }
+        const seen = await tab.run(askGoto, href)
+        return { heard: await answers.heardFor(href, tab.tabId()), seen, asked }
       },
     })
   } finally {
-    redirects.stop()
+    answers.stop()
     await tab.close()
   }
 }
 
 /**
- * The addresses Google's `/goto` links redirect to, read off each response
- * as the incognito tab's page asks for it (`askGoto`): the page cannot read
- * a redirect, but the worker sees its `Location` (ADR 0014, amendment of
- * 2026-12-05). The redirect itself is never followed. A response with no
- * `Location`, or none heard, is said with its status, so a live pass shows
- * why a link was not followed.
+ * Google's answers to its `/goto` links, heard as the incognito tab's page
+ * asks for each (`askGoto`): the page cannot read a redirect, but the worker
+ * sees its `Location` (ADR 0014, amendment of 2026-12-05). The redirect
+ * itself is never followed. What an answer says is goto.ts's to read.
  */
-function gotoRedirects() {
-  const heard = new Map<string, { status: number; location: string | null }>()
+function gotoAnswers() {
+  const heard = new Map<string, GotoHeard>()
   const key = (tabId: number, url: string) => `${tabId} ${url}`
   const listener = (details: chrome.webRequest.OnHeadersReceivedDetails): undefined => {
     const location = details.responseHeaders?.find((header) => header.name.toLowerCase() === 'location')?.value
@@ -319,14 +325,14 @@ function gotoRedirects() {
   }
   chrome.webRequest.onHeadersReceived.addListener(listener, { urls: ['https://www.google.com/goto*'] }, ['responseHeaders'])
   return {
-    addressOf: async (href: string, tabId: number): Promise<{ kind: 'address'; url: string } | { kind: 'none'; why: string }> => {
+    /** The answer to a link the page has asked for, waited for up to REDIRECT_WAIT_MS; null when none was heard by then. */
+    heardFor: async (href: string, tabId: number): Promise<GotoHeard | null> => {
       for (let waited = 0; waited <= REDIRECT_WAIT_MS; waited += 100) {
         const response = heard.get(key(tabId, href))
-        if (response?.location != null) return { kind: 'address', url: response.location }
-        if (response !== undefined) return { kind: 'none', why: `Google answered its link with ${response.status} and no redirect.` }
+        if (response !== undefined) return response
         await wait(100)
       }
-      return { kind: 'none', why: `The extension heard no answer to Google’s link within ${REDIRECT_WAIT_MS / 1000} s.` }
+      return null
     },
     stop: () => chrome.webRequest.onHeadersReceived.removeListener(listener),
   }

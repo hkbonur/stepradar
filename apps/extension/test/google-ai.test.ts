@@ -4,6 +4,7 @@ import type { AiOverviewPage } from '../src/ai-overview-page'
 import type { GoogleTab } from '../src/google'
 import { WRITE_WAIT_MS, NONE_WAIT_MS, readAiOverviews } from '../src/google-ai'
 import type { GooglePage } from '../src/google-page'
+import { redirectTo, UNHEARD, UNHEARD_WHY } from './goto-answers'
 
 /**
  * An incognito tab on which each question's results page reads as `results`,
@@ -29,7 +30,7 @@ function fakeTab(
     resolve: async (href) => {
       asked.push(href)
       const url = redirects[href]
-      return url === undefined ? { kind: 'none', why: 'Google answered its link with 200 and no redirect.' } : { kind: 'address', url }
+      return url === undefined ? UNHEARD : redirectTo(url)
     },
   }
   return { tab, opened, asked }
@@ -88,7 +89,7 @@ describe('readAiOverviews', () => {
     expect(answer.questions[1]?.overview?.citations).toEqual([
       {
         title: 'A page Google showed no title for',
-        link: { kind: 'unresolved', why: 'Google answered its link with 200 and no redirect.' },
+        link: { kind: 'unresolved', why: UNHEARD_WHY },
       },
     ])
     expect(wait.waited()).toBeGreaterThanOrEqual(NONE_WAIT_MS)

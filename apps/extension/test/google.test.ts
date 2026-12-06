@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { searchGoogle, type GoogleTab } from '../src/google'
 import type { GooglePage, GoogleResultSeen } from '../src/google-page'
+import type { GotoAnswer } from '../src/goto'
+import { pageSaying, redirectTo, UNHEARD, UNHEARD_WHY } from './goto-answers'
 
 function seen(host: string | null, title: string, href = `https://www.google.com/goto?url=${host}`): GoogleResultSeen {
   return { title, host, breadcrumb: '', snippet: `${title} snippet`, dateShown: null, href }
 }
 
-/** An incognito tab whose pages come in order, and whose /goto links redirect as listed. */
-function fakeTab(pages: GooglePage[], redirects: Record<string, string> = {}) {
+/** An incognito tab whose pages come in order, and whose /goto links are answered as listed: a redirect to an address, or the answer given. */
+function fakeTab(pages: GooglePage[], answers: Record<string, string | GotoAnswer> = {}) {
   const opened: string[] = []
   const asked: string[] = []
   let consent = false
@@ -21,8 +23,8 @@ function fakeTab(pages: GooglePage[], redirects: Record<string, string> = {}) {
     },
     resolve: async (href) => {
       asked.push(href)
-      const url = redirects[href]
-      return url === undefined ? { kind: 'none', why: 'Google answered its link with 200 and no redirect.' } : { kind: 'address', url }
+      const answer = answers[href] ?? UNHEARD
+      return typeof answer === 'string' ? redirectTo(answer) : answer
     },
   }
   return { tab, opened, asked, consented: () => consent }
@@ -65,7 +67,7 @@ describe('searchGoogle', () => {
     const { tab, asked } = fakeTab([{ kind: 'results', results: [lost, direct] }])
     const answer = await searchGoogle({ queries: ['q'], passOver: [], known: [] }, tab, pauses)
     expect(answer.searches[0]?.results.map((result) => result.link)).toEqual([
-      { kind: 'unresolved', why: 'Google answered its link with 200 and no redirect.' },
+      { kind: 'unresolved', why: UNHEARD_WHY },
       { kind: 'resolved', url: 'https://tally.so/help/best-free-online-form-builders' },
     ])
     expect(asked).toEqual([lost.href])
@@ -110,5 +112,27 @@ describe('searchGoogle', () => {
     await expect(searchGoogle({ queries: ['q'], passOver: [], known: [] }, tab, pauses)).rejects.toThrow(
       'Google asked to check this Chrome'
     )
+  })
+
+  it('follows a link Google answers with a page that sends its visitor on, and fails when that page is Google’s check', async () => {
+    const result = seen('zapier.com', 'Best form apps')
+    const sent = fakeTab([{ kind: 'results', results: [result] }], {
+      [result.href]: pageSaying(`<noscript><meta http-equiv="refresh" content="0;URL='https://zapier.com/blog/best-apps/'"></noscript>`),
+    })
+    const answer = await searchGoogle({ queries: ['q'], passOver: [], known: [] }, sent.tab, pauses)
+    expect(answer.searches[0]?.results[0]?.link).toEqual({ kind: 'resolved', url: 'https://zapier.com/blog/best-apps/' })
+    const checked = fakeTab(
+      [
+        { kind: 'results', results: [result] },
+        { kind: 'results', results: [] },
+      ],
+      {
+        [result.href]: pageSaying('<form id="captcha-form"></form>'),
+      }
+    )
+    await expect(searchGoogle({ queries: ['q', 'next'], passOver: [], known: [] }, checked.tab, pauses)).rejects.toThrow(
+      'Google asked to check this Chrome'
+    )
+    expect(checked.opened).toHaveLength(1)
   })
 })

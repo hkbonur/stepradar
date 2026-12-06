@@ -1,6 +1,7 @@
 import { googleSearchUrl, hostUnder, sameResult, type GoogleResult, type SearchGoogleAsk } from '@stepradar/shared'
 import type { AiOverviewPage } from './ai-overview-page'
 import type { GooglePage, GoogleResultSeen } from './google-page'
+import { isGoogle, readGoto, type GotoAnswer } from './goto'
 
 /**
  * A backlink pass's search of Google (ADR 0014, decision 2 and its
@@ -19,8 +20,8 @@ export interface GoogleTab {
   readOverview: () => Promise<AiOverviewPage>
   /** Presses Reject all on the consent page and waits for the page it leads to; false when there was none to press. */
   rejectConsent: () => Promise<boolean>
-  /** The address a `/goto` link redirects to, asked from the results page, or why none was heard. */
-  resolve: (href: string) => Promise<{ kind: 'address'; url: string } | { kind: 'none'; why: string }>
+  /** Asks for a `/goto` link from the results page: how Google answered it (goto.ts). */
+  resolve: (href: string) => Promise<GotoAnswer>
 }
 
 /** What Google showed instead of its results, said as the request's failure. */
@@ -88,19 +89,18 @@ type FollowedLink = Exclude<GoogleResult['link'], { kind: 'skipped' }>
 /**
  * Follows one link: a direct one is its own address, and so is the address
  * a `/url?q=` link carries; a `/goto` one is asked, a pause after the last,
- * and read off its redirect.
+ * and read off Google's answer (goto.ts).
  */
 export async function resolveOnce(tab: GoogleTab, href: string, pause: () => Promise<void>): Promise<FollowedLink> {
   if (!isGoogle(href)) return { kind: 'resolved', url: href }
   const carried = carriedAddress(href)
   if (carried !== null) return { kind: 'resolved', url: carried }
   await pause()
-  const heard = await tab.resolve(href)
-  if (heard.kind === 'none') return { kind: 'unresolved', why: heard.why }
+  const read = readGoto(href, await tab.resolve(href))
   // Google's check met on a link fails the search, as on a results page (ADR 0014, decision 2).
-  if (isGoogle(heard.url) && new URL(heard.url).pathname.startsWith('/sorry')) throw new Error(CHECK)
-  if (isGoogle(heard.url)) return { kind: 'unresolved', why: `Google’s link redirected to Google again (${new URL(heard.url).pathname}).` }
-  return { kind: 'resolved', url: heard.url }
+  if (read.kind === 'check') throw new Error(CHECK)
+  if (read.kind === 'none') return { kind: 'unresolved', why: read.why }
+  return { kind: 'resolved', url: read.url }
 }
 
 /** The web address a Google `/url` link carries in its `q` or `url`, as signed-in results give it; null for any other link. */
@@ -109,8 +109,4 @@ function carriedAddress(href: string): string | null {
   if (pathname !== '/url') return null
   const carried = searchParams.get('q') ?? searchParams.get('url') ?? ''
   return /^https?:\/\//.test(carried) ? carried : null
-}
-
-function isGoogle(url: string): boolean {
-  return hostUnder(new URL(url).hostname, ['google.com'])
 }
