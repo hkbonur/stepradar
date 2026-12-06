@@ -1,4 +1,4 @@
-import { hostUnder } from '@stepradar/shared'
+import { hostUnder, plural } from '@stepradar/shared'
 import type { GotoSeen } from './google-page'
 
 /**
@@ -27,8 +27,11 @@ export interface GotoAnswer {
   asked: { nth: number; afterMs: number }
 }
 
-/** Where an answer sends a visitor: an address outside Google, Google's check for unusual traffic, or nowhere, with why. */
-export type GotoRead = { kind: 'address'; url: string } | { kind: 'check' } | { kind: 'none'; why: string }
+/**
+ * Where an answer sends a visitor: an address outside Google, Google's check
+ * for unusual traffic, with how it was met, or nowhere, with why.
+ */
+export type GotoRead = { kind: 'address'; url: string } | { kind: 'check'; met: string } | { kind: 'none'; why: string }
 
 /** Google's check as a page: its form, or what it says above it. */
 const CHECK_PAGE = /id\s*=\s*["']?captcha-form|unusual traffic/i
@@ -38,14 +41,20 @@ export function readGoto(href: string, answer: GotoAnswer): GotoRead {
   const { heard, seen, asked } = answer
   const location = heard?.location ?? null
   if (location !== null)
-    return led(location) ?? { kind: 'none', why: `Google’s link redirected to Google again (${new URL(location).pathname}).` }
+    return (
+      led(location, 'A link redirected to it.') ?? {
+        kind: 'none',
+        why: `Google’s link redirected to Google again (${new URL(location).pathname}).`,
+      }
+    )
   if (seen.kind === 'redirect') {
     const why = heard === null ? 'the extension heard no answer to it in time' : `the extension heard ${heard.status} with no address`
     return { kind: 'none', why: `Google redirected its link, and ${why}.` }
   }
-  if (CHECK_PAGE.test(seen.text)) return { kind: 'check' }
+  const asPage = `A link was answered with it as a page. ${whenAsked(asked, seen.shown)}`
+  if (CHECK_PAGE.test(seen.text)) return { kind: 'check', met: asPage }
   const sent = sentTo(seen.text, href)
-  const read = sent === null ? null : led(sent)
+  const read = sent === null ? null : led(sent, `A link was answered with a page that sends on to it. ${whenAsked(asked, seen.shown)}`)
   if (read !== null) return read
   const only = onlyLinkOut(seen.text)
   if (only !== null) return { kind: 'address', url: only }
@@ -56,10 +65,10 @@ export function isGoogle(url: string): boolean {
   return hostUnder(new URL(url).hostname, ['google.com'])
 }
 
-/** What an address Google's answer names leads to: a page outside Google, Google's check, or, null, another of Google's pages. */
-function led(url: string): GotoRead | null {
+/** What an address Google's answer names leads to: a page outside Google, Google's check, said as `met` says it was met, or, null, another of Google's pages. */
+function led(url: string, met: string): GotoRead | null {
   if (!isGoogle(url)) return { kind: 'address', url }
-  return new URL(url).pathname.startsWith('/sorry') ? { kind: 'check' } : null
+  return new URL(url).pathname.startsWith('/sorry') ? { kind: 'check', met } : null
 }
 
 /** A script that navigates to an address it spells out: assigned to `location`, or handed to its `replace` or `assign` or to Google's `navigateTo`. */
@@ -115,14 +124,17 @@ function pageSeen(seen: Extract<GotoSeen, { kind: 'page' }>): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 160)
-  const count = (tag: string) => seen.text.match(new RegExp(`<${tag}\\b`, 'gi'))?.length ?? 0
+  const count = (tag: string, one: string, many: string) => {
+    const found = seen.text.match(new RegExp(`<${tag}\\b`, 'gi'))?.length ?? 0
+    return `${found} ${plural(found, one, many)}`
+  }
   return [
     `Google answered its link with a page that names no address: ${seen.status}`,
     seen.contentType || 'no content type',
     `${seen.length} characters`,
     title === '' ? 'no title' : `titled "${title}"`,
     words === '' ? 'no words' : `saying "${words}"`,
-    `${count('script')} scripts, ${count('a')} links and ${count('form')} forms.`,
+    `${count('script', 'script', 'scripts')}, ${count('a', 'link', 'links')} and ${count('form', 'form', 'forms')}.`,
   ].join(', ')
 }
 

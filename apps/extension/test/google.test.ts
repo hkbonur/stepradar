@@ -131,7 +131,7 @@ describe('searchGoogle', () => {
       }
     )
     await expect(searchGoogle({ queries: ['q', 'next'], passOver: [], known: [] }, checked.tab, pauses)).rejects.toThrow(
-      'Google asked to check this Chrome'
+      'in an incognito window. A link was answered with it as a page. It was link 7 asked of its results page'
     )
     expect(checked.opened).toHaveLength(1)
   })

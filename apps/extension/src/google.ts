@@ -98,7 +98,7 @@ export async function resolveOnce(tab: GoogleTab, href: string, pause: () => Pro
   await pause()
   const read = readGoto(href, await tab.resolve(href))
   // Google's check met on a link fails the search, as on a results page (ADR 0014, decision 2).
-  if (read.kind === 'check') throw new Error(CHECK)
+  if (read.kind === 'check') throw new Error(`${CHECK} ${read.met}`)
   if (read.kind === 'none') return { kind: 'unresolved', why: read.why }
   return { kind: 'resolved', url: read.url }
 }

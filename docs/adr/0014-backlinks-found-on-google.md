@@ -156,7 +156,7 @@ Consequences:
 
 Seen on 2026-12-06 in the answers the extension gave to four searches of Google (three prospect passes and one backlink pass, 184 links asked) and two AI answer passes:
 
-- **Past the first few links asked of a results page, Google stops redirecting.** The first five links asked of a page were redirects every time, and the sixth on all but two pages, each the first page of its pass. Every link asked after those, 24 in all, was answered with 200 and no `Location`, and the result was kept as not followed. Where a result stands on the page does not matter: a ninth result asked fourth redirected.
+- **Past the first few links asked of a results page, Google stops redirecting.** The first five links asked of a page were redirects every time, and the sixth on all but two pages, each the first page of its pass. Every link asked after those, 24 in all, was answered with 200 and no `Location`, and the result was kept as not followed. Where a result stands on the page does not matter: a ninth result asked fifth redirected.
 - **The same result redirects on a later pass.** A pass an hour later skipped what it knew, asked the results left first, and every one redirected.
 - **An AI Overview's links kept redirecting**, up to 17 asked of one page, though they are `/goto` links too.
 - **What the 200 says was not read**, so whether it names the address is not established.
@@ -164,7 +164,7 @@ Seen on 2026-12-06 in the answers the extension gave to four searches of Google 
 The amendment of 2026-12-05 read an address off a redirect alone. It is amended:
 
 - **A `/goto` answered with a page is read.** The results page reads the answer it can read, and where that page sends its visitor on (a refresh, a script that navigates to an address it spells out, or a notice whose one link out of Google is where it leads), that address is the result's, as a redirect's is. Still nothing there is loaded.
-- **Google's check as such a page fails the pass**, as decision 2 says, and so does a page that sends its visitor to the check.
+- **Google's check as such a page fails the pass**, as decision 2 says, and so does a page that sends its visitor to the check. The failure says how the check was met: on a redirect, as a page, or behind a page that sends on to it, and for the last two which link asked of its results page it was, how long after that opened, and whether the results still show it.
 - **A page that names no address fails that result, said as it was seen**: its status, type and length, its title and first words, how many scripts, links and forms it has, which link asked of its results page it was and how long after that page opened, and whether the results still show the link. The next live pass then shows what Google sends.
 
 Left for what that pass shows: asking fewer links of a page, or opening a results page again for the links left. Either asks Google for more, or reads less, on a cause not yet seen.

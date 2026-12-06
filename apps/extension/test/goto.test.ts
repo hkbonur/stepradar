@@ -17,7 +17,10 @@ describe('readGoto', () => {
       kind: 'address',
       url: 'https://zapier.com/blog/best-apps/',
     })
-    expect(readGoto(HREF, redirectTo('https://www.google.com/sorry/index?continue=x'))).toEqual({ kind: 'check' })
+    expect(readGoto(HREF, redirectTo('https://www.google.com/sorry/index?continue=x'))).toEqual({
+      kind: 'check',
+      met: 'A link redirected to it.',
+    })
     expect(readGoto(HREF, redirectTo('https://www.google.com/search?q=x'))).toEqual({
       kind: 'none',
       why: 'Google’s link redirected to Google again (/search).',
@@ -51,14 +54,15 @@ describe('readGoto', () => {
     })
   })
 
-  it('takes Google’s check as a page, or a page that sends its visitor to it, as the check', () => {
-    expect(readGoto(HREF, pageSaying('<body><form id="captcha-form" action="index" method="post"></form></body>'))).toEqual({
+  it('takes Google’s check as a page, or a page that sends its visitor to it, as the check, and says how it was met', () => {
+    const when = 'It was link 7 asked of its results page, 11 s after that opened, and the results still show it.'
+    const asPage = { kind: 'check', met: `A link was answered with it as a page. ${when}` }
+    expect(readGoto(HREF, pageSaying('<body><form id="captcha-form" action="index" method="post"></form></body>'))).toEqual(asPage)
+    expect(readGoto(HREF, pageSaying('<p>Our systems have detected unusual traffic from your computer network.</p>'))).toEqual(asPage)
+    expect(readGoto(HREF, pageSaying('<meta http-equiv="refresh" content="0;url=/sorry/index?continue=x">'))).toEqual({
       kind: 'check',
+      met: `A link was answered with a page that sends on to it. ${when}`,
     })
-    expect(readGoto(HREF, pageSaying('<p>Our systems have detected unusual traffic from your computer network.</p>'))).toEqual({
-      kind: 'check',
-    })
-    expect(readGoto(HREF, pageSaying('<meta http-equiv="refresh" content="0;url=/sorry/index?continue=x">'))).toEqual({ kind: 'check' })
   })
 
   it('says a page that names no one address as it was seen, with when its link was asked', () => {
@@ -68,13 +72,13 @@ describe('readGoto', () => {
       kind: 'none',
       why:
         `Google answered its link with a page that names no address: 200, text/html; charset=UTF-8, ${two.length} characters, ` +
-        'titled "Before you go", saying "Pick one & go A B", 1 scripts, 2 links and 0 forms. ' +
+        'titled "Before you go", saying "Pick one & go A B", 1 script, 2 links and 0 forms. ' +
         'It was link 7 asked of its results page, 11 s after that opened, and the results no longer show it.',
     })
     const back = readGoto(HREF, pageSaying('<script>location.href="/search?q=x"</script>'))
     expect(back).toMatchObject({
       kind: 'none',
-      why: expect.stringContaining('no title, no words, 1 scripts, 0 links and 0 forms. It was link 7'),
+      why: expect.stringContaining('no title, no words, 1 script, 0 links and 0 forms. It was link 7'),
     })
     expect(back).toMatchObject({ why: expect.stringContaining('the results still show it.') })
   })
