@@ -20,6 +20,7 @@ import {
   type ThreadComment,
   writingTells,
   keptDiscussion,
+  sameCommunity,
 } from '@stepradar/shared'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -66,7 +67,7 @@ import { llmProvider, type ReplyBrief, type ReplyDraft } from '../providers/llm'
 import type { LlmProvider } from '../providers/llm/types'
 import { classifierProvider, classifyBriefOf } from '../providers/classifier'
 import { refusal } from '../lib/errors'
-import { communitiesOf, mixSweep, sameCommunity, searchedCommunities } from '../core/communities'
+import { communitiesOf, mixSweep, searchedCommunities } from '../core/communities'
 import { disclosureProblems, type DisclosureContext } from '../core/disclosure'
 import { readCommunityRules, type UnreadCommunity } from './communities'
 import { draftChecked } from './drafting'

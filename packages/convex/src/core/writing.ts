@@ -1,9 +1,17 @@
-import { asksAboutSponsor, namesSponsor, wentOutAt, writingGuideFor, type DiscussionPost, type WritingGuides } from '@stepradar/shared'
+import {
+  asksAboutSponsor,
+  namesSponsor,
+  wentOutAt,
+  writingGuideFor,
+  type DiscussionPost,
+  type WritingGuides,
+  sameCommunity,
+} from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import type { ReplyBrief } from '../providers/llm'
 import { accountBriefOf } from './accounts'
-import { communitiesOf, sameCommunity } from './communities'
+import { communitiesOf } from './communities'
 import { DISCLOSURE_WINDOW_MS, mayNameSponsor, type DisclosureContext } from './disclosure'
 import { writerMemory, type WriterMemory } from './memory'
 import { postedLately, postedReplies, repliesWithStatus } from './replies'

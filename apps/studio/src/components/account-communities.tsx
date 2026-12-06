@@ -1,6 +1,14 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
-import { LISTENS_IN_MAX, LISTEN_COUNTS_DAYS, communityLabel, keptNothing, placeOf, type SelfPromotion } from '@stepradar/shared'
+import {
+  LISTENS_IN_MAX,
+  LISTEN_COUNTS_DAYS,
+  communityLabel,
+  keptNothing,
+  placeOf,
+  sameCommunity,
+  type SelfPromotion,
+} from '@stepradar/shared'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -30,15 +38,24 @@ type Offered = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>[
 /** What is open beside the list: a community, or on Reddit the subreddits' form. */
 type Open = { kind: 'community'; community: Community } | { kind: 'edit' }
 
-/** What the address opens (`?community=`, `?edit=`): nothing for a name the account does not listen in, or the form off Reddit. */
+/**
+ * What the address opens (`?community=`, `?edit=`): the community it names,
+ * whatever its case; on Reddit the subreddits' form, for `edit` and for a
+ * subreddit the account does not listen in, which the form offers to add;
+ * nothing for a category the forum's listener has not met.
+ */
 export function communityChosen(
   account: Doc<'accounts'>,
   communities: Communities,
   search: { community?: string; edit?: boolean }
 ): Open | undefined {
-  if (search.edit === true && account.platform === 'reddit') return { kind: 'edit' }
-  const community = communities.find((one) => one.name === search.community)
-  return community === undefined ? undefined : { kind: 'community', community }
+  const reddit = account.platform === 'reddit'
+  if (search.edit === true && reddit) return { kind: 'edit' }
+  const { community: name } = search
+  if (name === undefined) return undefined
+  const community = communities.find((one) => sameCommunity(one.name, name))
+  if (community !== undefined) return { kind: 'community', community }
+  return reddit ? { kind: 'edit' } : undefined
 }
 
 /** A row's id in the list, which the address never carries: a community's name may be any word. */

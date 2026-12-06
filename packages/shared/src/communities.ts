@@ -14,6 +14,11 @@ export const SELF_PROMOTION_LABELS: Record<SelfPromotion, string> = {
   unknown: 'Rules say nothing on self-promotion',
 }
 
+/** Whether two names are one community: a subreddit's name has no case (r/N8N is r/n8n). */
+export function sameCommunity(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase()
+}
+
 /** A community's rules are read again once they are this old. */
 export const COMMUNITY_RULES_TTL_MS = 7 * 24 * 3_600_000
 

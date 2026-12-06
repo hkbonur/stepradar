@@ -1,9 +1,8 @@
-import { DAY_MS, type RequestAnswer, type RequestAsk, type RequestStatus } from '@stepradar/shared'
+import { DAY_MS, type RequestAnswer, type RequestAsk, type RequestStatus, sameCommunity } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { providersMode } from '../lib/env'
 import { refusal } from '../lib/errors'
-import { sameCommunity } from './communities'
 
 /**
  * Requests (shared requests.ts, ADR 0009, decision 3): what only the

@@ -1,11 +1,11 @@
-import { redditPostOf, type GooglePlace, type RequestAnswer } from '@stepradar/shared'
+import { redditPostOf, type GooglePlace, type RequestAnswer, sameCommunity } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
 import { providersMode } from '../lib/env'
 import { mockThreadsAnswer } from '../providers/platforms/mock/ranked'
 import { listens } from './budget'
-import { communitiesOf, communitiesToRead, sameCommunity } from './communities'
+import { communitiesOf, communitiesToRead } from './communities'
 import { askExtension } from './requests'
 import { requireWorkspace } from './workspace'
 

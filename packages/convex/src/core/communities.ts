@@ -1,4 +1,4 @@
-import { COMMUNITY_RULES_TTL_MS, DAY_MS, LISTEN_COUNTS_DAYS, type SelfPromotion } from '@stepradar/shared'
+import { COMMUNITY_RULES_TTL_MS, DAY_MS, LISTEN_COUNTS_DAYS, type SelfPromotion, sameCommunity } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 
@@ -39,11 +39,6 @@ export function listensWhere(
     name,
     rules: rulesOf(communities.find((community) => sameCommunity(community.name, name))),
   }))
-}
-
-/** Whether two names are one community: a subreddit's name has no case (r/N8N is r/n8n). */
-export function sameCommunity(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase()
 }
 
 /** The communities among `names` whose rules were never read, or not within the week. */

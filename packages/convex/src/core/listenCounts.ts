@@ -1,8 +1,7 @@
-import { DAY_MS, LISTEN_COUNTS_DAYS, keptNothing, type ListenCount, type ListenPlace } from '@stepradar/shared'
+import { DAY_MS, LISTEN_COUNTS_DAYS, keptNothing, type ListenCount, type ListenPlace, sameCommunity } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { accountRefOf, type AccountRef } from './accounts'
-import { sameCommunity } from './communities'
 
 /**
  * What the listener read and kept in each place (shared `ListenPlace`), by

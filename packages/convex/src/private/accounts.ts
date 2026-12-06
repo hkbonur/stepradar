@@ -7,7 +7,7 @@ import { workingAccountIds } from '../core/jobs'
 import { deleteAccountPage } from '../core/accounts'
 import { workspaceOf } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { communitiesOf, listensWhere, sameCommunity, subredditsToOffer } from '../core/communities'
+import { communitiesOf, listensWhere, subredditsToOffer } from '../core/communities'
 import { listenCountsOf } from '../core/listenCounts'
 import { asksDeadline } from '../core/model'
 import { llmProvider } from '../providers/llm'
@@ -24,6 +24,7 @@ import {
   type ListenCount,
   type ProfileTextField,
   type SitePlatform,
+  sameCommunity,
 } from '@stepradar/shared'
 
 /**
