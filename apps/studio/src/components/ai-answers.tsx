@@ -1,6 +1,7 @@
 import { api } from '@stepradar/convex/_generated/api'
 import {
   AI_QUESTION_LIMITS,
+  aiAnswerNames,
   aiAnswerPassWords,
   aiAnswerWords,
   aiQuestionsProblem,
@@ -106,9 +107,7 @@ export function AiAnswersTab(props: { view: AiAnswersView; id: string | undefine
 function askedRowMeta(asked: Asked, sponsorName: string): string {
   const [newest] = asked.answers
   if (newest === undefined) return 'Not asked yet'
-  const { overview } = newest
-  const names = aiAnswerWords(overview.kind === 'shown' ? { ...overview, competitorsNamed: [] } : overview, sponsorName)
-  return `${names} · ${relativeTime(newest.readAt)}`
+  return `${aiAnswerNames(newest.overview, sponsorName)} · ${relativeTime(newest.readAt)}`
 }
 
 /** How the last pass stands, in a line, and when the next asks; a failed one is red until a pass reads again. */

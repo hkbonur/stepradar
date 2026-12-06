@@ -136,14 +136,7 @@ export function ProposalDetail(props: { proposal: Proposal; titleId: string; onD
     setState({ status: 'saving' })
     run().then(props.onDone, (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) }))
   }
-  const heading = (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-[13px] text-ash">
-        Proposed · {segmentLanguageName(proposal.language)} · {proposal.country.toUpperCase()}
-      </p>
-      <OpenTitle id={props.titleId}>{proposal.who}</OpenTitle>
-    </div>
-  )
+  const heading = <SegmentHeading standing="Proposed" text={text} titleId={props.titleId} />
   if (editing)
     return (
       <>
@@ -204,6 +197,19 @@ export function ProposalDetail(props: { proposal: Proposal; titleId: string; onD
         {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       </div>
     </>
+  )
+}
+
+/** What heads a segment open, kept or proposed: where it stands, its language and country, then who, as the open item's title. */
+export function SegmentHeading(props: { standing: 'Kept' | 'Proposed'; text: SegmentText; titleId: string }) {
+  const { text } = props
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-[13px] text-ash">
+        {props.standing} · {segmentLanguageName(text.language)} · {text.country.toUpperCase()}
+      </p>
+      <OpenTitle id={props.titleId}>{text.who}</OpenTitle>
+    </div>
   )
 }
 

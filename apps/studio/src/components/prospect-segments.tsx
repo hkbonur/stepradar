@@ -13,6 +13,7 @@ import {
   Likelihood,
   ProposalDetail,
   ResearchDetail,
+  SegmentHeading,
   SegmentNotes,
   proposalRowMeta,
   researchRowMeta,
@@ -198,14 +199,7 @@ function SegmentDetail(props: { segment: Segment; titleId: string; onDone: (done
   const [editing, setEditing] = React.useState(false)
   const rows = segmentRows(segment.text)
   const results = segmentResultsWords(segment.results)
-  const heading = (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-[13px] text-ash">
-        Kept · {segmentLanguageName(segment.language)} · {segment.country.toUpperCase()}
-      </p>
-      <OpenTitle id={props.titleId}>{segment.who}</OpenTitle>
-    </div>
-  )
+  const heading = <SegmentHeading standing="Kept" text={segment.text} titleId={props.titleId} />
   if (editing)
     return (
       <>

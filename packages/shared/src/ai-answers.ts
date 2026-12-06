@@ -46,17 +46,22 @@ export function namedInAnswer(
   }
 }
 
-/** An AI answer as the studio says it, as measured (ADR 0015, decision 5). */
+/** Whether an AI answer names the sponsor, as measured (ADR 0015, decision 5), in the few words a list's row has room for. */
+export function aiAnswerNames(overview: { kind: 'none' } | { kind: 'shown'; namesSponsor: boolean }, sponsorName: string): string {
+  if (overview.kind === 'none') return 'Google showed no AI Overview'
+  return overview.namesSponsor ? `Names ${sponsorName}` : `Leaves ${sponsorName} out`
+}
+
+/** An AI answer as the studio says it where it is open: whether it names the sponsor, and the competitors one that leaves it out names. */
 export function aiAnswerWords(
   overview: { kind: 'none' } | { kind: 'shown'; namesSponsor: boolean; competitorsNamed: readonly string[] },
   sponsorName: string
 ): string {
-  if (overview.kind === 'none') return 'Google showed no AI Overview'
-  if (overview.namesSponsor) return `Names ${sponsorName}`
+  const names = aiAnswerNames(overview, sponsorName)
+  if (overview.kind === 'none' || overview.namesSponsor || overview.competitorsNamed.length === 0) return names
   const others = overview.competitorsNamed
-  if (others.length === 0) return `Leaves ${sponsorName} out`
   const named = others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} and ${others.at(-1)}`
-  return `Leaves ${sponsorName} out; names ${named}`
+  return `${names}; names ${named}`
 }
 
 /** How an AI answer pass ended, as the AI answers page says it. */
