@@ -50,6 +50,8 @@ Stepradar posts nothing on its own. It hands the operator a few judged replies a
 
 Calm, plain, honest. The app says what waits on the operator and what went out, in words the operator can read in ten seconds. It never hypes a result and never hides a failure: a failed job is shown in red with the reason.
 
+The studio looks like the category standard on purpose, made to Linear's level of craft: white, one accent, no decoration. Less is shown at once: a row is two lines, measures and reasons sit one fold away, and each screen has one primary action.
+
 Copy uses the glossary in CONTEXT.md: account, signal, draft, reply, switcher, match, comment, community, rule, fact, blocker, inbox, backlink, prospect, segment. The demo seed's sponsor is Formstep.
 
 ## Evidence on Hand
