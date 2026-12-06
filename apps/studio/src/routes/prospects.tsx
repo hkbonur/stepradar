@@ -4,8 +4,8 @@ import type { FunctionReturnType } from 'convex/server'
 import { z } from 'zod'
 import { BackToList, ItemRows, ListDetail, shownTabs, usePageActions } from '@/components/list-detail'
 import { ProspectDetail, prospectRowMeta, type Prospect } from '@/components/prospect-card'
-import { SegmentsSection } from '@/components/prospect-segments'
-import { Count, PagePane, PageHeader, Skeleton, tabClass } from '@/components/ui'
+import { SegmentsTab } from '@/components/prospect-segments'
+import { Count, PageHeader, Skeleton, tabClass } from '@/components/ui'
 import { useNow } from '@/lib/use-now'
 import { useStableQuery } from '@/lib/use-stable-query'
 
@@ -38,8 +38,8 @@ function inTab(prospect: Prospect, tab: Tab): boolean {
  * Prospects (ADR 0020): organizations whose own site shows the work that
  * brings the problem the product solves. A tab per status with its count,
  * the prospects of the tab as a list beside the open one, with who to write
- * to and the one email the writer drafts when asked; the segments, with
- * Find prospects on each, on a tab of their own.
+ * to and the one email the writer drafts when asked; the segments on a tab
+ * of their own, one open at a time, with Find prospects on each.
  */
 function ProspectsPage() {
   const search = Route.useSearch()
@@ -71,9 +71,7 @@ function ProspectsPage() {
           <Skeleton className="h-40" />
         </div>
       ) : tab === 'segments' ? (
-        <PagePane>
-          <SegmentsSection view={view} />
-        </PagePane>
+        <SegmentsTab view={view} id={search.id} />
       ) : (
         <ProspectTab view={view} tab={tab} id={search.id} />
       )}

@@ -30,3 +30,11 @@ ADR 0021 left "ranking segments by what their passes kept and what was answered"
 - **A chat proposal can outlive its chat.** Start over removes the turns and leaves the proposed segments, which wait until kept or dropped.
 - **Schema.** `segmentChatTurns` is new; `segmentProposals.turnId` and a contacted prospect's `heard` are optional, so no stored row changes.
 - **Left for later**: the same marks on what listening found (which community's replies brought a signup); ordering new prospects by their segment's results; pasting what an organization wrote back for Claude to read; a follow-up to a prospect not heard from.
+
+## Amendment, 2026-12-06: one segment open at a time
+
+The Segments tab first stacked everything in one column: each kept segment as a card, the segment chat as a card under them, then every proposed segment as a card. With one segment kept, a chat of two turns and nine proposed segments, the operator said the page was a long list that was hard to take in, and asked for one at a time, and the same for AI answers.
+
+- **The Segments tab is a list beside the one thing open**, as Backlinks and the prospects are (DESIGN.md, List and detail). The list names the kept segments, the proposed ones, and the ways to find more: the segment chat, the segment research, and a segment of the operator's own. Each opens by itself, and the address names it.
+- **Nothing else changes**: what a chat or a research proposes is a proposed segment at once and shows in the list; keeping, editing and dropping work as decisions 2 and 3 say. A row the chat proposed opens that proposed segment, where it can be edited before it is kept.
+- **AI answers follow** (ADR 0015, decision 7): the AI questions are the list, the open one shows its newest AI answer and the pages it cites, and the AI questions are edited on a tab of their own.

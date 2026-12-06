@@ -8,7 +8,7 @@ import { errorMessage } from '@/lib/errors'
 
 /**
  * A list beside the one item open in it (DESIGN.md, List and detail): the
- * inbox, Backlinks and Prospects. The list is
+ * inbox, Backlinks, Prospects and AI answers. The list is
  * 22.5rem wide on a wide screen, scrolling on its own; the open item takes
  * the rest, at most 42.5rem of reading width. On a narrow screen the two
  * stack: an item the operator opened takes the page, with a way back.
@@ -58,7 +58,7 @@ export function listRowProps(id: string, open: OpenRow): { 'aria-current': 'true
 }
 
 /** The pages that list their items under status tabs, an item open in the address (`?id=`) beside the list. */
-type ItemPage = '/backlinks' | '/prospects'
+type ItemPage = '/backlinks' | '/prospects' | '/ai-answers'
 
 /** One row of such a page: its title, then where it is and what was measured. */
 type Row = { id: string; title: string; meta: string }
@@ -72,6 +72,23 @@ export function ItemRows(props: { to: ItemPage; rows: Row[]; open: OpenRow; empt
       </div>
     )
   }
+  return <RowList to={props.to} rows={props.rows} open={props.open} />
+}
+
+/** Rows under their group's name, as the inbox names its kinds; nothing while the group holds none. */
+export function ItemGroup(props: { name: string; to: ItemPage; rows: Row[]; open: OpenRow }) {
+  if (props.rows.length === 0) return null
+  return (
+    <section aria-label={props.name} className="flex flex-col gap-px pb-2">
+      <h2 aria-hidden className="eyebrow px-3 pt-2 pb-1">
+        {props.name}
+      </h2>
+      <RowList to={props.to} rows={props.rows} open={props.open} />
+    </section>
+  )
+}
+
+function RowList(props: { to: ItemPage; rows: Row[]; open: OpenRow }) {
   return (
     <ul className="flex flex-col gap-px">
       {props.rows.map((row) => (

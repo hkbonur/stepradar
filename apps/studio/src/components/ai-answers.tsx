@@ -12,48 +12,29 @@ import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
+import { BackToList, ItemRows, ListDetail } from './list-detail'
+import { OpenTitle } from './open-item-parts'
 import { EditingNotes, SearchesEditor, useSearchesEditing } from './searches-editor'
-import { Alert, Button, Card, ClampedText, ErrorLine, Skeleton } from './ui'
+import { Alert, Button, Card, ClampedText, ErrorLine } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, relativeTime } from '@/lib/format'
-import { useNow } from '@/lib/use-now'
-import { useStableQuery } from '@/lib/use-stable-query'
 
 /**
  * AI answers (ADR 0015): what Google's AI Overview tells a signed-out
  * visitor for each AI question, whether it names the sponsor, and the pages
- * it cites, shown as measured. Ask now and how the last pass went head the
- * page; the AI questions to edit follow the answers.
+ * it cites, shown as measured. The AI questions are a list beside the one
+ * open in it (DESIGN.md, List and detail), so the operator reads one answer
+ * at a time; how the last pass went sits under the list, and Ask now in the
+ * page's bar.
  */
 
-/** The clock steps every half minute: a pass waits on the extension for a minute or two. */
-const CLOCK_MS = 30_000
+export type AiAnswersView = FunctionReturnType<typeof api.private.aiAnswers.list>
+type Asked = AiAnswersView['questions'][number]
+type Answer = Asked['answers'][number]
 
-type View = FunctionReturnType<typeof api.private.aiAnswers.list>
-type Answer = View['questions'][number]['answers'][number]
-
-/** The AI answers under the page's title: what they are with Ask now, the last pass, then each AI question's newest answer. */
-export function AiAnswersBoard() {
-  const now = useNow(CLOCK_MS)
-  const view = useStableQuery(api.private.aiAnswers.list, { now: Math.floor(now / CLOCK_MS) * CLOCK_MS })
-  return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <p className="max-w-[62ch] min-w-0 flex-1 text-[13px] text-graphite">
-            What Google’s AI Overview tells someone who asks your customers’ questions, read weekly, signed out.
-          </p>
-          {view !== undefined && <AskButton view={view} />}
-        </div>
-        {view !== undefined && <PassLine view={view} />}
-      </header>
-      {view === undefined ? <Skeleton className="h-40" /> : <AnswerList view={view} />}
-    </div>
-  )
-}
-
-function AskButton(props: { view: View }) {
+/** Ask now: an AI answer pass for every AI question; not while one runs, nor before any is saved. */
+export function AskButton(props: { view: AiAnswersView }) {
   const ask = useMutation(api.private.aiAnswers.ask)
   const [state, setState] = React.useState<{ status: 'idle' } | { status: 'asking' } | { status: 'error'; message: string }>({
     status: 'idle',
@@ -82,8 +63,56 @@ function AskButton(props: { view: View }) {
   )
 }
 
+/** The AI questions as a list, each with what its newest AI answer names, beside the one open; the address names it by its words. */
+export function AiAnswersTab(props: { view: AiAnswersView; id: string | undefined }) {
+  const { questions, sponsorName } = props.view
+  const chosen = questions.find((asked) => asked.question === props.id)
+  const open = chosen ?? questions[0]
+  return (
+    <ListDetail
+      label="AI questions"
+      chosen={chosen !== undefined}
+      list={
+        <>
+          <ItemRows
+            to="/ai-answers"
+            rows={questions.map((asked) => ({ id: asked.question, title: asked.question, meta: askedRowMeta(asked, sponsorName) }))}
+            open={open === undefined ? null : { id: open.question, chosen: chosen !== undefined }}
+            empty="No AI questions yet: what your customers would ask an AI assistant. Add them under Questions."
+          />
+          <div className="flex flex-col gap-1 px-3 pt-4 pb-2">
+            <PassLine view={props.view} />
+            <p className="text-xs text-ash">Google’s AI Overview for each AI question, read weekly, signed out.</p>
+          </div>
+        </>
+      }
+      detail={
+        open !== undefined && (
+          <>
+            <BackToList to="/ai-answers">Every AI question</BackToList>
+            <AnswerDetail key={open.question} asked={open} sponsorName={sponsorName} titleId="ai-answer-title" />
+          </>
+        )
+      }
+    />
+  )
+}
+
+/**
+ * An AI question in a line of the list: whether its newest AI answer names
+ * the sponsor, and when it was read. Who else it names is said on the open
+ * answer.
+ */
+function askedRowMeta(asked: Asked, sponsorName: string): string {
+  const [newest] = asked.answers
+  if (newest === undefined) return 'Not asked yet'
+  const { overview } = newest
+  const names = aiAnswerWords(overview.kind === 'shown' ? { ...overview, competitorsNamed: [] } : overview, sponsorName)
+  return `${names} · ${relativeTime(newest.readAt)}`
+}
+
 /** How the last pass stands, in a line, and when the next asks; a failed one is red until a pass reads again. */
-function PassLine(props: { view: View }) {
+function PassLine(props: { view: AiAnswersView }) {
   const { pass, nextAt, sponsorName } = props.view
   const line = (text: string) => <p className="text-xs text-ash">{text}</p>
   const next = nextAt === null ? '' : ` Next ${relativeTime(nextAt)}.`
@@ -111,41 +140,31 @@ function PassLine(props: { view: View }) {
   }
 }
 
-/** Each AI question with its newest AI answer; with none, the AI questions card under it says how to get some. */
-function AnswerList(props: { view: View }) {
-  const { questions, sponsorName } = props.view
-  if (questions.length === 0) return null
+/** One AI question, open: what its newest AI answer names, how the one before stood, its text, and the pages it cites. */
+function AnswerDetail(props: { asked: Asked; sponsorName: string; titleId: string }) {
+  const [newest, before] = props.asked.answers
   return (
-    <ul className="flex flex-col gap-3">
-      {questions.map(({ question, answers }) => (
-        <li key={question}>
-          <QuestionCard question={question} answers={answers} sponsorName={sponsorName} />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** One AI question: what its newest AI answer names, how the one before stood, its text, and the pages it cites. */
-function QuestionCard(props: { question: string; answers: Answer[]; sponsorName: string }) {
-  const [newest, before] = props.answers
-  return (
-    <section className="card flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-title text-ink">{props.question}</h3>
+    <>
+      <div className="flex flex-col gap-1.5">
+        <OpenTitle id={props.titleId}>{props.asked.question}</OpenTitle>
         {newest === undefined ? (
-          <p className="text-xs text-ash">Not asked yet.</p>
+          <p className="text-[13px] text-ash">Not asked yet. Ask now reads what Google’s AI Overview answers.</p>
         ) : (
           <AnswerVerdict answer={newest} before={before} sponsorName={props.sponsorName} />
         )}
       </div>
       {newest?.overview.kind === 'shown' && (
         <>
-          <ClampedText text={newest.overview.text} more="Show the whole answer" className="text-[13px] text-graphite" />
+          <ClampedText
+            text={newest.overview.text}
+            more="Show the whole answer"
+            lines={6}
+            className="max-w-[65ch] text-sm leading-relaxed text-graphite"
+          />
           <Citations citations={newest.overview.citations} />
         </>
       )}
-    </section>
+    </>
   )
 }
 

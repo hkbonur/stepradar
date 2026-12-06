@@ -4,20 +4,21 @@ import { SEGMENT_CHAT_LIMITS, askInFlight, likelihoodWords } from '@stepradar/sh
 import { useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { AskedBack, MessageField, Spoken, Unanswered } from './chat-parts'
-import type { SessionState } from './open-item-parts'
+import { OpenTitle, type SessionState } from './open-item-parts'
 import { proposalText, type Proposal, type Run } from './segment-research'
-import { Button, Collapsible, ErrorLine } from './ui'
+import { Button, Collapsible, ErrorLine, LinkButton } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { useNow } from '@/lib/use-now'
 
 /**
- * The segment chat over the segments (CONTEXT.md, "Segment chat"; ADR
- * 0022): a plain transcript of what the operator and Claude said about which
- * kinds of organization to write to, Claude's questions back, and under each
- * answer the proposed segments it dropped because the operator asked and the
- * segments it proposed, which are proposed segments already: Keep makes one a
- * segment, Edit opens it in the form first. The turns before the last few
- * are folded.
+ * The segment chat (CONTEXT.md, "Segment chat"; ADR 0022), open beside the
+ * segments' list (prospect-segments.tsx): a plain transcript of what the
+ * operator and Claude said about which kinds of organization to write to,
+ * Claude's questions back, and under each answer the proposed segments it
+ * dropped because the operator asked and the segments it proposed, which
+ * are proposed segments already: Keep makes one a segment, Open shows it by
+ * itself, where it can be edited first. The turns before the last few are
+ * folded.
  */
 
 type Turn = Doc<'segmentChatTurns'>
@@ -32,10 +33,9 @@ type Waiting = {
   /** The proposed segments that wait, and who the kept segments name: a segment an answer proposed is one, the other, or gone. */
   proposals: Proposal[]
   kept: readonly string[]
-  onEdit: (proposal: Proposal) => void
 }
 
-export function SegmentChat(props: Waiting & { session: SessionState | undefined }) {
+export function SegmentChat(props: Waiting & { session: SessionState | undefined; titleId: string }) {
   const turns = useQuery(api.private.segmentChat.turns, {})
   const send = useMutation(api.private.segmentChat.send)
   const now = useNow(CLOCK_MS)
@@ -50,18 +50,16 @@ export function SegmentChat(props: Waiting & { session: SessionState | undefined
           <Spoken who="You">
             <p className="whitespace-pre-line">{turn.message}</p>
           </Spoken>
-          <Answer turn={turn} now={now} session={props.session} proposals={props.proposals} kept={props.kept} onEdit={props.onEdit} />
+          <Answer turn={turn} now={now} session={props.session} proposals={props.proposals} kept={props.kept} />
         </li>
       ))}
     </ol>
   )
   return (
-    <section aria-labelledby="segment-chat" className="card flex flex-col gap-3">
-      <div>
-        <h3 id="segment-chat" className="text-title text-ink">
-          Find segments with Claude
-        </h3>
-        <p className="mt-0.5 text-[13px] text-ash">
+    <>
+      <div className="flex flex-col gap-1.5">
+        <OpenTitle id={props.titleId}>Find segments with Claude</OpenTitle>
+        <p className="max-w-[65ch] text-[13px] text-ash">
           Say who buys today, who you can reach, or a kind you have in mind. Claude knows your product and what each segment brought so far;
           it asks back and proposes segments, saved under Proposed until you keep them.
         </p>
@@ -80,7 +78,7 @@ export function SegmentChat(props: Waiting & { session: SessionState | undefined
         send={(message) => send({ message })}
         aside={turns !== undefined && turns.length > 0 && !waiting ? <StartOver /> : undefined}
       />
-    </section>
+    </>
   )
 }
 
@@ -118,7 +116,6 @@ function Answer(props: Waiting & { turn: Turn; now: number; session: SessionStat
                   who={entry.who}
                   proposal={props.proposals.find((proposal) => proposal._id === entry.proposalId)}
                   kept={props.kept.includes(entry.who)}
-                  onEdit={props.onEdit}
                 />
               </li>
             ))}
@@ -130,10 +127,10 @@ function Answer(props: Waiting & { turn: Turn; now: number; session: SessionStat
 }
 
 /**
- * One segment an answer proposed: while it waits, how likely Claude finds it, with Keep and Edit; after that only its
+ * One segment an answer proposed: while it waits, how likely Claude finds it, with Keep and Open; after that only its
  * name, as kept when a segment names it, else as no longer proposed (dropped, changed, or kept under other words).
  */
-function ProposedRow(props: { who: string; proposal: Proposal | undefined; kept: boolean; onEdit: (proposal: Proposal) => void }) {
+function ProposedRow(props: { who: string; proposal: Proposal | undefined; kept: boolean }) {
   const { proposal } = props
   const saveSegment = useMutation(api.private.prospects.saveSegment)
   const [state, setState] = React.useState<Run>({ status: 'idle' })
@@ -158,9 +155,9 @@ function ProposedRow(props: { who: string; proposal: Proposal | undefined; kept:
           {proposal.who} <span className="font-normal text-ash">· {likelihoodWords(proposal.likelihood)}</span>
         </p>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => props.onEdit(proposal)}>
-            Edit
-          </Button>
+          <LinkButton size="sm" to="/prospects" search={{ tab: 'segments', id: proposal._id }}>
+            Open
+          </LinkButton>
           <Button size="sm" variant="primary" busy={state.status === 'saving'} onClick={keep}>
             Keep
           </Button>

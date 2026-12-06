@@ -3,25 +3,27 @@ import { SEGMENT_ANGLES, likelihoodWords, segmentLanguageName, type SegmentText 
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { Said } from './open-item-parts'
+import { OpenTitle, Said } from './open-item-parts'
+import { SegmentForm, type SegmentDone } from './segment-form'
 import { Alert, Button, Collapsible, ErrorLine } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
 
 /**
- * The segment research and what it proposed (ADR 0021, decisions 1 to 3):
+ * The segment research and what it proposed (ADR 0021, decisions 1 to 3),
+ * each open by itself beside the segments' list (prospect-segments.tsx):
  * Research segments has Claude's explorers and judge read the product, and
- * each proposed segment waits here with the judge's likelihood and reason
- * and its approach until the operator keeps it, opens it to edit first, or
- * drops it; the rest of what it says is folded. Nothing is searched for a
- * proposed segment.
+ * a proposed segment waits with the judge's likelihood and reason and its
+ * approach until the operator keeps it, edits it first, or drops it; the
+ * rest of what it says is folded. Nothing is searched for a proposed
+ * segment.
  */
 
 type View = FunctionReturnType<typeof api.private.prospects.list>
 type Research = View['research']
 export type Proposal = View['proposals'][number]
 
-/** How a save of a proposed segment stands: its card and the segment chat's row say a failed one in place. */
+/** How a save of a proposed segment stands: its page and the segment chat's row say a failed one in place. */
 export type Run = { status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }
 
 /** A proposed segment's text, as the form edits it and the backend keeps it. */
@@ -30,15 +32,51 @@ export function proposalText(proposal: Proposal): SegmentText {
   return { who, need, language, country, searches, signs, writeTo, approach }
 }
 
+/** A proposed segment in a line of the list: the judge's read, then where it is. */
+export function proposalRowMeta(proposal: Proposal): string {
+  return `${likelihoodWords(proposal.likelihood)} · ${segmentLanguageName(proposal.language)} · ${proposal.country.toUpperCase()}`
+}
+
+/** The segment research in a line of the list: how the last one stands. */
+export function researchRowMeta(research: Research): string {
+  switch (research.kind) {
+    case 'running':
+      return 'Claude is researching…'
+    case 'failed':
+      return 'The last research failed'
+    case 'done':
+      return `Researched ${relativeTime(research.at)}`
+    case 'none':
+    case 'stopped':
+      return 'Claude reads your product and proposes'
+  }
+}
+
+/** Research segments, open: what it does, how the last one stands, and the button that runs one, or why none can run. */
+export function ResearchDetail(props: { research: Research; proposed: number; cannot: string | null; titleId: string }) {
+  return (
+    <>
+      <OpenTitle id={props.titleId}>Research segments</OpenTitle>
+      <p className="max-w-[65ch] text-sm leading-relaxed text-graphite">
+        {SEGMENT_ANGLES.length} explorers read your product and its website from different angles and propose the kinds of organization it
+        is for, then a judge ranks them by how likely one becomes a customer. What they propose waits under Proposed, in place of what the
+        last research left there.
+      </p>
+      <ResearchLine research={props.research} proposed={props.proposed} />
+      {props.cannot === null ? <ResearchButton research={props.research} /> : <p className="text-[13px] text-ash">{props.cannot}</p>}
+    </>
+  )
+}
+
 /** Research segments now; busy while a research runs. */
-export function ResearchButton(props: { research: Research }) {
+function ResearchButton(props: { research: Research }) {
   const research = useMutation(api.private.prospects.research)
   const [state, setState] = React.useState<Run>({ status: 'idle' })
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-start gap-1">
       <Button
         size="sm"
-        variant="outline"
+        variant="primary"
         busy={state.status === 'saving' || props.research.kind === 'running'}
         onClick={() => {
           if (state.status === 'saving') return
@@ -57,16 +95,14 @@ export function ResearchButton(props: { research: Research }) {
 }
 
 /** How the segment research stands, in a line; a failed one is red until the next. */
-export function ResearchLine(props: { research: Research; proposed: number }) {
+function ResearchLine(props: { research: Research; proposed: number }) {
   const { research } = props
   const line = (text: string) => <p className="text-xs text-ash">{text}</p>
   switch (research.kind) {
     case 'none':
       return null
     case 'running':
-      return line(
-        `Claude is researching segments: ${SEGMENT_ANGLES.length} explorers read your product from different angles, then a judge ranks what they propose. It takes a few minutes.`
-      )
+      return line('Claude is researching segments. It takes a few minutes.')
     case 'stopped':
       return line('The last research stopped before it finished. Research segments to run another.')
     case 'failed':
@@ -82,63 +118,92 @@ export function ResearchLine(props: { research: Research; proposed: number }) {
   }
 }
 
-/** The proposed segments, the most likely first, each to keep, edit first or drop. */
-export function ProposalList(props: { proposals: Proposal[]; onEdit: (proposal: Proposal) => void }) {
-  if (props.proposals.length === 0) return null
-  return (
-    <ul className="flex flex-col gap-3" aria-label="Proposed segments">
-      {props.proposals.map((proposal) => (
-        <li key={proposal._id}>
-          <ProposalCard proposal={proposal} onEdit={() => props.onEdit(proposal)} />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function ProposalCard(props: { proposal: Proposal; onEdit: () => void }) {
+/**
+ * A proposed segment, open: who, why they need the product, the judge's
+ * read and the approach, the rest folded, and Keep, Edit and Drop. Edit
+ * opens it in the form, where saving keeps it.
+ */
+export function ProposalDetail(props: { proposal: Proposal; titleId: string; onDone: (done: SegmentDone) => void }) {
   const { proposal } = props
   const saveSegment = useMutation(api.private.prospects.saveSegment)
   const dropProposal = useMutation(api.private.prospects.dropProposal)
+  const [editing, setEditing] = React.useState(false)
   const [state, setState] = React.useState<Run>({ status: 'idle' })
-  const rows = segmentRows(proposalText(proposal))
-  const send = (run: () => Promise<unknown>) => {
+  const text = proposalText(proposal)
+  const rows = segmentRows(text)
+  const send = (run: () => Promise<SegmentDone>) => {
     if (state.status === 'saving') return
     setState({ status: 'saving' })
-    // A proposal kept or dropped leaves the list, and this card with it.
-    run().catch((caught: unknown) => setState({ status: 'error', message: errorMessage(caught) }))
+    run().then(props.onDone, (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) }))
   }
+  const heading = (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-[13px] text-ash">
+        Proposed · {segmentLanguageName(proposal.language)} · {proposal.country.toUpperCase()}
+      </p>
+      <OpenTitle id={props.titleId}>{proposal.who}</OpenTitle>
+    </div>
+  )
+  if (editing)
+    return (
+      <>
+        {heading}
+        <SegmentForm
+          target={{ kind: 'proposal', id: proposal._id }}
+          text={text}
+          onDone={(done) => {
+            setEditing(false)
+            props.onDone(done)
+          }}
+        />
+      </>
+    )
   return (
-    <article className="card flex flex-col gap-2">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-[18rem]">
-          <h3 className="text-title text-ink">{proposal.who}</h3>
-          <p className="text-xs text-ash">
-            Proposed · {segmentLanguageName(proposal.language)} · {proposal.country.toUpperCase()}
-          </p>
-        </div>
+    <>
+      {heading}
+      <div className="flex flex-col gap-1.5">
+        <p className="max-w-[65ch] text-sm leading-relaxed text-graphite">{proposal.need}</p>
+        <Likelihood judged={proposal} />
+        {proposal.approach !== '' && <Said who="Approach:">{proposal.approach}</Said>}
+        <SegmentNotes rows={[rows.signs, rows.writeTo, rows.searches]} />
+      </div>
+      <div className="surface flex flex-col gap-1.5 px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => send(() => dropProposal({ proposalId: proposal._id }))}>
-            Drop
-          </Button>
-          <Button size="sm" variant="outline" onClick={props.onEdit}>
-            Edit
-          </Button>
           <Button
             size="sm"
             variant="primary"
             busy={state.status === 'saving'}
-            onClick={() => send(() => saveSegment({ proposalId: proposal._id, ...proposalText(proposal) }))}
+            onClick={() =>
+              send(async () => {
+                const segmentId = await saveSegment({ proposalId: proposal._id, ...text })
+                return { kind: 'saved', message: `Kept ${proposal.who}.`, segmentId }
+              })
+            }
           >
             Keep
           </Button>
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+          <span className="ml-auto">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                send(async () => {
+                  await dropProposal({ proposalId: proposal._id })
+                  return { kind: 'gone', message: `Dropped ${proposal.who}.` }
+                })
+              }
+            >
+              Drop
+            </Button>
+          </span>
         </div>
+        <p className="text-xs text-ash">Nothing is searched for it until you keep it.</p>
+        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       </div>
-      <Likelihood judged={proposal} />
-      {proposal.approach !== '' && <Said who="Approach:">{proposal.approach}</Said>}
-      <SegmentNotes rows={[rows.need, rows.signs, rows.writeTo, rows.searches]} />
-      {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
-    </article>
+    </>
   )
 }
 
@@ -149,10 +214,9 @@ export function Likelihood(props: { judged: { likelihood: number; why: string } 
 
 type Row = { label: string; words: string }
 
-/** What a segment says, each part under the name the page gives it. */
-export function segmentRows(text: SegmentText): Record<'need' | 'signs' | 'writeTo' | 'approach' | 'searches', Row> {
+/** What a segment says past who and why, each part under the name the page gives it. */
+export function segmentRows(text: SegmentText): Record<'signs' | 'writeTo' | 'approach' | 'searches', Row> {
   return {
-    need: { label: 'Why they need it', words: text.need },
     signs: { label: 'Signs on their page', words: text.signs.join(' · ') },
     writeTo: { label: 'Who to write to', words: text.writeTo },
     approach: { label: 'Approach', words: text.approach },
@@ -160,7 +224,7 @@ export function segmentRows(text: SegmentText): Record<'need' | 'signs' | 'write
   }
 }
 
-/** The parts of a segment its card does not say outright, folded under Details. Nothing when it says none of them. */
+/** The parts of a segment its page does not say outright, folded under Details. Nothing when it says none of them. */
 export function SegmentNotes(props: { rows: Row[] }) {
   const rows = props.rows.filter((row) => row.words !== '')
   if (rows.length === 0) return null
