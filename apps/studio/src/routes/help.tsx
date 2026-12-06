@@ -28,8 +28,8 @@ function HelpPage() {
         <Card title="What it does">
           <div className="max-w-[65ch] space-y-3">
             <p>
-              Stepradar finds people on Reddit, X, LinkedIn and product forums who may need {sponsor}: someone asking for a tool, weighing
-              one, or stuck with a competitor. For each, Claude drafts a reply in your account’s tone, and a judge reads it before you do.
+              Stepradar finds people on Reddit and product forums who may need {sponsor}: someone asking for a tool, weighing one, or stuck
+              with a competitor. For each, Claude drafts a reply in your account’s tone, and a judge reads it before you do.
             </p>
             <p>
               It also finds pages on other sites whose readers may need {sponsor}, under Backlinks, and drafts the message to each site when
@@ -50,8 +50,8 @@ function HelpPage() {
         <Card title="A day with Stepradar">
           <ol className="max-w-[65ch] list-decimal space-y-2 pl-5 marker:text-ash">
             <li>
-              Every hour it looks in the subreddits and forums each account listens in, and searches Reddit, X and LinkedIn for your
-              product’s words, or the searches you set on the account’s page.
+              Every hour it looks in the subreddits and forums each account listens in, and searches Reddit for your product’s words, or the
+              searches you set on the account’s page.
             </li>
             <li>
               Claude, in your own Claude Code session, reads each new thread and keeps only those with someone who may need {sponsor}.
@@ -82,9 +82,7 @@ function HelpPage() {
               do: Working (green), Waits on you (amber) or Idle (grey), and opens Activity.
             </Term>
             <Term name="Claude Code">Your Claude Code session does the reading and writing, on your subscription.</Term>
-            <Term name="Chrome extension">
-              Reads Reddit, X and LinkedIn and posts the Reddit replies you approve, in your own Chrome, signed in to each.
-            </Term>
+            <Term name="Chrome extension">Reads Reddit and posts the replies you approve there, in your own Chrome, signed in as you.</Term>
             <Term name="Activity">
               In the sidebar: what runs now, what runs next and when, and what ran today, a line per look for an account with how many
               threads it read and how many it kept with someone who may need {sponsor}. Amber waits on you; red failed, with why.
@@ -114,9 +112,7 @@ function HelpPage() {
 
         <Card title="The words it uses">
           <dl className="max-w-[65ch] space-y-3">
-            <Term name="Account">
-              One of your own accounts on one platform, such as u/name on Reddit, @name on X or on a forum, or in/name on LinkedIn.
-            </Term>
+            <Term name="Account">One of your own accounts on one platform, such as u/name on Reddit or @name on a forum.</Term>
             <Term name="Draft">A reply Claude wrote and the judge passed, waiting for you to post it or skip it.</Term>
             <Term name="Brief">Claude’s read of a draft: what the thread asks, what the rules allow, its call and a few alternatives.</Term>
             <Term name="Comment">Someone answered what you posted. Stepradar drafts an answer for you.</Term>

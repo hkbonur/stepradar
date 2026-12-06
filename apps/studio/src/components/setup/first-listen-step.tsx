@@ -170,7 +170,7 @@ export function FirstListenStep(props: {
 }
 
 /** Where the listening came to; null where the last hour holds no listen that ended to judge by, or only failed ones, which say so in red. */
-/** Whether the account's reads wait on an extension not seen lately: on Reddit, X and LinkedIn in real mode. */
+/** Whether the account's reads wait on an extension not seen lately: on Reddit in real mode. */
 function readsWaitOnExtension(mode: SetupProgress['mode'], account: SetupAccount, lastClaimAt: number | null, now: number): boolean {
   if (mode !== 'real') return false
   if (account.platform === 'forum') return false
@@ -233,7 +233,7 @@ function OutcomeLine(props: { outcome: Outcome }) {
 /** What the first listen shows, from what Stepradar has: each subreddit's read, the jobs at work, what they read and kept, the writer, and every failure in its words. */
 function firstListenLines(account: SetupAccount): Line[] {
   const reads: Line[] = account.reads.map((read) => {
-    // Null is the site's search for the product profile's words: with every sweep on Reddit, the whole sweep on X and LinkedIn.
+    // Null is Reddit's search for the product profile's words, asked with every sweep.
     const label = read.subreddit === null ? `${PLATFORM_KIND_LABELS[account.platform]}’s search` : communityLabel('reddit', read.subreddit)
     const key = `read-${read.subreddit ?? 'search'}`
     if (read.status === 'failed') return { key, tone: 'failed', text: `${label}: the extension could not read it. ${read.error ?? ''}` }

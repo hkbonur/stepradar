@@ -9,10 +9,10 @@ import { relativeTime } from '@/lib/format'
 import { LiveCheck, QuietButton, StepCard, StillWaiting, WAITED_MS } from './setup-frame'
 
 /**
- * Step 3, the Chrome extension, which reads Reddit and searches X and
- * LinkedIn in the operator's Chrome, and posts what they approve on Reddit:
+ * Step 3, the Chrome extension, which reads and searches Reddit in the
+ * operator's Chrome, and posts what they approve there:
  * load it unpacked, open its options, paste a token (its address is filled
- * in by `pnpm stepradar`), sign in to the sites, with a live check that waits
+ * in by `pnpm stepradar`), sign in to Reddit, with a live check that waits
  * until it asks for work, and what to check once a token waited a while. An
  * operator who only uses forums goes on without it; Add account, which opens
  * it for a Reddit account, leaves it for later (`skipLabel`). Once the
@@ -34,7 +34,7 @@ export function ExtensionStep(props: {
   return (
     <StepCard
       title="Add the Chrome extension"
-      lead="It reads your subreddits, and searches Reddit, X and LinkedIn, in your signed-in Chrome every hour. It posts a Reddit reply only when you press Post to Reddit, and posts nothing on X or LinkedIn."
+      lead="It reads your subreddits, and searches Reddit, in your signed-in Chrome every hour. It posts a Reddit reply only when you press Post to Reddit."
       onBack={props.onBack}
       actions={
         <>
@@ -63,10 +63,7 @@ export function ExtensionStep(props: {
           {status === undefined && <Skeleton className="h-24" />}
           {status !== undefined && <ExtensionPairing status={status} />}
         </li>
-        <li>
-          In this Chrome, sign in to Reddit as the account you reply from, and to X and LinkedIn if you listen there: the extension reads as
-          you.
-        </li>
+        <li>In this Chrome, sign in to Reddit as the account you reply from: the extension reads as you.</li>
       </ol>
       <LiveCheck
         connected={connected}

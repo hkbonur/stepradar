@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
+import { whyNoSubmit } from './core/posting'
 import { askExtension, claimNext } from './core/requests'
 import { HEARD_FIT, insertAccount, insertPostedReply } from '../test/fixtures'
 import { setup } from '../test/setup'
@@ -173,6 +174,15 @@ describe('Submit', () => {
     const t = setup()
     const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'forum' }))
     expect((await t.query(api.private.posting.states, { accountId: account._id })).submits).toBe(false)
+  })
+
+  it('leaves a forum reply to the operator, in real mode too', async () => {
+    vi.stubEnv('PROVIDERS_MODE', 'real')
+    const t = setup()
+    const account = await t.run(async (ctx) => insertAccount(ctx, { platform: 'forum' }))
+    const reply = await t.run(async (ctx) => ctx.db.get(await insertDraft(ctx, account, '296315')))
+    if (reply === null) throw new Error('reply vanished')
+    expect(whyNoSubmit(account, reply)).toBe('Stepradar posts only on Reddit, through its extension: post this one yourself.')
   })
 
   it('takes a markdown draft as posted as approved, once Reddit rendered it', async () => {

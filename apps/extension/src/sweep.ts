@@ -1,8 +1,6 @@
 import {
   DISCUSSION_READ,
   redditSearchUrl,
-  type FeedPost,
-  type SearchFeedAsk,
   type ReadCommentsAsk,
   type ReadSubredditAsk,
   type ReadThreadsAsk,
@@ -10,7 +8,6 @@ import {
   type RedditReply,
   type SearchRedditAsk,
 } from '@stepradar/shared'
-import type { FeedPage } from './feed-page'
 import type { CommentSeen, PostStart, RedditPage } from './page'
 
 /** Opens a page in the extension's reading tab and reads it (background.ts). */
@@ -20,8 +17,6 @@ export type ReadPage = (url: string) => Promise<RedditPage>
 export interface Tab {
   open: (url: string) => Promise<void>
   read: () => Promise<RedditPage>
-  readX: () => Promise<FeedPage>
-  readLinkedIn: () => Promise<FeedPage>
   post: (text: string) => Promise<PostStart>
   find: (user: string, before: string[]) => Promise<CommentSeen>
 }
@@ -138,55 +133,6 @@ export async function readThreads(
     if (said !== null) rules.push({ subreddit, rules: said })
   }
   return { posts, rules }
-}
-
-/** Opens a search page of X or LinkedIn in the extension's tab and reads it (background.ts). */
-export type ReadFeed = (url: string) => Promise<FeedPage>
-
-/** A site the extension searches for posts (ADR 0013): its name as the operator reads it, and its search for a query. */
-export interface FeedSite {
-  name: string
-  searchUrl: (q: string, since: number) => string
-}
-
-/**
- * What a search of X or LinkedIn asks: for each query in turn, its newest
- * page, and each post on it since the request's time that is not known and
- * not kept for an earlier query, at most the limit over all queries, with
- * the query that found it. A search page holds each post whole, so no post
- * is opened. A pause between pages keeps the pace a person's. A query whose
- * page the site does not show is left out; the site's sign-in page fails
- * the request, since no other query would read either, and so does a
- * search none of whose pages could be read.
- */
-export async function searchFeed(
-  ask: SearchFeedAsk,
-  site: FeedSite,
-  read: ReadFeed,
-  pause: () => Promise<void>
-): Promise<{ posts: FeedPost[] }> {
-  const posts: FeedPost[] = []
-  const seen = new Set(ask.known)
-  const unread: string[] = []
-  for (const [index, query] of ask.queries.entries()) {
-    if (posts.length >= ask.limit) break
-    if (index > 0) await pause()
-    const page = await read(site.searchUrl(query, ask.since))
-    if (page.kind === 'signed-out') throw new Error(`Sign in to ${site.name} in this Chrome first: the extension searches as you.`)
-    if (page.kind === 'unreadable') {
-      unread.push(page.title)
-      continue
-    }
-    for (const post of page.posts) {
-      if (posts.length >= ask.limit) break
-      if (post.postedAt < ask.since || seen.has(post.externalId)) continue
-      seen.add(post.externalId)
-      posts.push({ ...post, query })
-    }
-  }
-  const [first] = unread
-  if (first !== undefined && unread.length === ask.queries.length) throw new Error(`${site.name} showed "${first}" instead of its search.`)
-  return { posts }
 }
 
 /**

@@ -82,7 +82,7 @@ export const get = query({
 /** Why a forum account keeps no searches of its own: its reader searches by the product profile. */
 const FORUM_SEARCHES = 'A forum account searches by your product’s competitors and search terms, set in Settings.'
 
-/** The site an account searches through the extension (Reddit, X, LinkedIn); null on a forum, whose reader searches by the profile's words. */
+/** The site an account searches through the extension (Reddit); null on a forum, whose reader searches by the profile's words. */
 function searchedSite(account: Doc<'accounts'>): SitePlatform | null {
   const place = placeOf(account)
   return place.platform === 'forum' ? null : place.platform

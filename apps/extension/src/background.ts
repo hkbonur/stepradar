@@ -1,6 +1,5 @@
 import { backend, type Connection } from './backend'
 import { messageOf } from './errors'
-import { readLinkedInSearch, readXSearch } from './feed-page'
 import { searchGoogle, type GoogleTab } from './google'
 import { readAiOverview } from './ai-overview-page'
 import { readAiOverviews } from './google-ai'
@@ -9,14 +8,13 @@ import type { GotoHeard } from './goto'
 import { findComment, postComment, readRedditPage } from './page'
 import { heldPosts, loadSettings, noteOutcome } from './settings'
 import { postApproved, tellHeld, type Posting } from './reply-post'
-import { linkedinSearchUrl, xSearchUrl, type AnswerBody, type RequestAsk } from '@stepradar/shared'
-import { readComments, readSubreddit, readThreads, searchFeed, searchReddit, type FeedSite, type ReadPage, type Tab } from './sweep'
+import type { AnswerBody, RequestAsk } from '@stepradar/shared'
+import { readComments, readSubreddit, readThreads, searchReddit, type ReadPage, type Tab } from './sweep'
 
 /**
  * The extension's worker (ADR 0009, decision 4). Every minute it asks
  * Stepradar for work and does it: each request reads a subreddit, or
- * Reddit's search, on old.reddit, or X's or LinkedIn's search (ADR 0013),
- * or the threads that rank on Google (ADR 0018), in a tab of a minimized
+ * Reddit's search, on old.reddit, or the threads that rank on Google (ADR 0018), in a tab of a minimized
  * window of its own, a few seconds between pages,
  * and answers with what it read or says why it could not. A backlink pass's
  * search of Google, and an AI answer pass's read of its AI Overview, run in a
@@ -44,12 +42,6 @@ const LINK_PAUSE_JITTER_MS = 1_000
 const REDIRECT_WAIT_MS = 2_000
 /** Why a Google search cannot run while Chrome keeps the extension out of incognito windows (ADR 0014, decision 2). */
 const INCOGNITO_NOT_ALLOWED = 'Allow Stepradar in Incognito in chrome://extensions'
-
-/** How long X's or LinkedIn's search may take to draw its first result once loaded; a search with none waits it out. */
-const RESULTS_WAIT_MS = 15_000
-
-const X: FeedSite = { name: 'X', searchUrl: xSearchUrl }
-const LINKEDIN: FeedSite = { name: 'LinkedIn', searchUrl: (q) => linkedinSearchUrl(q) }
 
 chrome.runtime.onInstalled.addListener(() => void chrome.alarms.create(ALARM, { periodInMinutes: 1 }))
 chrome.runtime.onStartup.addListener(() => void chrome.alarms.create(ALARM, { periodInMinutes: 1 }))
@@ -135,17 +127,6 @@ async function doRequest(ask: ReadAsk, tab: Tab): Promise<AnswerBody> {
       await noteOutcome(`Searched Reddit for ${ask.queries.join(', ')}: ${answer.posts.length} new posts.`)
       return answer
     }
-    case 'search_x':
-    case 'search_linkedin': {
-      const [site, readSite] = ask.kind === 'search_x' ? [X, tab.readX] : [LINKEDIN, tab.readLinkedIn]
-      const readFeed = async (url: string) => {
-        await tab.open(url)
-        return readSite()
-      }
-      const answer = await searchFeed(ask, site, readFeed, pause)
-      await noteOutcome(`Searched ${site.name} for ${ask.queries.join(', ')}: ${answer.posts.length} new posts.`)
-      return answer
-    }
     case 'search_google': {
       const answer = await withGoogleTab((google) => searchGoogle(ask, google, { page: pause, link: linkPause }))
       const found = answer.searches.flatMap((search) => search.results)
@@ -179,10 +160,6 @@ function whereAsked(ask: ReadAsk): string {
   switch (ask.kind) {
     case 'search_reddit':
       return 'in Reddit’s search'
-    case 'search_x':
-      return 'in X’s search'
-    case 'search_linkedin':
-      return 'in LinkedIn’s search'
     case 'search_google':
       return 'in Google’s results'
     case 'read_ai_overview':
@@ -262,8 +239,6 @@ function readingWindow(): Tab & { close: () => Promise<void> } {
     open,
     close,
     read: () => run(readRedditPage),
-    readX: () => run(readXSearch, RESULTS_WAIT_MS),
-    readLinkedIn: () => run(readLinkedInSearch, RESULTS_WAIT_MS),
     post: (text) => run(postComment, text),
     find: (user, before) => run(findComment, user, before),
   }

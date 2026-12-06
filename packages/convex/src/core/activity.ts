@@ -335,8 +335,6 @@ function askPlace(ask: Doc<'requests'>['ask'], account: Doc<'accounts'>): string
   if (ask.kind === 'read_subreddit' || ask.kind === 'read_comments' || ask.kind === 'post_reply')
     return communityLabel(account.platform, ask.subreddit)
   if (ask.kind === 'search_reddit') return 'Reddit search'
-  if (ask.kind === 'search_x') return 'X search'
-  if (ask.kind === 'search_linkedin') return 'LinkedIn search'
   if (ask.kind === 'read_threads') return 'threads that rank on Google'
   return 'Google search'
 }
@@ -507,8 +505,6 @@ function askWords(ask: Doc<'requests'>['ask'], account: Doc<'accounts'> | undefi
   const where = account === undefined ? '' : askPlace(ask, account)
   if (ask.kind === 'read_subreddit') return `The extension is reading ${where} for ${who}`
   if (ask.kind === 'search_reddit') return `The extension is searching Reddit for ${who}`
-  if (ask.kind === 'search_x') return `The extension is searching X for ${who}`
-  if (ask.kind === 'search_linkedin') return `The extension is searching LinkedIn for ${who}`
   if (ask.kind === 'read_comments') return `The extension is reading the comments under ${who}'s reply in ${where}`
   if (ask.kind === 'read_threads') return `The extension is reading threads that rank on Google for ${who}`
   return `The extension is posting ${who}'s reply in ${where}`

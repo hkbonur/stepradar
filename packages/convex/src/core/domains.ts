@@ -11,8 +11,12 @@ import type { QueryCtx } from '../_generated/server'
 
 type Reader = { db: QueryCtx['db'] }
 
-/** The platforms the listener reads, whose pages are its to find (ADR 0014, decision 4). */
-export const LISTENED_DOMAINS = ['reddit.com', 'x.com', 'twitter.com', 'linkedin.com']
+/**
+ * Reddit, whose threads are the listener's to find, and the social sites,
+ * whose pages are people's posts and profiles: none is a site to write to
+ * (ADR 0014, decision 4; ADR 0023).
+ */
+export const SOCIAL_DOMAINS = ['reddit.com', 'x.com', 'twitter.com', 'linkedin.com']
 
 /** Video sites, whose pages are passed over by rule (ADR 0014, decision 4). */
 export const VIDEO_DOMAINS = ['youtube.com', 'vimeo.com', 'tiktok.com']

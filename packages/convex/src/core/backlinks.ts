@@ -18,7 +18,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { backlinkResultOutcomeValidator, keptBacklinkValidator } from '../lib/validators'
 import type { SponsorOnPage } from '../providers/backlinks/pageFacts'
 import type { BacklinkPageRead } from '../providers/classifier'
-import { LISTENED_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
+import { SOCIAL_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
 
 /**
  * A backlink pass (ADR 0014 and its amendment; CONTEXT.md, Backlink pass):
@@ -81,7 +81,7 @@ async function passOverDomains(
   return [
     ...new Set([
       ...(await ownDomains(ctx, workspace)),
-      ...LISTENED_DOMAINS.filter((domain) => !RANKED_DOMAINS.includes(domain)),
+      ...SOCIAL_DOMAINS.filter((domain) => !RANKED_DOMAINS.includes(domain)),
       ...VIDEO_DOMAINS,
       ...remembered.flatMap((result) => {
         const domain = registrableDomain(result.host)
@@ -135,7 +135,7 @@ export async function candidatesOf(
   const best = new Map<string, BacklinkCandidate>()
   const consider = (url: string, title: string, google: GooglePlace) => {
     const host = new URL(url).hostname.toLowerCase()
-    if (hostUnder(host, passOver) || hostUnder(host, LISTENED_DOMAINS)) return
+    if (hostUnder(host, passOver) || hostUnder(host, SOCIAL_DOMAINS)) return
     const known = best.get(url)
     if (known === undefined || (known.google.aiOverview !== true && google.position < known.google.position))
       best.set(url, { url, host, title, google })

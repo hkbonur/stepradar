@@ -54,8 +54,6 @@ function worker(options: { start?: PostStart | Error; seen?: CommentSeen[]; answ
       },
       find: async () => seen.shift() ?? { kind: 'waiting' },
       read: async () => ({ kind: 'unreadable', title: '' }),
-      readX: async () => ({ kind: 'unreadable', title: '' }),
-      readLinkedIn: async () => ({ kind: 'unreadable', title: '' }),
     },
     pause: async () => {},
     now: () => now,

@@ -31,7 +31,7 @@ export function ExtensionCard() {
   return (
     <Card
       title="Chrome extension"
-      description="Reads the subreddits your Reddit accounts listen in, searches Reddit, X and LinkedIn, and posts the Reddit replies you approve, in your own Chrome."
+      description="Reads the subreddits your Reddit accounts listen in, searches Reddit, and posts the Reddit replies you approve, in your own Chrome."
     >
       {(status === undefined || inbox === undefined) && <Skeleton className="h-24" />}
       {status !== undefined && inbox !== undefined && (

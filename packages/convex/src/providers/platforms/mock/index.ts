@@ -23,18 +23,13 @@ const activity = async (query: ActivityQuery) => mockActivity(query).filter((pos
 /**
  * Each platform's mock reader, deterministic from its inputs. A mock reads
  * what its platform's real reader reads: Reddit searches its subreddits and
- * reads their rules, as the extension does in real mode; X and LinkedIn
- * search, with no community around a post; a Discourse forum
+ * reads their rules, as the extension does in real mode; a Discourse forum
  * searches, and reads the account and its comments; an inSided forum reads
  * its new topics, never by words, and its rules; a forum on other software
  * reads nothing, so its steps are manual in mock mode too.
  */
 export function mockReader(place: PlatformPlace): PlatformReader {
-  if (place.platform !== 'forum') {
-    if (place.platform === 'reddit') return { platform: place.platform, name: 'mock', search: mockSearch('reddit'), rules: mockRedditRules }
-    // X and LinkedIn only search, as the extension does in real mode: a post there has no community and no rules (ADR 0013).
-    return { platform: place.platform, name: 'mock', search: mockSearch(place.platform) }
-  }
+  if (place.platform === 'reddit') return { platform: place.platform, name: 'mock', search: mockSearch('reddit'), rules: mockRedditRules }
   if (place.forum.software === 'other') return { platform: place.platform, name: 'mock' }
   if (place.forum.software === 'insided') {
     const search = mockSearch('forum')

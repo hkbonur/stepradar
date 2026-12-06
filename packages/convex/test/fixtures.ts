@@ -81,25 +81,8 @@ function postedWhere(account: Doc<'accounts'>, id: number): { thread: string; in
       externalId: `t1_c${id.toString(36)}`,
     }
   }
-  if (place.platform === 'forum') {
-    const topic = `${place.forum.origin}/t/webhook-retries/${id}`
-    return { thread: topic, inReplyTo: String(id), posted: `${topic}/2`, externalId: `${id}/2` }
-  }
-  if (place.platform === 'x')
-    return {
-      thread: `https://x.com/someone/status/${id}`,
-      inReplyTo: String(id),
-      posted: `https://x.com/ada/status/${id + 1}`,
-      externalId: String(id + 1),
-    }
-  // On LinkedIn the operator's comment is linked by the post it is under, as LinkedIn's own Copy link gives it.
-  const post = `urn:li:share:${id}`
-  return {
-    thread: `https://www.linkedin.com/feed/update/${post}/`,
-    inReplyTo: post,
-    posted: `https://www.linkedin.com/feed/update/${post}/`,
-    externalId: post,
-  }
+  const topic = `${place.forum.origin}/t/webhook-retries/${id}`
+  return { thread: topic, inReplyTo: String(id), posted: `${topic}/2`, externalId: `${id}/2` }
 }
 
 /** A reply the operator posted, by its link. */

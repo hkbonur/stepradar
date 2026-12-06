@@ -3,7 +3,6 @@ import type { Doc } from '@stepradar/convex/_generated/dataModel'
 import {
   ACCOUNT_SEARCH_LIMITS,
   LISTEN_COUNTS_DAYS,
-  PLATFORM_LABELS,
   SITE_SEARCH_WORDS,
   plural,
   searchesProblem,
@@ -19,7 +18,7 @@ import { EditingNotes, SearchesEditor, useSearchesEditing } from './searches-edi
 export type Asked = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>['asked']
 
 /**
- * What an account searches its site for (Reddit, X, LinkedIn), a few
+ * What a Reddit account searches all of Reddit for, a few
  * queries each hour in turn: the sponsor's name always, then the product
  * profile's queries, or the account's own once the operator writes them.
  * Each query says what it read and found over LISTEN_COUNTS_DAYS. Edit
@@ -73,7 +72,7 @@ export function AccountSearches(props: { account: Doc<'accounts'>; site: SitePla
           </div>
         )}
       </div>
-      <p className="mt-0.5 text-ash">{leadWords(props.site, own)}</p>
+      <p className="mt-0.5 text-ash">{leadWords(own)}</p>
       <EditingNotes editing={edit} />
       {editing === null ? (
         <AskedList asked={props.asked} />
@@ -107,11 +106,11 @@ export function AccountSearches(props: { account: Doc<'accounts'>; site: SitePla
 }
 
 /** What the section says the account searches for: the profile's queries, or its own as written. */
-function leadWords(site: SitePlatform, own: boolean): string {
-  const where = site === 'reddit' ? 'Each hour it also searches all of Reddit' : `Each hour it searches ${PLATFORM_LABELS[site]}`
+function leadWords(own: boolean): string {
+  const where = 'Each hour it also searches all of Reddit'
   return own
     ? `${where} for a few of these in turn, as written here. Your product’s competitors and search terms in Settings no longer change them.`
-    : `${where} for a few of these in turn: your product’s name, competitors and search terms, from Settings. Edit them to search ${PLATFORM_LABELS[site]} in its own words.`
+    : `${where} for a few of these in turn: your product’s name, competitors and search terms, from Settings. Edit them to search Reddit in its own words.`
 }
 
 /**

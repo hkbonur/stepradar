@@ -5,13 +5,11 @@ import {
   SEARCH_QUERIES_PER_SWEEP,
   accountSearchQueries,
   fitProposedSearches,
-  linkedinSearchUrl,
   searchesProblem,
   tidySearches,
   queriesOfSweep,
   profileSearchQueries,
   redditSearchUrl,
-  xSearchUrl,
 } from './profile-search'
 import { SPONSOR_PROFILE_LIMITS } from './workspace'
 
@@ -139,19 +137,5 @@ describe('queriesOfSweep', () => {
 describe('redditSearchUrl', () => {
   it('searches all of old.reddit, newest first', () => {
     expect(redditSearchUrl('"switch from Jotform"')).toBe('https://old.reddit.com/search?q=%22switch+from+Jotform%22&sort=new&t=week')
-  })
-})
-
-describe('X’s and LinkedIn’s search', () => {
-  it('asks X for the latest posts from the day the sweep looks back to', () => {
-    expect(xSearchUrl('"Tally alternative"', Date.UTC(2026, 10, 24, 9, 30))).toBe(
-      'https://x.com/search?q=%28%22Tally+alternative%22%29+since%3A2026-11-24&f=live&src=typed_query'
-    )
-  })
-
-  it('asks LinkedIn for the latest posts of the past week', () => {
-    expect(linkedinSearchUrl('"Tally alternative"')).toBe(
-      'https://www.linkedin.com/search/results/content/?keywords=%22Tally+alternative%22&sortBy=%22date_posted%22&datePosted=%22past-week%22'
-    )
   })
 })

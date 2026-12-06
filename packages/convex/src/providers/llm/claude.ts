@@ -114,16 +114,10 @@ const sponsorProfileSchema = z.object({
   searchTerms: z.array(z.string()),
 })
 
-/**
- * How long a reply runs on each platform: a thread's answer on Reddit and a
- * forum; one post's worth on X, which takes 280 characters and counts a link
- * as 23; a comment under a post on LinkedIn (ADR 0013).
- */
+/** How long a reply runs on each platform: a thread's answer on Reddit and on a forum. */
 const LENGTH_INSTRUCTION: Record<Platform, string> = {
   reddit: 'Make it as long as the answer needs and no longer: usually two to five sentences.',
   forum: 'Make it as long as the answer needs and no longer: usually two to five sentences.',
-  x: 'Keep it to one or two short sentences that fit one post on X, with no link, no hashtags and no call to follow.',
-  linkedin: 'Make it a comment of two to four sentences, with no hashtags and no call to follow or connect.',
 }
 
 /** Claude as the writer and the judge, on the operator's Claude session (providers/llm/session.ts). */
@@ -371,7 +365,7 @@ export function claudeLlm(model: Model): LlmProvider {
             'Use the shapes that find pages a product is named on: "best … for …", "… alternatives", "… tools", "how to …", "perks for …".',
             'Include "<competitor> alternatives" for each competitor the profile names: the round-ups that compare them are the pages most likely to add one more.',
             `Include the product's own name searched outside its own site, which finds the pages that already name it: ${mentionSearch(brief.sponsorName, brief.sponsorUrl)}`,
-            'Leave out searches that bring up forums and social sites (Reddit, X, LinkedIn): Stepradar listens there already.',
+            'Leave out searches that bring up forums and social sites (Reddit, X, LinkedIn): their pages are posts, with no site to write to.',
             'Write each in plain Google words: a phrase in quotes, a minus before site: to leave a site out.',
           ].join('\n'),
           `Return searches: at most ${BACKLINK_SEARCHES_PROPOSED}, each at most ${BACKLINK_SEARCH_LIMITS.length} characters.`,
@@ -429,17 +423,10 @@ function pageBlock(page: string | null): string {
 
 const searchesSchema = z.object({ searches: z.array(z.string()) })
 
-/**
- * Where a site's posts that name a competitor mostly come from, as the
- * searches read live (docs/plan.md, slice 75): other products' adverts on
- * X and LinkedIn, which a search must leave out.
- */
+/** What a search of a site also brings up, which its searches must leave out. */
 const ADVERT_NOTE: Record<SearchesBrief['platform'], string> = {
   reddit:
     'On Reddit people ask in their own words; a search of all of Reddit also brings posts from unrelated subreddits, so each search needs words only this kind of customer writes.',
-  x: 'Most posts on X that name a competitor are other products\' adverts or launch posts: prefer a person asking ("anyone", "recommend", "looking for"), and leave out posts with a link.',
-  linkedin:
-    'Most posts on LinkedIn that name a competitor or a problem are vendors\' adverts and job ads: prefer a person asking ("looking for", "recommendations", "what do you use"), and leave out hiring.',
 }
 
 /** The product profile in the prompt, each list left out while it is empty. */

@@ -2,10 +2,9 @@ import type { SitePlatform } from './platforms'
 import type { SponsorProfile } from './workspace'
 
 /**
- * A site's own search through the extension (ADR 0010, amended; ADR 0013):
+ * Reddit's own search through the extension (ADR 0010, amended; ADR 0023):
  * the product profile's words, or the account's own searches, asked of
- * old.reddit's search over all of Reddit, of X's search and of LinkedIn's
- * search of posts, a few each sweep in turn, so a customer who names a
+ * old.reddit's search over all of Reddit, a few each sweep in turn, so a customer who names a
  * competitor or a symptom is heard wherever they said it.
  */
 
@@ -31,23 +30,13 @@ export const ACCOUNT_SEARCH_LIMITS = { count: 50, length: 200 } as const
 
 /**
  * How each site's search reads a query, for the searches' field and for
- * Claude when it proposes them. X's and LinkedIn's were tried on their
- * search pages (2026-11-29); Reddit's were not (its pages were closed to the
- * browser that tried them), so it names only quotes and OR.
+ * Claude when it proposes them. Reddit's were not tried on its search page
+ * (closed to the browser that would have), so it names only quotes and OR.
  */
 export const SITE_SEARCH_WORDS: Record<SitePlatform, { words: string; example: string }> = {
   reddit: {
     words: 'Phrases in quotes, OR between them.',
     example: '"invoice app" OR "invoicing software"',
-  },
-  x: {
-    words:
-      'Phrases in quotes, OR, a minus before a word to leave out, -filter:links to leave out posts with a link (most adverts), lang:en.',
-    example: '"invoice app" (recommend OR "looking for") -filter:links',
-  },
-  linkedin: {
-    words: 'Phrases in quotes, AND, OR, NOT and parentheses, the operators in capitals.',
-    example: '"invoice app" AND (recommend OR "looking for") NOT hiring',
   },
 }
 
@@ -192,28 +181,6 @@ export function queriesOfSweep(queries: readonly SearchQuery[], now: number): Se
   return Array.from({ length: SEARCH_QUERIES_PER_SWEEP }, (_, index) => queries[(start + index) % queries.length]).flatMap((query) =>
     query === undefined ? [] : [query]
   )
-}
-
-/** The day `at` falls on, in UTC, as X's search operators write it (2026-11-27). */
-function utcDay(at: number): string {
-  return new Date(at).toISOString().slice(0, 10)
-}
-
-/**
- * X's search for a query, the latest posts first, from the day of `since`
- * on: X's search alone brings posts of any age, so its own `since:` keeps
- * the page to the ones a reply still reaches. The query goes in
- * parentheses: X binds `since:` to the last part of a query whose parts
- * stand in an OR, so an account's own `"a" OR "b"` would otherwise bring
- * posts of any age (tried on X's search, 2026-11-29).
- */
-export function xSearchUrl(q: string, since: number): string {
-  return `https://x.com/search?${new URLSearchParams({ q: `(${q}) since:${utcDay(since)}`, f: 'live', src: 'typed_query' }).toString()}`
-}
-
-/** LinkedIn's search of posts for a query, the latest first, of the past week (LinkedIn's narrowest choice past a day). */
-export function linkedinSearchUrl(q: string): string {
-  return `https://www.linkedin.com/search/results/content/?${new URLSearchParams({ keywords: q, sortBy: '"date_posted"', datePosted: '"past-week"' }).toString()}`
 }
 
 /** Old.reddit's search for a query over all of Reddit, newest first. */

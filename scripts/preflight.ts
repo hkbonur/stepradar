@@ -146,7 +146,7 @@ function needs(): Need[] {
       name: 'Google Chrome',
       found: chromeFound,
       required: false,
-      why: 'Stepradar reads Reddit, X and LinkedIn through its extension in your Chrome. Skip it if you only use forums.',
+      why: 'Stepradar reads Reddit through its extension in your Chrome. Skip it if you only use forums.',
       get: 'https://www.google.com/chrome',
     },
   ]

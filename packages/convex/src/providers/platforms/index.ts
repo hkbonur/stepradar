@@ -6,10 +6,10 @@ import { mockReader } from './mock'
 import { READER_CAPABILITIES, type PlatformReader, type ReaderCapability } from './types'
 
 /**
- * The reader of the account's place. Reddit, X and LinkedIn are read only
- * through the extension (ADR 0010, decision 3; ADR 0013): a sweep and a
+ * The reader of the account's place. Reddit is read only
+ * through the extension (ADR 0010, decision 3): a sweep and a
  * community's rules arrive as requests (core/requests.ts), so the backend's
- * own reader of those sites reads nothing. A forum on Discourse is read through its public JSON, one on
+ * own reader of Reddit reads nothing. A forum on Discourse is read through its public JSON, one on
  * inSided through the pages a visitor reads; one on other software reads
  * nothing: each of its steps is manual.
  */

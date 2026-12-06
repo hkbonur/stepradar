@@ -1,6 +1,6 @@
 # ADR 0013: X and LinkedIn, searched through the extension
 
-**Status**: accepted, 2026-11-27. Amends ADR 0010, decision 1 (Reddit and forums the only platforms).
+**Status**: superseded by ADR 0023, 2026-12-06, except the amendment of 2026-11-29 (an account's own searches), which stands for Reddit. Accepted 2026-11-27; amended ADR 0010, decision 1 (Reddit and forums the only platforms).
 
 ## Context
 

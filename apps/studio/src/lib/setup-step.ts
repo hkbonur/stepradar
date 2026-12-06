@@ -12,7 +12,7 @@ export type SetupStep = (typeof SETUP_STEPS)[number]
 
 /**
  * The steps the sidebar's Add account runs: one more account, the extension
- * for a Reddit, X or LinkedIn account while it was never seen (`stepAfter`), where it
+ * for a Reddit account while it was never seen (`stepAfter`), where it
  * listens, its first listen.
  */
 export const ADD_ACCOUNT_STEPS = ['account', 'extension', 'listensWhere', 'firstListen'] as const satisfies readonly SetupStep[]
@@ -42,14 +42,13 @@ export function stepState(step: SetupStep, facts: SetupFacts, skipped: readonly 
     case 'extension':
       if (facts.extensionSeen) return 'done'
       if (skipped.includes('extension')) return 'skipped'
-      // The extension reads Reddit, X and LinkedIn: a forum account needs none.
+      // The extension reads Reddit: a forum account needs none.
       return facts.account?.platform === 'forum' ? 'skipped' : 'todo'
     case 'account':
       return facts.account === null ? 'todo' : 'done'
     case 'listensWhere':
       if (facts.account === null) return 'todo'
-      // Only a Reddit account names where it listens: a forum account listens on its forum, and one on X or LinkedIn
-      // searches the whole site, with nothing to fill in.
+      // Only a Reddit account names where it listens: a forum account listens on its forum, with nothing to fill in.
       return facts.account.platform !== 'reddit' || facts.account.listensIn > 0 ? 'done' : 'todo'
     case 'firstListen':
       return facts.account?.listened === true ? 'done' : 'todo'

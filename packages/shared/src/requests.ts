@@ -4,7 +4,7 @@ import type { GoogleLocale } from './backlinks'
 /**
  * Requests: the work only something outside the backend can do, stored for
  * it to claim once and answer (ADR 0009, decision 3). The extension reads
- * Reddit, X and LinkedIn in the operator's signed-in Chrome, since the backend cannot.
+ * Reddit in the operator's signed-in Chrome, since the backend cannot.
  */
 
 /**
@@ -17,7 +17,9 @@ import type { GoogleLocale } from './backlinks'
  * backlinks (ADR 0014, decision 9); 8 since it reads Google's AI Overview
  * (ADR 0015) and reads a thread that ranks on Google whole, saying whether
  * it still takes replies (ADR 0018); 9 since it searches Google in a
- * segment's language and country for prospects (ADR 0020, decision 10).
+ * segment's language and country for prospects (ADR 0020, decision 10). The
+ * searches of X and LinkedIn went without a new number (ADR 0023): an
+ * extension that still knows them is asked for neither.
  */
 export const STEPRADAR_PROTOCOL = 9
 
@@ -110,33 +112,6 @@ const redditReplySchema = z.object({
 export type RedditReply = z.infer<typeof redditReplySchema>
 
 /**
- * A post the extension read on X's or LinkedIn's search (ADR 0013), with the
- * query that found it first: a post there stands alone, with no title and no
- * community, and its reach is its likes or reactions as the page showed them.
- */
-function feedPostSchema(externalId: z.ZodString) {
-  return z.object({
-    externalId,
-    url: z.url(),
-    text: z.string(),
-    author: z.object({ handle: z.string().min(1), name: z.string() }),
-    postedAt: z.number(),
-    reach: z.number().int().nonnegative(),
-    query: z.string(),
-  })
-}
-
-/** A post on X, by its status id. */
-const xPostSchema = feedPostSchema(z.string().regex(/^\d+$/, 'a post on X is named by its status id, all digits'))
-
-/** A post on LinkedIn, by its urn. */
-const linkedinPostSchema = feedPostSchema(
-  z.string().regex(/^urn:li:(?:activity|share|ugcPost):\d+$/, 'a LinkedIn post is named by its urn, urn:li:share:…')
-)
-
-export type FeedPost = z.infer<typeof xPostSchema>
-
-/**
  * Where a Google result's address stands once the extension read its page
  * (ADR 0014, amendment of 2026-12-05): the address its `/goto` link
  * redirects to; skipped, since the ask passed over its host or knows it; or
@@ -202,10 +177,6 @@ const ANSWER_SCHEMAS = {
     posts: z.array(redditPostSchema.extend({ query: z.string() })),
     rules: z.array(z.object({ subreddit: z.string(), rules: z.string() })),
   }),
-  // What X's search found for the queries asked, the new posts on each page with the query that found them first.
-  search_x: z.object({ posts: z.array(xPostSchema) }),
-  // What LinkedIn's search of posts found for the queries asked, the same way.
-  search_linkedin: z.object({ posts: z.array(linkedinPostSchema) }),
   // Threads that rank on Google (ADR 0018), each read whole with whether it still takes replies, and the rules of each
   // subreddit they were in whose rules were not fresh, where Reddit showed them.
   read_threads: z.object({
@@ -271,18 +242,6 @@ export interface ReadThreadsAsk {
 }
 
 /**
- * What the extension is asked to search X or LinkedIn for (ADR 0013): by
- * each of `queries` in turn, the posts since `since`, at most `limit` new
- * ones over all queries, none of `known`, each as its search page shows it.
- */
-export interface SearchFeedAsk {
-  queries: string[]
-  since: number
-  limit: number
-  known: string[]
-}
-
-/**
  * What the extension is asked to search Google for (ADR 0014, decision 2 and
  * its amendment): each of `queries` in turn, its first results page in an
  * incognito window, each result read as shown. A result whose host is one
@@ -330,14 +289,6 @@ export function checkRequestAnswer(
     }
     case 'search_reddit': {
       const parsed = ANSWER_SCHEMAS.search_reddit.safeParse(body)
-      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
-    }
-    case 'search_x': {
-      const parsed = ANSWER_SCHEMAS.search_x.safeParse(body)
-      return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
-    }
-    case 'search_linkedin': {
-      const parsed = ANSWER_SCHEMAS.search_linkedin.safeParse(body)
       return parsed.success ? { kind: 'valid', answer: { kind, ...parsed.data } } : invalid(parsed.error)
     }
     case 'read_threads': {
@@ -393,8 +344,6 @@ export interface PostReplyAsk {
 export type RequestAsk =
   | ({ kind: 'read_subreddit' } & ReadSubredditAsk)
   | ({ kind: 'search_reddit' } & SearchRedditAsk)
-  | ({ kind: 'search_x' } & SearchFeedAsk)
-  | ({ kind: 'search_linkedin' } & SearchFeedAsk)
   | ({ kind: 'read_threads' } & ReadThreadsAsk)
   | ({ kind: 'read_comments' } & ReadCommentsAsk)
   | ({ kind: 'search_google' } & SearchGoogleAsk)

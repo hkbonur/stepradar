@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { handleOf, isFeedPlatform, placeOf, type Platform } from '@stepradar/shared'
+import { handleOf, placeOf, type Platform } from '@stepradar/shared'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -13,7 +13,6 @@ import { SaidLine, shownTabs } from '@/components/list-detail'
 import { MemoryCard } from '@/components/memory-card'
 import { queuedSaid, useQueuedAction } from '@/components/queued-action'
 import { Count, Empty, PageBody, PagePane, Skeleton, tabClass } from '@/components/ui'
-import { listeningWords } from '@/components/where-it-listens'
 import { usePageTitle } from '@/lib/use-page-title'
 
 const TABS = ['communities', 'searches', 'posted', 'read', 'passed', 'writes'] as const
@@ -28,13 +27,13 @@ type Account = NonNullable<FunctionReturnType<typeof api.private.accounts.get>>
 
 /**
  * The account's tabs, in the order the operator reads them: where it
- * listens (its communities, which a feed has none of, and its site's
- * searches, which a forum has none of), what it posted, what it read and
+ * listens (its communities, and on Reddit its searches, which a forum has
+ * none of), what it posted, what it read and
  * kept nobody from, what Claude passed on, then how it writes.
  */
 function tabsOf(platform: Platform): { tab: Tab; label: string }[] {
   return [
-    ...(isFeedPlatform(platform) ? [] : [{ tab: 'communities', label: platform === 'reddit' ? 'Subreddits' : 'Categories' } as const]),
+    { tab: 'communities', label: platform === 'reddit' ? 'Subreddits' : 'Categories' },
     ...(platform === 'forum' ? [] : [{ tab: 'searches', label: 'Searches' } as const]),
     { tab: 'posted', label: 'Posted' },
     { tab: 'read', label: 'Nobody found' },
@@ -84,7 +83,7 @@ function AccountTabs(props: { data: Account }) {
   const place = placeOf(account)
   const tabs = tabsOf(account.platform)
   // The page starts where the account listens, and so does a tab the address names that this platform has none of.
-  const tab = tabs.find((entry) => entry.tab === search.tab)?.tab ?? (isFeedPlatform(account.platform) ? 'searches' : 'communities')
+  const tab = tabs.find((entry) => entry.tab === search.tab)?.tab ?? 'communities'
   const counts: Record<Tab, number | null> = {
     communities: communities.length,
     searches: null,
@@ -101,7 +100,6 @@ function AccountTabs(props: { data: Account }) {
       case 'searches':
         return (
           <PagePane>
-            {isFeedPlatform(account.platform) && <p className="max-w-[65ch] text-[13px] text-ash">{listeningWords(place)}</p>}
             {place.platform !== 'forum' && <AccountSearches account={account} site={place.platform} asked={props.data.asked} />}
           </PagePane>
         )

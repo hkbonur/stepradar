@@ -57,8 +57,6 @@ export const answer = internalMutation({
       case 'read_subreddit':
       case 'search_reddit':
       case 'read_threads':
-      case 'search_x':
-      case 'search_linkedin':
         await enqueueJob(ctx, { kind: 'listen', accountId: requestAccountId(request), requestId: request._id })
         break
       case 'read_comments':

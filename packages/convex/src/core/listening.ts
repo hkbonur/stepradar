@@ -1,4 +1,4 @@
-import { REPLY_FRESH_MS, accountInWords, accountSearchQueries, isFeedPlatform, placeOf, queriesOfSweep } from '@stepradar/shared'
+import { REPLY_FRESH_MS, accountInWords, accountSearchQueries, placeOf, queriesOfSweep } from '@stepradar/shared'
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { enqueueJob } from '../jobs/queue'
@@ -23,20 +23,13 @@ export const LISTEN_SEARCH_LIMIT = 10
  * rules are fresh. The search goes on while the operator lists no
  * subreddit, since the sponsor's name always makes a query. A subreddit, or
  * a search, already asked for and not yet answered is not asked twice
- * (core/requests.ts). On X and LinkedIn, which have no communities, it asks
- * only for a search of the site by the same queries.
+ * (core/requests.ts).
  */
 export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, now: number): Promise<void> {
   const since = now - REPLY_FRESH_MS.search
   const known = [...new Set([...(await droppedIds(ctx, account._id, now)), ...(await answeredSince(ctx, account._id, since))])]
   const { sponsorName, sponsorProfile } = await workspaceOf(ctx, account)
   const queries = queriesOfSweep(accountSearchQueries(sponsorName, sponsorProfile, account.searches), now).map((query) => query.q)
-  // X and LinkedIn have no communities to read: only their search, by the same queries (ADR 0013).
-  if (isFeedPlatform(account.platform)) {
-    const kind = account.platform === 'x' ? ('search_x' as const) : ('search_linkedin' as const)
-    await askExtension(ctx, account._id, { kind, queries, since, limit: LISTEN_SEARCH_LIMIT, known }, now)
-    return
-  }
   const subreddits = account.listensIn ?? []
   const rulesToRead = await communitiesToRead(ctx, account._id, subreddits, now)
   for (const subreddit of subreddits) {
@@ -65,7 +58,7 @@ export async function askToListen(ctx: MutationCtx, account: Doc<'accounts'>, no
 
 /**
  * Starts the account's sweep, for the hourly cron and Listen now alike:
- * through the extension on Reddit, X and LinkedIn, else as a listen job that searches with
+ * through the extension on Reddit, else as a listen job that searches with
  * the account's reader. Says why not when the account cannot listen, for
  * Listen now to show; the cron skips it.
  */

@@ -25,13 +25,11 @@ import { Button, ErrorLine, FIELD_LABEL, Field, Input, Skeleton, Textarea } from
 import { errorMessage } from '@/lib/errors'
 import { StepCard } from './setup-frame'
 
-const PLATFORM_CHOICES: Record<Platform, string> = { reddit: 'Reddit', x: 'X', linkedin: 'LinkedIn', forum: 'A product forum' }
+const PLATFORM_CHOICES: Record<Platform, string> = { reddit: 'Reddit', forum: 'A product forum' }
 
 /** What the handle field asks for on each platform. */
 const HANDLE_LABELS: Record<Platform, string> = {
   reddit: 'Reddit username',
-  x: 'X handle',
-  linkedin: 'LinkedIn profile',
   forum: 'Your username there',
 }
 
@@ -142,7 +140,7 @@ function NewAccount(props: {
   ]
   const problems = tried ? allProblems : []
 
-  /** The account's place: Reddit, X, LinkedIn, or the forum at the address, found again if the address changed. */
+  /** The account's place: Reddit, or the forum at the address, found again if the address changed. */
   const placeNow = async (): Promise<PlatformPlace> => {
     if (draft.platform !== 'forum') return { platform: draft.platform }
     if (forum !== null) return { platform: 'forum', forum }

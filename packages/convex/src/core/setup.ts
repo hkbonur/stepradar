@@ -105,7 +105,7 @@ async function listenedEver(ctx: Reader, accountId: Id<'accounts'>): Promise<boo
 
 /**
  * The subreddits the extension was asked to read lately, and its search of
- * the account's site (Reddit, X, LinkedIn), the newest ask of each: those answered or failed within the hour,
+ * Reddit, the newest ask of each: those answered or failed within the hour,
  * and every one still waiting or claimed, however old, since it still waits
  * on the extension. The search comes last.
  */
@@ -125,7 +125,7 @@ async function recentReads(ctx: Reader, accountId: Id<'accounts'>, since: number
   const newest = new Map<string | null, Doc<'requests'>>()
   for (const request of requests) {
     const { ask } = request
-    // A site's search (Reddit's, X's, LinkedIn's) is kept as the read of no subreddit; comments, ranked threads and posts are no sweep.
+    // Reddit's search is kept as the read of no subreddit; comments, ranked threads and posts are no sweep.
     if (ask.kind === 'read_comments' || ask.kind === 'read_threads' || ask.kind === 'post_reply') continue
     const subreddit = ask.kind === 'read_subreddit' ? ask.subreddit : null
     const kept = newest.get(subreddit)

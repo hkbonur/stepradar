@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Stepradar",
   "version": "0.3.0",
-  "description": "Reads the subreddits you listen in, and searches Reddit, X and LinkedIn, for Stepradar, in your own Chrome, and posts the Reddit replies you approve. Searches Google for backlinks in an incognito window.",
+  "description": "Reads the subreddits you listen in, and searches Reddit, for Stepradar, in your own Chrome, and posts the Reddit replies you approve. Searches Google for backlinks in an incognito window.",
   "permissions": [
     "alarms",
     "scripting",
@@ -11,8 +11,6 @@
   ],
   "host_permissions": [
     "https://old.reddit.com/*",
-    "https://x.com/*",
-    "https://www.linkedin.com/*",
     "https://www.google.com/*",
     "https://consent.google.com/*",
     "http://127.0.0.1/*",

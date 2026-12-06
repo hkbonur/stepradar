@@ -17,15 +17,13 @@ import { rankedPlaces } from '../core/rankedThreads'
  */
 
 /**
- * What the extension read for a sweep: one subreddit's new posts, what a
- * site's search found (Reddit, X, LinkedIn), or the ranked threads it was
+ * What the extension read for a sweep: one subreddit's new posts, what
+ * Reddit's search found, or the ranked threads it was
  * asked to read (ADR 0018), as stored.
  */
 type Answered = Extract<Doc<'requests'>['status'], { kind: 'answered' }>['answer']
-type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' | 'read_threads' | 'search_x' | 'search_linkedin' }>
-type RedditPosts = Extract<ReadPosts, { kind: 'read_subreddit' | 'search_reddit' | 'read_threads' }>
-type ReadPost = RedditPosts['posts'][number]
-type FeedPost = Extract<ReadPosts, { kind: 'search_x' | 'search_linkedin' }>['posts'][number]
+type ReadPosts = Extract<Answered, { kind: 'read_subreddit' | 'search_reddit' | 'read_threads' }>
+type ReadPost = ReadPosts['posts'][number]
 
 /**
  * A request the extension answered with posts it read, for the listen job
@@ -44,8 +42,6 @@ export const answeredRequest = internalQuery({
       return { answer, rules: answer.rules, google: [...places].map(([externalId, place]) => ({ externalId, place })) }
     }
     if (answer.kind === 'search_reddit') return { answer, rules: answer.rules, google: [] }
-    // A post on X or LinkedIn is in no community, so no rules come with it (ADR 0013).
-    if (answer.kind === 'search_x' || answer.kind === 'search_linkedin') return { answer, rules: [], google: [] }
     if (ask.kind !== 'read_subreddit' || answer.kind !== 'read_subreddit') throw new Error(`request ${args.requestId} is no sweep`)
     return { answer, rules: answer.rules === null ? [] : [{ subreddit: ask.subreddit, rules: answer.rules }], google: [] }
   },
@@ -68,27 +64,6 @@ function heardFromReddit(post: ReadPost, names: string | undefined, google: Goog
     community,
     reach: score,
     ...(google === undefined ? { origin: 'search' } : { origin: 'ranked', google }),
-    ...(names === undefined ? {} : { names }),
-  }
-}
-
-/**
- * A post the extension read on X's or LinkedIn's search, as the listener
- * hears it: no title and no community, since it stands alone, and its likes
- * or reactions for its reach.
- */
-function heardFromFeed(post: FeedPost, names: string | undefined): HeardThread {
-  const { externalId, url, text, author, postedAt, reach } = post
-  return {
-    externalId,
-    url,
-    title: null,
-    text,
-    author,
-    postedAt,
-    community: null,
-    reach,
-    origin: 'search',
     ...(names === undefined ? {} : { names }),
   }
 }
@@ -147,17 +122,6 @@ export function rulesFromSweeps(account: Doc<'accounts'>): PlatformReader {
   }
 }
 
-/** What a search of X or LinkedIn found, as the listener hears it, each post under the query that found it. */
-function heardOnFeed(
-  posts: readonly FeedPost[],
-  known: ReadonlySet<string>,
-  nameOf: (query: string) => string | undefined
-): { heard: HeardThread[]; beside: ReadBeside } {
-  const fresh = posts.filter((post) => !known.has(post.externalId))
-  const queryOf = new Map(fresh.map((post) => [post.externalId, post.query] as const))
-  return { heard: fresh.map((post) => heardFromFeed(post, nameOf(post.query))), beside: { discussion: new Map(), queryOf } }
-}
-
 /**
  * What the extension read on Reddit, as the listener hears it: a search's
  * posts under their query, each with the comments read under it. Of ranked
@@ -166,7 +130,7 @@ function heardOnFeed(
  * account found it.
  */
 function heardOnReddit(
-  answer: RedditPosts,
+  answer: ReadPosts,
   known: ReadonlySet<string>,
   nameOf: (query: string | undefined) => string | undefined,
   google: ReadonlyMap<string, GooglePlace>
@@ -183,9 +147,9 @@ function heardOnReddit(
 }
 
 /**
- * Hears what the extension read: one subreddit's new posts, or what a site's
- * search found (Reddit, X, LinkedIn), judged and kept like a sweep's, each
- * Reddit post with the comments read under it; a search's threads are
+ * Hears what the extension read: one subreddit's new posts, or what Reddit's
+ * search found, judged and kept like a sweep's, each
+ * post with the comments read under it; a search's threads are
  * counted under the query that found them.
  */
 export const hear = internalAction({
@@ -203,10 +167,8 @@ export const hear = internalAction({
       const name = queries.find((asked) => asked.q === query)?.name
       return name === null || name === workspace.sponsorName ? undefined : name
     }
-    const { heard, beside } =
-      answer.kind === 'search_x' || answer.kind === 'search_linkedin'
-        ? heardOnFeed(answer.posts, known, nameOf)
-        : heardOnReddit(answer, known, nameOf, new Map(google.map(({ externalId, place }) => [externalId, place])))
+    const places = new Map(google.map(({ externalId, place }) => [externalId, place]))
+    const { heard, beside } = heardOnReddit(answer, known, nameOf, places)
     const result = await judgeAndStore(ctx, { account, workspace, reader: extensionReader(account, read) }, heard, asksBy, beside)
     await keepRulesRead(ctx, account, read, asksBy)
     return result

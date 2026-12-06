@@ -61,39 +61,12 @@ function forumLink(forum: Forum, url: string): string | null {
   return discourseItemId(Number(match[1]), match[2] === undefined ? 1 : Number(match[2]))
 }
 
-/** A post on X by its status id, on x.com or twitter.com: the id is the post's, whoever's handle the link names. */
-const X_LINK = new RegExp(String.raw`^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/[A-Za-z0-9_]{1,15}/status/(\d+)${END}`)
-
-/** The id of a post on X a link names (its status id); null for no link to one. */
-function xLink(url: string): string | null {
-  return X_LINK.exec(url)?.[1] ?? null
-}
-
-/** A LinkedIn post's urn kinds: a share, a post made in LinkedIn's own editor (ugcPost), or the activity either is shown as. */
-const LINKEDIN_URN = String.raw`(activity|share|ugcPost)`
-
-/**
- * The urn of a LinkedIn post a link names (`urn:li:share:…`): its feed link
- * (`/feed/update/urn:li:share:…`) or its public one (`/posts/<who>_<slug>-share-…`).
- * Null for no link to one.
- */
-export function linkedinPostOf(url: string): string | null {
-  const update = new RegExp(String.raw`^https?://(?:www\.)?linkedin\.com/feed/update/urn:li:${LINKEDIN_URN}:(\d+)`).exec(url)
-  if (update?.[1] && update[2]) return `urn:li:${update[1]}:${update[2]}`
-  const post = new RegExp(String.raw`^https?://(?:www\.)?linkedin\.com/posts/[^/?#]*-${LINKEDIN_URN}-(\d+)`).exec(url)
-  return post?.[1] && post[2] ? `urn:li:${post[1]}:${post[2]}` : null
-}
-
 function readLink(place: PlatformPlace, url: string): string | null {
   switch (place.platform) {
     case 'forum':
       return forumLink(place.forum, url)
     case 'reddit':
       return redditLink(url)
-    case 'x':
-      return xLink(url)
-    case 'linkedin':
-      return linkedinPostOf(url)
   }
 }
 
@@ -124,11 +97,5 @@ export function profileLink(place: PlatformPlace, handle: string): string | null
       return forumProfileLink(place.forum, handle)
     case 'reddit':
       return `https://www.reddit.com/user/${encodeURIComponent(handle)}`
-    case 'x':
-      return `https://x.com/${encodeURIComponent(handle)}`
-    // A LinkedIn author is a person (in/<slug>) or a company page (company/<slug>), and keeps which in its handle; the
-    // slug is as LinkedIn's own links write it, already escaped.
-    case 'linkedin':
-      return `https://www.linkedin.com/${handle.startsWith('company/') ? handle : `in/${handle}`}/`
   }
 }

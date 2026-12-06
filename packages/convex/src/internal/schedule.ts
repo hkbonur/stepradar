@@ -36,8 +36,7 @@ export const redditComments = internalMutation({
   args: {},
   handler: async (ctx) => {
     for (const account of await activeAccounts(ctx)) {
-      // The extension reads comments on Reddit only; on X and LinkedIn it only searches (ADR 0013).
-      if (account.platform === 'reddit' && readsThroughExtension(account)) await askToReadComments(ctx, account, Date.now())
+      if (readsThroughExtension(account)) await askToReadComments(ctx, account, Date.now())
     }
   },
 })

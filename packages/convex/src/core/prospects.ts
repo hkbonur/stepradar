@@ -28,7 +28,7 @@ import { refusal } from '../lib/errors'
 import type { keptProspectValidator, prospectResultOutcomeValidator } from '../lib/validators'
 import type { ProspectPageRead, ProspectPeopleRead, ProspectVerdict, SavedSegment, SegmentBrief } from '../providers/prospects'
 import { nextPass, type BacklinkPassView } from './backlinkList'
-import { LISTENED_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
+import { SOCIAL_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
 import { passBusy, passLastAt, passViewOf } from './googlePasses'
 
 /**
@@ -164,7 +164,7 @@ export async function prospectGoogleAsk(
     passOver: [
       ...new Set([
         ...(await ownDomains(ctx, workspace)),
-        ...LISTENED_DOMAINS,
+        ...SOCIAL_DOMAINS,
         ...VIDEO_DOMAINS,
         ...rivals,
         ...(await takenDomains(ctx, workspace, now)),
@@ -203,7 +203,7 @@ export async function prospectCandidatesOf(
       if (result.link.kind !== 'resolved') continue
       const { url } = result.link
       const host = new URL(url).hostname.toLowerCase()
-      if (hostUnder(host, passOver) || hostUnder(host, LISTENED_DOMAINS)) continue
+      if (hostUnder(host, passOver) || hostUnder(host, SOCIAL_DOMAINS)) continue
       const known = best.get(url)
       if (known === undefined || result.position < known.google.position)
         best.set(url, { url, host, domain: registrableDomain(host), title: result.title, google: { position: result.position, query } })

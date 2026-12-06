@@ -124,7 +124,7 @@ export default defineSchema({
     // The subreddits a Reddit account listens in, as the operator listed them (ADR 0009, decision 4): the extension
     // reads each on every sweep. Absent until the operator lists one.
     listensIn: v.optional(v.array(v.string())),
-    // The account's own searches of its site (Reddit, X, LinkedIn), in that site's search words, asked as written after the
+    // A Reddit account's own searches of Reddit, in its search words, asked as written after the
     // sponsor's name (shared `accountSearchQueries`). Absent while it searches by the product profile; empty asks the name alone.
     searches: v.optional(v.array(v.string())),
     createdAt: v.number(),

@@ -6,7 +6,6 @@ import {
   LISTEN_COUNTS_DAYS,
   communityLabel,
   keptNothing,
-  placeLabel,
   plural,
   type ListenCount,
   type PlatformPlace,
@@ -41,14 +40,11 @@ type AccountPage = NonNullable<FunctionReturnType<typeof api.private.accounts.ge
 /** Where the account listens, each community with its rules as read (core/communities.ts `listensWhere`) and what was read and kept there. */
 export type Communities = AccountPage['communities']
 
-/** How the account listens, in a sentence: the extension on Reddit, X and LinkedIn, the forum's reader on a forum. */
+/** How the account listens, in a sentence: the extension on Reddit, the forum's reader on a forum. */
 export function listeningWords(place: PlatformPlace): string {
   switch (place.platform) {
     case 'reddit':
       return `Stepradar's extension reads each subreddit every hour, in your Chrome, ${LISTENS_IN_MAX} at most.`
-    case 'x':
-    case 'linkedin':
-      return `Stepradar's extension searches ${placeLabel(place)} every hour, in your Chrome. A post there is in no community, so there are no rules to read.`
     case 'forum':
       return FORUM_SWEEP_WORDS[place.forum.software]
   }
@@ -134,7 +130,7 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
 /** Each community and what the listener knows of its rules; a forum with none met yet says so. */
 export function CommunityList(props: { account: Doc<'accounts'>; communities: Communities }) {
   if (props.communities.length === 0) {
-    // Reddit lists its subreddits above this, and a post on X or LinkedIn is in no community.
+    // Reddit lists its subreddits above this.
     if (props.account.platform !== 'forum') return null
     return <p className="text-[13px] text-ash">No category yet. Stepradar lists each one it meets, with what its rules say.</p>
   }

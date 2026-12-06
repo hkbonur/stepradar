@@ -13,7 +13,7 @@ Install from a terminal, then follow the studio's setup to your first drafted re
 - A Mac or a Linux computer. Windows is untested.
 - [Node 24](https://nodejs.org), the version in `.nvmrc` (`nvm install && nvm use` reads it), and [pnpm 11](https://pnpm.io/installation) (`corepack enable` gives you pnpm).
 - [Claude Code](https://claude.com/claude-code), signed in with a Claude subscription. Every reply costs a few of its asks, and a daily limit per account keeps that small.
-- [Google Chrome](https://www.google.com/chrome), signed in to Reddit as the account you reply from, and to X and LinkedIn if you listen there. Not needed if you only reply on forums.
+- [Google Chrome](https://www.google.com/chrome), signed in to Reddit as the account you reply from. Not needed if you only reply on forums.
 
 ### Install and run
 
@@ -35,7 +35,7 @@ Open http://localhost:3300 in Chrome. The studio opens on its setup, six steps, 
 1. **Connect Claude Code**: install the plugin once, in a terminal, with the two commands the studio shows with Copy (`claude plugin marketplace add <the folder Stepradar is in>`, then `claude plugin install stepradar@stepradar`). Start Claude Code (`claude`, in any folder; a session open since before the install needs `/reload-plugins`), run `/stepradar:listen` and leave it running. It turns green within a minute. That session does Stepradar's reading and writing; "Skip for now" goes on without it, and nothing is drafted until it listens.
 2. **Your product**: its name, website and what it does in one sentence. Claude proposes its competitors and the words people use for what it does.
 3. **Add the Chrome extension**: open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick `apps/extension/dist` (the studio shows the full path, with Copy). On the Stepradar card choose Details, then Extension options: the address is filled in already; paste the token the studio makes and press Save. It turns green within a minute. "I only use forums" goes on without it.
-4. **Your account**: the Reddit, X, LinkedIn or forum account you reply from, and how it speaks. On Reddit, sign in to Reddit in Chrome as that account: Post to Reddit posts as whoever is signed in.
+4. **Your account**: the Reddit or forum account you reply from, and how it speaks. On Reddit, sign in to Reddit in Chrome as that account: Post to Reddit posts as whoever is signed in.
 5. **Where to listen**: the subreddits, or the forum, where your customers ask.
 6. **First listen**: press Listen now and watch it read and decide. It worked once a drafted reply waits in your inbox, usually within a few minutes; Open the draft takes you there. Most threads hold no customer, so one or two found is a good first listen, and none is common: Stepradar listens every hour by itself.
 
