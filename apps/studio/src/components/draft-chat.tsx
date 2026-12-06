@@ -3,10 +3,9 @@ import type { Doc, Id } from '@stepradar/convex/_generated/dataModel'
 import { DRAFT_CHAT_LIMITS, askInFlight, sameDraft } from '@stepradar/shared'
 import { CheckIcon } from '@phosphor-icons/react'
 import { useMutation, useQuery } from 'convex/react'
-import React from 'react'
-import { SessionAway, type SessionState } from './open-item-parts'
-import { Button, Collapsible, ErrorLine, Spinner, Textarea } from './ui'
-import { errorMessage } from '@/lib/errors'
+import { AskedBack, MessageField, Spoken, Unanswered } from './chat-parts'
+import type { SessionState } from './open-item-parts'
+import { Button, Collapsible } from './ui'
 import { useNow } from '@/lib/use-now'
 
 /**
@@ -31,26 +30,8 @@ export function DraftChat(props: {
   const turns = useQuery(api.private.draftChat.turns, { replyId: props.replyId })
   const send = useMutation(api.private.draftChat.send)
   const now = useNow(CLOCK_MS)
-  const [message, setMessage] = React.useState('')
-  const [state, setState] = React.useState<{ status: 'idle' } | { status: 'sending' } | { status: 'error'; message: string }>({
-    status: 'idle',
-  })
-  const id = React.useId()
   const last = turns?.at(-1)
   const waiting = last?.answer.kind === 'waiting' && askInFlight(last.askedAt, now)
-  const tooLong = message.trim().length > DRAFT_CHAT_LIMITS.message
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (message.trim() === '' || waiting || tooLong) return
-    setState({ status: 'sending' })
-    send({ replyId: props.replyId, message, draft: props.draft }).then(
-      () => {
-        setMessage('')
-        setState({ status: 'idle' })
-      },
-      (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) })
-    )
-  }
   return (
     <Collapsible
       summary="Talk it through with Claude"
@@ -65,105 +46,41 @@ export function DraftChat(props: {
         {turns !== undefined && turns.length > 0 && (
           <ol aria-live="polite" className="flex flex-col gap-4">
             {turns.map((turn) => (
-              <TurnView key={turn._id} turn={turn} now={now} draft={props.draft} session={props.session} onUse={props.onUse} />
+              <li key={turn._id} className="flex flex-col gap-2">
+                <Spoken who="You">
+                  <p className="whitespace-pre-line">{turn.message}</p>
+                </Spoken>
+                <Answer turn={turn} now={now} draft={props.draft} session={props.session} onUse={props.onUse} />
+              </li>
             ))}
           </ol>
         )}
-        <form onSubmit={submit} className="flex flex-col gap-2">
-          <label htmlFor={id} className="sr-only">
-            Your message to Claude about the draft
-          </label>
-          <Textarea
-            id={id}
-            value={message}
-            rows={2}
-            placeholder="Is this within the rules? Should it name the product? Make it shorter…"
-            className="min-h-16"
-            onChange={(event) => {
-              setMessage(event.target.value)
-              if (state.status === 'error') setState({ status: 'idle' })
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event)
-            }}
-          />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Button type="submit" size="sm" busy={state.status === 'sending'} disabled={message.trim() === '' || waiting || tooLong}>
-              Send
-            </Button>
-            <span className="text-xs text-ash">
-              {waiting
-                ? 'Claude answers one message at a time.'
-                : tooLong
-                  ? `At most ${DRAFT_CHAT_LIMITS.message} characters.`
-                  : 'Send with ⌘ Enter.'}
-            </span>
-          </div>
-          {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
-        </form>
+        <MessageField
+          label="Your message to Claude about the draft"
+          placeholder="Is this within the rules? Should it name the product? Make it shorter…"
+          limit={DRAFT_CHAT_LIMITS.message}
+          waiting={waiting}
+          send={(message) => send({ replyId: props.replyId, message, draft: props.draft })}
+        />
       </div>
     </Collapsible>
   )
 }
 
-/** One turn: the operator's words, then Claude's answer, its questions and its draft; or that it is thinking, or why it failed. */
-function TurnView(props: { turn: Turn; now: number; draft: string; session: SessionState; onUse: (text: string, what: string) => void }) {
-  const { turn } = props
-  return (
-    <li className="flex flex-col gap-2">
-      <Said who="You">
-        <p className="whitespace-pre-line">{turn.message}</p>
-      </Said>
-      <Answer turn={turn} now={props.now} draft={props.draft} session={props.session} onUse={props.onUse} />
-    </li>
-  )
-}
-
+/** Claude's answer to a turn: what it said, its questions and its draft; or that it is thinking, or why it failed. */
 function Answer(props: { turn: Turn; now: number; draft: string; session: SessionState; onUse: (text: string, what: string) => void }) {
   const { answer } = props.turn
-  switch (answer.kind) {
-    case 'waiting':
-      if (!askInFlight(props.turn.askedAt, props.now))
-        return <p className="text-xs text-ash">No answer came back. Send your message again.</p>
-      return (
-        <div className="flex flex-col gap-1" role="status">
-          <p className="inline-flex items-center gap-2 text-[13px] text-graphite">
-            <Spinner /> Claude is thinking…
-          </p>
-          <SessionAway session={props.session} />
-        </div>
-      )
-    case 'failed':
-      return <ErrorLine>Claude could not answer: {answer.error}</ErrorLine>
-    case 'answered':
-      return (
-        <Said who="Claude">
-          <div className="flex flex-col gap-2">
-            <p className="whitespace-pre-line">{answer.message}</p>
-            {answer.questions.length > 0 && (
-              <div>
-                <p className="text-xs font-semibold text-graphite">Claude asks you</p>
-                <ul className="list-disc space-y-0.5 pl-5 marker:text-smoke">
-                  {answer.questions.map((question) => (
-                    <li key={question}>{question}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {answer.draft !== undefined && <ProposedDraft draft={answer.draft} current={props.draft} onUse={props.onUse} />}
-          </div>
-        </Said>
-      )
-  }
-}
-
-/** Who said a turn's part, beside what they said: a transcript, not bubbles. */
-function Said(props: { who: string; children: React.ReactNode }) {
+  if (answer.kind === 'waiting')
+    return <Unanswered answer={{ kind: 'waiting', inFlight: askInFlight(props.turn.askedAt, props.now) }} session={props.session} />
+  if (answer.kind === 'failed') return <Unanswered answer={answer} session={props.session} />
   return (
-    <div className="grid grid-cols-[3.5rem_1fr] gap-x-3 text-[13px] leading-relaxed text-ink">
-      <span className="pt-px text-xs font-semibold text-ash">{props.who}</span>
-      <div className="min-w-0">{props.children}</div>
-    </div>
+    <Spoken who="Claude">
+      <div className="flex flex-col gap-2">
+        <p className="whitespace-pre-line">{answer.message}</p>
+        <AskedBack questions={answer.questions} />
+        {answer.draft !== undefined && <ProposedDraft draft={answer.draft} current={props.draft} onUse={props.onUse} />}
+      </div>
+    </Spoken>
   )
 }
 

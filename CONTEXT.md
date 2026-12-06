@@ -208,10 +208,10 @@ _Avoid_: partner program (fine in copy), referral, kickback, deal.
 
 ## Prospects
 
-ADR 0020, ADR 0021. Built: the segment research with its proposed segments, the segments with their prospect searches, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the people read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry.
+ADR 0020, ADR 0021, ADR 0022. Built: the segment research and the segment chat with their proposed segments, the segments with their prospect searches and results, the pointers on the inbox, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the people read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry.
 
 **Prospect**:
-An organization whose own site Google showed for a segment's prospect search, and that the session read as having the problem the sponsor solves: its name, what it does, why it may need the sponsor (a fit from 0 to 1, kept at 0.6 or more), the page that says so with the **evidence** on it, the **approach** to it, and its **contact** with the other **people** its site publishes. It belongs to the workspace and its segment, never to an account, and it is no signal: its work brings the problem, but nobody there said they have it. Its status is **new**, **contacted** (the operator wrote, by email or the site's form), **let go**, or **said no**, which closes its domain for backlinks too. The writer drafts one email to it when the operator asks, as the operator themselves after the writing guide, in its segment's language, from its page as read just before, judged as the person it goes to would read it, ending with a way to say no: one organization a year, at most fifteen a week. Stepradar sends nothing and never reads whether they signed up.
+An organization whose own site Google showed for a segment's prospect search, and that the session read as having the problem the sponsor solves: its name, what it does, why it may need the sponsor (a fit from 0 to 1, kept at 0.6 or more), the page that says so with the **evidence** on it, the **approach** to it, and its **contact** with the other **people** its site publishes. It belongs to the workspace and its segment, never to an account, and it is no signal: its work brings the problem, but nobody there said they have it. Its status is **new**, **contacted** (the operator wrote, by email or the site's form; it then keeps what the operator **heard**), **let go**, or **said no**, which closes its domain for backlinks too. The writer drafts one email to it when the operator asks, as the operator themselves after the writing guide, in its segment's language, from its page as read just before, judged as the person it goes to would read it, ending with a way to say no: one organization a year, at most fifteen a week. Stepradar sends nothing and never reads whether they signed up.
 _Avoid_: lead, target, account (that is the operator's own), company (fine in copy), customer (that is a person with the problem now), contact on its own (that is who to write to).
 
 **Contact** (of a prospect):
@@ -231,15 +231,31 @@ How to write to it, in a sentence or two. A segment's is how a first email to th
 _Avoid_: pitch (that is the sponsor's), playbook, next step, strategy.
 
 **Segment**:
-One kind of organization the sponsor is for: who they are, why they need the sponsor, the language its searches and messages are written in and the country Google is asked from, its prospect searches, and, where it has them, its **signs** (up to four things an organization's page shows when it belongs), **who to write to** (the role that owns the work) and its **approach**. The workspace keeps up to ten; the operator writes one, or keeps a **proposed segment** as it is or edited. Each keeps its last prospect pass, and the judge's likelihood and reason when it came from a proposal.
+One kind of organization the sponsor is for: who they are, why they need the sponsor, the language its searches and messages are written in and the country Google is asked from, its prospect searches, and, where it has them, its **signs** (up to four things an organization's page shows when it belongs), **who to write to** (the role that owns the work) and its **approach**. The workspace keeps up to ten; the operator writes one, or keeps a **proposed segment** as it is or edited. Each keeps its last prospect pass, and the judge's likelihood and reason when it came from a proposal; its **results** are counted from its prospects.
 _Avoid_: campaign (explee's word), ICP, persona, audience, list, criteria (they are its signs).
+
+**Heard** (of a prospect):
+What the operator marks on a prospect they wrote to: it **wrote back**, or it **signed up** (ADR 0022, decision 4). Only the operator marks it, since Stepradar reads no mailbox, and takes it back the same way; a prospect let go keeps it. They said no is a status of its own, not something heard.
+_Avoid_: reply (that is a draft answering a thread), response, conversion, outcome, site answer (that is a backlink's).
+
+**Results** (of a segment):
+What came of a segment's prospects so far, counted each time they are read and never stored: found, waiting for a message, written to, wrote back (a signup counts as one), signed up, said no. The segment's card says them, and the segment chat and the segment research read them.
+_Avoid_: stats, metrics, funnel, conversion rate, performance, score.
+
+**Pointer**:
+A line on the inbox that says where the operator's own results point, with the one place to act on it (ADR 0022, decision 5): a segment whose prospects wrote back, the prospects written to over 14 days ago with nothing marked, a segment where eight or more were written to that long ago and none wrote back, or that no segment is kept. Up to three show. Code counts each from the prospects; no model is asked and none is stored.
+_Avoid_: focus (that is the browser's), insight, recommendation, tip, next step, strategy, nudge.
+
+**Segment chat**:
+The operator's talk with Claude about which kinds of organization to write to, on the Prospects page (ADR 0022, decisions 1 to 3). Each message is one ask of the session, with the product, its website, the kept segments with their results, the proposed segments and the turns before; the answer says what Claude thinks, asks up to three questions back, and proposes up to three segments, which are stored as proposed segments at once. It may revise or drop a proposed segment when asked. One message waits at a time; Start over removes the turns and leaves the proposed segments.
+_Avoid_: brainstorm (fine in copy), assistant, copilot, draft chat (that one is bound to a draft).
 
 **Segment research**:
 Claude's read of the product for segments (ADR 0021, decision 1): four **explorers** at once, each from one angle (the work the product does, the competitors' customers, its home market, narrow kinds no rival names), then one **judge** that reads every candidate, drops the doubles and the ones a saved segment covers, and gives each a likelihood from 0 to 1 that such an organization becomes a customer, with why. The eight most likely are kept as proposed segments. It runs by itself once, when the workspace has no segments and a session listens, and after that when the operator asks (Research segments).
 _Avoid_: market research, ICP discovery, campaign builder.
 
 **Proposed segment**:
-A segment the research proposed, with the judge's likelihood and reason, waiting on the Prospects page until the operator keeps it, as it is or edited, or drops it. Nothing is searched for it. A new research replaces the ones not yet kept.
+A segment the research or the segment chat proposed, with a likelihood and reason, waiting on the Prospects page until the operator keeps it, as it is or edited, or drops it. Nothing is searched for it. A new research replaces the ones an earlier research left, and keeps the chat's (ADR 0022, decision 3).
 _Avoid_: suggestion, draft segment, candidate (that is one before the judge read it).
 
 **Prospect search**:

@@ -20,6 +20,7 @@ import {
   BACKLINK_KINDS,
   CONTACT_WAYS,
   PROSPECT_CONTACT_WAYS,
+  PROSPECT_HEARD,
   LINK_RELS,
   SITE_ANSWER_KINDS,
   BACKLINK_MESSAGE_PURPOSES,
@@ -619,6 +620,27 @@ export const segmentJudgedValidator = v.object({ likelihood: v.number(), why: v.
 export const proposedSegmentValidator = v.object({ ...segmentTextValidator.fields, ...segmentJudgedValidator.fields })
 
 /**
+ * Claude's answer to one turn of the segment chat (CONTEXT.md, "Segment
+ * chat"; ADR 0022, decisions 1 and 2): waiting; answered with what it said,
+ * its questions back, the segments it proposed, each by who it names and the
+ * proposed segment it was stored as, and the ones it dropped when asked; or
+ * failed with why.
+ */
+export const segmentChatAnswerValidator = v.union(
+  v.object({ kind: v.literal('waiting') }),
+  v.object({
+    kind: v.literal('answered'),
+    at: v.number(),
+    message: v.string(),
+    questions: v.array(v.string()),
+    proposed: v.array(v.object({ who: v.string(), proposalId: v.id('segmentProposals') })),
+    // The proposed segments it dropped because the operator asked, by who each names; absent when none.
+    dropped: v.optional(v.array(v.string())),
+  }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+)
+
+/**
  * How the workspace's last segment research stands (ADR 0021, decisions 1
  * and 2): running since when, done with whether the product's website could
  * be read, or failed with why.
@@ -647,6 +669,19 @@ export const prospectContactValidator = v.union(
 
 export const prospectContactWayValidator = literals(PROSPECT_CONTACT_WAYS)
 
+export const prospectHeardKindValidator = literals(PROSPECT_HEARD)
+
+/**
+ * A prospect as written to: when, how, and what the operator heard from it
+ * since (shared `PROSPECT_HEARD`; ADR 0022, decision 4), absent until they
+ * mark it.
+ */
+const prospectContactedFields = {
+  at: v.number(),
+  way: prospectContactWayValidator,
+  heard: v.optional(v.object({ kind: prospectHeardKindValidator, at: v.number() })),
+}
+
 /**
  * Where a prospect stands (shared `PROSPECT_STATUSES`; ADR 0020, decision 7):
  * new; contacted, when and how; let go, with when it was contacted if it was,
@@ -655,11 +690,11 @@ export const prospectContactWayValidator = literals(PROSPECT_CONTACT_WAYS)
  */
 export const prospectStatusValidator = v.union(
   v.object({ kind: v.literal('new') }),
-  v.object({ kind: v.literal('contacted'), at: v.number(), way: prospectContactWayValidator }),
+  v.object({ kind: v.literal('contacted'), ...prospectContactedFields }),
   v.object({
     kind: v.literal('let_go'),
     at: v.number(),
-    contacted: v.union(v.object({ at: v.number(), way: prospectContactWayValidator }), v.null()),
+    contacted: v.union(v.object(prospectContactedFields), v.null()),
   }),
   v.object({ kind: v.literal('said_no'), at: v.number() })
 )

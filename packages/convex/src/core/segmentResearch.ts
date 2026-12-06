@@ -43,6 +43,12 @@ export async function proposalsOf(ctx: Reader, workspaceId: Id<'workspaces'>): P
   return rows.sort((a, b) => b.likelihood - a.likelihood)
 }
 
+/** A proposed segment as it was proposed, without where it is stored. */
+export function proposedSegmentOf(proposal: Doc<'segmentProposals'>): ProposedSegment {
+  const { who, need, language, country, searches, signs, writeTo, approach, likelihood, why } = proposal
+  return { who, need, language, country, searches, signs, writeTo, approach, likelihood, why }
+}
+
 export async function proposalOf(ctx: Reader, proposalId: Id<'segmentProposals'>): Promise<Doc<'segmentProposals'>> {
   const proposal = await ctx.db.get(proposalId)
   if (proposal === null) throw refusal('This proposed segment is gone: a new research replaced it, or it was kept or dropped.')
@@ -50,22 +56,23 @@ export async function proposalOf(ctx: Reader, proposalId: Id<'segmentProposals'>
 }
 
 /** A kind of organization as two segments are told apart by: its words in one case. */
-function kindOf(who: string): string {
+export function kindOf(who: string): string {
   return who.trim().toLowerCase()
 }
 
 /**
  * The proposed segments a research keeps (ADR 0021, decision 1): each
  * candidate the judge gave a verdict, the most likely first, one per kind
- * of organization and none a saved segment names, SEGMENTS_PROPOSED at
- * most. A verdict for a candidate that does not exist is passed over.
+ * of organization and none named already (by a saved segment, or by a
+ * proposed segment the segment chat left), SEGMENTS_PROPOSED at most. A
+ * verdict for a candidate that does not exist is passed over.
  */
 export function proposalsFrom(
   candidates: readonly SegmentText[],
   verdicts: readonly SegmentVerdict[],
-  saved: readonly { who: string }[]
+  named: readonly { who: string }[]
 ): ProposedSegment[] {
-  const taken = new Set(saved.map((segment) => kindOf(segment.who)))
+  const taken = new Set(named.map((segment) => kindOf(segment.who)))
   const proposals: ProposedSegment[] = []
   for (const verdict of [...verdicts].sort((a, b) => b.likelihood - a.likelihood)) {
     const candidate = candidates[verdict.candidate]
@@ -76,14 +83,18 @@ export function proposalsFrom(
   return proposals.slice(0, SEGMENTS_PROPOSED)
 }
 
-/** Keeps what a research proposed in place of the proposals left from the last one, and that it is done. */
+/**
+ * Keeps what a research proposed in place of the proposals the last one
+ * left, and that it is done. A proposed segment the segment chat left
+ * (ADR 0022, decision 2) is the operator's own ask, and stays.
+ */
 export async function storeProposals(
   ctx: MutationCtx,
   workspace: Doc<'workspaces'>,
   research: { proposals: readonly ProposedSegment[]; siteRead: boolean },
   now: number
 ): Promise<void> {
-  for (const left of await proposalsOf(ctx, workspace._id)) await ctx.db.delete(left._id)
+  for (const left of await proposalsOf(ctx, workspace._id)) if (left.turnId === undefined) await ctx.db.delete(left._id)
   for (const proposal of research.proposals)
     await ctx.db.insert('segmentProposals', { workspaceId: workspace._id, ...proposal, proposedAt: now })
   await ctx.db.patch(workspace._id, { segmentResearch: { kind: 'done', at: now, siteRead: research.siteRead } })

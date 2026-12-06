@@ -402,6 +402,7 @@ const TABLES = {
   prospects: true,
   prospectResults: true,
   segmentProposals: true,
+  segmentChatTurns: true,
 } satisfies Record<TableNames, true>
 
 /**

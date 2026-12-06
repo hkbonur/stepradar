@@ -10,12 +10,15 @@ import {
   nextMessageAt,
   registrableDomain,
   segmentLanguageName,
+  segmentResultsOf,
   type GooglePlace,
   type ProspectContact,
   type ProspectContactWay,
+  type ProspectHeardKind,
   type ProspectPerson,
   type RequestAnswer,
   type SearchGoogleAsk,
+  type SegmentResults,
   type SegmentText,
 } from '@stepradar/shared'
 import type { Infer } from 'convex/values'
@@ -23,7 +26,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { keptProspectValidator, prospectResultOutcomeValidator } from '../lib/validators'
-import type { ProspectPageRead, ProspectPeopleRead, ProspectVerdict, SegmentBrief } from '../providers/prospects'
+import type { ProspectPageRead, ProspectPeopleRead, ProspectVerdict, SavedSegment, SegmentBrief } from '../providers/prospects'
 import { nextPass, type BacklinkPassView } from './backlinkList'
 import { LISTENED_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
 import { passBusy, passLastAt, passViewOf } from './googlePasses'
@@ -96,6 +99,19 @@ export function segmentTextOf(segment: Doc<'segments'>): SegmentText {
     writeTo: segment.writeTo ?? '',
     approach: segment.approach ?? '',
   }
+}
+
+/** What came of each segment's prospects so far (shared `segmentResultsOf`; ADR 0022, decision 4), counted from the prospects given. */
+export function resultsBySegment(prospects: readonly Doc<'prospects'>[]): (segmentId: Id<'segments'>) => SegmentResults {
+  const bySegment = new Map<Id<'segments'>, Doc<'prospects'>[]>()
+  for (const prospect of prospects) bySegment.set(prospect.segmentId, [...(bySegment.get(prospect.segmentId) ?? []), prospect])
+  return (segmentId) => segmentResultsOf(bySegment.get(segmentId) ?? [])
+}
+
+/** The segments the operator keeps, as a research and the segment chat read them: each with what came of its prospects. */
+export async function savedSegmentsOf(ctx: Reader, workspaceId: Id<'workspaces'>): Promise<SavedSegment[]> {
+  const results = resultsBySegment(await ctx.db.query('prospects').collect())
+  return (await segmentsOf(ctx, workspaceId)).map((segment) => ({ ...segmentTextOf(segment), results: results(segment._id) }))
 }
 
 /** A segment as every prospect ask reads it, its language by name. */
@@ -362,13 +378,31 @@ export async function markProspectContacted(ctx: MutationCtx, prospectId: Id<'pr
   await ctx.db.patch(prospectId, { status: { kind: 'contacted', at: now, way } })
 }
 
-/** The operator lets a prospect go; one written to keeps when, so its domain is not kept again for a year. */
+/**
+ * What the operator heard from a prospect they wrote to (ADR 0022, decision
+ * 4): it wrote back or signed up, or null to take back what was marked. Only
+ * one written to and still open; its segment's results count it.
+ */
+export async function markProspectHeard(ctx: MutationCtx, prospectId: Id<'prospects'>, heard: ProspectHeardKind | null, now: number) {
+  const { status } = await prospectOf(ctx, prospectId)
+  if (status.kind !== 'contacted') throw refusal('Only a prospect you wrote to, and have not let go, can be marked.')
+  const { at, way } = status
+  await ctx.db.patch(prospectId, { status: { kind: 'contacted', at, way, ...(heard === null ? {} : { heard: { kind: heard, at: now } }) } })
+}
+
+/** The operator lets a prospect go; one written to keeps when, and what was heard from it, so its domain is not kept again for a year and its segment's results still count it. */
 export async function letProspectGo(ctx: MutationCtx, prospectId: Id<'prospects'>, now: number) {
   const prospect = await prospectOf(ctx, prospectId)
   const { status } = prospect
   if (status.kind === 'let_go' || status.kind === 'said_no') throw refusal('This prospect was let go already.')
-  const contacted = status.kind === 'contacted' ? { at: status.at, way: status.way } : null
+  const contacted = status.kind === 'contacted' ? contactedOf(status) : null
   await ctx.db.patch(prospectId, { status: { kind: 'let_go', at: now, contacted } })
+}
+
+/** A written-to prospect's when, how and what was heard, without its status. */
+function contactedOf(status: Extract<Doc<'prospects'>['status'], { kind: 'contacted' }>) {
+  const { kind: _kind, ...contacted } = status
+  return contacted
 }
 
 /** The organization said no, or asked not to be written to: its domain is closed for good, for backlinks too. */

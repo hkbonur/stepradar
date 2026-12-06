@@ -1,9 +1,18 @@
-import type { SegmentAngle, SegmentJudged, SegmentText, SponsorProduct, SponsorProfile } from '@stepradar/shared'
+import type {
+  ProposedSegment,
+  SegmentAngle,
+  SegmentJudged,
+  SegmentResults,
+  SegmentText,
+  SponsorProduct,
+  SponsorProfile,
+} from '@stepradar/shared'
 
 /**
  * What the operator's Claude session is asked about prospects (ADR 0020,
  * ADR 0021): the segments an explorer proposes from one angle and the
- * judge's read of them all, each page a prospect pass read, the judge's
+ * judge's read of them all, the segment chat's answers (ADR 0022), each page
+ * a prospect pass read, the judge's
  * read of the pages that fit, the people to write to at a kept
  * organization, and the email to it with its judge's read. Code decides
  * what is kept and checks every quote and address against what the site
@@ -21,11 +30,39 @@ export interface SegmentBrief {
   approach: string
 }
 
+/** A segment the operator keeps, as a research and the segment chat read it: its text and what came of its prospects so far (ADR 0022, decision 4). */
+export type SavedSegment = SegmentText & { results: SegmentResults }
+
 /** What a segment research reads: the product, its website read once, its profile and the segments saved now. */
 export interface SegmentsBrief extends SponsorProduct {
   profile: SponsorProfile
   page: string | null
-  saved: SegmentText[]
+  saved: SavedSegment[]
+}
+
+/**
+ * What one turn of the segment chat reads (ADR 0022, decision 1): what a
+ * research reads, the proposed segments that wait, the turns answered before,
+ * and the operator's message.
+ */
+export interface SegmentChatBrief extends SegmentsBrief {
+  proposed: ProposedSegment[]
+  turns: { operator: string; claude: string }[]
+  message: string
+}
+
+/**
+ * Claude's answer to one turn (ADR 0022, decisions 1 and 2): what it says,
+ * the questions it asks back, and the segments it proposes, each made to fit
+ * (shared `fitProposedSegment`) and judged by itself; `revises` is the place
+ * among `proposed` of the one it replaces, or null for a new one. `drop`
+ * holds the places among `proposed` of the ones the operator asked to drop.
+ */
+export interface SegmentChatAnswer {
+  message: string
+  questions: string[]
+  segments: { segment: ProposedSegment; revises: number | null }[]
+  drop: number[]
 }
 
 /** What one explorer reads: the research's brief and the angle it starts from. */
@@ -148,6 +185,8 @@ export interface ProspectProvider {
   exploreSegments(brief: SegmentsExploreBrief): Promise<SegmentText[]>
   /** The candidates worth proposing, each once. */
   judgeSegments(brief: SegmentsJudgeBrief): Promise<SegmentVerdict[]>
+  /** The answer to the operator's message in the segment chat. */
+  chatAboutSegments(brief: SegmentChatBrief): Promise<SegmentChatAnswer>
   /** Each page, in order, PROSPECT_PAGES_PER_ASK at most. */
   readPages(brief: ProspectPagesBrief): Promise<ProspectPageRead[]>
   /** Each organization, in order. */

@@ -38,6 +38,7 @@ import {
   proposedSegmentValidator,
   segmentJudgedValidator,
   segmentResearchValidator,
+  segmentChatAnswerValidator,
   backlinkStatusValidator,
   backlinkResultOutcomeValidator,
   keptBacklinkValidator,
@@ -381,13 +382,27 @@ export default defineSchema({
     createdAt: v.number(),
   }).index('by_workspace', ['workspaceId']),
 
-  // A segment the research proposed (CONTEXT.md, "Proposed segment"; ADR 0021, decision 2), waiting for the operator to
-  // keep or drop it. Nothing is searched for it, and a new research replaces the ones left.
+  // A segment the research or the segment chat proposed (CONTEXT.md, "Proposed segment"; ADR 0021, decision 2; ADR 0022,
+  // decision 2), waiting for the operator to keep or drop it. Nothing is searched for it, and a new research replaces
+  // the ones a research left.
   segmentProposals: defineTable({
     workspaceId: v.id('workspaces'),
     ...proposedSegmentValidator.fields,
     proposedAt: v.number(),
+    // The turn of the segment chat that proposed or last revised it (ADR 0022, decision 2); absent on one a research
+    // proposed, which the next research replaces.
+    turnId: v.optional(v.id('segmentChatTurns')),
   }).index('by_workspace', ['workspaceId']),
+
+  // A turn of the segment chat (CONTEXT.md, "Segment chat"; ADR 0022): the operator's message about which kinds of
+  // organization to write to, and Claude's answer, which may ask back and propose segments. Ordered by when the
+  // operator asked; one waits at a time (core/segmentChat.ts).
+  segmentChatTurns: defineTable({
+    workspaceId: v.id('workspaces'),
+    message: v.string(),
+    askedAt: v.number(),
+    answer: segmentChatAnswerValidator,
+  }).index('by_workspace', ['workspaceId', 'askedAt']),
 
   // An organization that may need the sponsor (CONTEXT.md, "Prospect"; ADR 0020), kept by a prospect pass for a segment,
   // with who to write to as its own site publishes it.

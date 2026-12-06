@@ -36,6 +36,11 @@ function HelpPage() {
               you ask. AI answers shows what Google’s AI Overview tells someone who asks your customers’ questions.
             </p>
             <p>
+              Under Prospects it finds organizations whose own sites show they may need {sponsor}, a segment at a time, with who to write to
+              as the site publishes it, and drafts one email to each when you ask. You settle the segments with Claude there, and mark what
+              you hear back, so the inbox can say which segment answers.
+            </p>
+            <p>
               It never posts or sends on its own. Every word that goes out is one you approved, from your own account or your own mailbox.
               It never likes, votes, follows or joins, and a draft that names {sponsor} says that you build it.
             </p>
@@ -123,6 +128,18 @@ function HelpPage() {
               first. You write to the site yourself; Stepradar drafts the message when you ask, as you and after your writing guide in
               Settings, one follow-up a week on, and an answer to what the site writes back. It reads the page after to see if it went live,
               and each month to see if it was lost.
+            </Term>
+            <Term name="Segment">
+              One kind of organization {sponsor} is for, with what Stepradar searches Google for each week. Claude proposes them from a
+              research, or you talk them through with it under Prospects; nothing is searched for one until you keep it.
+            </Term>
+            <Term name="Prospect">
+              An organization found for a segment, with the words on its page that say why, and who to write to. You send the email
+              yourself, one a year to each, and mark whether they wrote back, signed up or said no.
+            </Term>
+            <Term name="Where your results point">
+              Up to three lines on the inbox, counted from what you marked: the segment whose prospects write back, the ones you wrote to
+              and heard nothing from, and a segment that stays silent.
             </Term>
             <Term name="Community">
               A subreddit or a forum’s category an account listens in. Stepradar reads its rules, and never names {sponsor} where they

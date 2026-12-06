@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { BlockerRow, ItemRow, KIND_LABELS, KIND_GROUPS } from '@/components/inbox-list'
 import { ListDetail, SaidLine, shownTabs, type OpenRow, type Said } from '@/components/list-detail'
 import { OpenItem } from '@/components/open-item'
+import { Pointers } from '@/components/pointers'
 import { QuietInbox } from '@/components/quiet-inbox'
 import type { ItemActions } from '@/components/open-item-parts'
 import { Count, Empty, PageHeader, Skeleton, tabClass } from '@/components/ui'
@@ -36,7 +37,7 @@ const CHIPS: { tab: Kind | undefined; label: string }[] = [
  * The inbox (DESIGN.md, Inbox; CONTEXT.md, "Inbox"): what waits on the
  * operator across every account. The bar's tabs count it by kind and the
  * account select filters it, each blocker is a strip under the bar, the list
- * groups each item under its kind, and the open item sits beside it (`?item=`, the first one by default). After an
+ * groups each item under its kind, with the pointers at its foot, and the open item sits beside it (`?item=`, the first one by default). After an
  * action the next item opens. On a narrow screen the list and the item stack:
  * the item opens over the list, with a way back.
  */
@@ -141,14 +142,18 @@ function InboxPage() {
           label="What waits on you"
           chosen={chosen !== undefined}
           list={
-            <InboxList
-              visible={visible}
-              open={open === undefined ? null : { id: open.id, chosen: chosen !== undefined }}
-              kind={search.kind}
-              filtered={filtered}
-              blocked={inbox.blockers.length > 0}
-              now={now}
-            />
+            <>
+              <InboxList
+                visible={visible}
+                open={open === undefined ? null : { id: open.id, chosen: chosen !== undefined }}
+                kind={search.kind}
+                filtered={filtered}
+                blocked={inbox.blockers.length > 0}
+                now={now}
+              />
+              {/* Beside the open item; when only blockers wait the quiet inbox takes the pane, and says them itself. */}
+              {open !== undefined && <Pointers now={now} as="section" />}
+            </>
           }
           detail={
             open === undefined ? (

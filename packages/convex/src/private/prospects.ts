@@ -7,8 +7,10 @@ import { asksDeadline } from '../core/model'
 import {
   letProspectGo,
   markProspectContacted,
+  markProspectHeard,
   markProspectSaidNo,
   nextProspectMessageAt,
+  resultsBySegment,
   segmentOf,
   segmentPassView,
   segmentTextOf,
@@ -17,7 +19,7 @@ import {
 import { proposalOf, proposalsOf, segmentResearchView } from '../core/segmentResearch'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { prospectContactWayValidator, segmentTextValidator } from '../lib/validators'
+import { prospectContactWayValidator, prospectHeardKindValidator, segmentTextValidator } from '../lib/validators'
 import { draftProspectMessage } from '../internal/prospectMessage'
 import { startProspectPass } from '../internal/prospects'
 import { startSegmentResearch } from '../internal/segmentResearch'
@@ -85,8 +87,10 @@ export const removeSegment = mutation({
 const STATUS_ORDER: Record<ProspectStatusKind, number> = { new: 0, contacted: 1, let_go: 2, said_no: 3 }
 
 /**
- * The segments with their text and their passes, the segment research and
- * the proposed segments it left (the most likely first), every prospect
+ * The segments with their text, their passes and what came of their
+ * prospects so far (ADR 0022, decision 4), the ones that answer first and
+ * then the oldest, the segment research, the
+ * proposed segments that wait (the most likely first), every prospect
  * (the new ones best first, then the rest newest first), and when the next
  * email may be drafted.
  */
@@ -94,18 +98,27 @@ export const list = query({
   args: { now: v.number() },
   handler: async (ctx, args) => {
     const workspace = await requireWorkspace(ctx)
+    const rows = await ctx.db.query('prospects').collect()
+    const results = resultsBySegment(rows)
     const segments = await Promise.all(
       (await segmentsOf(ctx, workspace._id)).map(async (segment) => {
         const pass = await segmentPassView(ctx, segment, args.now)
-        return { ...segment, text: segmentTextOf(segment), passView: pass, next: nextPass(pass, args.now) }
+        return {
+          ...segment,
+          text: segmentTextOf(segment),
+          passView: pass,
+          next: nextPass(pass, args.now),
+          results: results(segment._id),
+        }
       })
     )
-    const rows = await ctx.db.query('prospects').collect()
     const byStatus = (a: Doc<'prospects'>, b: Doc<'prospects'>) =>
       STATUS_ORDER[a.status.kind] - STATUS_ORDER[b.status.kind] ||
       (a.status.kind === 'new' ? b.fit - a.fit || a.google.position - b.google.position : b.foundAt - a.foundAt)
     return {
-      segments: segments.sort((a, b) => a.createdAt - b.createdAt),
+      segments: segments.sort(
+        (a, b) => b.results.signedUp - a.results.signedUp || b.results.wroteBack - a.results.wroteBack || a.createdAt - b.createdAt
+      ),
       research: segmentResearchView(workspace, args.now),
       proposals: await proposalsOf(ctx, workspace._id),
       prospects: rows.sort(byStatus),
@@ -131,6 +144,12 @@ export const draftMessage = action({
 export const contacted = mutation({
   args: { prospectId: v.id('prospects'), way: prospectContactWayValidator },
   handler: async (ctx, args) => markProspectContacted(ctx, args.prospectId, args.way, Date.now()),
+})
+
+/** What the operator heard from a prospect they wrote to: it wrote back, it signed up, or null to take that back. */
+export const heard = mutation({
+  args: { prospectId: v.id('prospects'), heard: v.union(prospectHeardKindValidator, v.null()) },
+  handler: async (ctx, args) => markProspectHeard(ctx, args.prospectId, args.heard, Date.now()),
 })
 
 export const letGo = mutation({

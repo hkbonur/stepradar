@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceOnPage, fitProposedSegment, segmentProblem, type SegmentText } from './prospects'
+import {
+  evidenceOnPage,
+  fitProposedSegment,
+  segmentProblem,
+  segmentResultsOf,
+  segmentResultsWords,
+  type ProspectStanding,
+  type SegmentText,
+} from './prospects'
 
 const segment: SegmentText = {
   who: 'Norwegian university colleges',
@@ -39,5 +47,26 @@ describe('a segment’s signs, who to write to and approach (ADR 0021, decision 
     const fit = fitProposedSegment({ ...segment, signs: ['a', 'b', 'c', 'd', 'e', 'y'.repeat(121)], writeTo: 'z'.repeat(200) })
     expect(fit?.signs).toEqual(['a', 'b', 'c', 'd'])
     expect(fit?.writeTo).toHaveLength(120)
+  })
+})
+
+describe('a segment’s results (ADR 0022, decision 4)', () => {
+  const standings: ProspectStanding[] = [
+    { kind: 'new' },
+    { kind: 'contacted' },
+    { kind: 'contacted', heard: { kind: 'wrote_back' } },
+    { kind: 'let_go', contacted: { heard: { kind: 'signed_up' } } },
+    { kind: 'let_go', contacted: null },
+    { kind: 'said_no' },
+  ]
+
+  it('counts a signup as having written back, a no as written to, and one let go unwritten as neither', () => {
+    const results = segmentResultsOf(standings.map((status) => ({ status })))
+    expect(results).toEqual({ found: 6, waiting: 1, writtenTo: 4, wroteBack: 2, signedUp: 1, saidNo: 1 })
+    expect(segmentResultsWords(results)).toBe('6 found · 1 to write to · 4 written to · 2 wrote back · 1 signed up · 1 said no')
+  })
+
+  it('says nothing of a segment nothing was found for', () => {
+    expect(segmentResultsWords(segmentResultsOf([]))).toBeNull()
   })
 })

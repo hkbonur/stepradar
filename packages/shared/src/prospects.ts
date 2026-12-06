@@ -146,6 +146,14 @@ export function likelihoodWords(likelihood: number): string {
   return 'A long shot'
 }
 
+/**
+ * The segment chat's limits (ADR 0022, decision 1; CONTEXT.md, "Segment
+ * chat"): how long one message of the operator's is, how many turns before
+ * it Claude reads, and how many questions one answer asks back and how many
+ * segments it proposes. First values.
+ */
+export const SEGMENT_CHAT_LIMITS = { message: 2000, turnsRead: 12, questions: 3, segments: 3 } as const
+
 /** The fit a page needs to be kept: how likely the organization is to have the problem its segment names (ADR 0020, decision 4). A first value. */
 export const PROSPECT_FIT_MIN = 0.6
 
@@ -227,6 +235,77 @@ export type ProspectStatusKind = (typeof PROSPECT_STATUSES)[number]
 /** How the operator reached a prospect: by email, or through its site's form. */
 export const PROSPECT_CONTACT_WAYS = ['email', 'form'] as const
 export type ProspectContactWay = (typeof PROSPECT_CONTACT_WAYS)[number]
+
+/**
+ * What the operator heard from a prospect they wrote to, as they mark it
+ * (ADR 0022, decision 4): it wrote back, or it signed up. Stepradar reads
+ * neither a mailbox nor the sponsor's signups.
+ */
+export const PROSPECT_HEARD = ['wrote_back', 'signed_up'] as const
+export type ProspectHeardKind = (typeof PROSPECT_HEARD)[number]
+
+/** Where a prospect stands as a segment's results count it: its status, and what was heard once it was written to. */
+export type ProspectStanding =
+  | { kind: 'new' }
+  | { kind: 'contacted'; heard?: { kind: ProspectHeardKind } }
+  | { kind: 'let_go'; contacted: { heard?: { kind: ProspectHeardKind } } | null }
+  | { kind: 'said_no' }
+
+/**
+ * What came of a segment's prospects so far (ADR 0022, decision 4), counted
+ * from where each stands, never stored: how many were found, how many wait to
+ * be written to, how many were written to, and of those how many wrote back
+ * (a signup counts as one), signed up, or said no.
+ */
+export interface SegmentResults {
+  found: number
+  waiting: number
+  writtenTo: number
+  wroteBack: number
+  signedUp: number
+  saidNo: number
+}
+
+export function segmentResultsOf(prospects: readonly { status: ProspectStanding }[]): SegmentResults {
+  const results: SegmentResults = { found: prospects.length, waiting: 0, writtenTo: 0, wroteBack: 0, signedUp: 0, saidNo: 0 }
+  for (const { status } of prospects) {
+    if (status.kind === 'new') {
+      results.waiting += 1
+      continue
+    }
+    if (status.kind === 'said_no') {
+      results.writtenTo += 1
+      results.saidNo += 1
+      continue
+    }
+    const written = status.kind === 'contacted' ? status : status.contacted
+    if (written === null) continue
+    results.writtenTo += 1
+    if (written.heard !== undefined) results.wroteBack += 1
+    if (written.heard?.kind === 'signed_up') results.signedUp += 1
+  }
+  return results
+}
+
+/**
+ * When a pointer speaks (CONTEXT.md, "Pointer"; ADR 0022, decision 5): a
+ * prospect written to this many days ago with nothing marked counts as not
+ * heard from, a segment is silent once this many of them never wrote back,
+ * and the inbox shows at most this many pointers.
+ */
+export const POINTERS = { unheardDays: 14, silentAfter: 8, shown: 3 } as const
+
+/** A segment's results in a line, as the Prospects page and the segment chat say them; null while nothing was found for it. */
+export function segmentResultsWords(results: SegmentResults): string | null {
+  if (results.found === 0) return null
+  const parts = [`${results.found} found`]
+  if (results.waiting > 0) parts.push(`${results.waiting} to write to`)
+  if (results.writtenTo > 0) parts.push(`${results.writtenTo} written to`)
+  if (results.wroteBack > 0) parts.push(`${results.wroteBack} wrote back`)
+  if (results.signedUp > 0) parts.push(`${results.signedUp} signed up`)
+  if (results.saidNo > 0) parts.push(`${results.saidNo} said no`)
+  return parts.join(' · ')
+}
 
 /** Email addresses written out in a page's text, lowercased, each once: many sites publish them without a `mailto:` link. */
 export function addressesIn(text: string): string[] {

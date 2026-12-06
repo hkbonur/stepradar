@@ -6,6 +6,7 @@ import {
   googlePlaceWords,
   segmentLanguageName,
   type ProspectContactWay,
+  type ProspectHeardKind,
 } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
@@ -32,6 +33,9 @@ type Segment = { who: string; language: string } | null
 type CardProps = { prospect: Prospect; segment: Segment; nextMessageAt: number | null; actions: ItemActions }
 
 const CONTACT_WORDS: Record<ProspectContactWay, string> = { email: 'Emailed', form: 'Sent through their form' }
+
+/** What the operator heard from a prospect they wrote to, as its button and its status line say it. */
+const HEARD_WORDS: Record<ProspectHeardKind, string> = { wrote_back: 'They wrote back', signed_up: 'They signed up' }
 
 /** A prospect's row under its name: its site and its segment. */
 export function prospectRowMeta(prospect: Prospect, segment: Segment): string {
@@ -168,7 +172,15 @@ function StatusContent(props: { prospect: Prospect }) {
     case 'contacted':
       return (
         <p className="text-xs text-ash">
-          {CONTACT_WORDS[status.way]} {relativeTime(status.at)}. They are not written to again for a year.
+          {CONTACT_WORDS[status.way]} {relativeTime(status.at)}.{' '}
+          {status.heard === undefined ? (
+            'Mark what you hear back, so its segment shows what answers.'
+          ) : (
+            <span className="font-medium text-field-green-deep">
+              {HEARD_WORDS[status.heard.kind]} {relativeTime(status.heard.at)}.
+            </span>
+          )}{' '}
+          They are not written to again for a year.
         </p>
       )
     case 'said_no':
@@ -184,7 +196,7 @@ function ActionBand(props: CardProps & { run: CardRun }) {
   return (
     <footer className="flex flex-col gap-1.5 border-t border-paper-warm px-3 py-2.5 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
-        {status.kind === 'new' ? <NewActions {...props} /> : <SaidNoButton {...props} />}
+        {status.kind === 'new' ? <NewActions {...props} /> : <HeardActions {...props} heard={status.heard?.kind} />}
         <span className="ml-auto">
           <LetGoButton {...props} />
         </span>
@@ -228,6 +240,44 @@ function NewActions(props: CardProps & { run: CardRun }) {
       {drafted && (
         <Button size="sm" variant="outline" busy={run.busy('form')} onClick={() => mark('form')}>
           Sent through their form
+        </Button>
+      )}
+    </>
+  )
+}
+
+/**
+ * A prospect written to: what the operator heard since (ADR 0022, decision
+ * 4). It wrote back, then it signed up, each marked once and counted in its
+ * segment's results; or it said no. A mark made by mistake is taken back.
+ */
+function HeardActions(props: CardProps & { run: CardRun; heard: ProspectHeardKind | undefined }) {
+  const heard = useMutation(api.private.prospects.heard)
+  const { prospect, run } = props
+  const mark = (kind: ProspectHeardKind | null, said: string) =>
+    run.run(kind ?? 'unheard', () => heard({ prospectId: prospect._id, heard: kind }), said, false)
+  return (
+    <>
+      {props.heard === undefined && (
+        <Button
+          size="sm"
+          variant="primary"
+          busy={run.busy('wrote_back')}
+          onClick={() => mark('wrote_back', `${prospect.name} wrote back.`)}
+        >
+          {HEARD_WORDS.wrote_back}
+        </Button>
+      )}
+      {props.heard !== 'signed_up' && (
+        <Button size="sm" variant="outline" busy={run.busy('signed_up')} onClick={() => mark('signed_up', `${prospect.name} signed up.`)}>
+          {HEARD_WORDS.signed_up}
+        </Button>
+      )}
+      {props.heard === undefined ? (
+        <SaidNoButton {...props} />
+      ) : (
+        <Button size="sm" variant="ghost" busy={run.busy('unheard')} onClick={() => mark(null, `Took that back for ${prospect.name}.`)}>
+          Not after all
         </Button>
       )}
     </>

@@ -4,8 +4,8 @@ import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from '../_generated/server'
 import { NO_SESSION_REFUSAL, asksDeadline, sessionStatus } from '../core/model'
-import { segmentTextOf, segmentsOf } from '../core/prospects'
-import { proposalsFrom, segmentResearchView, storeProposals } from '../core/segmentResearch'
+import { savedSegmentsOf } from '../core/prospects'
+import { proposalsFrom, proposalsOf, segmentResearchView, storeProposals } from '../core/segmentResearch'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
 import { failureOf, refusal } from '../lib/errors'
@@ -33,14 +33,15 @@ export async function startSegmentResearch(ctx: MutationCtx, workspace: Doc<'wor
   await ctx.scheduler.runAfter(0, internal.internal.segmentResearch.run, {})
 }
 
-/** What a research reads before it starts: the product and the segments saved now. */
+/** What a research reads before it starts: the product, the segments saved now with what came of each, and the kinds the segment chat left proposed. */
 export const brief = internalQuery({
   args: {},
   handler: async (ctx) => {
     const workspace = await requireWorkspace(ctx)
     const { sponsorName, sponsorUrl, sponsorPitch, sponsorProfile } = workspace
-    const saved = (await segmentsOf(ctx, workspace._id)).map(segmentTextOf)
-    return { sponsorName, sponsorUrl, sponsorPitch, profile: sponsorProfile, saved }
+    const saved = await savedSegmentsOf(ctx, workspace._id)
+    const fromChat = (await proposalsOf(ctx, workspace._id)).flatMap(({ turnId, who }) => (turnId === undefined ? [] : [{ who }]))
+    return { sponsorName, sponsorUrl, sponsorPitch, profile: sponsorProfile, saved, fromChat }
   },
 })
 
@@ -62,7 +63,7 @@ export const run = internalAction({
   handler: async (ctx): Promise<void> => {
     const asksBy = asksDeadline(Date.now())
     try {
-      const product = await ctx.runQuery(internal.internal.segmentResearch.brief, {})
+      const { fromChat, ...product } = await ctx.runQuery(internal.internal.segmentResearch.brief, {})
       const site = await siteProvider().read(product.sponsorUrl)
       const research = { ...product, page: site.read ? site.text : null }
       const provider = prospectProvider(ctx, asksBy)
@@ -71,7 +72,7 @@ export const run = internalAction({
       if (candidates.length === 0) throw refusal('The explorers proposed no segment that fits. Research again, or add your own.')
       const verdicts = await provider.judgeSegments({ ...research, candidates })
       await ctx.runMutation(internal.internal.segmentResearch.store, {
-        proposals: proposalsFrom(candidates, verdicts, product.saved),
+        proposals: proposalsFrom(candidates, verdicts, [...product.saved, ...fromChat]),
         siteRead: site.read,
       })
     } catch (error) {

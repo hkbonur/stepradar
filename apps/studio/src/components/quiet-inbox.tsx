@@ -3,6 +3,7 @@ import { DAY_MS, PLATFORM_KIND_LABELS, communityLabel, handleOf, plural } from '
 import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
+import { Pointers } from './pointers'
 import { Card, Skeleton } from './ui'
 import { formatDate, relativeTime } from '@/lib/format'
 import type { Inbox } from '@/lib/use-inbox'
@@ -16,6 +17,7 @@ type PlaceCount = Summary['found'][number]
  * expect. When it last looked, what it read and kept in the last 30 days,
  * where it found someone, and where it read often and found nobody, with
  * that account's page. Only what the counts show; it proposes no new place.
+ * Above it, where the operator's own results point (`Pointers`).
  */
 export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now: number }) {
   // The counts move by the day, so the query's argument does too: a clock that ticks every minute would run it again each time.
@@ -27,7 +29,8 @@ export function QuietInbox(props: { lastSweep: Inbox['status']['lastSweep']; now
   const sponsor = workspace.sponsorName
   const several = summary.accounts > 1
   return (
-    <div className="max-w-xl">
+    <div className="flex max-w-xl flex-col gap-8">
+      <Pointers now={props.now} as="card" />
       <Card title="What Stepradar is doing">
         <div className="space-y-3 text-graphite">
           <p>{lookLine(summary.accounts, props.lastSweep, props.now)}</p>

@@ -3,7 +3,10 @@ import type { ProspectProvider } from './types'
 
 /**
  * The prospect asks in mock mode (ADR 0002): one segment an explorer, each
- * another kind, judged less likely in the order explored; every page an
+ * another kind, judged less likely in the order explored; a segment chat that
+ * asks back on the first message and proposes one segment on each after it,
+ * revising the first proposed one when the message starts with "Change" and
+ * dropping it, proposing none, when it starts with "Drop"; every page an
  * organization's own that fits, with evidence the mock pages hold
  * (providers/backlinks/mock.ts `mockReadPage`), all kept by the judge; the
  * general address the first one published; and an email that keeps code's
@@ -39,6 +42,34 @@ export const mockProspects: ProspectProvider = {
       likelihood: Math.max(0, 0.9 - candidate * 0.1),
       why: 'They take on new clients every month and collect the same documents each time.',
     }))
+  },
+  async chatAboutSegments(brief) {
+    const first = brief.turns.length === 0
+    return {
+      message: first ? 'Tell me who buys it today, and I will propose the kinds closest to them.' : 'Here is one kind worth a look.',
+      questions: first ? ['Who buys it today?'] : [],
+      drop: brief.proposed.length > 0 && brief.message.startsWith('Drop') ? [0] : [],
+      segments:
+        first || brief.message.startsWith('Drop')
+          ? []
+          : [
+              {
+                segment: {
+                  who: `Organizations the operator named: ${brief.message.slice(0, 60)}`,
+                  need: `They collect documents from every new client by email, which ${brief.sponsorName} turns into one form.`,
+                  language: 'en',
+                  country: 'us',
+                  searches: ['new client documents we need from you'],
+                  signs: ['A list of documents new clients send'],
+                  writeTo: 'The partner who onboards clients',
+                  approach: 'Open with the documents their page asks new clients to send.',
+                  likelihood: 0.6,
+                  why: 'The operator knows them, and their pages list the documents.',
+                },
+                revises: brief.proposed.length > 0 && brief.message.startsWith('Change') ? 0 : null,
+              },
+            ],
+    }
   },
   async readPages(brief) {
     return brief.pages.map((page) => ({

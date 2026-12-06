@@ -21,7 +21,8 @@ type View = FunctionReturnType<typeof api.private.prospects.list>
 type Research = View['research']
 export type Proposal = View['proposals'][number]
 
-type Run = { status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }
+/** How a save of a proposed segment stands: its card and the segment chat's row say a failed one in place. */
+export type Run = { status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }
 
 /** A proposed segment's text, as the form edits it and the backend keeps it. */
 export function proposalText(proposal: Proposal): SegmentText {

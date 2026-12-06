@@ -8,12 +8,14 @@ import {
   SEGMENT_LIMITS,
   segmentLanguageName,
   segmentProblem,
+  segmentResultsWords,
   type SegmentText,
 } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { SearchPassLine } from './search-pass-line'
+import { SegmentChat } from './segment-chat'
 import { Likelihood, ProposalList, ResearchButton, ResearchLine, SegmentNotes, proposalText, segmentRows } from './segment-research'
 import { Button, Collapsible, ErrorLine, Field, Input, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
@@ -23,10 +25,11 @@ import { useInbox } from '@/lib/use-inbox'
  * The segments (ADR 0020, decision 2; ADR 0021, decisions 2 to 4): each
  * kind of organization the product is for, with why, the language and
  * country, its prospect searches, and its signs, who to write to and
- * approach, each with Find prospects and how its last pass went. Over them,
- * the segment research and the proposed segments it left
- * (segment-research.tsx): one becomes a segment only when the operator
- * keeps it.
+ * approach, each with Find prospects, how its last pass went and what came
+ * of its prospects so far (ADR 0022, decision 4), the ones that answer
+ * first. Under them, the segment chat (segment-chat.tsx), the segment
+ * research and the proposed segments both left (segment-research.tsx): one
+ * becomes a segment only when the operator keeps it.
  */
 
 type View = FunctionReturnType<typeof api.private.prospects.list>
@@ -47,6 +50,10 @@ export function SegmentsSection(props: { view: View }) {
   const cannotResearch =
     session?.needed === true && !session.listening ? `The research comes from Claude Code: run ${LISTEN_COMMAND} in it.` : null
   const full = segments.length >= SEGMENTS_MAX
+  const editProposal = (proposal: View['proposals'][number]) => {
+    setSaved(null)
+    setEditing({ kind: 'new', text: proposalText(proposal), proposalId: proposal._id })
+  }
   return (
     <section aria-labelledby="segments" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -70,17 +77,7 @@ export function SegmentsSection(props: { view: View }) {
         )}
       </div>
       {cannotResearch !== null && segments.length === 0 && <p className="text-xs text-ash">{cannotResearch}</p>}
-      <ResearchLine research={research} proposed={proposals.length} />
       {saved !== null && <SavedNote>{saved}</SavedNote>}
-      {editing.kind === 'closed' && (
-        <ProposalList
-          proposals={proposals}
-          onEdit={(proposal) => {
-            setSaved(null)
-            setEditing({ kind: 'new', text: proposalText(proposal), proposalId: proposal._id })
-          }}
-        />
-      )}
       {editing.kind !== 'closed' && (
         <SegmentForm
           key={editing.kind === 'edit' ? editing.id : (editing.proposalId ?? 'new')}
@@ -91,12 +88,8 @@ export function SegmentsSection(props: { view: View }) {
           }}
         />
       )}
-      {segments.length === 0 && proposals.length === 0 && editing.kind === 'closed' && research.kind !== 'running' && (
-        <p className="text-[13px] text-ash">
-          No segments yet. Research segments has Claude propose them from your product, or add your own.
-        </p>
-      )}
-      <ul className="flex flex-col gap-3">
+      {/* What the operator keeps comes first, the ones that answer on top; finding more comes under it. */}
+      <ul className="flex flex-col gap-3 empty:hidden">
         {segments.map((segment) => (
           <li key={segment._id}>
             <SegmentCard
@@ -109,6 +102,16 @@ export function SegmentsSection(props: { view: View }) {
           </li>
         ))}
       </ul>
+      {segments.length === 0 && proposals.length === 0 && editing.kind === 'closed' && research.kind !== 'running' && (
+        <p className="text-[13px] text-ash">
+          No segments yet. Talk them through with Claude, have it research them from your product, or add your own.
+        </p>
+      )}
+      {editing.kind === 'closed' && (
+        <SegmentChat proposals={proposals} kept={segments.map((segment) => segment.who)} session={session} onEdit={editProposal} />
+      )}
+      <ResearchLine research={research} proposed={proposals.length} />
+      {editing.kind === 'closed' && <ProposalList proposals={proposals} onEdit={editProposal} />}
     </section>
   )
 }
@@ -272,6 +275,7 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
           <FindButton segment={segment} />
         </div>
       </div>
+      <SegmentResultsLine results={segment.results} />
       {segment.judged !== undefined && <Likelihood judged={segment.judged} />}
       <p className="text-sm text-graphite">{segment.need}</p>
       <ul className="gap-x-6 text-xs sm:columns-2">
@@ -290,6 +294,13 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
       />
     </article>
   )
+}
+
+/** What came of the segment's prospects so far, in a line; darker once someone wrote back, so the segments that answer stand out. Nothing while none was found. */
+function SegmentResultsLine(props: { results: Segment['results'] }) {
+  const words = segmentResultsWords(props.results)
+  if (words === null) return null
+  return <p className={props.results.wroteBack > 0 ? 'text-[13px] font-medium text-ink' : 'text-[13px] text-graphite'}>{words}</p>
 }
 
 /** Find prospects for this segment now; not while its pass waits on Google or reads pages. */
