@@ -24,6 +24,15 @@ export const STEPRADAR_PROTOCOL = 9
 /** The command that has a Claude Code session answer for Stepradar (the plugin's listen skill). */
 export const LISTEN_COMMAND = '/stepradar:listen'
 
+/**
+ * The models an ask may name for the subagent that answers it (ADR 0021,
+ * decision 7), as Claude Code's Agent tool takes them. An ask that names
+ * none is answered on the session's own model. Sonnet reads and explores;
+ * a first list.
+ */
+export const ASK_MODELS = ['sonnet'] as const
+export type AskModel = (typeof ASK_MODELS)[number]
+
 /** How long the extension may go without asking for work and still count as connected: it asks every minute while Chrome runs. */
 export const EXTENSION_SEEN_MS = 15 * 60_000
 

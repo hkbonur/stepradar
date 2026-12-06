@@ -5,24 +5,28 @@ import {
   PROSPECT_SEARCH_LIMITS,
   SEGMENTS_MAX,
   SEGMENT_LANGUAGES,
+  SEGMENT_LIMITS,
   segmentLanguageName,
   segmentProblem,
   type SegmentText,
 } from '@stepradar/shared'
-import { useAction, useMutation } from 'convex/react'
+import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { SearchPassLine } from './search-pass-line'
-import { Button, ErrorLine, Field, Input, SavedNote, Textarea } from './ui'
+import { Likelihood, ProposalList, ResearchButton, ResearchLine, SegmentNotes, proposalText, segmentRows } from './segment-research'
+import { Button, Collapsible, ErrorLine, Field, Input, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { useInbox } from '@/lib/use-inbox'
 
 /**
- * The segments (ADR 0020, decision 2): each kind of organization the
- * product is for, with why, the language and country, and its prospect
- * searches, each with Find prospects and how its last pass went. Propose
- * has Claude write segments from the product into the form; nothing is
- * saved until the operator saves one.
+ * The segments (ADR 0020, decision 2; ADR 0021, decisions 2 to 4): each
+ * kind of organization the product is for, with why, the language and
+ * country, its prospect searches, and its signs, who to write to and
+ * approach, each with Find prospects and how its last pass went. Over them,
+ * the segment research and the proposed segments it left
+ * (segment-research.tsx): one becomes a segment only when the operator
+ * keeps it.
  */
 
 type View = FunctionReturnType<typeof api.private.prospects.list>
@@ -30,34 +34,18 @@ type Segment = View['segments'][number]
 
 type Editing =
   | { kind: 'closed' }
-  | { kind: 'new'; text: SegmentText; proposed: boolean }
+  | { kind: 'new'; text: SegmentText; proposalId: Id<'segmentProposals'> | null }
   | { kind: 'edit'; id: Id<'segments'>; text: SegmentText }
 
-const BLANK: SegmentText = { who: '', need: '', language: 'en', country: '', searches: [] }
-
-type Proposals =
-  | { status: 'idle' }
-  | { status: 'proposing' }
-  | { status: 'shown'; segments: SegmentText[]; siteRead: boolean }
-  | { status: 'error'; message: string }
+const BLANK: SegmentText = { who: '', need: '', language: 'en', country: '', searches: [], signs: [], writeTo: '', approach: '' }
 
 export function SegmentsSection(props: { view: View }) {
-  const { segments } = props.view
+  const { segments, research, proposals } = props.view
   const [editing, setEditing] = React.useState<Editing>({ kind: 'closed' })
-  const [proposals, setProposals] = React.useState<Proposals>({ status: 'idle' })
   const [saved, setSaved] = React.useState<string | null>(null)
-  const proposeSegments = useAction(api.private.prospects.proposeSegments)
   const session = useInbox()?.status.session
-  const cannotPropose =
-    session?.needed === true && !session.listening ? `Proposals come from Claude Code: run ${LISTEN_COMMAND} in it.` : null
-  const propose = () => {
-    if (proposals.status === 'proposing') return
-    setProposals({ status: 'proposing' })
-    proposeSegments({}).then(
-      (proposed) => setProposals({ status: 'shown', ...proposed }),
-      (caught: unknown) => setProposals({ status: 'error', message: errorMessage(caught) })
-    )
-  }
+  const cannotResearch =
+    session?.needed === true && !session.listening ? `The research comes from Claude Code: run ${LISTEN_COMMAND} in it.` : null
   const full = segments.length >= SEGMENTS_MAX
   return (
     <section aria-labelledby="segments" className="flex flex-col gap-3">
@@ -71,33 +59,31 @@ export function SegmentsSection(props: { view: View }) {
           </p>
         </div>
         {editing.kind === 'closed' && (
-          <div className="flex flex-wrap items-center gap-2">
-            {cannotPropose === null && !full && (
-              <Button size="sm" variant="outline" busy={proposals.status === 'proposing'} onClick={propose}>
-                Propose segments
-              </Button>
-            )}
+          <div className="flex flex-wrap items-start gap-2">
+            {cannotResearch === null && !full && <ResearchButton research={research} />}
             {!full && (
-              <Button size="sm" variant="outline" onClick={() => setEditing({ kind: 'new', text: BLANK, proposed: false })}>
+              <Button size="sm" variant="outline" onClick={() => setEditing({ kind: 'new', text: BLANK, proposalId: null })}>
                 Add a segment
               </Button>
             )}
           </div>
         )}
       </div>
-      {cannotPropose !== null && segments.length === 0 && <p className="text-xs text-ash">{cannotPropose}</p>}
-      {proposals.status === 'error' && <ErrorLine>{proposals.message}</ErrorLine>}
+      {cannotResearch !== null && segments.length === 0 && <p className="text-xs text-ash">{cannotResearch}</p>}
+      <ResearchLine research={research} proposed={proposals.length} />
       {saved !== null && <SavedNote>{saved}</SavedNote>}
-      {proposals.status === 'shown' && editing.kind === 'closed' && (
+      {editing.kind === 'closed' && (
         <ProposalList
           proposals={proposals}
-          onPick={(text) => setEditing({ kind: 'new', text, proposed: true })}
-          onDismiss={() => setProposals({ status: 'idle' })}
+          onEdit={(proposal) => {
+            setSaved(null)
+            setEditing({ kind: 'new', text: proposalText(proposal), proposalId: proposal._id })
+          }}
         />
       )}
       {editing.kind !== 'closed' && (
         <SegmentForm
-          key={editing.kind === 'edit' ? editing.id : 'new'}
+          key={editing.kind === 'edit' ? editing.id : (editing.proposalId ?? 'new')}
           editing={editing}
           onClose={(message) => {
             setEditing({ kind: 'closed' })
@@ -105,8 +91,10 @@ export function SegmentsSection(props: { view: View }) {
           }}
         />
       )}
-      {segments.length === 0 && editing.kind === 'closed' && proposals.status !== 'shown' && (
-        <p className="text-[13px] text-ash">No segments yet. Propose segments has Claude write them from your product, or add your own.</p>
+      {segments.length === 0 && proposals.length === 0 && editing.kind === 'closed' && research.kind !== 'running' && (
+        <p className="text-[13px] text-ash">
+          No segments yet. Research segments has Claude propose them from your product, or add your own.
+        </p>
       )}
       <ul className="flex flex-col gap-3">
         {segments.map((segment) => (
@@ -115,7 +103,7 @@ export function SegmentsSection(props: { view: View }) {
               segment={segment}
               onEdit={() => {
                 setSaved(null)
-                setEditing({ kind: 'edit', id: segment._id, text: segmentText(segment) })
+                setEditing({ kind: 'edit', id: segment._id, text: segment.text })
               }}
             />
           </li>
@@ -125,59 +113,23 @@ export function SegmentsSection(props: { view: View }) {
   )
 }
 
-function segmentText(segment: Segment): SegmentText {
-  const { who, need, language, country, searches } = segment
-  return { who, need, language, country, searches }
-}
-
-/** Claude's proposed segments, each to open in the form before it is saved. */
-function ProposalList(props: {
-  proposals: Extract<Proposals, { status: 'shown' }>
-  onPick: (text: SegmentText) => void
-  onDismiss: () => void
-}) {
-  const { segments, siteRead } = props.proposals
-  return (
-    <div className="card flex flex-col gap-3">
-      <p className="text-xs text-ash">
-        Claude proposed {segments.length} from your product{siteRead ? ' and its website' : ' (its website could not be read)'}. Open one to
-        change it, then save.
-      </p>
-      <ul className="flex flex-col gap-2">
-        {segments.map((segment) => (
-          <li key={segment.who} className="flex flex-wrap items-start justify-between gap-2 border-t border-mist pt-2">
-            <div className="min-w-0 flex-1 text-xs">
-              <p className="font-medium text-ink">
-                {segment.who}{' '}
-                <span className="text-ash">
-                  · {segmentLanguageName(segment.language)} · {segment.country.toUpperCase()}
-                </span>
-              </p>
-              <p className="text-graphite">{segment.need}</p>
-            </div>
-            <Button size="sm" variant="outline" onClick={() => props.onPick(segment)}>
-              Open
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Button size="sm" variant="ghost" className="self-start" onClick={props.onDismiss}>
-        Close
-      </Button>
-    </div>
-  )
-}
-
-/** The form a segment is written in: who, why, the language and country, and its searches one a line. */
+/** The form a segment is written in: who, why, the language and country, its searches one a line, and folded, its signs, who to write to and its approach. */
 function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onClose: (message: string | null) => void }) {
   const { editing } = props
   const saveSegment = useMutation(api.private.prospects.saveSegment)
   const removeSegment = useMutation(api.private.prospects.removeSegment)
-  const [text, setText] = React.useState({ ...editing.text, searches: editing.text.searches.join('\n') })
+  const [text, setText] = React.useState({
+    ...editing.text,
+    searches: editing.text.searches.join('\n'),
+    signs: editing.text.signs.join('\n'),
+  })
   const [state, setState] = React.useState<{ status: 'idle' } | { status: 'saving' } | { status: 'error'; message: string }>({
     status: 'idle',
   })
-  const segment = { ...text, searches: text.searches.split('\n') }
+  const segment = { ...text, searches: text.searches.split('\n'), signs: text.signs.split('\n') }
+  const proposalId = editing.kind === 'new' ? editing.proposalId : null
+  const target = editing.kind === 'edit' ? { segmentId: editing.id } : proposalId === null ? {} : { proposalId }
+  const said = editing.text.signs.length > 0 || editing.text.writeTo !== '' || editing.text.approach !== ''
   const problem = segmentProblem(segment)
   const send = (run: () => Promise<unknown>, message: string) => {
     if (state.status === 'saving') return
@@ -187,8 +139,7 @@ function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onC
       (caught: unknown) => setState({ status: 'error', message: errorMessage(caught) })
     )
   }
-  const save = () =>
-    send(() => saveSegment({ ...(editing.kind === 'edit' ? { segmentId: editing.id } : {}), ...segment }), `Saved ${segment.who.trim()}.`)
+  const save = () => send(() => saveSegment({ ...target, ...segment }), `${proposalId === null ? 'Saved' : 'Kept'} ${segment.who.trim()}.`)
   return (
     <form
       className="card flex flex-col gap-3"
@@ -198,7 +149,7 @@ function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onC
       }}
       noValidate
     >
-      {editing.kind === 'new' && editing.proposed && <p className="text-xs text-ash">Proposed by Claude. Change anything, then save.</p>}
+      {proposalId !== null && <p className="text-xs text-ash">Proposed by Claude. Change anything, then keep it.</p>}
       <Field label="Who they are" hint="One kind of organization, specific enough to search for.">
         <Input
           value={text.who}
@@ -245,11 +196,41 @@ function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onC
           onChange={(event) => setText({ ...text, searches: event.target.value })}
         />
       </Field>
+      <Collapsible summary="Signs, who to write to and approach" defaultOpen={said}>
+        <div className="flex flex-col gap-3">
+          <Field
+            label="Signs on their page, one a line"
+            hint={`Up to ${SEGMENT_LIMITS.signs}: what an organization’s own page shows when it belongs. A pass’s readers look for them.`}
+          >
+            <Textarea
+              rows={3}
+              value={text.signs}
+              placeholder="An application with documents to upload"
+              onChange={(event) => setText({ ...text, signs: event.target.value })}
+            />
+          </Field>
+          <Field label="Who to write to" hint="The role that owns that work there.">
+            <Input
+              value={text.writeTo}
+              placeholder="The head of admissions"
+              onChange={(event) => setText({ ...text, writeTo: event.target.value })}
+            />
+          </Field>
+          <Field label="Approach" hint="How a first email to them opens, in a sentence or two. The writer reads it as advice.">
+            <Textarea
+              rows={2}
+              value={text.approach}
+              placeholder="Open with the documents their application asks for."
+              onChange={(event) => setText({ ...text, approach: event.target.value })}
+            />
+          </Field>
+        </div>
+      </Collapsible>
       {problem !== null && <p className="text-xs text-ash">{problem}</p>}
       {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" variant="primary" busy={state.status === 'saving'} disabled={problem !== null}>
-          Save segment
+          {proposalId === null ? 'Save segment' : 'Keep segment'}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => props.onClose(null)}>
           Cancel
@@ -270,9 +251,10 @@ function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onC
   )
 }
 
-/** One saved segment: who, why, its language and searches, its last pass, Find prospects and Edit. */
+/** One saved segment: who, the research judge's read where it has one, why, its language and searches, what else it says folded, its last pass, Find prospects and Edit. */
 function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
   const { segment } = props
+  const rows = segmentRows(segment.text)
   return (
     <article className="card flex flex-col gap-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -290,6 +272,7 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
           <FindButton segment={segment} />
         </div>
       </div>
+      {segment.judged !== undefined && <Likelihood judged={segment.judged} />}
       <p className="text-sm text-graphite">{segment.need}</p>
       <ul className="gap-x-6 text-xs sm:columns-2">
         {segment.searches.map((search) => (
@@ -298,6 +281,7 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
           </li>
         ))}
       </ul>
+      <SegmentNotes rows={[rows.signs, rows.writeTo, rows.approach]} />
       <SearchPassLine
         pass={segment.passView}
         name="prospect"

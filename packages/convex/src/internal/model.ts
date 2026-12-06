@@ -2,11 +2,12 @@ import { v } from 'convex/values'
 import type { Doc } from '../_generated/dataModel'
 import { internalMutation, internalQuery } from '../_generated/server'
 import { askSession, failModelRequest } from '../core/model'
+import { askModelValidator } from '../lib/validators'
 
 /** What the session model (providers/llm/session.ts) reads and writes while an action waits on the session. */
 
 export const ask = internalMutation({
-  args: { purpose: v.string(), system: v.string(), prompt: v.string(), schema: v.string() },
+  args: { purpose: v.string(), system: v.string(), prompt: v.string(), schema: v.string(), model: v.optional(askModelValidator) },
   handler: async (ctx, args) => askSession(ctx, args, Date.now()),
 })
 

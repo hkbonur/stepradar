@@ -3,6 +3,7 @@ import {
   BACKLINK_RESULTS_KEPT_MS,
   GOOGLE_SEARCHES_PER_PASS,
   domainOf,
+  fitSaid,
   hostUnder,
   hostsManySites,
   registrableDomain,
@@ -199,7 +200,7 @@ export function keepOf(
   if (sponsor.names) return { outcome: 'kept', kind: 'mention' }
   if (read.ownerSells === 'suite')
     return { outcome: 'rival', why: `${read.owner} sells a suite that does this job: its own pages sell the suite first.` }
-  if (read.fit < BACKLINK_FIT_MIN) return { outcome: 'not_kept', why: `Fit ${read.fit.toFixed(1)}: ${read.why}` }
+  if (read.fit < BACKLINK_FIT_MIN) return { outcome: 'not_kept', why: `Fit ${fitSaid(read.fit)}: ${read.why}` }
   return { outcome: 'kept', kind: read.kind }
 }
 

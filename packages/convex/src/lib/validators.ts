@@ -1,5 +1,6 @@
 import { v, type Validator } from 'convex/values'
 import {
+  ASK_MODELS,
   BRIEF_VERDICTS,
   AGENT_ROLES,
   JOB_KIND_LIST,
@@ -35,6 +36,9 @@ function literals<const T extends readonly string[]>(values: T): Validator<T[num
 }
 
 export const commentStatusValidator = literals(COMMENT_STATUSES)
+
+/** The model an ask names for the subagent that answers it (shared `ASK_MODELS`; ADR 0021, decision 7). */
+export const askModelValidator = literals(ASK_MODELS)
 
 /** The sponsor's profile (shared `SponsorProfile`): what a search asks for. */
 export const sponsorProfileValidator = v.object({
@@ -596,6 +600,44 @@ export const writingGuidesValidator = v.object({
 
 export const writingGuideKindValidator = literals(WRITING_GUIDE_KINDS)
 
+/** A segment's text, as the operator writes it and a segment research proposes it (shared `SegmentText`). */
+export const segmentTextValidator = v.object({
+  who: v.string(),
+  need: v.string(),
+  language: v.string(),
+  country: v.string(),
+  searches: v.array(v.string()),
+  signs: v.array(v.string()),
+  writeTo: v.string(),
+  approach: v.string(),
+})
+
+/** What the judge of a segment research said of a segment (shared `SegmentJudged`; ADR 0021, decision 1). */
+export const segmentJudgedValidator = v.object({ likelihood: v.number(), why: v.string() })
+
+/** A segment as a research proposes it (shared `ProposedSegment`). */
+export const proposedSegmentValidator = v.object({ ...segmentTextValidator.fields, ...segmentJudgedValidator.fields })
+
+/**
+ * How the workspace's last segment research stands (ADR 0021, decisions 1
+ * and 2): running since when, done with whether the product's website could
+ * be read, or failed with why.
+ */
+export const segmentResearchValidator = v.union(
+  v.object({ kind: v.literal('running'), startedAt: v.number() }),
+  v.object({ kind: v.literal('done'), at: v.number(), siteRead: v.boolean() }),
+  v.object({ kind: v.literal('failed'), at: v.number(), error: v.string() })
+)
+
+/** One of a prospect's people, as its own site publishes them, with why them (shared `ProspectPerson`; ADR 0021, decision 6). */
+export const prospectPersonValidator = v.object({
+  name: v.string(),
+  role: v.string(),
+  address: v.string(),
+  foundOn: v.string(),
+  why: v.string(),
+})
+
 /** Who a prospect's email goes to, as its own site publishes it (shared `ProspectContact`; ADR 0020, decision 5). */
 export const prospectContactValidator = v.union(
   v.object({ kind: v.literal('person'), name: v.string(), role: v.string(), address: v.string(), foundOn: v.string() }),
@@ -637,6 +679,12 @@ export const keptProspectValidator = v.object({
   fit: v.number(),
   why: v.string(),
   contact: prospectContactValidator,
+  // What a pass keeps since ADR 0021, absent on a prospect kept before it: the words on its page that show the work
+  // (decision 5), how to write to it (the judge's approach), and the people its site publishes, its contact first
+  // (decision 6).
+  evidence: v.optional(v.string()),
+  approach: v.optional(v.string()),
+  people: v.optional(v.array(prospectPersonValidator)),
 })
 
 /** What became of a result a prospect pass read (core/prospects.ts), so no pass reads it again for 90 days. */

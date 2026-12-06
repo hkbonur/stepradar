@@ -27,7 +27,7 @@ import {
 import { nextPass, passView } from '../core/backlinkList'
 import { passBusy } from '../core/googlePasses'
 import { heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
-import { askGoogle, readInBatches, type PageForAsk, type PageKept } from './googlePass'
+import { askGoogle, inOrderRead, readInBatches, type PageDecision, type PageForAsk, type PageKept } from './googlePass'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
@@ -276,6 +276,9 @@ async function rankedCandidates(
   )
 }
 
+/** A page that fits, with what keeping it reads: its reader's read and the kind of backlink it is. */
+type Fit = { page: PageForAsk<Ranked>; answer: BacklinkPageRead; kind: BacklinkKind }
+
 /**
  * The pages read in order, BACKLINK_PAGES_PER_ASK to an ask (internal
  * `readInBatches`), each kept or not by the rule (core `keepOf`), until
@@ -291,7 +294,7 @@ function readAndKeep(
   const classifier = classifierProvider(ctx, run.asksBy)
   return readInBatches(
     ranked,
-    { ...run, perAsk: BACKLINK_PAGES_PER_ASK, kept: BACKLINKS_KEPT_PER_PASS },
+    { ...run, perAsk: BACKLINK_PAGES_PER_ASK, atOnce: 1, kept: BACKLINKS_KEPT_PER_PASS },
     {
       unreadable: (candidate, why) => ({ ...resultOf(candidate), outcome: 'unreadable', why }),
       ask: (batch) =>
@@ -302,11 +305,13 @@ function readAndKeep(
           searchTerms: brief.sponsor.searchTerms,
           pages: batch.map(({ url, html }) => ({ url, text: pageText(html) })),
         }),
-      decide: (page, answer) => {
+      decide: (page, answer): PageDecision<ResultRead, Fit> => {
         const kept = keepOf(answer, sponsorOnPage(page.html, page.url, brief.sponsor))
         if (kept.outcome !== 'kept') return { kind: 'read', read: { ...resultOf(page.candidate), outcome: kept.outcome, why: kept.why } }
-        return { kind: 'fits', keep: () => keptBacklink(page, answer, kept.kind, brief, run.readPage) }
+        return { kind: 'fits', fit: { page, answer, kind: kept.kind } }
       },
+      choose: inOrderRead<Fit>,
+      keep: ({ page, answer, kind }) => keptBacklink(page, answer, kind, brief, run.readPage),
     }
   )
 }

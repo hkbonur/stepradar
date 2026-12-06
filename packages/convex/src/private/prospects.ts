@@ -1,8 +1,7 @@
 import { SEGMENTS_MAX, segmentProblem, tidySegment, type ProspectStatusKind } from '@stepradar/shared'
 import { v } from 'convex/values'
-import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
-import { action, internalQuery, mutation, query } from '../_generated/server'
+import { action, mutation, query } from '../_generated/server'
 import { nextPass } from '../core/backlinkList'
 import { asksDeadline } from '../core/model'
 import {
@@ -12,36 +11,35 @@ import {
   nextProspectMessageAt,
   segmentOf,
   segmentPassView,
+  segmentTextOf,
   segmentsOf,
 } from '../core/prospects'
+import { proposalOf, proposalsOf, segmentResearchView } from '../core/segmentResearch'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
-import { prospectContactWayValidator } from '../lib/validators'
+import { prospectContactWayValidator, segmentTextValidator } from '../lib/validators'
 import { draftProspectMessage } from '../internal/prospectMessage'
 import { startProspectPass } from '../internal/prospects'
-import { prospectProvider } from '../providers/prospects'
-import { siteProvider } from '../providers/site'
+import { startSegmentResearch } from '../internal/segmentResearch'
 
 /**
- * The operator's side of prospects (ADR 0020) on the Prospects page: the
- * segments, proposed by Claude and saved by the operator, Find prospects,
- * the email drafted to each, and where each prospect stands.
+ * The operator's side of prospects (ADR 0020, ADR 0021) on the Prospects
+ * page: the segment research and its proposed segments, the segments the
+ * operator keeps, Find prospects, the email drafted to each, and where each
+ * prospect stands.
  */
 
-const segmentArgs = {
-  who: v.string(),
-  need: v.string(),
-  language: v.string(),
-  country: v.string(),
-  searches: v.array(v.string()),
-}
-
-/** Saves a segment as the operator wrote it (shared `segmentProblem`): a new one, or one kept already with its pass. */
+/**
+ * Saves a segment as the operator wrote it (shared `segmentProblem`): one
+ * kept already, with its pass; a new one; or a proposed one kept, as it is
+ * or edited, with the judge's likelihood and reason, which leaves the
+ * proposals (ADR 0021, decision 2).
+ */
 export const saveSegment = mutation({
-  args: { segmentId: v.optional(v.id('segments')), ...segmentArgs },
+  args: { segmentId: v.optional(v.id('segments')), proposalId: v.optional(v.id('segmentProposals')), ...segmentTextValidator.fields },
   handler: async (ctx, args) => {
     const workspace = await requireWorkspace(ctx)
-    const { segmentId, ...text } = args
+    const { segmentId, proposalId, ...text } = args
     const problem = segmentProblem(text)
     if (problem !== null) throw refusal(problem)
     const segment = tidySegment(text)
@@ -51,8 +49,27 @@ export const saveSegment = mutation({
       return segmentId
     }
     if ((await segmentsOf(ctx, workspace._id)).length >= SEGMENTS_MAX) throw refusal(`Keep to ${SEGMENTS_MAX} segments.`)
-    return ctx.db.insert('segments', { workspaceId: workspace._id, ...segment, createdAt: Date.now() })
+    const kept = { workspaceId: workspace._id, ...segment, createdAt: Date.now() }
+    if (proposalId === undefined) return ctx.db.insert('segments', kept)
+    const { likelihood, why } = await proposalOf(ctx, proposalId)
+    await ctx.db.delete(proposalId)
+    return ctx.db.insert('segments', { ...kept, judged: { likelihood, why } })
   },
+})
+
+/** Drops a proposed segment the operator does not want. */
+export const dropProposal = mutation({
+  args: { proposalId: v.id('segmentProposals') },
+  handler: async (ctx, args) => {
+    await proposalOf(ctx, args.proposalId)
+    await ctx.db.delete(args.proposalId)
+  },
+})
+
+/** Research segments: Claude's explorers and judge read the product now (internal/segmentResearch.ts), and what they propose replaces the proposals left. */
+export const research = mutation({
+  args: {},
+  handler: async (ctx): Promise<void> => startSegmentResearch(ctx, await requireWorkspace(ctx), Date.now()),
 })
 
 /** Removes a segment; its prospects stay, listed under no segment's searches. Refused while its pass runs. */
@@ -65,35 +82,14 @@ export const removeSegment = mutation({
   },
 })
 
-export const segmentsContext = internalQuery({
-  args: {},
-  handler: async (ctx) => {
-    const workspace = await requireWorkspace(ctx)
-    return { workspace, segments: await segmentsOf(ctx, workspace._id) }
-  },
-})
-
-/** Claude's proposal for segments, from the product, its website read once and the segments saved now. Nothing is stored. */
-export const proposeSegments = action({
-  args: {},
-  handler: async (ctx) => {
-    const { workspace, segments } = await ctx.runQuery(internal.private.prospects.segmentsContext, {})
-    const site = await siteProvider().read(workspace.sponsorUrl)
-    const proposed = await prospectProvider(ctx, asksDeadline(Date.now())).proposeSegments({
-      sponsorName: workspace.sponsorName,
-      sponsorUrl: workspace.sponsorUrl,
-      sponsorPitch: workspace.sponsorPitch,
-      profile: workspace.sponsorProfile,
-      page: site.read ? site.text : null,
-      saved: segments.map(({ who, need, language, country, searches }) => ({ who, need, language, country, searches })),
-    })
-    return { segments: proposed, siteRead: site.read }
-  },
-})
-
 const STATUS_ORDER: Record<ProspectStatusKind, number> = { new: 0, contacted: 1, let_go: 2, said_no: 3 }
 
-/** The segments with their passes, every prospect (the new ones best first, then the rest newest first), and when the next email may be drafted. */
+/**
+ * The segments with their text and their passes, the segment research and
+ * the proposed segments it left (the most likely first), every prospect
+ * (the new ones best first, then the rest newest first), and when the next
+ * email may be drafted.
+ */
 export const list = query({
   args: { now: v.number() },
   handler: async (ctx, args) => {
@@ -101,7 +97,7 @@ export const list = query({
     const segments = await Promise.all(
       (await segmentsOf(ctx, workspace._id)).map(async (segment) => {
         const pass = await segmentPassView(ctx, segment, args.now)
-        return { ...segment, passView: pass, next: nextPass(pass, args.now) }
+        return { ...segment, text: segmentTextOf(segment), passView: pass, next: nextPass(pass, args.now) }
       })
     )
     const rows = await ctx.db.query('prospects').collect()
@@ -110,6 +106,8 @@ export const list = query({
       (a.status.kind === 'new' ? b.fit - a.fit || a.google.position - b.google.position : b.foundAt - a.foundAt)
     return {
       segments: segments.sort((a, b) => a.createdAt - b.createdAt),
+      research: segmentResearchView(workspace, args.now),
+      proposals: await proposalsOf(ctx, workspace._id),
       prospects: rows.sort(byStatus),
       nextMessageAt: nextProspectMessageAt(rows, args.now),
     }

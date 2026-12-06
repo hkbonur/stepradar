@@ -11,16 +11,19 @@ import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { MessageDraft, useCardRun, type CardRun } from './outreach-parts'
-import { MetaLine, OpenTitle, type ItemActions } from './open-item-parts'
+import { MetaLine, OpenTitle, Said, type ItemActions } from './open-item-parts'
 import { Button, Collapsible, ErrorLine } from './ui'
 import { relativeTime } from '@/lib/format'
 
 /**
- * One prospect open (ADR 0020, decisions 5 to 8), on the Prospects page and
- * in the inbox: the organization, why it may need the product, who to write
- * to as its site publishes it, and the one email the writer drafts when
- * asked, for the operator to send from their own mailbox. The box's foot
- * holds what they do next; in the inbox Let go waits for Undo.
+ * One prospect open (ADR 0020, decisions 5 to 8; ADR 0021, decisions 5 and
+ * 6), on the Prospects page and in the inbox: the organization, why it may
+ * need the product with the evidence quoted from its page, the approach,
+ * who to write to as its site publishes them and why them, and the one
+ * email the writer drafts when asked, for the operator to send from their
+ * own mailbox. A prospect kept before ADR 0021 has no evidence, approach or
+ * people to show. The box's foot holds what they do next; in the inbox Let
+ * go waits for Undo.
  */
 
 export type Prospect = FunctionReturnType<typeof api.private.prospects.list>['prospects'][number]
@@ -56,13 +59,19 @@ export function ProspectDetail(props: CardProps & { titleId: string }) {
 function ProspectCard(props: CardProps) {
   const run = useCardRun(props.actions)
   const { prospect, segment } = props
+  // The first of a prospect's people is its contact (core/prospects.ts, contactFrom).
+  const [first, ...others] = prospect.people ?? []
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <p className="max-w-[65ch] text-sm leading-relaxed text-graphite">{prospect.why}</p>
+        {prospect.evidence !== undefined && <Said who="On their page:">“{prospect.evidence}”</Said>}
+        {prospect.approach !== undefined && <Said who="Approach:">{prospect.approach}</Said>}
         <p className="text-[13px] text-ash">
           Write to <Contact contact={prospect.contact} />
+          {first !== undefined && <>. {first.why}</>}
         </p>
+        <OtherPeople people={others} />
         <Collapsible summary="Details">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pb-1 pl-5 text-[13px]">
             {segment !== null && (
@@ -109,6 +118,28 @@ function Contact(props: { contact: Prospect['contact'] }) {
         {pageWords(contact.foundOn)}
       </a>
     </span>
+  )
+}
+
+/** The people a prospect's site publishes beside its contact, each with why them, folded: the operator may write to one of them instead. */
+function OtherPeople(props: { people: NonNullable<Prospect['people']> }) {
+  if (props.people.length === 0) return null
+  return (
+    <Collapsible summary="Others their site names" count={props.people.length}>
+      <ul className="flex flex-col gap-2 pb-1 pl-5 text-[13px]">
+        {props.people.map((person) => (
+          <li key={person.address}>
+            <p className="text-graphite">
+              {person.name}, {person.role} ({person.address}), found on{' '}
+              <a href={person.foundOn} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                {pageWords(person.foundOn)}
+              </a>
+            </p>
+            <p className="text-ash">{person.why}</p>
+          </li>
+        ))}
+      </ul>
+    </Collapsible>
   )
 }
 

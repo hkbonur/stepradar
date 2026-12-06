@@ -257,9 +257,13 @@ type Ask = NonNullable<FunctionReturnType<typeof api.private.model.claim>>
 
 const held = heldAsks<Ask>()
 
-/** What model_wait says of asks: how many and why, their ids, and the subagents they need. */
+/** What model_wait says of asks: how many and why, their ids, the model each names for its subagent (ADR 0021, decision 7), and the subagents they need. */
 function askList(heading: string, asks: Ask[], then: string): string {
-  return [heading, ...asks.map((ask) => `- ${ask.id} (${ask.purpose})`), '', then].join('\n')
+  return [heading, ...asks.map(askLine), '', then].join('\n')
+}
+
+function askLine(ask: Ask): string {
+  return ask.model === null ? `- ${ask.id} (${ask.purpose})` : `- ${ask.id} (${ask.purpose}) model: ${ask.model}`
 }
 
 const asksWord = (count: number) => `${count} ${count === 1 ? 'ask' : 'asks'}`
@@ -268,7 +272,7 @@ server.registerTool(
   'model_wait',
   {
     description:
-      "Wait up to 4 minutes for the next asks Stepradar's agents have of a language model, which your Claude session answers. Returns the ids of one or more asks: hand each id to its own subagent, which reads the ask with model_read and answers it with model_answer. It returns early to name asks no subagent has read. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
+      "Wait up to 4 minutes for the next asks Stepradar's agents have of a language model, which your Claude session answers. Returns the ids of one or more asks: hand each id to its own subagent, which reads the ask with model_read and answers it with model_answer. An ask may name a model after its purpose (model: sonnet): start its subagent on that model. It returns early to name asks no subagent has read. Once a day it returns Stepradar's daily summary for the operator instead: tell them, then wait again.",
   },
   () =>
     answer(async () => {
@@ -284,7 +288,7 @@ server.registerTool(
           return askList(
             `No subagent has read ${asksWord(unread.length)}:`,
             unread,
-            'None is working on them: start one subagent for each now, all in parallel, as the listen skill says. Then call model_wait again at once.'
+            'None is working on them: start one subagent for each now, all in parallel, each on the model its line names, as the listen skill says. Then call model_wait again at once.'
           )
         }
         const first = await stepradar.mutation(api.private.model.claim, {})
@@ -293,7 +297,7 @@ server.registerTool(
         return askList(
           `${asksWord(asks.length)}:`,
           asks,
-          'Start one subagent per ask, all in parallel, each with its id, as the listen skill says. Then call model_wait again at once: the subagents answer on their own.'
+          'Start one subagent per ask, all in parallel, each with its id and on the model its line names, as the listen skill says. Then call model_wait again at once: the subagents answer on their own.'
         )
       }
       return 'No ask came. Call model_wait again to keep answering.'

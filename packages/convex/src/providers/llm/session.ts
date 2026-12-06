@@ -33,6 +33,7 @@ export function sessionModel(ctx: ModelCtx, asksBy: number, timing = TIMING): Mo
         system: ask.system ?? '',
         prompt: ask.prompt,
         schema: JSON.stringify(z.toJSONSchema(ask.schema)),
+        ...(ask.model === undefined ? {} : { model: ask.model }),
       })
       const checked = (output: string) => {
         const parsed = ask.schema.safeParse(jsonOf(output))

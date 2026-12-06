@@ -208,26 +208,46 @@ _Avoid_: partner program (fine in copy), referral, kickback, deal.
 
 ## Prospects
 
-ADR 0020. Built: the segments with their prospect searches, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the contact read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry.
+ADR 0020, ADR 0021. Built: the segment research with its proposed segments, the segments with their prospect searches, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the people read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry.
 
 **Prospect**:
-An organization whose own site Google showed for a segment's prospect search, and that the session read as having the problem the sponsor solves: its name, what it does, why it may need the sponsor (a fit from 0 to 1, kept at 0.6 or more), the page that says so, and its **contact**. It belongs to the workspace and its segment, never to an account, and it is no signal: its work brings the problem, but nobody there said they have it. Its status is **new**, **contacted** (the operator wrote, by email or the site's form), **let go**, or **said no**, which closes its domain for backlinks too. The writer drafts one email to it when the operator asks, as the operator themselves after the writing guide, in its segment's language, from its page as read just before, judged as the person it goes to would read it, ending with a way to say no: one organization a year, at most fifteen a week. Stepradar sends nothing and never reads whether they signed up.
+An organization whose own site Google showed for a segment's prospect search, and that the session read as having the problem the sponsor solves: its name, what it does, why it may need the sponsor (a fit from 0 to 1, kept at 0.6 or more), the page that says so with the **evidence** on it, the **approach** to it, and its **contact** with the other **people** its site publishes. It belongs to the workspace and its segment, never to an account, and it is no signal: its work brings the problem, but nobody there said they have it. Its status is **new**, **contacted** (the operator wrote, by email or the site's form), **let go**, or **said no**, which closes its domain for backlinks too. The writer drafts one email to it when the operator asks, as the operator themselves after the writing guide, in its segment's language, from its page as read just before, judged as the person it goes to would read it, ending with a way to say no: one organization a year, at most fifteen a week. Stepradar sends nothing and never reads whether they signed up.
 _Avoid_: lead, target, account (that is the operator's own), company (fine in copy), customer (that is a person with the problem now), contact on its own (that is who to write to).
 
 **Contact** (of a prospect):
-Who a prospect's email goes to, as its own site publishes it: a **person** (name, role and address, from its contact, staff, team or about pages, picked by the session for the role that fits the segment's need), else the organization's published address, else its contact form's page. Code keeps a person only when their address is one the pages publish. Never an address guessed from a name, never one from a finder.
+Who a prospect's email goes to, as its own site publishes it: a **person** (name, role and address, from its contact, staff, team or about pages, the first of its **people**), else the organization's published address, else its contact form's page. Code keeps a person only when their address is one the pages publish. Never an address guessed from a name, never one from a finder.
 _Avoid_: decision maker (explee's word, fine in copy), lead, email finder.
 
+**People** (of a prospect):
+Up to three people its site publishes whose role touches the work that brings the problem, best first, each with their name, role, address, the page they were found on and why them, read by the session for the role its segment says to write to (ADR 0021, decision 6). The first is the prospect's contact; the others are listed for the operator, who may write to one of them by hand instead.
+_Avoid_: decision makers, leads, contacts (a prospect has one contact).
+
+**Evidence** (of a prospect):
+The words on its page that show the work that brings the problem, copied as the page has them. Code keeps a page as fitting only when its evidence is on the page it read (ADR 0021, decision 5); a prospect kept before that has none.
+_Avoid_: proof, quote (fine in copy), signal (that is someone saying they have the problem).
+
+**Approach**:
+How to write to it, in a sentence or two. A segment's is how a first email to that kind of organization opens, written by the segment research and edited by the operator; a prospect's is what to open with and what to ask, from what its page says, written by the judge of its pass. The writer reads both as advice and still says only what the page supports.
+_Avoid_: pitch (that is the sponsor's), playbook, next step, strategy.
+
 **Segment**:
-One kind of organization the sponsor is for: who they are, why they need the sponsor, the language its searches and messages are written in and the country Google is asked from, and its prospect searches. The workspace keeps up to five; Claude proposes them from the product, its website and the product profile, and the operator edits them before they are saved. Each keeps its last prospect pass.
-_Avoid_: campaign (explee's word), ICP, persona, audience, list.
+One kind of organization the sponsor is for: who they are, why they need the sponsor, the language its searches and messages are written in and the country Google is asked from, its prospect searches, and, where it has them, its **signs** (up to four things an organization's page shows when it belongs), **who to write to** (the role that owns the work) and its **approach**. The workspace keeps up to ten; the operator writes one, or keeps a **proposed segment** as it is or edited. Each keeps its last prospect pass, and the judge's likelihood and reason when it came from a proposal.
+_Avoid_: campaign (explee's word), ICP, persona, audience, list, criteria (they are its signs).
+
+**Segment research**:
+Claude's read of the product for segments (ADR 0021, decision 1): four **explorers** at once, each from one angle (the work the product does, the competitors' customers, its home market, narrow kinds no rival names), then one **judge** that reads every candidate, drops the doubles and the ones a saved segment covers, and gives each a likelihood from 0 to 1 that such an organization becomes a customer, with why. The eight most likely are kept as proposed segments. It runs by itself once, when the workspace has no segments and a session listens, and after that when the operator asks (Research segments).
+_Avoid_: market research, ICP discovery, campaign builder.
+
+**Proposed segment**:
+A segment the research proposed, with the judge's likelihood and reason, waiting on the Prospects page until the operator keeps it, as it is or edited, or drops it. Nothing is searched for it. A new research replaces the ones not yet kept.
+_Avoid_: suggestion, draft segment, candidate (that is one before the judge read it).
 
 **Prospect search**:
 What a segment looks up in Google's results for organizations' own sites, in its language, never under the operator's Google account, up to ten per segment. Only Google's first page is read.
 _Avoid_: keywords, queries (fine in code), backlink search (that finds pages to be listed on).
 
 **Prospect pass**:
-The weekly read of one segment, the one read longest ago, or of the one the operator asks for (Find prospects): the extension reads Google's first results page for each of its searches in an incognito window, in the segment's language and country, the backend reads each new page as any visitor reads it, the session reads it for fit, at most five are kept, and each kept one's contact is read from its own pages. It works for the workspace, so it is no job, and never runs beside a backlink pass or an AI answer pass.
+The weekly read of one segment, the one read longest ago, or of the one the operator asks for (Find prospects): the extension reads Google's first results page for each of its searches in an incognito window, in the segment's language and country, the backend reads each new page as any visitor reads it, twenty at most, four readers at once read them for fit and evidence, a judge reads the ones that fit together and says which to keep and the approach to each, the five with the highest fit are kept, and each kept one's people are read from its own pages. It works for the workspace, so it is no job, and never runs beside a backlink pass or an AI answer pass.
 _Avoid_: crawl, scan, sweep, prospecting run.
 
 ## Rules and facts

@@ -1,4 +1,4 @@
-import { JOB_KIND_LIST, LISTEN_COMMAND } from '@stepradar/shared'
+import { JOB_KIND_LIST, LISTEN_COMMAND, type AskModel } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import type { ProvidersMode } from '../lib/env'
@@ -161,7 +161,7 @@ export function repliesPerWrite(mode: ProvidersMode, heard: number): number {
 
 export async function askSession(
   ctx: MutationCtx,
-  ask: { purpose: string; system: string; prompt: string; schema: string },
+  ask: { purpose: string; system: string; prompt: string; schema: string; model?: AskModel },
   now: number
 ): Promise<Id<'modelRequests'>> {
   return ctx.db.insert('modelRequests', { ...ask, status: { kind: 'queued' }, createdAt: now })

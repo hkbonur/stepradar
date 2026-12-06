@@ -22,6 +22,7 @@ import {
   replyStatusValidator,
   replyThreadValidator,
   sponsorProfileValidator,
+  askModelValidator,
   askedBackValidator,
   skipWhyValidator,
   requestAskValidator,
@@ -34,6 +35,9 @@ import {
   aiAnswerPassValidator,
   aiOverviewValidator,
   backlinkPassValidator,
+  proposedSegmentValidator,
+  segmentJudgedValidator,
+  segmentResearchValidator,
   backlinkStatusValidator,
   backlinkResultOutcomeValidator,
   keptBacklinkValidator,
@@ -69,6 +73,8 @@ export default defineSchema({
     backlinkSearchesAsked: v.optional(v.array(v.object({ search: v.string(), at: v.number() }))),
     // How the last backlink pass stands (ADR 0014, decision 7); absent until the first.
     backlinkPass: v.optional(backlinkPassValidator),
+    // How the last segment research stands (ADR 0021, decision 1); absent until the first.
+    segmentResearch: v.optional(segmentResearchValidator),
     // Domains whose pages said the site takes no submissions or link requests, never kept again (ADR 0014, decision 8).
     closedDomains: v.optional(v.array(v.string())),
     // What a customer would ask an AI assistant, as the operator saved them (ADR 0015, decision 2; shared
@@ -87,6 +93,8 @@ export default defineSchema({
     system: v.string(),
     prompt: v.string(),
     schema: v.string(),
+    // The model the subagent that answers it runs on (ADR 0021, decision 7); absent, the session's own.
+    model: v.optional(askModelValidator),
     status: v.union(
       v.object({ kind: v.literal('queued') }),
       v.object({ kind: v.literal('claimed'), at: v.number() }),
@@ -361,9 +369,24 @@ export default defineSchema({
     language: v.string(),
     country: v.string(),
     searches: v.array(v.string()),
+    // What an organization's page shows when it belongs, the role to write to, and how a first email opens (ADR 0021,
+    // decision 3); absent on a segment saved before it, which says none (core/prospects.ts `segmentTextOf`).
+    signs: v.optional(v.array(v.string())),
+    writeTo: v.optional(v.string()),
+    approach: v.optional(v.string()),
+    // The research judge's likelihood and reason, on a segment kept from a proposal.
+    judged: v.optional(segmentJudgedValidator),
     // How its last prospect pass stands; absent until the first. A pass reads the segment read longest ago.
     pass: v.optional(backlinkPassValidator),
     createdAt: v.number(),
+  }).index('by_workspace', ['workspaceId']),
+
+  // A segment the research proposed (CONTEXT.md, "Proposed segment"; ADR 0021, decision 2), waiting for the operator to
+  // keep or drop it. Nothing is searched for it, and a new research replaces the ones left.
+  segmentProposals: defineTable({
+    workspaceId: v.id('workspaces'),
+    ...proposedSegmentValidator.fields,
+    proposedAt: v.number(),
   }).index('by_workspace', ['workspaceId']),
 
   // An organization that may need the sponsor (CONTEXT.md, "Prospect"; ADR 0020), kept by a prospect pass for a segment,

@@ -1,4 +1,4 @@
-import { PROSPECT_MESSAGES_PER_WEEK } from '@stepradar/shared'
+import { PROSPECT_MESSAGES_PER_WEEK, SEGMENT_ANGLES } from '@stepradar/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -21,6 +21,9 @@ const segment = {
   language: 'no',
   country: 'no',
   searches: ['høgskole opptak dokumentasjon', '  høgskole  opptak dokumentasjon', ''],
+  signs: ['An application with documents to upload'],
+  writeTo: 'The head of admissions',
+  approach: 'Open with the documents their application asks for.',
 }
 
 async function workspace(t: Test): Promise<Id<'workspaces'>> {
@@ -40,7 +43,7 @@ async function findProspects(t: Test, segmentId: Id<'segments'>) {
 }
 
 describe('segments (ADR 0020, decision 2)', () => {
-  it('saves a segment tidied, refuses one without searches or with an unknown language, and proposes without storing', async () => {
+  it('saves a segment tidied, and refuses one without searches or with an unknown language', async () => {
     const t = setup()
     const segmentId = await oneSegment(t)
     const saved = await t.run(async (ctx) => ctx.db.get(segmentId))
@@ -51,9 +54,103 @@ describe('segments (ADR 0020, decision 2)', () => {
     await expect(t.mutation(api.private.prospects.saveSegment, { ...segment, language: 'xx' })).rejects.toThrow(
       'Pick the language its searches and messages are written in.'
     )
-    const proposal = await t.action(api.private.prospects.proposeSegments, {})
-    expect(proposal.segments).toHaveLength(1)
-    expect((await t.query(api.private.prospects.list, { now: Date.now() })).segments).toHaveLength(1)
+  })
+
+  it('reads a segment saved before ADR 0021 as saying no signs, nobody to write to and no approach', async () => {
+    const t = setup()
+    const workspaceId = await workspace(t)
+    await t.run(async (ctx) => {
+      const { signs: _signs, writeTo: _writeTo, approach: _approach, ...old } = segment
+      await ctx.db.insert('segments', { workspaceId, ...old, searches: ['høgskole opptak'], createdAt: Date.now() })
+    })
+    const [listed] = (await t.query(api.private.prospects.list, { now: Date.now() })).segments
+    expect(listed?.text).toMatchObject({ signs: [], writeTo: '', approach: '' })
+  })
+})
+
+describe('segment research (ADR 0021, decisions 1 to 3)', () => {
+  /** Research segments, run to its end (mock mode: one candidate an explorer, judged less likely in the order explored). */
+  async function research(t: Test) {
+    await t.mutation(api.private.prospects.research, {})
+    await t.finishAllScheduledFunctions(() => {})
+    return t.query(api.private.prospects.list, { now: Date.now() })
+  }
+
+  it('keeps what every explorer proposed as proposed segments, the most likely first, and searches for none', async () => {
+    const t = setup()
+    await workspace(t)
+    const view = await research(t)
+    expect(view.research).toMatchObject({ kind: 'done', siteRead: expect.any(Boolean) })
+    expect(view.proposals).toHaveLength(SEGMENT_ANGLES.length)
+    expect(view.proposals.map((proposal) => proposal.likelihood)).toEqual([0.9, 0.8, 0.7, 0.6].map((value) => expect.closeTo(value)))
+    expect(view.proposals[0]).toMatchObject({ who: 'Accounting firms with small teams', signs: ['A list of documents new clients send'] })
+    expect(view.segments).toEqual([])
+    expect(await t.run(async (ctx) => ctx.db.query('requests').collect())).toEqual([])
+  })
+
+  it('keeps a proposed segment as the operator edited it, with the judge’s reason, drops another, and replaces the rest at the next research', async () => {
+    const t = setup()
+    await workspace(t)
+    const [first, second] = (await research(t)).proposals
+    if (first === undefined || second === undefined) throw new Error('proposed too few')
+    const { who, need, language, country, searches, signs, writeTo, approach } = first
+    await t.mutation(api.private.prospects.saveSegment, {
+      proposalId: first._id,
+      who,
+      need,
+      language,
+      country,
+      searches,
+      signs,
+      writeTo,
+      approach: `${approach} Ask how they collect them today.`,
+    })
+    await t.mutation(api.private.prospects.dropProposal, { proposalId: second._id })
+    const kept = await t.query(api.private.prospects.list, { now: Date.now() })
+    expect(kept.segments).toHaveLength(1)
+    expect(kept.segments[0]).toMatchObject({ who, judged: { likelihood: first.likelihood, why: first.why } })
+    expect(kept.segments[0]?.text.approach).toContain('Ask how they collect them today.')
+    expect(kept.proposals.map((proposal) => proposal.who)).not.toContain(second.who)
+    const again = await research(t)
+    expect(again.proposals.map((proposal) => proposal.who)).not.toContain(who)
+    expect(again.proposals).toHaveLength(SEGMENT_ANGLES.length - 1)
+    await expect(t.mutation(api.private.prospects.dropProposal, { proposalId: first._id })).rejects.toThrow('This proposed segment is gone')
+  })
+
+  it('keeps the judge’s verdicts only for candidates that exist, one per kind, and none a saved segment names', async () => {
+    const { proposalsFrom } = await import('./core/segmentResearch')
+    const candidate = (who: string) => ({ ...segment, who })
+    const verdict = (index: number, likelihood: number) => ({ candidate: index, likelihood, why: 'because' })
+    const proposals = proposalsFrom(
+      [candidate('Colleges'), candidate('colleges '), candidate('Clinics'), candidate('Law firms')],
+      [verdict(0, 0.5), verdict(1, 0.9), verdict(2, 0.7), verdict(3, 0.8), verdict(9, 1)],
+      [{ who: 'law firms' }]
+    )
+    expect(proposals.map(({ who, likelihood }) => [who, likelihood])).toEqual([
+      ['colleges ', 0.9],
+      ['Clinics', 0.7],
+    ])
+  })
+
+  it('researches by itself once, when the workspace keeps no segment and never researched', async () => {
+    const t = setup()
+    await workspace(t)
+    await t.mutation(internal.internal.prospects.weekly, {})
+    await t.finishAllScheduledFunctions(() => {})
+    const first = await t.query(api.private.prospects.list, { now: Date.now() })
+    expect(first.proposals).toHaveLength(SEGMENT_ANGLES.length)
+    for (const proposal of first.proposals) await t.mutation(api.private.prospects.dropProposal, { proposalId: proposal._id })
+    await t.mutation(internal.internal.prospects.weekly, {})
+    await t.finishAllScheduledFunctions(() => {})
+    expect((await t.query(api.private.prospects.list, { now: Date.now() })).proposals).toEqual([])
+  })
+
+  it('refuses a second research while one runs', async () => {
+    const t = setup()
+    await workspace(t)
+    await t.mutation(api.private.prospects.research, {})
+    await expect(t.mutation(api.private.prospects.research, {})).rejects.toThrow('Claude is researching segments already.')
+    await t.finishAllScheduledFunctions(() => {})
   })
 })
 
@@ -72,6 +169,11 @@ describe('a prospect pass (ADR 0020, decisions 3 to 5)', () => {
       address: `editor@${prospect?.host}`,
       foundOn: `https://${prospect?.host}/contact`,
     })
+    expect(prospect).toMatchObject({
+      evidence: 'We tested the tools teams use to collect what they need from clients.',
+      approach: expect.stringContaining('Open with the documents'),
+      people: [],
+    })
     expect(view.segments[0]?.passView).toMatchObject({ kind: 'read', kept: view.prospects.length })
     const ask = await t.run(async (ctx) => {
       const workspace = await ctx.db.query('workspaces').first()
@@ -83,24 +185,48 @@ describe('a prospect pass (ADR 0020, decisions 3 to 5)', () => {
     expect(ask.passOver).toContain(prospect?.domain)
   })
 
-  it('keeps a session’s pick only when its address is published', async () => {
+  it('keeps the people a session read only when their address is published, the first as the contact', async () => {
     const { contactFrom } = await import('./core/prospects')
-    const published = [{ address: 'post@inn.no', foundOn: 'https://inn.no/kontakt' }]
-    expect(
-      contactFrom({ person: { name: 'Anne', role: 'Head of admissions', address: 'anne@inn.no' }, general: null }, published, [])
-    ).toEqual({
-      kind: 'address',
-      address: 'post@inn.no',
-      foundOn: 'https://inn.no/kontakt',
+    const foundOn = 'https://inn.no/kontakt'
+    const published = ['post@inn.no', 'anne@inn.no', 'bjarte@inn.no'].map((address) => ({ address, foundOn }))
+    const person = (name: string, address: string) => ({ name, role: 'Head of admissions', address, why: 'Runs admissions.' })
+    expect(contactFrom({ people: [person('Guessed', 'guessed@inn.no')], general: null }, published, [])).toEqual({
+      contact: { kind: 'address', address: 'post@inn.no', foundOn },
+      people: [],
     })
-    expect(
-      contactFrom({ person: { name: 'Anne', role: 'Head of admissions', address: 'POST@inn.no' }, general: null }, published, [])
-    ).toMatchObject({ kind: 'person', name: 'Anne', address: 'post@inn.no' })
-    expect(contactFrom({ person: null, general: null }, [], ['https://inn.no/kontakt'])).toEqual({
-      kind: 'form',
-      url: 'https://inn.no/kontakt',
+    const read = {
+      people: [person('Guessed', 'guessed@inn.no'), person('Anne', 'ANNE@inn.no'), person('Bjarte', 'bjarte@inn.no')],
+      general: null,
+    }
+    expect(contactFrom(read, published, [])).toEqual({
+      contact: { kind: 'person', name: 'Anne', role: 'Head of admissions', address: 'anne@inn.no', foundOn },
+      people: [
+        { name: 'Anne', role: 'Head of admissions', address: 'anne@inn.no', foundOn, why: 'Runs admissions.' },
+        { name: 'Bjarte', role: 'Head of admissions', address: 'bjarte@inn.no', foundOn, why: 'Runs admissions.' },
+      ],
     })
-    expect(contactFrom({ person: null, general: null }, [], [])).toBeNull()
+    expect(contactFrom({ people: [], general: null }, [], [foundOn])).toEqual({ contact: { kind: 'form', url: foundOn }, people: [] })
+    expect(contactFrom({ people: [], general: null }, [], [])).toBeNull()
+  })
+
+  it('keeps a page as fitting only with its evidence on the page, and a judged one only when the judge keeps it at the fit', async () => {
+    const { keepProspectOf, keepJudgedOf } = await import('./core/prospects')
+    const text = 'Søk opptak. Last opp vitnemål og dokumentasjon innen 15. april.'
+    const read = { ownSite: true, name: 'INN', does: 'A college.', sellsRival: false, fit: 0.8, why: 'Applicants upload documents.' }
+    expect(keepProspectOf({ ...read, evidence: 'last opp vitnemål og dokumentasjon innen 15. april' }, text)).toEqual({ outcome: 'kept' })
+    expect(keepProspectOf({ ...read, evidence: 'Upload your diploma and documents by 15 April' }, text)).toMatchObject({
+      outcome: 'not_kept',
+      why: expect.stringContaining('not on the page as quoted'),
+    })
+    expect(keepProspectOf({ ...read, evidence: '' }, text)).toMatchObject({ outcome: 'not_kept' })
+    const verdict = { keep: true, fit: 0.7, why: 'Admissions collect documents.', approach: 'Open with the deadline.' }
+    expect(keepJudgedOf(verdict)).toEqual({ outcome: 'kept' })
+    expect(keepJudgedOf({ ...verdict, keep: false })).toEqual({ outcome: 'not_kept', why: 'Judged out: Admissions collect documents.' })
+    // A fit just under the bar is said as it is, never rounded up to the bar.
+    expect(keepJudgedOf({ ...verdict, fit: 0.55 })).toEqual({
+      outcome: 'not_kept',
+      why: 'Judged at fit 0.55: Admissions collect documents.',
+    })
   })
 
   it('refuses a second pass while one reads', async () => {

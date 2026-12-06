@@ -106,7 +106,13 @@ export const messageBrief = internalQuery({
     const { contact } = prospect
     return {
       brief: {
-        organization: { name: prospect.name, does: prospect.does, why: prospect.why, url: prospect.url },
+        organization: {
+          name: prospect.name,
+          does: prospect.does,
+          why: prospect.why,
+          url: prospect.url,
+          approach: prospect.approach ?? null,
+        },
         person: contact.kind === 'person' ? { name: contact.name, role: contact.role } : null,
         segment: segmentBriefOf(segment),
         sponsorName: workspace.sponsorName,

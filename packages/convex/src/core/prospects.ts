@@ -1,7 +1,11 @@
 import {
   BACKLINK_RESULTS_KEPT_MS,
+  PROSPECT_EVIDENCE_LIMITS,
   PROSPECT_FIT_MIN,
   PROSPECT_MESSAGES_PER_WEEK,
+  PROSPECT_PEOPLE_MAX,
+  evidenceOnPage,
+  fitSaid,
   hostUnder,
   nextMessageAt,
   registrableDomain,
@@ -9,25 +13,28 @@ import {
   type GooglePlace,
   type ProspectContact,
   type ProspectContactWay,
+  type ProspectPerson,
   type RequestAnswer,
   type SearchGoogleAsk,
+  type SegmentText,
 } from '@stepradar/shared'
 import type { Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { refusal } from '../lib/errors'
 import type { keptProspectValidator, prospectResultOutcomeValidator } from '../lib/validators'
-import type { ProspectContactPick, ProspectPageRead, SegmentBrief } from '../providers/prospects'
+import type { ProspectPageRead, ProspectPeopleRead, ProspectVerdict, SegmentBrief } from '../providers/prospects'
 import { nextPass, type BacklinkPassView } from './backlinkList'
 import { LISTENED_DOMAINS, VIDEO_DOMAINS, ownDomains, takenDomains } from './domains'
 import { passBusy, passLastAt, passViewOf } from './googlePasses'
 
 /**
- * Prospects (ADR 0020; CONTEXT.md, Prospects): a prospect pass reads one
- * segment's searches on Google in its language and country, the backend
- * reads the new pages, the session says which are an organization's own
- * site that fits, and code keeps up to five, each with who to write to as
- * its own site publishes it. A segment keeps its last pass, as the
+ * Prospects (ADR 0020, ADR 0021; CONTEXT.md, Prospects): a prospect pass
+ * reads one segment's searches on Google in its language and country, the
+ * backend reads the new pages, readers say which are an organization's own
+ * site that fits, with the evidence on the page, a judge reads those
+ * together, and code keeps the five with the highest fit, each with the
+ * people its own site publishes. A segment keeps its last pass, as the
  * workspace keeps a backlink pass's.
  */
 
@@ -72,9 +79,29 @@ export async function segmentWaitingOn(
   return segments.find((segment) => segment.pass?.kind === 'running' && segment.pass.requestId === requestId) ?? null
 }
 
+/**
+ * A segment's text as the operator edits it. One saved before ADR 0021
+ * (decision 3) keeps no signs, nobody to write to and no approach, and says
+ * none of them.
+ */
+export function segmentTextOf(segment: Doc<'segments'>): SegmentText {
+  const { who, need, language, country, searches } = segment
+  return {
+    who,
+    need,
+    language,
+    country,
+    searches,
+    signs: segment.signs ?? [],
+    writeTo: segment.writeTo ?? '',
+    approach: segment.approach ?? '',
+  }
+}
+
 /** A segment as every prospect ask reads it, its language by name. */
 export function segmentBriefOf(segment: Doc<'segments'>): SegmentBrief {
-  return { who: segment.who, need: segment.need, language: segmentLanguageName(segment.language) }
+  const { who, need, language, signs, writeTo, approach } = segmentTextOf(segment)
+  return { who, need, language: segmentLanguageName(language), signs, writeTo, approach }
 }
 
 /** Whether any segment's pass waits on Google or reads pages now: one prospect pass at a time. */
@@ -186,45 +213,68 @@ async function rememberedOrKept(ctx: Reader, url: string): Promise<boolean> {
 
 export type ProspectOutcome = Infer<typeof prospectResultOutcomeValidator>
 
+type Kept = { outcome: 'not_kept' | 'rival'; why: string } | { outcome: 'kept' }
+
 /**
- * Whether a page read is kept by fit (ADR 0020, decision 4): only an
- * organization's own page, owned by no rival, at PROSPECT_FIT_MIN or more.
- * Who to write to is read after (`contactFrom`).
+ * Whether a page a reader read fits (ADR 0020, decision 4; ADR 0021,
+ * decision 5): only an organization's own page, owned by no rival, at
+ * PROSPECT_FIT_MIN or more, whose evidence is on the page as `text` has it.
+ * The judge reads the ones that fit (`keepJudgedOf`).
  */
-export function keepProspectOf(read: ProspectPageRead): { outcome: 'not_kept' | 'rival'; why: string } | { outcome: 'kept' } {
+export function keepProspectOf(read: ProspectPageRead, text: string): Kept {
   if (!read.ownSite) return { outcome: 'not_kept', why: `Not an organization’s own page: ${read.why}` }
   if (read.sellsRival) return { outcome: 'rival', why: `${read.name} sells a rival.` }
-  if (read.fit < PROSPECT_FIT_MIN) return { outcome: 'not_kept', why: `Fit ${read.fit.toFixed(1)}: ${read.why}` }
+  if (read.fit < PROSPECT_FIT_MIN) return { outcome: 'not_kept', why: `Fit ${fitSaid(read.fit)}: ${read.why}` }
+  if (!evidenceOnPage(read.evidence, text))
+    return {
+      outcome: 'not_kept',
+      why: `Its evidence is not on the page as quoted: “${read.evidence.slice(0, PROSPECT_EVIDENCE_LIMITS.max)}”`,
+    }
+  return { outcome: 'kept' }
+}
+
+/** Whether the judge of a pass keeps a page that fits (ADR 0021, decision 5): only one it says to keep, at PROSPECT_FIT_MIN or more. */
+export function keepJudgedOf(verdict: ProspectVerdict): Kept {
+  if (!verdict.keep) return { outcome: 'not_kept', why: `Judged out: ${verdict.why}` }
+  if (verdict.fit < PROSPECT_FIT_MIN) return { outcome: 'not_kept', why: `Judged at fit ${fitSaid(verdict.fit)}: ${verdict.why}` }
   return { outcome: 'kept' }
 }
 
 /**
- * Who a kept prospect's email goes to (ADR 0020, decision 5): the person the
- * session picked, the organization's address it picked, or the first
- * address published, each only when its address is among those the pages
- * publish; else the contact form's page; null when the site publishes no
- * way to write to it.
+ * Who a kept prospect's email goes to, and its people (ADR 0020, decision
+ * 5; ADR 0021, decision 6): each person the session read whose address is
+ * among those the pages publish, the best first and PROSPECT_PEOPLE_MAX at
+ * most, the first of them the contact; with none, the organization's
+ * address the session read, or the first address published; else the
+ * contact form's page; null when the site publishes no way to write to it.
  */
 export function contactFrom(
-  pick: ProspectContactPick,
+  read: ProspectPeopleRead,
   published: readonly { address: string; foundOn: string }[],
   forms: readonly string[]
-): ProspectContact | null {
-  const found = (address: string | null) =>
-    address === null ? undefined : published.find((entry) => entry.address === address.trim().toLowerCase())
-  const person = pick.person === null ? undefined : found(pick.person.address)
-  if (pick.person !== null && person !== undefined && pick.person.name.trim() !== '')
-    return {
-      kind: 'person',
-      name: pick.person.name.trim(),
-      role: pick.person.role.trim(),
-      address: person.address,
-      foundOn: person.foundOn,
-    }
-  const general = found(pick.general) ?? published[0]
-  if (general !== undefined) return { kind: 'address', address: general.address, foundOn: general.foundOn }
+): { contact: ProspectContact; people: ProspectPerson[] } | null {
+  const found = (address: string) => published.find((entry) => entry.address === address.trim().toLowerCase())
+  const people: ProspectPerson[] = []
+  for (const person of read.people) {
+    const entry = found(person.address)
+    if (entry === undefined || person.name.trim() === '' || people.some((known) => known.address === entry.address)) continue
+    people.push({
+      name: person.name.trim(),
+      role: person.role.trim(),
+      address: entry.address,
+      foundOn: entry.foundOn,
+      why: person.why.trim(),
+    })
+  }
+  const [first] = people
+  if (first !== undefined) {
+    const { name, role, address, foundOn } = first
+    return { contact: { kind: 'person', name, role, address, foundOn }, people: people.slice(0, PROSPECT_PEOPLE_MAX) }
+  }
+  const general = (read.general === null ? undefined : found(read.general)) ?? published[0]
+  if (general !== undefined) return { contact: { kind: 'address', address: general.address, foundOn: general.foundOn }, people: [] }
   const [form] = forms
-  return form === undefined ? null : { kind: 'form', url: form }
+  return form === undefined ? null : { contact: { kind: 'form', url: form }, people: [] }
 }
 
 /** A result the pass read, and what became of it; a kept one carries its prospect. */

@@ -1,3 +1,4 @@
+import type { AskModel } from '@stepradar/shared'
 import type { z } from 'zod'
 
 /**
@@ -12,6 +13,8 @@ export interface ModelAsk<T extends z.ZodType> {
   schema: T
   system?: string
   prompt: string
+  /** The model the subagent that answers it runs on (ADR 0021, decision 7): named for an ask that reads or explores, left out for one that judges or writes, which the session's own model answers. */
+  model?: AskModel
 }
 
 export interface Model {

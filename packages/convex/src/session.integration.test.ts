@@ -1,3 +1,4 @@
+import { SEGMENT_ANGLES } from '@stepradar/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { api } from './_generated/api'
@@ -5,6 +6,7 @@ import type { ActionCtx } from './_generated/server'
 import { sessionModel } from './providers/llm/session'
 import type { ModelAsk } from './providers/llm/model'
 import { classifierProvider } from './providers/classifier'
+import { claudeProspects } from './providers/prospects/claude'
 import { MODEL_ASK_WAIT_MS, asksDeadline, repliesPerWrite, timeToBrief } from './core/model'
 import { readCommunityRules } from './internal/communities'
 import { dayKey, instantAt } from './core/dates'
@@ -54,6 +56,59 @@ describe('the Claude session as the model', () => {
     expect(JSON.parse(claimed.schema)).toMatchObject({ type: 'object', required: ['verdict', 'why'] })
     await t.mutation(api.private.model.answer, { id: claimed.id, output: '{"verdict":"good","why":"it answers the question"}' })
     expect(await asked).toEqual({ verdict: 'good', why: 'it answers the question' })
+  })
+
+  it('hands over the model an ask names for its subagent, and none for an ask that names none (ADR 0021, decision 7)', async () => {
+    const t = setup()
+    const model = sessionModel(actionCtx(t), LATER(), QUICK)
+    const named = model.parse({ ...ASK, model: 'sonnet' })
+    const first = await claimAsk(t)
+    expect(first.model).toBe('sonnet')
+    await t.mutation(api.private.model.answer, { id: first.id, output: '{"verdict":"good","why":"read"}' })
+    await named
+    const unnamed = model.parse(ASK)
+    const second = await claimAsk(t)
+    expect(second.model).toBeNull()
+    await t.mutation(api.private.model.answer, { id: second.id, output: '{"verdict":"good","why":"judged"}' })
+    await unnamed
+  })
+
+  it('asks every explorer of a segment research at once, each on Sonnet, and the judge on the session’s own model', async () => {
+    const t = setup()
+    const provider = claudeProspects(sessionModel(actionCtx(t), LATER(), QUICK))
+    const brief = {
+      sponsorName: 'Formstep',
+      sponsorUrl: 'https://formstep.io',
+      sponsorPitch: 'Forms that collect documents and signatures.',
+      profile: { searchTerms: [], competitors: ['Typeform'], communities: [] },
+      page: null,
+      saved: [],
+    }
+    const proposed = {
+      who: 'Norwegian university colleges',
+      need: 'Admissions collect documents from applicants by hand.',
+      language: 'no',
+      country: 'no',
+      searches: ['høgskole opptak dokumentasjon'],
+      signs: ['An application with documents to upload'],
+      writeTo: 'The head of admissions',
+      approach: 'Open with the documents their application asks for.',
+    }
+    const explored = Promise.all(SEGMENT_ANGLES.map((angle) => provider.exploreSegments({ ...brief, angle })))
+    const asks = []
+    for (const _angle of SEGMENT_ANGLES) asks.push(await claimAsk(t))
+    expect(asks.map((ask) => ask.model)).toEqual(SEGMENT_ANGLES.map(() => 'sonnet'))
+    expect(asks.map((ask) => ask.purpose).sort()).toEqual(SEGMENT_ANGLES.map((angle) => `explore segments from ${angle}`).sort())
+    for (const ask of asks) await t.mutation(api.private.model.answer, { id: ask.id, output: JSON.stringify({ segments: [proposed] }) })
+    expect((await explored).flat()).toHaveLength(SEGMENT_ANGLES.length)
+    const judged = provider.judgeSegments({ ...brief, candidates: [proposed] })
+    const judge = await claimAsk(t)
+    expect(judge).toMatchObject({ purpose: 'judge the segments explored', model: null })
+    await t.mutation(api.private.model.answer, {
+      id: judge.id,
+      output: JSON.stringify({ ranked: [{ candidate: 0, likelihood: 0.8, why: 'Admissions repeat every term.' }] }),
+    })
+    expect(await judged).toEqual([{ candidate: 0, likelihood: 0.8, why: 'Admissions repeat every term.' }])
   })
 
   it('refuses an answer that does not fit, naming the field', async () => {

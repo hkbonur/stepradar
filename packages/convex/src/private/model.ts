@@ -7,13 +7,15 @@ import { answerModelRequest, claimModelRequest, failModelRequest, markSessionSee
  * 2): the plugin's tools claim an ask and answer it.
  */
 
-/** The oldest ask waiting, claimed for the session: what it is for, the prompt, and the JSON schema the answer must fit. */
+/** The oldest ask waiting, claimed for the session: what it is for, the prompt, the JSON schema the answer must fit, and the model it names for its subagent, if any. */
 export const claim = mutation({
   args: {},
   handler: async (ctx) => {
     await markSessionSeen(ctx, Date.now())
     const request = await claimModelRequest(ctx, Date.now())
-    return request && { id: request._id, purpose: request.purpose, system: request.system, prompt: request.prompt, schema: request.schema }
+    if (request === null) return null
+    const { _id: id, purpose, system, prompt, schema, model } = request
+    return { id, purpose, system, prompt, schema, model: model ?? null }
   },
 })
 
