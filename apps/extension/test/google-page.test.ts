@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { readGooglePage, rejectConsent } from '../src/google-page'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askGoto, readGooglePage, rejectConsent } from '../src/google-page'
 
 /** happy-dom's own controls on the test window, which its types do not put on `window`. */
 function setURL(url: string): void {
@@ -63,5 +63,35 @@ describe('rejectConsent', () => {
     expect(pressed).toEqual(['Reject all'])
     open('<body><button>Accept all</button></body>', 'https://consent.google.com/m')
     expect(rejectConsent(true)).toBe(false)
+  })
+})
+
+describe('askGoto', () => {
+  const href = 'https://www.google.com/goto?url=CAESbgHEIkXXzapier&gsessionid=Hom'
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('asks for the link without following it, and says a redirect as one it cannot read', async () => {
+    const fetched = vi.fn(async () => ({ type: 'opaqueredirect' }))
+    vi.stubGlobal('fetch', fetched)
+    expect(await askGoto(href)).toEqual({ kind: 'redirect' })
+    expect(fetched).toHaveBeenCalledWith(href, { redirect: 'manual', credentials: 'include' })
+  })
+
+  it('reads a page Google answers with instead, and says whether the results still show the link', async () => {
+    const body = `<title>Redirect Notice</title>${'x'.repeat(200_000)}`
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200, headers: { 'content-type': 'text/html; charset=UTF-8' } }))
+    )
+    open(RESULTS, 'https://www.google.com/search?q=best+form+builder+for+accountants&hl=en')
+    const shown = await askGoto(href)
+    expect(shown).toMatchObject({ kind: 'page', status: 200, contentType: 'text/html; charset=UTF-8', length: body.length, shown: true })
+    if (shown.kind !== 'page') throw new Error(`saw ${shown.kind}`)
+    expect(shown.text).toHaveLength(200_000)
+    expect(shown.text.startsWith('<title>Redirect Notice</title>')).toBe(true)
+    expect(await askGoto('https://www.google.com/goto?url=gone')).toMatchObject({ kind: 'page', shown: false })
   })
 })
