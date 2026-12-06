@@ -1,6 +1,6 @@
 import { api } from '@stepradar/convex/_generated/api'
 import type { Doc } from '@stepradar/convex/_generated/dataModel'
-import { LISTENS_IN_MAX, LISTEN_COUNTS_DAYS, communityLabel, keptNothing, placeOf } from '@stepradar/shared'
+import { LISTENS_IN_MAX, LISTEN_COUNTS_DAYS, communityLabel, keptNothing, placeOf, type SelfPromotion } from '@stepradar/shared'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -46,7 +46,8 @@ function rowId(open: Open): string {
   return open.kind === 'edit' ? 'edit' : `community:${open.community.name}`
 }
 
-const TONES = { allowed: 'ok', forbidden: 'waits', unknown: 'off' } as const satisfies Record<keyof typeof MENTION_WORDS, StatusTone>
+/** The dot beside what a community's rules say: green where the product can be named, amber where it cannot, fog where they do not say. */
+const TONES: Record<SelfPromotion, StatusTone> = { allowed: 'ok', forbidden: 'waits', unknown: 'off' }
 
 function rowMeta(community: Community): string {
   const rules = community.rules.kind === 'read' ? MENTION_WORDS[community.rules.selfPromotion] : 'Rules not checked yet'
@@ -195,7 +196,7 @@ function CommunityDetail(props: { account: Doc<'accounts'>; community: Community
           )}
         </div>
       )}
-      {saved.some((name) => name === community.name) && (
+      {saved.includes(community.name) && (
         <div className="flex">
           <Button
             size="sm"
