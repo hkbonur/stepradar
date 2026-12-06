@@ -10,7 +10,7 @@ import { useMutation } from 'convex/react'
 import React from 'react'
 import { errorMessage } from '@/lib/errors'
 import { CharacterCounter } from './character-counter'
-import { Button, Card, ErrorLine, Field, Input, SavedNote, Textarea, type SaveState } from './ui'
+import { Button, Card, ErrorLine, FIELD_LABEL, Field, Input, SavedNote, Textarea, type SaveState } from './ui'
 
 /**
  * The sponsor's affiliate program (ADR 0014, decision 5), as the program
@@ -86,7 +86,7 @@ export function AffiliateProgramCard(props: { saved: AffiliateProgram | undefine
         </Field>
         <div className="grid gap-1.5">
           <div className="flex items-center justify-between gap-3">
-            <label htmlFor={commissionId} className="text-xs font-medium text-graphite">
+            <label htmlFor={commissionId} className={FIELD_LABEL}>
               What it pays
             </label>
             <CharacterCounter

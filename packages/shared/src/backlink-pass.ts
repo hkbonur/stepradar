@@ -1,4 +1,4 @@
-import { DAY_MS, plural } from './words'
+import { DAY_MS } from './words'
 
 /**
  * What a backlink pass keeps and how a backlink is shown (ADR 0014,
@@ -187,15 +187,3 @@ export function liveWords(found: LiveFound): string {
 /** How the operator reached a backlink's site: by email, through its form, or by submitting the sponsor to a directory. */
 export const CONTACT_WAYS = ['email', 'form', 'submitted'] as const
 export type ContactWay = (typeof CONTACT_WAYS)[number]
-
-/** How a backlink pass ended, as the Backlinks page says it. */
-export function passWords(pass: { searched: number; read: number; kept: number; unresolved: number }): string {
-  const parts = [
-    `Searched ${pass.searched} ${plural(pass.searched, 'backlink search', 'backlink searches')}`,
-    `read ${pass.read} ${plural(pass.read, 'page', 'pages')}`,
-    `kept ${pass.kept}`,
-  ]
-  if (pass.unresolved > 0)
-    parts.push(`${pass.unresolved} ${plural(pass.unresolved, 'result', 'results')} Google gave no address for, tried again next pass`)
-  return `${parts.join(', ')}.`
-}

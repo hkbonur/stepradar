@@ -4,7 +4,7 @@ import { MEMORY_TEXT_MAX, memoryTextProblem, type MemoryKind } from '@stepradar/
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { Button, Card, ErrorLine, Input, SavedNote, type SaveState, Skeleton } from './ui'
+import { Button, Card, ErrorLine, FIELD_LABEL, Input, SavedNote, type SaveState, Skeleton } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 
@@ -33,7 +33,7 @@ export function MemoryCard(props: { accountId: Id<'accounts'> }) {
       </div>
       {entries === undefined && <Skeleton className="mt-4 h-24" />}
       {entries !== undefined && entries !== null && entries.length === 0 && (
-        <p className="mt-4 text-sm text-ash">No rule or fact yet. Claude keeps to the tone alone.</p>
+        <p className="mt-4 text-[13px] text-ash">No rule or fact yet. Claude keeps to the tone alone.</p>
       )}
       {entries !== undefined && entries !== null && entries.length > 0 && (
         <ul className="mt-4 divide-y divide-mist border-t border-mist">
@@ -76,7 +76,7 @@ function AddForm(props: { accountId: Id<'accounts'>; onAdded: (kind: MemoryKind)
     <form onSubmit={(event) => void submit(event)} noValidate>
       <div className="grid gap-3 sm:grid-cols-[7rem_1fr_auto] sm:items-end">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={kindId} className="text-xs font-medium text-graphite">
+          <label htmlFor={kindId} className={FIELD_LABEL}>
             Kind
           </label>
           <select
@@ -91,7 +91,7 @@ function AddForm(props: { accountId: Id<'accounts'>; onAdded: (kind: MemoryKind)
           </select>
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={textId} className="text-xs font-medium text-graphite">
+          <label htmlFor={textId} className={FIELD_LABEL}>
             {kind === 'rule' ? 'What Claude must always or never do' : 'What the account should know'}
           </label>
           <Input
@@ -147,7 +147,7 @@ function EntryRow(props: { entry: Entry; onRemoved: () => void }) {
       <span className="mt-px w-10 shrink-0 text-xs font-semibold text-graphite">{KIND_LABELS[entry.kind]}</span>
       <div className="min-w-0 flex-1">
         <p>{entry.text}</p>
-        <p className="mt-0.5 text-[11px] text-ash">{formatDate(entry.createdAt)}</p>
+        <p className="mt-0.5 text-xs text-ash">{formatDate(entry.createdAt)}</p>
         {state.status === 'error' && (
           <div className="mt-1">
             <ErrorLine>{state.message}</ErrorLine>

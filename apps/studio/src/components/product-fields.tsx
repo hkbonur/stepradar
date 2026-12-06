@@ -17,7 +17,7 @@ import { useAction } from 'convex/react'
 import React from 'react'
 import { errorMessage } from '@/lib/errors'
 import { CharacterCounter } from './character-counter'
-import { Button, ErrorLine, Field, Input, Textarea } from './ui'
+import { Button, ErrorLine, FIELD_LABEL, Field, Input, Textarea } from './ui'
 
 /**
  * The product the accounts promote, as the first-run setup and Settings
@@ -95,7 +95,7 @@ export function ProductFields(props: {
       </Field>
       <div className="grid gap-1.5 sm:col-span-2">
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor={pitchId} className="text-xs font-medium text-graphite">
+          <label htmlFor={pitchId} className={FIELD_LABEL}>
             What it does, in one sentence
           </label>
           <CharacterCounter id={`${pitchId}-counter`} length={pitch.trim().length} limit={SPONSOR_PITCH_MAX} />

@@ -54,13 +54,16 @@ function AccountPage() {
       <PageBody>
         <WhereItListens account={data.account} communities={data.communities} asked={data.asked} offered={data.offered} />
         <PostedCard account={data.account} />
-        <Collapsible summary="How it writes" meta="Who it talks to, tone, rules and facts">
-          <div className="space-y-6 pt-3">
-            <ProfileCard account={data.account} />
-            <MemoryCard accountId={data.account._id} />
-          </div>
-        </Collapsible>
-        <ReadNotKept account={data.account} />
+        {/* What is opened only now and then, as one list of folds under a hairline each, never three sections of one line. */}
+        <div className="divide-y divide-mist border-y border-mist *:py-1">
+          <Collapsible summary="How it writes" meta="Who it talks to, tone, rules and facts">
+            <div className="space-y-8 pt-2 pb-5">
+              <ProfileCard account={data.account} />
+              <MemoryCard accountId={data.account._id} />
+            </div>
+          </Collapsible>
+          <ReadNotKept account={data.account} />
+        </div>
       </PageBody>
     </>
   )
@@ -82,9 +85,7 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
         <h1 className="min-w-0 truncate text-metric">{handleOf(account)}</h1>
         <span className="text-[13px] text-ash">on {placeLabel(placeOf(account))}</span>
         {account.paused && <Pill>Paused</Pill>}
-        <span className="text-[13px]">
-          <WaitingLink account={account} />
-        </span>
+        <WaitingLink account={account} />
         <div className="ml-auto flex items-center gap-2">
           <Button
             size="sm"
@@ -110,14 +111,21 @@ function AccountHeader(props: { account: Doc<'accounts'>; working: boolean }) {
   )
 }
 
-/** What waits in the inbox for the account, its blockers too (lib/use-inbox.ts `waitingFor`), a link to the inbox filtered to it. */
+/**
+ * What waits in the inbox for the account, its blockers too (lib/use-inbox.ts `waitingFor`), a link to the inbox
+ * filtered to it. Nothing while nothing waits: the bar says only what asks for the operator.
+ */
 function WaitingLink(props: { account: Doc<'accounts'> }) {
   const inbox = useInbox()
-  if (inbox === undefined) return <Skeleton className="h-3 w-28" />
+  if (inbox === undefined) return null
   const count = waitingFor(inbox, props.account._id)
-  if (count === 0) return <span>Nothing waits in the inbox</span>
+  if (count === 0) return null
   return (
-    <Link to="/" search={{ account: props.account._id }} className="font-medium text-alert-amber-deep hover:underline">
+    <Link
+      to="/"
+      search={{ account: props.account._id }}
+      className="rounded-sm text-[13px] font-medium text-alert-amber-deep outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
+    >
       <span className="tabular">{count}</span> {plural(count, 'waits', 'wait')} in the inbox
     </Link>
   )
@@ -183,8 +191,8 @@ function PostedCard(props: { account: Doc<'accounts'> }) {
   if (posted === undefined) return <Skeleton className="h-32 rounded-xl" />
   if (posted === null) return null
   return (
-    <Card title={`Posted, last ${posted.days} days`} count={posted.replies.length} flush>
-      {posted.replies.length === 0 && <p className="card-x py-4 text-sm text-ash">Nothing went out in the last {posted.days} days.</p>}
+    <Card title={`Posted, last ${posted.days} days`} count={posted.replies.length}>
+      {posted.replies.length === 0 && <p className="text-[13px] text-ash">Nothing went out in the last {posted.days} days.</p>}
       {posted.replies.length > 0 && (
         <ul className="divide-y divide-mist">
           {posted.replies.map((row) => (
@@ -200,7 +208,7 @@ function PostedLine(props: { row: PostedRow; account: Doc<'accounts'> }) {
   const { row } = props
   const place = row.community === null ? placeLabel(placeOf(props.account)) : communityLabel(props.account.platform, row.community)
   return (
-    <li className="card-x flex flex-col gap-0.5 py-3">
+    <li className="flex flex-col gap-0.5 py-3 first:pt-0">
       <p className="text-xs text-ash">
         {place} · posted {relativeTime(row.postedAt)} ·{' '}
         <span className={row.comments > 0 ? 'font-medium text-graphite' : undefined}>
@@ -220,14 +228,14 @@ function PostedLine(props: { row: PostedRow; account: Doc<'accounts'> }) {
   )
 }
 
-/** A link out to the platform, opening in a new tab, with its arrow. */
+/** A link out to the platform, opening in a new tab: its arrow says it is one, and the underline comes with the pointer. */
 function OutLink(props: { href: string; label: string; children: React.ReactNode }) {
   return (
     <a
       href={props.href}
       target="_blank"
       rel="noreferrer"
-      className="group line-clamp-2 self-start text-sm font-medium text-ink underline decoration-fog underline-offset-2 hover:decoration-ink"
+      className="group line-clamp-2 self-start rounded-sm text-sm font-medium text-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
     >
       {props.children}
       <ArrowSquareOutIcon aria-hidden size={12} className="ml-1 inline align-baseline text-ash group-hover:text-ink" />
@@ -302,19 +310,19 @@ function ThreadsFold(props: {
 }) {
   const [said, setSaid] = React.useState<string | null>(null)
   return (
-    <Card flush>
-      <Collapsible summary={props.summary} count={props.count} meta="Last 7 days" inset>
-        <div aria-live="polite" className="card-x empty:hidden">
+    <Collapsible summary={props.summary} count={props.count} meta="Last 7 days">
+      <div className="pb-2 pl-5">
+        <div aria-live="polite" className="empty:hidden">
           {said !== null && (
-            <p className="pt-3">
+            <p className="pb-2">
               <SavedNote>{said}</SavedNote>
             </p>
           )}
         </div>
-        {props.count === 0 && <p className="card-x py-4 text-sm text-ash">{props.empty}</p>}
+        {props.count === 0 && <p className="text-[13px] text-ash">{props.empty}</p>}
         {props.count > 0 && <ul className="divide-y divide-mist">{props.children(setSaid)}</ul>}
-      </Collapsible>
-    </Card>
+      </div>
+    </Collapsible>
   )
 }
 
@@ -342,7 +350,7 @@ function ThreadLine(props: {
     }
   }
   return (
-    <li className="card-x flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:gap-4">
+    <li className="flex flex-col gap-2 py-3 first:pt-1 sm:flex-row sm:items-start sm:gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-xs text-ash">
           {thread.community === null
@@ -355,7 +363,14 @@ function ThreadLine(props: {
         <p className="text-[13px] text-ash">{props.reason}</p>
         {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
       </div>
-      <Button size="sm" busy={state.status === 'saving'} onClick={() => void send()} className="self-start">
+      {/* A list of thirty threads, so the ask is a ghost label on the row's first line that meets the column's right edge, never thirty boxes. */}
+      <Button
+        size="sm"
+        variant="ghost"
+        busy={state.status === 'saving'}
+        onClick={() => void send()}
+        className="-ml-2.5 self-start sm:-mt-1 sm:-mr-2.5 sm:ml-0"
+      >
         {props.action}
         <span className="sr-only"> to {who}</span>
       </Button>

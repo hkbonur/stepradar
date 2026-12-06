@@ -1,5 +1,5 @@
 import { api } from '@stepradar/convex/_generated/api'
-import { SITE_ANSWER_LABELS, googlePlaceWords, passWords } from '@stepradar/shared'
+import { SITE_ANSWER_LABELS, googlePlaceWords } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
@@ -48,7 +48,7 @@ export function BacklinkDetail(props: {
     <>
       <div className="flex flex-col gap-1.5">
         <MetaLine
-          parts={[backlink.roundUp ? 'Round-up' : null, `found ${relativeTime(backlink.foundAt)}`]}
+          parts={backlink.roundUp ? ['Round-up', `found ${relativeTime(backlink.foundAt)}`] : [`Found ${relativeTime(backlink.foundAt)}`]}
           href={backlink.url}
           site={backlink.host}
         />
@@ -65,12 +65,7 @@ export function BacklinkDetail(props: {
 export function BacklinkPassLines(props: { view: BacklinksView }) {
   return (
     <div className="flex flex-col gap-1 px-3 pt-4 pb-2 text-xs">
-      <SearchPassLine
-        pass={props.view.pass}
-        name="backlink"
-        again="Find backlinks"
-        read={(pass) => `${passWords(pass)} ${relativeTime(pass.at)}.`}
-      />
+      <SearchPassLine pass={props.view.pass} name="backlink" again="Find backlinks" />
       <OutreachLine outreach={props.view.outreach} />
     </div>
   )

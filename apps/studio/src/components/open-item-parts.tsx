@@ -33,21 +33,21 @@ export function OpenTitle(props: { id: string; children: React.ReactNode }) {
   )
 }
 
-/** The line above the title: where, who and when, then a link to it on its site. */
+/**
+ * The line above the title: where, who and when, then a link to it on its site. One run of text, so every separator
+ * has the same room on both sides and a long line breaks between words; the link never breaks inside.
+ */
 export function MetaLine(props: { parts: (string | null)[]; href: string; site: string; onOpen?: () => void }) {
+  const parts = props.parts.filter((part) => part !== null)
   return (
-    <p className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] text-ash">
-      {props.parts
-        .filter((part) => part !== null)
-        .map((part) => (
-          <span key={part}>{part} ·</span>
-        ))}
+    <p className="text-[13px] text-ash">
+      {parts.length > 0 && `${parts.join(' · ')} · `}
       <a
         href={props.href}
         target="_blank"
         rel="noreferrer"
         onClick={props.onOpen}
-        className="inline-flex items-center gap-1 rounded-sm text-ash outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11"
+        className="inline-flex items-center gap-1 rounded-sm whitespace-nowrap text-ash outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11"
       >
         Open on {props.site}
         <ArrowSquareOutIcon aria-hidden size={12} />

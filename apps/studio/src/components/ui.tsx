@@ -289,6 +289,12 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
 }
 
 /**
+ * A field's label (DESIGN.md, Field): 13px 500 ink. A label that carries a counter or a Save at its right is written
+ * by hand, and reads the same through this; so does the name of a part of a section (Searches, under Where it listens).
+ */
+export const FIELD_LABEL = 'text-[13px] font-medium text-ink'
+
+/**
  * A labelled control. The hint sits outside the label, so it is not read as
  * part of the control's name; a single control is described by it instead.
  */
@@ -301,7 +307,7 @@ export function Field(props: { label: string; hint?: string; children: React.Rea
   return (
     <div className="flex flex-col gap-1.5">
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">{props.label}</span>
+        <span className={FIELD_LABEL}>{props.label}</span>
         {described}
       </label>
       {props.hint && (
@@ -338,8 +344,7 @@ export function Count(props: { value: number; className?: string }) {
 /**
  * A section of a page (DESIGN.md, Section): a title with its count, at most one
  * line under it, its actions at the right, then the body, on white with no box
- * around it. `flush` pulls the body out by a row's padding, for a list whose
- * rows pad themselves, so their words line up with the title. Never nested.
+ * around it. Its rows and their hairlines keep to the column's edges. Never nested.
  */
 export function Card(props: {
   /** Where a link elsewhere lands on the page (`/settings#claude-code`). */
@@ -348,7 +353,6 @@ export function Card(props: {
   description?: React.ReactNode
   count?: number
   actions?: React.ReactNode
-  flush?: boolean
   children?: React.ReactNode
 }) {
   const titleId = React.useId()
@@ -370,7 +374,7 @@ export function Card(props: {
           {filled(props.actions) && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
         </header>
       )}
-      {filled(props.children) && <div className={cn({ '-mx-3': props.flush })}>{props.children}</div>}
+      {props.children}
     </section>
   )
 }
@@ -416,20 +420,13 @@ export function Collapsible(props: {
   summary: React.ReactNode
   count?: number
   meta?: React.ReactNode
-  /** In a flush card: the summary pads itself like a row, and the body is the card's full width. */
-  inset?: boolean
   /** Open on first show, for what the operator most likely wants to read; they fold it from there. */
   defaultOpen?: boolean
   children: React.ReactNode
 }) {
   return (
     <details className="group" open={props.defaultOpen}>
-      <summary
-        className={cn(
-          'flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden',
-          { 'rounded-md py-1': !props.inset, 'card-x rounded-lg py-2.5 hover:bg-paper-warm': props.inset }
-        )}
-      >
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md py-1 text-[13px] font-medium text-graphite outline-none select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         <CaretRightIcon
           aria-hidden
           size={12}
@@ -440,7 +437,7 @@ export function Collapsible(props: {
         {props.count !== undefined && <Count value={props.count} />}
         {filled(props.meta) && <span className="ml-auto text-xs font-normal text-ash">{props.meta}</span>}
       </summary>
-      <div className={cn({ 'pt-2': !props.inset })}>{props.children}</div>
+      <div className="pt-2">{props.children}</div>
     </details>
   )
 }

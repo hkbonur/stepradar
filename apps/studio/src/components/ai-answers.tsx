@@ -130,7 +130,7 @@ function AnswerList(props: { view: View }) {
 function QuestionCard(props: { question: string; answers: Answer[]; sponsorName: string }) {
   const [newest, before] = props.answers
   return (
-    <section className="surface flex flex-col gap-3 card-x py-4">
+    <section className="card flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h3 className="text-title text-ink">{props.question}</h3>
         {newest === undefined ? (

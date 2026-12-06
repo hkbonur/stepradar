@@ -35,9 +35,8 @@ export function CompetitorCommunitiesCard() {
     <Card
       title="Competitor communities"
       description="A competitor's own help forum, read every four hours for people stuck with it. You cannot answer there, so the people it finds wait in your inbox to be written to by hand."
-      flush
     >
-      {communities === undefined && <Skeleton className="m-4 h-24" />}
+      {communities === undefined && <Skeleton className="my-4 h-24" />}
       {communities !== undefined && (
         <ul className="divide-y divide-mist">
           {communities.map((community) => (
@@ -66,7 +65,7 @@ function CommunityRow(props: { community: Community }) {
   // One whose competitor left the profile can still be turned off, never on.
   const locked = community.cannotRead !== null && !community.enabled
   return (
-    <li className="flex flex-col gap-2 card-x py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+    <li className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
       <div className="min-w-0">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <a
@@ -74,10 +73,10 @@ function CommunityRow(props: { community: Community }) {
             href={community.url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 font-medium underline decoration-fog underline-offset-2 hover:decoration-ink"
+            className="group inline-flex items-center gap-1 rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus"
           >
             {community.name}
-            <ArrowSquareOutIcon aria-hidden size={12} />
+            <ArrowSquareOutIcon aria-hidden size={12} className="text-ash group-hover:text-ink" />
           </a>
           <span className="text-xs text-ash">for people stuck with {community.competitor}</span>
         </p>

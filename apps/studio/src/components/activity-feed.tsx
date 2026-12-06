@@ -156,9 +156,9 @@ function StateWord(props: { view: View; nextLook: boolean }) {
 
 function Group(props: { title: string; aside: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="pt-4">
+    <section className="pt-4 first:-mt-1 first:pt-0">
       <div className="flex h-7 items-center justify-between gap-3">
-        <h3 className="text-title">{props.title}</h3>
+        <h2 className="text-title">{props.title}</h2>
         {props.aside}
       </div>
       <div className="pt-1">{props.children}</div>

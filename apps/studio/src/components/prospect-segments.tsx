@@ -6,7 +6,6 @@ import {
   SEGMENTS_MAX,
   SEGMENT_LANGUAGES,
   segmentLanguageName,
-  prospectPassWords,
   segmentProblem,
   type SegmentText,
 } from '@stepradar/shared'
@@ -16,7 +15,6 @@ import React from 'react'
 import { SearchPassLine } from './search-pass-line'
 import { Button, ErrorLine, Field, Input, SavedNote, Textarea } from './ui'
 import { errorMessage } from '@/lib/errors'
-import { relativeTime } from '@/lib/format'
 import { useInbox } from '@/lib/use-inbox'
 
 /**
@@ -68,7 +66,7 @@ export function SegmentsSection(props: { view: View }) {
           <h2 id="segments" className="text-title">
             Segments
           </h2>
-          <p className="mt-0.5 text-xs text-ash">
+          <p className="mt-0.5 text-[13px] text-ash">
             Each kind of organization your product is for. Stepradar searches Google, signed out, in its language for their own sites.
           </p>
         </div>
@@ -108,7 +106,7 @@ export function SegmentsSection(props: { view: View }) {
         />
       )}
       {segments.length === 0 && editing.kind === 'closed' && proposals.status !== 'shown' && (
-        <p className="text-xs text-ash">No segments yet. Propose segments has Claude write them from your product, or add your own.</p>
+        <p className="text-[13px] text-ash">No segments yet. Propose segments has Claude write them from your product, or add your own.</p>
       )}
       <ul className="flex flex-col gap-3">
         {segments.map((segment) => (
@@ -140,7 +138,7 @@ function ProposalList(props: {
 }) {
   const { segments, siteRead } = props.proposals
   return (
-    <div className="surface card-x flex flex-col gap-3 py-4">
+    <div className="card flex flex-col gap-3">
       <p className="text-xs text-ash">
         Claude proposed {segments.length} from your product{siteRead ? ' and its website' : ' (its website could not be read)'}. Open one to
         change it, then save.
@@ -193,7 +191,7 @@ function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onC
     send(() => saveSegment({ ...(editing.kind === 'edit' ? { segmentId: editing.id } : {}), ...segment }), `Saved ${segment.who.trim()}.`)
   return (
     <form
-      className="surface card-x flex flex-col gap-3 py-4"
+      className="card flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault()
         save()
@@ -276,7 +274,7 @@ function SegmentForm(props: { editing: Exclude<Editing, { kind: 'closed' }>; onC
 function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
   const { segment } = props
   return (
-    <article className="surface card-x flex flex-col gap-2 py-4">
+    <article className="card flex flex-col gap-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-[18rem]">
           <h3 className="text-title text-ink">{segment.who}</h3>
@@ -304,9 +302,7 @@ function SegmentCard(props: { segment: Segment; onEdit: () => void }) {
         pass={segment.passView}
         name="prospect"
         again="Find prospects"
-        read={(pass) =>
-          `${prospectPassWords(pass)} ${relativeTime(pass.at)}.${segment.next.kind === 'at' ? ` Next by itself ${relativeTime(segment.next.at)}.` : ''}`
-        }
+        next={segment.next.kind === 'at' ? segment.next.at : undefined}
       />
     </article>
   )

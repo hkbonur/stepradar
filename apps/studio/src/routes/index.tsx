@@ -164,7 +164,10 @@ function InboxPage() {
   )
 }
 
-/** The page's bar: "Inbox", a tab per kind with its count, and the account filter at the right. */
+/**
+ * The page's bar: "Inbox", a tab per kind with its count, and the account filter at the right. All beside the one
+ * kind that holds something would name the same list twice, so the tabs wait for a second kind.
+ */
 function InboxHeader(props: {
   inbox: Inbox | undefined
   items: InboxItem[]
@@ -176,6 +179,8 @@ function InboxHeader(props: {
   const navigate = useNavigate({ from: '/' })
   const selectId = React.useId()
   const count = (kind: Kind | undefined) => props.items.filter((item) => kind === undefined || item.kind === kind).length
+  const tabs = shownTabs(CHIPS, props.search.kind, (chip) => count(chip.tab))
+  const choice = props.search.kind !== undefined || tabs.length > 2
   return (
     <PageHeader
       title="Inbox"
@@ -184,7 +189,8 @@ function InboxHeader(props: {
       itemOpen={props.itemOpen}
       tabs={
         props.inbox !== undefined &&
-        shownTabs(CHIPS, props.search.kind, (chip) => count(chip.tab)).map((chip) => (
+        choice &&
+        tabs.map((chip) => (
           <Link
             key={chip.label}
             to="/"
@@ -231,7 +237,7 @@ function InboxHeader(props: {
   )
 }
 
-/** The list pane: what waits, under a name per kind, or one line when nothing does. */
+/** The list pane: what waits, under a name per kind (the tab names it under a kind's own), or one line when nothing does. */
 function InboxList(props: {
   visible: InboxItem[]
   open: OpenRow
@@ -263,9 +269,11 @@ function InboxList(props: {
     if (items.length === 0) return null
     return (
       <section key={kind} aria-label={KIND_GROUPS[kind]} className="flex flex-col gap-px pb-2">
-        <h2 aria-hidden className="eyebrow px-3 pt-2 pb-1">
-          {KIND_GROUPS[kind]}
-        </h2>
+        {props.kind === undefined && (
+          <h2 aria-hidden className="eyebrow px-3 pt-2 pb-1">
+            {KIND_GROUPS[kind]}
+          </h2>
+        )}
         <ul className="flex flex-col gap-px">
           {items.map((item) => (
             <ItemRow key={item.id} item={item} open={props.open} now={props.now} />

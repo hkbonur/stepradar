@@ -21,13 +21,11 @@ export function WritingGuidesCard() {
       {guides === undefined ? (
         <Skeleton className="h-40" />
       ) : (
-        <div className="divide-y divide-mist">
+        <div className="divide-y divide-mist *:py-1">
           {guides.map((guide) => (
-            <div key={guide.kind} className="py-1">
-              <Collapsible summary={WRITING_GUIDE_LABELS[guide.kind].title} meta={guide.own ? 'Yours' : 'Stepradar’s'}>
-                <GuideForm kind={guide.kind} saved={guide.text} own={guide.own} />
-              </Collapsible>
-            </div>
+            <Collapsible key={guide.kind} summary={WRITING_GUIDE_LABELS[guide.kind].title} meta={guide.own ? 'Yours' : 'Stepradar’s'}>
+              <GuideForm kind={guide.kind} saved={guide.text} own={guide.own} />
+            </Collapsible>
           ))}
         </div>
       )}

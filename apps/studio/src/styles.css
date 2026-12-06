@@ -98,6 +98,12 @@
   a {
     text-underline-offset: 3px;
   }
+  /* Prose never ends on a word alone: a sentence, a list's line, a fact's answer. */
+  p,
+  li,
+  dd {
+    text-wrap: pretty;
+  }
   /*
    * Keyboard focus is a 2px accent ring everywhere (DESIGN.md, Focus), the browser's own blue included: a link or a
    * control that draws its own ring with `outline-none` and `ring-focus` keeps it, since utilities win over this layer.
@@ -121,15 +127,9 @@
 @utility surface {
   @apply bg-paper border border-mist rounded-[10px];
 }
+/* A bordered block with its padding, the same on every side: a segment, a form, an answer. */
 @utility card {
-  @apply surface card-pad;
-}
-/* A bordered block's inner padding. `card-x` is a row's sideways padding, which a flush section pulls back out. */
-@utility card-pad {
-  @apply p-4;
-}
-@utility card-x {
-  @apply px-3;
+  @apply surface p-4;
 }
 /*
  * A field: white with a fog border, the placeholder in ash, the focused border in the accent with a soft ring. Under a finger

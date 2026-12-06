@@ -17,7 +17,7 @@ import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
 import { AccountSearches, type Asked } from './account-searches'
-import { Button, Card, ErrorLine, Input, SavedNote, type SaveState } from './ui'
+import { Button, Card, ErrorLine, FIELD_LABEL, Input, SavedNote, type SaveState } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { relativeTime } from '@/lib/format'
@@ -140,7 +140,7 @@ export function SubredditsForm(props: { accountId: Id<'accounts'>; saved: string
   const id = React.useId()
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5" noValidate>
-      <label htmlFor={id} className="text-xs font-medium text-graphite">
+      <label htmlFor={id} className={FIELD_LABEL}>
         Subreddits
       </label>
       <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +181,7 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
   if (props.communities.length === 0) {
     // Reddit lists its subreddits above this, and a post on X or LinkedIn is in no community.
     if (props.account.platform !== 'forum') return null
-    return <p className="text-sm text-ash">No category yet. Stepradar lists each one it meets, with what its rules say.</p>
+    return <p className="text-[13px] text-ash">No category yet. Stepradar lists each one it meets, with what its rules say.</p>
   }
   return (
     <ul
@@ -195,8 +195,8 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
             {community.rules.kind === 'unread' && <span className="text-xs text-ash">Rules not checked yet</span>}
             {community.rules.kind === 'read' && (
               <span className="text-xs text-ash" title={community.rules.reason}>
-                Rules checked {relativeTime(community.rules.at)} ·{' '}
-                <span className="text-graphite">{MENTION_WORDS[community.rules.selfPromotion]}</span>
+                <span className="text-graphite">{MENTION_WORDS[community.rules.selfPromotion]}</span> · rules checked{' '}
+                {relativeTime(community.rules.at)}
               </span>
             )}
           </div>
@@ -206,14 +206,7 @@ export function CommunityList(props: { account: Doc<'accounts'>; communities: Co
               {keptNothing(community.heard) && <span className="text-graphite"> · Nobody found here.</span>}
             </p>
             {listensIn(props.account).some((name) => name === community.name) && (
-              <ListensInButton
-                account={props.account}
-                next={listensIn(props.account).filter((name) => name !== community.name)}
-                label={keptNothing(community.heard) ? 'Drop' : 'Remove'}
-                labelFor={communityLabel(props.account.platform, community.name)}
-                done={`Dropped ${communityLabel(props.account.platform, community.name)}.`}
-                variant={keptNothing(community.heard) ? 'outline' : 'ghost'}
-              />
+              <RemoveSubreddit account={props.account} name={community.name} />
             )}
           </div>
         </li>
@@ -231,7 +224,7 @@ function listensIn(account: Doc<'accounts'>): string[] {
 function OfferedSubreddits(props: { account: Doc<'accounts'>; offered: Offered }) {
   return (
     <section aria-label="Found elsewhere" className="mt-3 border-t border-mist pt-3 text-xs">
-      <h3 className="font-medium text-graphite">Found someone where it does not listen</h3>
+      <h3 className={FIELD_LABEL}>Found someone where it does not listen</h3>
       <p className="mt-0.5 text-ash">Add one to read it every hour, not only when a search happens to find it.</p>
       <ul className="mt-1.5 space-y-1.5">
         {props.offered.map((entry) => (
@@ -240,14 +233,7 @@ function OfferedSubreddits(props: { account: Doc<'accounts'>; offered: Offered }
               {communityLabel('reddit', entry.name)} <span className="text-ash">· {entry.found} found</span>
             </span>
             {listensIn(props.account).length < LISTENS_IN_MAX ? (
-              <ListensInButton
-                account={props.account}
-                next={[...listensIn(props.account), entry.name]}
-                label="Add"
-                labelFor={communityLabel('reddit', entry.name)}
-                done={`Added ${communityLabel('reddit', entry.name)}.`}
-                variant="outline"
-              />
+              <AddSubreddit account={props.account} name={entry.name} />
             ) : (
               <span className="text-ash">It listens in {LISTENS_IN_MAX} already: remove one to add this.</span>
             )}
@@ -260,37 +246,59 @@ function OfferedSubreddits(props: { account: Doc<'accounts'>; offered: Offered }
 
 type ChangeState = { status: 'idle' } | { status: 'saving' } | { status: 'done'; message: string } | { status: 'error'; message: string }
 
-/** One click that saves the account's subreddits as `next`, saying what it did or why it could not. `labelFor` names the subreddit to a screen reader. */
-function ListensInButton(props: {
-  account: Doc<'accounts'>
-  next: string[]
-  label: string
-  labelFor: string
-  done: string
-  variant: 'outline' | 'ghost'
-}) {
+/** One click that saves the account's subreddits as `next`, and what it did, in `done`'s words, or why it could not. */
+function useListensInChange(account: Doc<'accounts'>, next: string[], done: string) {
   const setListensIn = useMutation(api.private.accounts.setListensIn)
   const [state, setState] = React.useState<ChangeState>({ status: 'idle' })
   const change = async () => {
     if (state.status === 'saving') return
     setState({ status: 'saving' })
     try {
-      await setListensIn({ accountId: props.account._id, communities: props.next })
-      setState({ status: 'done', message: props.done })
+      await setListensIn({ accountId: account._id, communities: next })
+      setState({ status: 'done', message: done })
     } catch (caught) {
       setState({ status: 'error', message: errorMessage(caught) })
     }
   }
+  return { state, change }
+}
+
+/** What a click on a subreddit's button did, said politely beside it. */
+function ChangeNote(props: { state: ChangeState }) {
+  const { state } = props
+  return (
+    <span aria-live="polite" className="text-xs">
+      {state.status === 'done' && <SavedNote>{state.message}</SavedNote>}
+      {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
+    </span>
+  )
+}
+
+/** Remove, closing a subreddit's row: a ghost label that meets the column's right edge, what it did said before it. */
+function RemoveSubreddit(props: { account: Doc<'accounts'>; name: string }) {
+  const label = communityLabel('reddit', props.name)
+  const next = listensIn(props.account).filter((name) => name !== props.name)
+  const { state, change } = useListensInChange(props.account, next, `Removed ${label}.`)
+  return (
+    <span className="ml-auto inline-flex flex-wrap items-center gap-2">
+      <ChangeNote state={state} />
+      <Button size="sm" variant="ghost" busy={state.status === 'saving'} onClick={() => void change()} className="-mr-2.5">
+        Remove<span className="sr-only"> {label}</span>
+      </Button>
+    </span>
+  )
+}
+
+/** Add, beside a subreddit search found someone in. */
+function AddSubreddit(props: { account: Doc<'accounts'>; name: string }) {
+  const label = communityLabel('reddit', props.name)
+  const { state, change } = useListensInChange(props.account, [...listensIn(props.account), props.name], `Added ${label}.`)
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Button size="sm" variant={props.variant} busy={state.status === 'saving'} onClick={() => void change()}>
-        {props.label}
-        <span className="sr-only"> {props.labelFor}</span>
+      <Button size="sm" busy={state.status === 'saving'} onClick={() => void change()}>
+        Add<span className="sr-only"> {label}</span>
       </Button>
-      <span aria-live="polite" className="text-xs">
-        {state.status === 'done' && <SavedNote>{state.message}</SavedNote>}
-        {state.status === 'error' && <ErrorLine>{state.message}</ErrorLine>}
-      </span>
+      <ChangeNote state={state} />
     </span>
   )
 }

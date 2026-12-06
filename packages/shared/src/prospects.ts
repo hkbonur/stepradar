@@ -1,5 +1,5 @@
 import { tidySearches } from './profile-search'
-import { DAY_MS, plural } from './words'
+import { DAY_MS } from './words'
 
 /**
  * Prospects (ADR 0020; CONTEXT.md, Prospects): organizations whose own site
@@ -140,18 +140,6 @@ export type ProspectStatusKind = (typeof PROSPECT_STATUSES)[number]
 /** How the operator reached a prospect: by email, or through its site's form. */
 export const PROSPECT_CONTACT_WAYS = ['email', 'form'] as const
 export type ProspectContactWay = (typeof PROSPECT_CONTACT_WAYS)[number]
-
-/** How a prospect pass ended, as the Prospects page says it. */
-export function prospectPassWords(pass: { searched: number; read: number; kept: number; unresolved: number }): string {
-  const parts = [
-    `Searched ${pass.searched} ${plural(pass.searched, 'prospect search', 'prospect searches')}`,
-    `read ${pass.read} ${plural(pass.read, 'page', 'pages')}`,
-    `kept ${pass.kept}`,
-  ]
-  if (pass.unresolved > 0)
-    parts.push(`${pass.unresolved} ${plural(pass.unresolved, 'result', 'results')} Google gave no address for, tried again next pass`)
-  return `${parts.join(', ')}.`
-}
 
 /** Email addresses written out in a page's text, lowercased, each once: many sites publish them without a `mailto:` link. */
 export function addressesIn(text: string): string[] {

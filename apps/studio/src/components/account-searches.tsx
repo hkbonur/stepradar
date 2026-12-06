@@ -12,7 +12,7 @@ import {
 } from '@stepradar/shared'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Button, Collapsible } from './ui'
+import { Button, Collapsible, FIELD_LABEL } from './ui'
 import { EditingNotes, SearchesEditor, useSearchesEditing } from './searches-editor'
 
 /** Each query the account's site search asks now, with what it read and kept (private/accounts.ts `askedSearches`). */
@@ -44,7 +44,7 @@ export function AccountSearches(props: { account: Doc<'accounts'>; site: SitePla
   return (
     <section aria-label="Searches" className="mt-1 border-t border-mist pt-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium text-graphite">Searches</h3>
+        <h3 className={FIELD_LABEL}>Searches</h3>
         {editing === null && (
           <div className="flex flex-wrap items-center gap-2">
             {own && (

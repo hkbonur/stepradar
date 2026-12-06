@@ -1,5 +1,6 @@
+import { plural } from '@stepradar/shared'
 import { Alert } from './ui'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, relativeTime } from '@/lib/format'
 
 /**
  * How the last pass that searches Google and reads its pages stands, in a
@@ -24,8 +25,8 @@ export function SearchPassLine(props: {
   name: string
   /** The button that runs another: `Find backlinks`. */
   again: string
-  /** What a pass that read says, in a sentence. */
-  read: (pass: PassRead) => string
+  /** When the next pass runs by itself, where the page knows. */
+  next?: number
 }) {
   const { pass } = props
   const line = (text: string) => <p className="text-xs text-ash">{text}</p>
@@ -49,6 +50,14 @@ export function SearchPassLine(props: {
         </Alert>
       )
     case 'read':
-      return line(props.read(pass))
+      return line(`${readWords(pass, props.name)}${props.next === undefined ? '' : ` Next pass ${relativeTime(props.next)}.`}`)
   }
+}
+
+/** How a pass that read ended: when, its counts, then in a sentence of its own the results Google gave no address for. */
+function readWords(pass: PassRead, name: string): string {
+  const counts = `Last pass ${relativeTime(pass.at)}: ${pass.searched} ${name} ${plural(pass.searched, 'search', 'searches')}, ${pass.read} ${plural(pass.read, 'page', 'pages')} read, ${pass.kept} kept.`
+  if (pass.unresolved === 0) return counts
+  const results = `${pass.unresolved} ${plural(pass.unresolved, 'result', 'results')}`
+  return `${counts} Google gave no address for ${results}; the next pass tries ${plural(pass.unresolved, 'it', 'them')} again.`
 }

@@ -21,7 +21,7 @@ import { useAction, useMutation, useQuery } from 'convex/react'
 import React from 'react'
 import { AccountMark } from '@/components/account-mark'
 import { AccountProfileFields, NICHE_HINT, TONE_HINT, repliesPerDayHint } from '@/components/account-profile'
-import { Button, ErrorLine, Field, Input, Skeleton, Textarea } from '@/components/ui'
+import { Button, ErrorLine, FIELD_LABEL, Field, Input, Skeleton, Textarea } from '@/components/ui'
 import { errorMessage } from '@/lib/errors'
 import { StepCard } from './setup-frame'
 
@@ -210,7 +210,7 @@ function NewAccount(props: {
         }}
       >
         <fieldset>
-          <legend className="mb-1.5 text-xs font-medium text-graphite">Platform</legend>
+          <legend className={`${FIELD_LABEL} mb-1.5`}>Platform</legend>
           <div className="flex flex-wrap gap-2">
             {PLATFORMS.map((candidate) => (
               <label

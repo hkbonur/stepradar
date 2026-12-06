@@ -3,7 +3,7 @@ import type { Doc } from '@stepradar/convex/_generated/dataModel'
 import { REPLIES_PER_DAY_MAX, REPLIES_PER_DAY_MIN } from '@stepradar/shared'
 import { useMutation } from 'convex/react'
 import React from 'react'
-import { Button, Card, ErrorLine, Input, SavedNote, type SaveState, Textarea } from './ui'
+import { Button, Card, ErrorLine, FIELD_LABEL, Input, SavedNote, type SaveState, Textarea } from './ui'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 
@@ -122,7 +122,7 @@ function ProfileField(props: {
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1.5" noValidate>
       <div className="flex min-h-7 items-center justify-between gap-3">
-        <label htmlFor={id} className="text-xs font-medium text-graphite">
+        <label htmlFor={id} className={FIELD_LABEL}>
           {props.label}
         </label>
         <span aria-live="polite" className="flex items-center">

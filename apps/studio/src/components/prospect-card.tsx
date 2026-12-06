@@ -30,16 +30,6 @@ type CardProps = { prospect: Prospect; segment: Segment; nextMessageAt: number |
 
 const CONTACT_WORDS: Record<ProspectContactWay, string> = { email: 'Emailed', form: 'Sent through their form' }
 
-/** What was read of a prospect, in a line: its segment, its language, Google's place and its fit. */
-function prospectFacts(prospect: Prospect, segment: Segment): string[] {
-  return [
-    segment?.who ?? null,
-    segment === null ? null : `written in ${segmentLanguageName(segment.language)}`,
-    googlePlaceWords(prospect.google),
-    `fit ${prospect.fit.toFixed(1)}`,
-  ].filter((part) => part !== null)
-}
-
 /** A prospect's row under its name: its site and its segment. */
 export function prospectRowMeta(prospect: Prospect, segment: Segment): string {
   return [prospect.host, segment?.who ?? null].filter((part) => part !== null).join(' · ')
@@ -51,11 +41,11 @@ export function prospectRowMeta(prospect: Prospect, segment: Segment): string {
  * do. Its steps are said through `actions`: in the inbox Let go waits for Undo.
  */
 export function ProspectDetail(props: CardProps & { titleId: string }) {
-  const { prospect, segment } = props
+  const { prospect } = props
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <MetaLine parts={[segment?.who ?? null, `found ${relativeTime(prospect.foundAt)}`]} href={prospect.url} site={prospect.host} />
+        <MetaLine parts={[`Found ${relativeTime(prospect.foundAt)}`]} href={prospect.url} site={prospect.host} />
         <OpenTitle id={props.titleId}>{prospect.name}</OpenTitle>
       </div>
       <ProspectCard {...props} />
@@ -65,7 +55,7 @@ export function ProspectDetail(props: CardProps & { titleId: string }) {
 
 function ProspectCard(props: CardProps) {
   const run = useCardRun(props.actions)
-  const { prospect } = props
+  const { prospect, segment } = props
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
@@ -75,9 +65,19 @@ function ProspectCard(props: CardProps) {
         </p>
         <Collapsible summary="Details">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pb-1 pl-5 text-[13px]">
-            <dt className="text-ash">Read</dt>
-            <dd className="min-w-0 text-graphite">{prospectFacts(prospect, props.segment).join(' · ')}</dd>
-            <dt className="text-ash">Does</dt>
+            {segment !== null && (
+              <>
+                <dt className="text-ash">Segment</dt>
+                <dd className="min-w-0 text-graphite">
+                  {segment.who} · written in {segmentLanguageName(segment.language)}
+                </dd>
+              </>
+            )}
+            <dt className="text-ash">Found</dt>
+            <dd className="min-w-0 text-graphite">
+              {googlePlaceWords(prospect.google)} · fit {prospect.fit.toFixed(1)}
+            </dd>
+            <dt className="text-ash">What it does</dt>
             <dd className="min-w-0 text-graphite">{prospect.does}</dd>
           </dl>
         </Collapsible>
@@ -104,7 +104,7 @@ function Contact(props: { contact: Prospect['contact'] }) {
     )
   return (
     <span>
-      {contactWords(contact)}, found on{' '}
+      <span className="text-graphite">{contactWords(contact)}</span>, found on{' '}
       <a href={contact.foundOn} target="_blank" rel="noreferrer" className="text-accent hover:underline">
         {pageWords(contact.foundOn)}
       </a>
