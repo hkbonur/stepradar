@@ -100,7 +100,7 @@ export function CommunitiesTab(props: {
   return (
     <ListDetail
       label={reddit ? 'Subreddits' : 'Categories'}
-      chosen={chosen !== undefined}
+      open={row}
       list={
         <>
           <ul className="flex flex-col gap-px">

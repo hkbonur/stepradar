@@ -94,19 +94,20 @@ function BacklinkTab(props: { view: BacklinksView; tab: Exclude<Tab, 'searches'>
   const backlinks = props.view.backlinks.filter((backlink) => inTab(backlink, props.tab))
   const chosen = backlinks.find((backlink) => backlink._id === props.id)
   const open = chosen ?? backlinks[0]
+  const row = open === undefined ? null : { id: open._id, chosen: chosen !== undefined }
   const page = usePageActions()
   return (
     <>
       {page.line}
       <ListDetail
         label="Backlinks"
-        chosen={chosen !== undefined}
+        open={row}
         list={
           <>
             <ItemRows
               to="/backlinks"
               rows={backlinks.map((backlink) => ({ id: backlink._id, title: backlink.title, meta: backlinkRowMeta(backlink) }))}
-              open={open === undefined ? null : { id: open._id, chosen: chosen !== undefined }}
+              open={row}
               empty={
                 props.view.backlinks.length === 0
                   ? 'No backlinks yet. Find backlinks searches Google, signed out, for your backlink searches and reads what it finds.'

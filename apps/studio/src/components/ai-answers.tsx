@@ -69,16 +69,17 @@ export function AiAnswersTab(props: { view: AiAnswersView; id: string | undefine
   const { questions, sponsorName } = props.view
   const chosen = questions.find((asked) => asked.question === props.id)
   const open = chosen ?? questions[0]
+  const row = open === undefined ? null : { id: open.question, chosen: chosen !== undefined }
   return (
     <ListDetail
       label="AI questions"
-      chosen={chosen !== undefined}
+      open={row}
       list={
         <>
           <ItemRows
             to="/ai-answers"
             rows={questions.map((asked) => ({ id: asked.question, title: asked.question, meta: askedRowMeta(asked, sponsorName) }))}
-            open={open === undefined ? null : { id: open.question, chosen: chosen !== undefined }}
+            open={row}
             empty="No AI questions yet: what your customers would ask an AI assistant. Add them under Questions."
           />
           <div className="flex flex-col gap-1 px-3 pt-4 pb-2">

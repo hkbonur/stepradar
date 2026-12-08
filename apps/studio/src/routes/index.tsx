@@ -68,6 +68,7 @@ function InboxPage() {
   // On a wide screen the first item opens by default, and stays open while the list moves under it (a copied draft waits a
   // week, so it sorts later); on a narrow screen only what the operator opened takes the page.
   const open = chosen ?? visible.find((item) => item.id === shown?.id) ?? visible[0]
+  const row = open === undefined ? null : { id: open.id, chosen: chosen !== undefined }
   if (open !== undefined && open.id !== shown?.id) {
     const index = visible.indexOf(open)
     const after = [...visible.slice(index + 1), ...visible.slice(0, index).reverse()]
@@ -140,12 +141,12 @@ function InboxPage() {
       {inbox !== undefined && inbox.count > 0 && (
         <ListDetail
           label="What waits on you"
-          chosen={chosen !== undefined}
+          open={row}
           list={
             <>
               <InboxList
                 visible={visible}
-                open={open === undefined ? null : { id: open.id, chosen: chosen !== undefined }}
+                open={row}
                 kind={search.kind}
                 filtered={filtered}
                 blocked={inbox.blockers.length > 0}

@@ -133,7 +133,7 @@ export function SegmentsTab(props: { view: View; id: string | undefined }) {
       {page.line}
       <ListDetail
         label="Segments"
-        chosen={chosen !== undefined}
+        open={row}
         list={
           <>
             {segments.length === 0 && proposals.length === 0 && (

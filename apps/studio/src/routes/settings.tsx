@@ -54,13 +54,14 @@ function SettingsPage() {
   const chosen = rows.find((row) => row.id === search.id)?.id
   // Claude Code opens by itself: nothing is drafted until a session listens.
   const open = chosen ?? SETTINGS_SECTIONS.session
+  const row = { id: open, chosen: chosen !== undefined }
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
       <PageHeader title="Settings" />
       <ListDetail
         label="Settings"
-        chosen={chosen !== undefined}
-        list={<RowList to="/settings" rows={rows} open={{ id: open, chosen: chosen !== undefined }} />}
+        open={row}
+        list={<RowList to="/settings" rows={rows} open={row} />}
         detail={
           <>
             <BackToList to="/settings">Every setting</BackToList>

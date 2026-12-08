@@ -84,13 +84,14 @@ function ProspectTab(props: { view: View; tab: Exclude<Tab, 'segments'>; id: str
   const segmentOf = (prospect: Prospect) => props.view.segments.find((one) => one._id === prospect.segmentId) ?? null
   const chosen = prospects.find((prospect) => prospect._id === props.id)
   const open = chosen ?? prospects[0]
+  const row = open === undefined ? null : { id: open._id, chosen: chosen !== undefined }
   const page = usePageActions()
   return (
     <>
       {page.line}
       <ListDetail
         label="Prospects"
-        chosen={chosen !== undefined}
+        open={row}
         list={
           <ItemRows
             to="/prospects"
@@ -99,7 +100,7 @@ function ProspectTab(props: { view: View; tab: Exclude<Tab, 'segments'>; id: str
               title: prospect.name,
               meta: prospectRowMeta(prospect, segmentOf(prospect)),
             }))}
-            open={open === undefined ? null : { id: open._id, chosen: chosen !== undefined }}
+            open={row}
             empty={
               props.view.prospects.length === 0
                 ? 'No prospects yet: organizations whose work brings the problem your product solves, found on their own sites. Find prospects on a segment searches Google for them.'

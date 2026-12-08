@@ -12,26 +12,26 @@ import { errorMessage } from '@/lib/errors'
  * Settings. The list is
  * 22.5rem wide on a wide screen, scrolling on its own; the open item takes
  * the rest, at most 42.5rem of reading width. On a narrow screen the two
- * stack: an item the operator opened takes the page, with a way back.
+ * stack: an item the operator opened takes the page, with a way back. Each
+ * item opens at its top.
  */
-export function ListDetail(props: {
-  label: string
-  list: React.ReactNode
-  detail: React.ReactNode
-  /** An item the operator opened (in the address), which takes the page on a narrow screen. */
-  chosen: boolean
-}) {
+export function ListDetail(props: { label: string; list: React.ReactNode; detail: React.ReactNode; open: OpenRow }) {
+  const chosen = props.open !== null && props.open.chosen
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       <section
         aria-label={props.label}
         className={cn('flex min-h-0 flex-col border-mist p-2 lg:w-[22.5rem] lg:shrink-0 lg:overflow-y-auto lg:border-r', {
-          'hidden lg:flex': props.chosen,
+          'hidden lg:flex': chosen,
         })}
       >
         {props.list}
       </section>
-      <div className={cn('@container min-w-0 flex-1 px-4 py-6 sm:px-10 sm:py-8 lg:overflow-y-auto', { 'hidden lg:block': !props.chosen })}>
+      {/* Keyed by the open item: the pane scrolls on its own, and would keep the last one's place. */}
+      <div
+        key={props.open?.id}
+        className={cn('@container min-w-0 flex-1 px-4 py-6 sm:px-10 sm:py-8 lg:overflow-y-auto', { 'hidden lg:block': !chosen })}
+      >
         <div className="flex max-w-[42.5rem] flex-col gap-5">{props.detail}</div>
       </div>
     </div>
