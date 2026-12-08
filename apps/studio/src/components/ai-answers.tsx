@@ -1,38 +1,24 @@
 import { api } from '@stepradar/convex/_generated/api'
-import {
-  AI_QUESTION_LIMITS,
-  aiAnswerNames,
-  aiAnswerPassWords,
-  aiAnswerWords,
-  aiQuestionsProblem,
-  plural,
-  tidySearches,
-  type AiCitation,
-} from '@stepradar/shared'
-import { ArrowSquareOutIcon } from '@phosphor-icons/react'
+import { AI_QUESTION_LIMITS, aiAnswerNames, aiAnswerPassWords, aiQuestionsProblem, plural, tidySearches } from '@stepradar/shared'
 import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import React from 'react'
-import { BackToList, ItemRows, ListDetail } from './list-detail'
-import { OpenTitle } from './open-item-parts'
+import { AiAnswerChat, useAddToBacklinks, type Asked } from './ai-answer-chat'
+import { BackToList, ItemRows, ListDetail, usePageActions } from './list-detail'
 import { EditingNotes, SearchesEditor, useSearchesEditing } from './searches-editor'
-import { Alert, Button, Card, ClampedText, ErrorLine } from './ui'
-import { cn } from '@/lib/cn'
+import { Alert, Button, Card, ErrorLine } from './ui'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, relativeTime } from '@/lib/format'
 
 /**
  * AI answers (ADR 0015): what Google's AI Overview tells a signed-out
- * visitor for each AI question, whether it names the sponsor, and the pages
- * it cites, shown as measured. The AI questions are a list beside the one
- * open in it (DESIGN.md, List and detail), so the operator reads one answer
- * at a time; how the last pass went sits under the list, and Ask now in the
- * page's bar.
+ * visitor for each AI question, shown as measured. The AI questions are a
+ * list beside the one open in it (DESIGN.md, List and detail), which reads as
+ * a chat (ai-answer-chat.tsx); how the last pass went sits under the list,
+ * and Ask now in the page's bar.
  */
 
 export type AiAnswersView = FunctionReturnType<typeof api.private.aiAnswers.list>
-type Asked = AiAnswersView['questions'][number]
-type Answer = Asked['answers'][number]
 
 /** Ask now: an AI answer pass for every AI question; not while one runs, nor before any is saved. */
 export function AskButton(props: { view: AiAnswersView }) {
@@ -70,33 +56,38 @@ export function AiAnswersTab(props: { view: AiAnswersView; id: string | undefine
   const chosen = questions.find((asked) => asked.question === props.id)
   const open = chosen ?? questions[0]
   const row = open === undefined ? null : { id: open.question, chosen: chosen !== undefined }
+  const page = usePageActions()
+  const adding = useAddToBacklinks(page.say)
   return (
-    <ListDetail
-      label="AI questions"
-      open={row}
-      list={
-        <>
-          <ItemRows
-            to="/ai-answers"
-            rows={questions.map((asked) => ({ id: asked.question, title: asked.question, meta: askedRowMeta(asked, sponsorName) }))}
-            open={row}
-            empty="No AI questions yet: what your customers would ask an AI assistant. Add them under Questions."
-          />
-          <div className="flex flex-col gap-1 px-3 pt-4 pb-2">
-            <PassLine view={props.view} />
-            <p className="text-xs text-ash">Google’s AI Overview for each AI question, read weekly, signed out.</p>
-          </div>
-        </>
-      }
-      detail={
-        open !== undefined && (
+    <>
+      {page.line}
+      <ListDetail
+        label="AI questions"
+        open={row}
+        list={
           <>
-            <BackToList to="/ai-answers">Every AI question</BackToList>
-            <AnswerDetail key={open.question} asked={open} sponsorName={sponsorName} titleId="ai-answer-title" />
+            <ItemRows
+              to="/ai-answers"
+              rows={questions.map((asked) => ({ id: asked.question, title: asked.question, meta: askedRowMeta(asked, sponsorName) }))}
+              open={row}
+              empty="No AI questions yet: what your customers would ask an AI assistant. Add them under Questions."
+            />
+            <div className="flex flex-col gap-1 px-3 pt-4 pb-2">
+              <PassLine view={props.view} />
+              <p className="text-xs text-ash">Read each week from Google’s AI Overview, signed out.</p>
+            </div>
           </>
-        )
-      }
-    />
+        }
+        detail={
+          open !== undefined && (
+            <>
+              <BackToList to="/ai-answers">Every AI question</BackToList>
+              <AiAnswerChat key={open.question} asked={open} sponsorName={sponsorName} titleId="ai-answer-title" adding={adding} />
+            </>
+          )
+        }
+      />
+    </>
   )
 }
 
@@ -115,7 +106,7 @@ function askedRowMeta(asked: Asked, sponsorName: string): string {
 function PassLine(props: { view: AiAnswersView }) {
   const { pass, nextAt, sponsorName } = props.view
   const line = (text: string) => <p className="text-xs text-ash">{text}</p>
-  const next = nextAt === null ? '' : ` Next ${relativeTime(nextAt)}.`
+  const next = nextAt === null ? '' : ` Next pass ${relativeTime(nextAt)}.`
   switch (pass.kind) {
     case 'none':
       return line('No AI answer pass yet.')
@@ -130,7 +121,7 @@ function PassLine(props: { view: AiAnswersView }) {
     case 'stopped':
       return line(`The last pass stopped before it finished. Ask now to run another.${next}`)
     case 'read':
-      return line(`${aiAnswerPassWords(pass, sponsorName)} ${relativeTime(pass.at)}.${next}`)
+      return line(`Last asked ${relativeTime(pass.at)}: ${aiAnswerPassWords(pass, sponsorName)}${next}`)
     case 'failed':
       return (
         <Alert tone="danger" title="The last AI answer pass failed">
@@ -138,94 +129,6 @@ function PassLine(props: { view: AiAnswersView }) {
         </Alert>
       )
   }
-}
-
-/** One AI question, open: what its newest AI answer names, how the one before stood, its text, and the pages it cites. */
-function AnswerDetail(props: { asked: Asked; sponsorName: string; titleId: string }) {
-  const [newest, before] = props.asked.answers
-  return (
-    <>
-      <div className="flex flex-col gap-1.5">
-        <OpenTitle id={props.titleId}>{props.asked.question}</OpenTitle>
-        {newest === undefined ? (
-          <p className="text-[13px] text-ash">Not asked yet. Ask now reads what Google’s AI Overview answers.</p>
-        ) : (
-          <AnswerVerdict answer={newest} before={before} sponsorName={props.sponsorName} />
-        )}
-      </div>
-      {newest?.overview.kind === 'shown' && (
-        <>
-          <ClampedText
-            text={newest.overview.text}
-            more="Show the whole answer"
-            lines={6}
-            className="max-w-[65ch] text-sm leading-relaxed text-graphite"
-          />
-          <Citations citations={newest.overview.citations} />
-        </>
-      )}
-    </>
-  )
-}
-
-/** What the answer names, as measured, with when it was read and how the answer before it stood when that differs. */
-function AnswerVerdict(props: { answer: Answer; before: Answer | undefined; sponsorName: string }) {
-  const { answer, before, sponsorName } = props
-  const words = aiAnswerWords(answer.overview, sponsorName)
-  const beforeWords = before === undefined ? null : aiAnswerWords(before.overview, sponsorName)
-  const named = answer.overview.kind === 'shown' && answer.overview.namesSponsor
-  return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-      <span className={cn('inline-flex items-center gap-1.5 font-medium', named ? 'text-field-green-deep' : 'text-graphite')}>
-        <span aria-hidden className={cn('size-1.5 rounded-full', named ? 'bg-field-green' : 'bg-fog')} />
-        {words}
-      </span>
-      <span className="text-ash">read {relativeTime(answer.readAt)}</span>
-      {beforeWords !== null && beforeWords !== words && <span className="text-ash">· the week before: {beforeWords}</span>}
-    </p>
-  )
-}
-
-/** The pages an AI answer cites, by host and title, each a link out; one the extension could not follow says why. */
-function Citations(props: { citations: AiCitation[] }) {
-  if (props.citations.length === 0) return <p className="text-xs text-ash">It cites no pages.</p>
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="eyebrow">
-        Cites {props.citations.length} {plural(props.citations.length, 'page', 'pages')}
-      </p>
-      <ul className="flex flex-col gap-0.5 text-xs">
-        {props.citations.map((citation) => (
-          <li key={citation.link.kind === 'resolved' ? citation.link.url : citation.title} className="min-w-0">
-            <CitationLine citation={citation} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-function CitationLine(props: { citation: AiCitation }) {
-  const { title, link } = props.citation
-  if (link.kind === 'unresolved')
-    return (
-      <span className="inline-flex max-w-full items-center gap-1.5 text-graphite" title={link.why}>
-        <span className="truncate">{title}</span>
-        <span className="shrink-0 text-ash">· not followed</span>
-      </span>
-    )
-  return (
-    <a
-      href={link.url}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex max-w-full items-center gap-1.5 text-graphite underline decoration-fog underline-offset-2 hover:decoration-ink"
-    >
-      <span className="shrink-0 text-ink">{new URL(link.url).hostname.replace(/^www\./, '')}</span>
-      <span className="truncate">{title}</span>
-      <ArrowSquareOutIcon size={12} aria-hidden className="shrink-0" />
-    </a>
-  )
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BacklinkPageRead } from '../providers/classifier'
 import { liveFound } from './backlinkLive'
 import { keepOf } from './backlinks'
+import { addOf } from './citedPages'
 
 const READ: BacklinkPageRead = {
   kind: 'tool_list',
@@ -57,5 +58,28 @@ describe('what the live check finds (ADR 0014, decision 6)', () => {
     expect(liveFound({ link: null, names: true }, 'tool_list')).toEqual({ kind: 'mention' })
     expect(liveFound({ link: null, names: true }, 'mention')).toBeNull()
     expect(liveFound({ link: 'followed', names: true }, 'mention')).toEqual({ kind: 'linked', rel: 'followed' })
+  })
+})
+
+describe('a page the operator adds (ADR 0024, decision 1)', () => {
+  it('adds what a pass would pass over, with why, and what it would keep with no warning', () => {
+    expect(addOf(READ, NOT_ON_PAGE)).toEqual({ kind: 'add', as: 'tool_list', warning: null })
+    expect(addOf({ ...READ, ownerSells: 'rival' }, NOT_ON_PAGE)).toEqual({
+      kind: 'add',
+      as: 'tool_list',
+      warning: 'FigsFlow sells a rival.',
+    })
+    expect(addOf({ ...READ, kind: 'other' }, NOT_ON_PAGE)).toEqual({
+      kind: 'add',
+      as: 'other',
+      warning: 'It is no list, guide or directory that products are added to.',
+    })
+    expect(addOf({ ...READ, fit: 0.2 }, NOT_ON_PAGE)).toMatchObject({ warning: 'Few of its readers are likely to need your product.' })
+    expect(addOf({ ...READ, ownerSells: 'rival' }, { link: null, names: true })).toMatchObject({ kind: 'add', as: 'mention' })
+  })
+
+  it('never adds a site that takes no submissions, nor a page that links the sponsor, a rival’s included', () => {
+    expect(addOf({ ...READ, takesNoSubmissions: true }, NOT_ON_PAGE)).toEqual({ kind: 'closed' })
+    expect(addOf({ ...READ, ownerSells: 'rival' }, { link: 'followed', names: true })).toEqual({ kind: 'linked' })
   })
 })

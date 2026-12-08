@@ -1,6 +1,6 @@
 # ADR 0015: AI answers, what Google's AI Overview tells the sponsor's customers
 
-**Status**: accepted, 2026-12-05. Amends ADR 0008 (decision 1) and ADR 0014 (decision 2, and its "Left for later" line). Amended by ADR 0018 (decision 6: a cited Reddit thread becomes a ranked thread; decision 8: protocol 8 raised).
+**Status**: accepted, 2026-12-05. Amends ADR 0008 (decision 1) and ADR 0014 (decision 2, and its "Left for later" line). Amended by ADR 0018 (decision 6: a cited Reddit thread becomes a ranked thread; decision 8: protocol 8 raised) and by ADR 0024 (decisions 6 and 7: a cited page the operator adds, the page's look).
 
 ## Context
 

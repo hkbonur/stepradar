@@ -6,6 +6,7 @@ import {
   trafficRankWords,
   writtenCold,
   type BacklinkMessagePurpose,
+  type BacklinkStatusKind,
   type ContactRoute,
 } from '@stepradar/shared'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
@@ -27,6 +28,11 @@ import { Button, Collapsible } from './ui'
 /** A backlink as the studio shows it (core/backlinkList.ts `backlinkRowOf`): with what it waits for, and whether it is a round-up. */
 export type Backlink = FunctionReturnType<typeof api.private.backlinks.list>['backlinks'][number]
 
+/** The Backlinks page's tab a backlink sits under: its status, or let go and said no together. */
+export function backlinkTab(status: BacklinkStatusKind) {
+  return status === 'let_go' || status === 'said_no' ? 'closed' : status
+}
+
 /** What was measured and read of a backlink, in a line: its kind, Google's place, Tranco's rank, its date, its owner. */
 function backlinkFacts(backlink: Backlink): string[] {
   return [
@@ -39,12 +45,13 @@ function backlinkFacts(backlink: Backlink): string[] {
   ].filter((part) => part !== null)
 }
 
-/** Who reads the page, in a line; then folded what was measured, where the sponsor would sit, what it names, and how to reach the site. */
+/** Who reads the page, in a line, and why a page the operator added is a long shot; then folded what was measured, where the sponsor would sit, what it names, and how to reach the site. */
 export function BacklinkReading(props: { backlink: Backlink; sponsorName: string }) {
   const { backlink } = props
   return (
     <div className="flex flex-col gap-1">
       <p className="max-w-[65ch] text-sm leading-relaxed text-graphite">{backlink.why}</p>
+      {backlink.warning !== undefined && <p className="text-[13px] font-medium text-alert-amber-deep">A long shot: {backlink.warning}</p>}
       <Collapsible summary="Details">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pb-1 pl-5 text-[13px]">
           <Fact term="Measured">{backlinkFacts(backlink).join(' · ')}</Fact>

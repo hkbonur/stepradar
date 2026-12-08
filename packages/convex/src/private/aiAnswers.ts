@@ -7,13 +7,15 @@ import { asksDeadline } from '../core/model'
 import { requireWorkspace } from '../core/workspace'
 import { refusal } from '../lib/errors'
 import { startAiAnswerPass } from '../internal/aiAnswers'
+import { addCitedPage, type AddedPage } from '../internal/citedPage'
 import { llmProvider } from '../providers/llm'
 import { siteProvider } from '../providers/site'
 
 /**
  * The workspace's side of AI answers (ADR 0015) the operator works on the
  * AI answers page: its AI questions, proposed by Claude and saved by the
- * operator, the AI answers read for them, and Ask now.
+ * operator, the AI answers read for them, the pages they cite added to the
+ * backlinks, and Ask now.
  */
 
 /** The AI questions as the operator wrote them, each kept once (shared `tidySearches`, `aiQuestionsProblem`). Returns how many it kept. */
@@ -62,6 +64,12 @@ export const proposeQuestions = action({
 export const list = query({
   args: { now: v.number() },
   handler: async (ctx, args) => aiAnswersView(ctx, args.now),
+})
+
+/** Add to backlinks: a page an AI answer cites, read now and kept on the operator's word (internal/citedPage.ts). */
+export const addToBacklinks = action({
+  args: { answerId: v.id('aiAnswers'), url: v.string() },
+  handler: async (ctx, args): Promise<AddedPage> => addCitedPage(ctx, args, asksDeadline(Date.now())),
 })
 
 /** Ask now: an AI answer pass now, as the weekly one runs (internal/aiAnswers.ts `startAiAnswerPass`); Retry on a failed one. */

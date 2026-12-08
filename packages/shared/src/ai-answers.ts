@@ -66,7 +66,7 @@ export function aiAnswerWords(
 
 /** How an AI answer pass ended, as the AI answers page says it. */
 export function aiAnswerPassWords(pass: { asked: number; shown: number; named: number }, sponsorName: string): string {
-  const asked = `Asked ${pass.asked} ${plural(pass.asked, 'AI question', 'AI questions')}`
-  if (pass.shown === 0) return `${asked}: Google showed no AI Overview.`
-  return `${asked}: Google showed an AI Overview for ${pass.shown}, and ${pass.named} ${plural(pass.named, 'names', 'name')} ${sponsorName}.`
+  const asked = `${pass.asked} ${plural(pass.asked, 'AI question', 'AI questions')}`
+  if (pass.shown === 0) return `${asked}, and Google showed no AI Overview.`
+  return `${asked}, ${pass.shown} answered by an AI Overview, ${pass.named} ${plural(pass.named, 'names', 'name')} ${sponsorName}.`
 }

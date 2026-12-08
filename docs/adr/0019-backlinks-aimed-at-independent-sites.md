@@ -1,6 +1,6 @@
 # ADR 0019: Backlinks aimed at the sites that add a tool they did not make
 
-**Status**: accepted, 2026-12-05. Amends ADR 0014 (decisions 3, 4 and 8, and its amendment of 2026-12-05, "A rival is a direct alternative").
+**Status**: accepted, 2026-12-05. Amends ADR 0014 (decisions 3, 4 and 8, and its amendment of 2026-12-05, "A rival is a direct alternative"). Amended by ADR 0024 (decisions 2 to 4: what the operator adds, and the order once there are results).
 
 ## Context
 

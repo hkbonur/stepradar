@@ -168,10 +168,10 @@ _Avoid_: reply (that is the operator's), message, response, feedback; dismissed,
 
 ## Backlinks
 
-ADR 0014. Built: the backlink searches and the affiliate program, the backlink pass (weekly, and by hand with Find backlinks), round-ups first, the backlinks list with contacted, live, lost, let go and said no, the messages (the first, the follow-up, asking back, an answer), site answers, the live check and the outreach numbers, on the Backlinks page; backlinks that wait on the operator come in the inbox after everything else, and a failed pass is a blocker with Retry.
+ADR 0014. Built: the backlink searches and the affiliate program, the backlink pass (weekly, and by hand with Find backlinks), round-ups first, the backlinks list with contacted, live, lost, let go and said no, the messages (the first, the follow-up, asking back, an answer), site answers, the live check and the outreach numbers, on the Backlinks page; backlinks that wait on the operator come in the inbox after everything else, and a failed pass is a blocker with Retry. The operator also adds a page an AI answer cites (ADR 0024). Decided, not built yet (ADR 0024): a backlink they mark won, live pages read weekly, and lessons.
 
 **Backlink**:
-A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; a page whose owner sells a rival, or a suite with the sponsor's job as one feature (unless it names the sponsor already), is passed over, with its domain unless many people's sites share it (ADR 0019). An **independent site**, whose owner sells no software, comes first, one that earns commissions before the rest while there is an affiliate program to offer; then Google's position for a backlink search and the domain's traffic rank order the ones it lets in. A writer's site on a hosting domain (`ada.substack.com`) is a site of its own. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (the **live check**, a read of a contacted backlink's page each week for eight weeks, found the sponsor there: linked, with the link's `rel`, or a mention; a backlink kept as a mention goes live only on a link; a live one is read again each month), **lost** (a monthly read found less than went live: no link or name, or the name where a link was), or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention eight weeks after it was contacted, the live check lets it go). The writer drafts a message to its site when the operator asks, written as the operator themselves after the writing guide, from the page as read just before, with a subject where it starts a thread, naming the affiliate program in one line, judged as the site's editor would read it, ending with a way to say no (ADR 0016): one site a year, at most fifteen messages written cold a week. A self-serve directory gets none. Stepradar sends nothing.
+A page on someone else's site whose readers may need the sponsor, where the sponsor could be named and linked: a list of tools, a guide that names tools, a perk or deal site, a directory, or a page that names the sponsor without a link (a **mention**). It belongs to the workspace, not to an account. Claude's fit says whether its readers may need the sponsor, and lets it in; a page whose owner sells a rival, or a suite with the sponsor's job as one feature (unless it names the sponsor already), is passed over, with its domain unless many people's sites share it (ADR 0019). A page the operator adds from an AI answer is kept all the same, whatever kind of page it is, with a warning that says why a pass would have passed it over (ADR 0024). An **independent site**, whose owner sells no software, comes first, one that earns commissions before the rest while there is an affiliate program to offer; then Google's position for a backlink search and the domain's traffic rank order the ones it lets in. A writer's site on a hosting domain (`ada.substack.com`) is a site of its own. Its status is **new**, **contacted** (the operator wrote to the site or submitted the sponsor, and by which route), **live** (the **live check**, a read of a contacted backlink's page each week for eight weeks, found the sponsor there: linked, with the link's `rel`, or a mention; a backlink kept as a mention goes live only on a link; a live one is read again each month), **lost** (a monthly read found less than went live: no link or name, or the name where a link was), or **let go** (by the operator, or because the site **said no**, which closes its domain for good; with neither a link nor a mention eight weeks after it was contacted, the live check lets it go). The writer drafts a message to its site when the operator asks, written as the operator themselves after the writing guide, from the page as read just before, with a subject where it starts a thread, naming the affiliate program in one line, judged as the site's editor would read it, ending with a way to say no (ADR 0016): one site a year, at most fifteen messages written cold a week. A self-serve directory gets none. Stepradar sends nothing.
 _Avoid_: placement (one suffix from place), prospect (that is an organization that may need the sponsor), lead, target, opportunity, dofollow (say followed).
 
 **Round-up**:
@@ -179,7 +179,7 @@ A backlink whose page names one of the product profile's competitors, as code re
 _Avoid_: listicle, comparison post (fine in copy).
 
 **Follow-up**:
-The one more message to a backlink's site, drafted when the operator asks, a week after they emailed it or wrote through its form with no site answer. Never a second, never to a listing they submitted, never after asking back. Written cold, like the first: it counts in the week's fifteen and ends with the way to say no.
+A further message to someone who has not answered, drafted when the operator asks and sent by them, ending with the way to say no. A backlink's site gets one, a week after they emailed it or wrote through its form with no site answer: never a second, never to a listing they submitted, never after asking back, and it counts in the week's fifteen. A prospect gets up to two, due 4 and 14 days after the first email, which end once the operator marks anything heard or a no, or lets it go, and which stand beside the week's fifteen first emails (ADR 0024).
 _Avoid_: reminder, bump, sequence, nudge.
 
 **Site answer**:
@@ -208,18 +208,18 @@ _Avoid_: partner program (fine in copy), referral, kickback, deal.
 
 ## Prospects
 
-ADR 0020, ADR 0021, ADR 0022. Built: the segment research and the segment chat with their proposed segments, the segments with their prospect searches and results, the pointers on the inbox, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the people read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry.
+ADR 0020, ADR 0021, ADR 0022. Built: the segment research and the segment chat with their proposed segments, the segments with their prospect searches and results, the pointers on the inbox, the prospect pass (weekly, one segment at a time, and by hand with Find prospects), the people read from the organization's own pages, the message, and the Prospects page; new prospects come in the inbox after the backlinks, and a failed pass is a blocker with Retry. Decided, not built yet (ADR 0024): the follow-ups, people without an address of their own, and lessons.
 
 **Prospect**:
 An organization whose own site Google showed for a segment's prospect search, and that the session read as having the problem the sponsor solves: its name, what it does, why it may need the sponsor (a fit from 0 to 1, kept at 0.6 or more), the page that says so with the **evidence** on it, the **approach** to it, and its **contact** with the other **people** its site publishes. It belongs to the workspace and its segment, never to an account, and it is no signal: its work brings the problem, but nobody there said they have it. Its status is **new**, **contacted** (the operator wrote, by email or the site's form; it then keeps what the operator **heard**), **let go**, or **said no**, which closes its domain for backlinks too. The writer drafts one email to it when the operator asks, as the operator themselves after the writing guide, in its segment's language, from its page as read just before, judged as the person it goes to would read it, ending with a way to say no: one organization a year, at most fifteen a week. Stepradar sends nothing and never reads whether they signed up.
 _Avoid_: lead, target, account (that is the operator's own), company (fine in copy), customer (that is a person with the problem now), contact on its own (that is who to write to).
 
 **Contact** (of a prospect):
-Who a prospect's email goes to, as its own site publishes it: a **person** (name, role and address, from its contact, staff, team or about pages, the first of its **people**), else the organization's published address, else its contact form's page. Code keeps a person only when their address is one the pages publish. Never an address guessed from a name, never one from a finder.
+Who a prospect's email goes to, as its own site publishes it: a **person** (name, role and address, from its contact, staff, team or about pages, the first of its **people**), else the organization's published address, else its contact form's page. Code keeps an address only when the pages publish it. A person the site names without one is greeted by name, and the email goes to the organization's published address or its form (ADR 0024). Never an address guessed from a name, never one from a finder.
 _Avoid_: decision maker (explee's word, fine in copy), lead, email finder.
 
 **People** (of a prospect):
-Up to three people its site publishes whose role touches the work that brings the problem, best first, each with their name, role, address, the page they were found on and why them, read by the session for the role its segment says to write to (ADR 0021, decision 6). The first is the prospect's contact; the others are listed for the operator, who may write to one of them by hand instead.
+Up to three people its site publishes whose role touches the work that brings the problem, best first, each with their name, role, address where the site publishes one, the page they were found on and why them, read by the session for the role its segment says to write to (ADR 0021, decision 6). The first is the prospect's contact until the operator picks another before drafting (ADR 0024).
 _Avoid_: decision makers, leads, contacts (a prospect has one contact).
 
 **Evidence** (of a prospect):
@@ -284,6 +284,10 @@ _Avoid_: constraint, guideline, policy, directive.
 The operator's own rules for one kind of draft, for every account: backlink requests, answers to sites, messages to switchers, messages to prospects (ADR 0020), replies and answers to comments. Kept on the workspace, written on the Settings page; a kind the operator wrote none for reads Stepradar's. The writer follows it after everything else its prompt says, which wins where they disagree, and the judge of a message to a backlink's site reads it too (ADR 0016).
 _Avoid_: playbook, skill, template, style guide, guideline, prompt.
 
+**Lesson**:
+A short sentence on how to write one kind of email, which Claude drew from what the operator changed in its drafts before sending them, or from which emails won (then with its count). Kept for backlink requests, answers to sites and messages to prospects, each under its writing guide, where the operator changes or removes any. The writer follows it from the next draft on; the writing guide wins where they disagree (ADR 0024).
+_Avoid_: rule and fact (those are an account's, written by the operator), insight, training, preference, memory.
+
 ## Operations
 
 **Inbox**:
@@ -320,7 +324,7 @@ _Avoid_: disable, stop, archive, mute.
 
 ## AI answers
 
-ADR 0015. Built: the AI questions, the AI answer pass (weekly, and by hand with Ask now) and the AI answers page; a failed pass is a blocker with Retry. The extension reads Google's AI Overview from protocol 8.
+ADR 0015. Built: the AI questions, the AI answer pass (weekly, and by hand with Ask now) and the AI answers page, which reads as a chat and adds a cited page to the backlinks (ADR 0024); a failed pass is a blocker with Retry. The extension reads Google's AI Overview from protocol 8.
 
 **AI answer**:
 What Google's AI Overview tells a signed-out visitor for one AI question, read as shown: its text, whether it names the sponsor and which competitors (read by code from the text, never by Claude), the pages it cites, and when it was read. Google showing no AI Overview is kept as such, never as one that leaves the sponsor out. It is no signal and no backlink: it points to the threads and pages the answers are built from. Each question gets one a week.
@@ -344,6 +348,7 @@ The studio's screens say some things in everyday words where the code keeps the 
 | kept (by the classifier) | found ("read 25, found 1") |
 | dropped thread | read, nobody found |
 | the listener | Stepradar |
+| a live backlink; a prospect that signed up | won (ADR 0024; never "deal") |
 | the writer, the classifier | Claude |
 | niche | Who it talks to |
 | affiliation line | How it says you build it |

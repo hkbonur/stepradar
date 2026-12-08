@@ -4,7 +4,7 @@ import { useQuery } from 'convex/react'
 import { z } from 'zod'
 import { AffiliateProgramCard } from '@/components/affiliate-program'
 import { BacklinkDetail, BacklinkPassLines, FindButton, backlinkRowMeta, type BacklinksView } from '@/components/backlink-list'
-import type { Backlink } from '@/components/backlink-parts'
+import { backlinkTab } from '@/components/backlink-parts'
 import { BackToList, ItemRows, ListDetail, shownTabs, usePageActions } from '@/components/list-detail'
 import { Count, PagePane, PageHeader, Skeleton, tabClass } from '@/components/ui'
 import { useNow } from '@/lib/use-now'
@@ -31,12 +31,6 @@ const searchSchema = z.object({ tab: z.enum(TABS.map((entry) => entry.tab)).opti
 
 export const Route = createFileRoute('/backlinks')({ component: BacklinksPage, validateSearch: searchSchema })
 
-/** Whether a backlink sits under a tab: its status, or let go and said no together. */
-function inTab(backlink: Backlink, tab: Tab): boolean {
-  if (tab === 'closed') return backlink.status.kind === 'let_go' || backlink.status.kind === 'said_no'
-  return backlink.status.kind === tab
-}
-
 /**
  * Backlinks (ADR 0014; DESIGN.md, Backlinks): pages on other sites whose
  * readers may need the sponsor. A tab per status with its count and Find
@@ -51,14 +45,16 @@ function BacklinksPage() {
   const view = useStableQuery(api.private.backlinks.list, { now: Math.floor(now / CLOCK_MS) * CLOCK_MS })
   // The root sends a first run to the setup, so this page never shows without a workspace.
   if (workspace === null) return null
-  const count = (one: Tab) => view?.backlinks.filter((backlink) => inTab(backlink, one)).length ?? 0
+  const count = (one: Tab) => view?.backlinks.filter((backlink) => backlinkTab(backlink.status.kind) === one).length ?? 0
   // With no backlink search saved the page starts on the searches tab, else on the first status that holds something.
   const tab: Tab =
     search.tab ?? ((workspace?.backlinkSearches ?? []).length === 0 ? 'searches' : (STATUS_TABS.find((one) => count(one) > 0) ?? 'new'))
+  const itemOpen = view?.backlinks.some((backlink) => backlink._id === search.id && backlinkTab(backlink.status.kind) === tab)
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
       <PageHeader
         title="Backlinks"
+        itemOpen={itemOpen}
         tabs={shownTabs(TABS, tab, (entry) => (entry.tab === 'searches' ? null : count(entry.tab))).map((entry) => (
           <Link
             key={entry.tab}
@@ -91,7 +87,7 @@ function BacklinksPage() {
 }
 
 function BacklinkTab(props: { view: BacklinksView; tab: Exclude<Tab, 'searches'>; id: string | undefined; sponsorName: string }) {
-  const backlinks = props.view.backlinks.filter((backlink) => inTab(backlink, props.tab))
+  const backlinks = props.view.backlinks.filter((backlink) => backlinkTab(backlink.status.kind) === props.tab)
   const chosen = backlinks.find((backlink) => backlink._id === props.id)
   const open = chosen ?? backlinks[0]
   const row = open === undefined ? null : { id: open._id, chosen: chosen !== undefined }

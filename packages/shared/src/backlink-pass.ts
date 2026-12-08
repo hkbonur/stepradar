@@ -8,8 +8,12 @@ import { DAY_MS } from './words'
  * them in the same words.
  */
 
-/** The pages a backlink can be, the only ones where a listing is natural (ADR 0014, decision 8). */
-export const BACKLINK_KINDS = ['tool_list', 'guide', 'perk_site', 'directory', 'mention'] as const
+/**
+ * The pages a backlink can be. A pass keeps only the ones where a listing is
+ * natural (ADR 0014, decision 8); any other page is one the operator added
+ * from an AI answer (ADR 0024, decision 1).
+ */
+export const BACKLINK_KINDS = ['tool_list', 'guide', 'perk_site', 'directory', 'mention', 'other'] as const
 export type BacklinkKind = (typeof BACKLINK_KINDS)[number]
 
 export const BACKLINK_KIND_LABELS: Record<BacklinkKind, string> = {
@@ -18,6 +22,7 @@ export const BACKLINK_KIND_LABELS: Record<BacklinkKind, string> = {
   perk_site: 'Perk or deal site',
   directory: 'Directory',
   mention: 'Mention',
+  other: 'Other page',
 }
 
 /** The fit a page needs to be kept: how likely its readers are to need the sponsor (ADR 0014, decision 4). A first value. */

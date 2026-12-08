@@ -104,7 +104,7 @@ export const BACKLINK_OWNER_SELLS = ['rival', 'suite', 'software', 'nothing'] as
 export type BacklinkOwnerSells = (typeof BACKLINK_OWNER_SELLS)[number]
 
 export interface BacklinkPageRead {
-  kind: Exclude<BacklinkKind, 'mention'> | 'other'
+  kind: Exclude<BacklinkKind, 'mention'>
   owner: string
   ownerSells: BacklinkOwnerSells
   fit: number

@@ -1,6 +1,6 @@
 # ADR 0022: Segments talked through with Claude, and what came of each kept
 
-**Status**: accepted, 2026-12-06. Amends ADR 0021 (decision 2: where proposed segments come from and what a research replaces), ADR 0020 (decision 7: what a contacted prospect keeps) and ADR 0012 (the chat on a draft is no longer the only one). Changes PRODUCT.md, principle 6.
+**Status**: accepted, 2026-12-06. Amends ADR 0021 (decision 2: where proposed segments come from and what a research replaces), ADR 0020 (decision 7: what a contacted prospect keeps) and ADR 0012 (the chat on a draft is no longer the only one). Changes PRODUCT.md, principle 6. Amended by ADR 0024 (decisions 4 and 5: signed up shown as won, the pointers counted from the last follow-up, the order).
 
 ## Context
 

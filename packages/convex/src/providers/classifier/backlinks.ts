@@ -18,7 +18,7 @@ export const BACKLINK_PAGES_PER_ASK = 5
 /** How much of a page's text the ask reads: an article's list and its intro fit well within it. */
 const PAGE_TEXT_MAX = 6_000
 
-const KINDS = [...BACKLINK_KINDS.filter((kind): kind is Exclude<BacklinkKind, 'mention'> => kind !== 'mention'), 'other'] as const
+const KINDS = BACKLINK_KINDS.filter((kind): kind is Exclude<BacklinkKind, 'mention'> => kind !== 'mention')
 
 const pagesReadSchema = z.object({
   pages: z.array(

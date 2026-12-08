@@ -122,7 +122,7 @@ export function domainOf(address: string): string | null {
 }
 
 /** The host of a web address, typed with or without its scheme, lowercased and without `www.`. */
-function bareHost(address: string): string {
+export function bareHost(address: string): string {
   return new URL(withScheme(address)).hostname.toLowerCase().replace(/^www\./, '')
 }
 

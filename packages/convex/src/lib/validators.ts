@@ -151,7 +151,7 @@ export const askedBackValidator = v.object({ at: v.number(), left: v.union(liveF
 /** Where a page stood on Google (shared `GooglePlace`): its best position for a backlink search, or among the pages an AI Overview cites for an AI question. */
 export const googlePlaceValidator = v.object({ position: v.number(), query: v.string(), aiOverview: v.optional(v.literal(true)) })
 
-/** A backlink as a pass keeps it (core/backlinks.ts `storeBacklinkPass`), before it has a status. */
+/** A backlink as a pass keeps it (core/backlinks.ts `storeBacklinkPass`) or the operator adds it (core/citedPages.ts), before it has a status. */
 export const keptBacklinkValidator = v.object({
   url: v.string(),
   title: v.string(),
@@ -162,9 +162,12 @@ export const keptBacklinkValidator = v.object({
   google: googlePlaceValidator,
   trafficRank: trafficRankValidator,
   kind: backlinkKindValidator,
-  // How likely its readers are to need the sponsor, from 0 to 1, and why, as the session read the page.
-  fit: v.number(),
+  // How likely its readers are to need the sponsor, from 0 to 1, and why, as the session read the page; null on a page the
+  // operator added that Stepradar could not read, whose why says so.
+  fit: v.union(v.number(), v.null()),
   why: v.string(),
+  // Why a pass would have passed it over, on a page the operator added all the same (ADR 0024, decision 1).
+  warning: v.optional(v.string()),
   // Where the sponsor would sit on the page: a section, a step, an entry.
   where: v.string(),
   // The competitors it names, as the session read them.

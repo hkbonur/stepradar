@@ -3,10 +3,7 @@ import {
   BACKLINK_PAGES_PER_PASS,
   TRAFFIC_RANK_KEPT_MS,
   byBacklinkPriority,
-  namesWord,
-  registrableDomain,
   type BacklinkKind,
-  type ContactRoute,
   type TrafficRank,
 } from '@stepradar/shared'
 import { v, type Infer } from 'convex/values'
@@ -18,7 +15,6 @@ import {
   googleAsk,
   keepOf,
   searchesAskedAfter,
-  sponsorOnTheWeb,
   storeBacklinkPass,
   storeBacklinkPassFailure,
   type BacklinkCandidate,
@@ -27,17 +23,17 @@ import {
 import { nextPass, passView } from '../core/backlinkList'
 import { passBusy } from '../core/googlePasses'
 import { heldByOtherGooglePass, refuseBesideOtherGooglePass } from '../core/googleTurns'
+import { askAboutPages, backlinkFromPage, backlinkSponsor, withTrafficRanks, type BacklinkSponsor, type Ranked } from './backlinkPage'
 import { askGoogle, inOrderRead, readInBatches, type PageDecision, type PageForAsk, type PageKept } from './googlePass'
 import { NO_SESSION_REFUSAL, asksDeadline, failedForNoSession, sessionStatus } from '../core/model'
 import { requireWorkspace } from '../core/workspace'
 import { providersMode } from '../lib/env'
 import { failureOf, refusal } from '../lib/errors'
 import { resultReadValidator, trafficRankValidator } from '../lib/validators'
-import { backlinkReaders, type ReadPage } from '../providers/backlinks'
-import { contactPagesOf, contactRoutesOn, sameRoute, saysNoSubmissions, sponsorOnPage } from '../providers/backlinks/pageFacts'
+import { backlinkReaders, type RankDomain, type ReadPage } from '../providers/backlinks'
+import { sponsorOnPage } from '../providers/backlinks/pageFacts'
 import { classifierProvider, type BacklinkPageRead } from '../providers/classifier'
 import { BACKLINK_PAGES_PER_ASK } from '../providers/classifier/backlinks'
-import { pageText, pageTitle } from '../providers/site/http'
 
 /**
  * A backlink pass (core/backlinks.ts, ADR 0014): asked of the extension as
@@ -124,7 +120,7 @@ export async function googleSearchFailed(ctx: MutationCtx, request: Doc<'request
 /** What the pass reads before it starts: the sponsor, the results to read, and what stops it now. */
 interface PassBrief {
   workspaceId: Id<'workspaces'>
-  sponsor: { name: string; pitch: string; domains: string[]; competitors: string[]; searchTerms: string[] }
+  sponsor: BacklinkSponsor
   candidates: BacklinkCandidate[]
   unresolved: number
   searched: number
@@ -143,12 +139,7 @@ export const passBrief = internalQuery({
     const noSession = providersMode() === 'real' && !(await sessionStatus(ctx, Date.now())).listening
     return {
       workspaceId: workspace._id,
-      sponsor: {
-        ...sponsorOnTheWeb(workspace),
-        pitch: workspace.sponsorPitch,
-        competitors: workspace.sponsorProfile.competitors,
-        searchTerms: workspace.sponsorProfile.searchTerms,
-      },
+      sponsor: backlinkSponsor(workspace),
       candidates,
       unresolved,
       searched: request.ask.queries.length,
@@ -239,41 +230,15 @@ export const pass = internalAction({
   },
 })
 
-type Ranked = BacklinkCandidate & { domain: string; trafficRank: TrafficRank }
-
 /**
- * The candidates with their domain's traffic rank, kept or asked of Tranco
- * now, pages an AI Overview cites first, then round-ups (a search naming a
- * competitor), then in decision 3's order (shared `byBacklinkPriority`).
+ * The candidates with their domain's traffic rank, pages an AI Overview
+ * cites first, then round-ups (a search naming a competitor), then in
+ * decision 3's order (shared `byBacklinkPriority`).
  */
-async function rankedCandidates(
-  ctx: ActionCtx,
-  { candidates, sponsor }: PassBrief,
-  rankDomain: ReturnType<typeof backlinkReaders>['rankDomain']
-): Promise<Ranked[]> {
-  const now = Date.now()
-  const domains = [...new Set(candidates.map(({ host }) => registrableDomain(host)))]
-  const ranks = new Map(
-    (await ctx.runQuery(internal.internal.backlinks.keptRanks, { domains, now })).map(({ domain, rank }) => [domain, rank])
-  )
-  const asked: { domain: string; rank: TrafficRank }[] = []
-  for (const domain of domains.filter((domain) => !ranks.has(domain))) {
-    const rank = await rankDomain(domain)
-    asked.push({ domain, rank })
-    ranks.set(domain, rank)
-  }
-  await ctx.runMutation(internal.internal.backlinks.keepRanks, { ranks: asked, now })
-  return (
-    candidates
-      .map((candidate) => {
-        const domain = registrableDomain(candidate.host)
-        const trafficRank = ranks.get(domain)
-        if (trafficRank === undefined) throw new Error(`no traffic rank for ${domain}`)
-        return { ...candidate, domain, trafficRank }
-      })
-      // No page is read yet: its owner orders nothing here.
-      .sort(byBacklinkPriority({ competitors: sponsor.competitors, affiliateProgram: false }))
-  )
+async function rankedCandidates(ctx: ActionCtx, { candidates, sponsor }: PassBrief, rankDomain: RankDomain): Promise<Ranked[]> {
+  const ranked = await withTrafficRanks(ctx, candidates, rankDomain)
+  // No page is read yet: its owner orders nothing here.
+  return ranked.sort(byBacklinkPriority({ competitors: sponsor.competitors, affiliateProgram: false }))
 }
 
 /** A page that fits, with what keeping it reads: its reader's read and the kind of backlink it is. */
@@ -297,91 +262,26 @@ function readAndKeep(
     { ...run, perAsk: BACKLINK_PAGES_PER_ASK, atOnce: 1, kept: BACKLINKS_KEPT_PER_PASS },
     {
       unreadable: (candidate, why) => ({ ...resultOf(candidate), outcome: 'unreadable', why }),
-      ask: (batch) =>
-        classifier.readBacklinks({
-          sponsorName: brief.sponsor.name,
-          sponsorPitch: brief.sponsor.pitch,
-          competitors: brief.sponsor.competitors,
-          searchTerms: brief.sponsor.searchTerms,
-          pages: batch.map(({ url, html }) => ({ url, text: pageText(html) })),
-        }),
+      ask: (batch) => askAboutPages(classifier, brief.sponsor, batch),
       decide: (page, answer): PageDecision<ResultRead, Fit> => {
         const kept = keepOf(answer, sponsorOnPage(page.html, page.url, brief.sponsor))
         if (kept.outcome !== 'kept') return { kind: 'read', read: { ...resultOf(page.candidate), outcome: kept.outcome, why: kept.why } }
         return { kind: 'fits', fit: { page, answer, kind: kept.kind } }
       },
       choose: inOrderRead<Fit>,
-      keep: ({ page, answer, kind }) => keptBacklink(page, answer, kind, brief, run.readPage),
+      keep: (fit) => keptBacklink(fit, brief.sponsor, run.readPage),
     }
   )
 }
 
-/** A page that fits, kept as a backlink with how its site is reached; passed over when its contact page says it takes no submissions. */
-async function keptBacklink(
-  page: PageForAsk<Ranked>,
-  answer: BacklinkPageRead,
-  kind: BacklinkKind,
-  brief: PassBrief,
-  readPage: ReadPage
-): Promise<PageKept<ResultRead>> {
-  const contact = await contactOf(page, readPage)
-  const { candidate } = page
-  if (contact.closed)
-    return {
-      kind: 'read',
-      read: { ...resultOf(candidate), outcome: 'closed', why: 'Its contact page says the site takes no submissions or link requests.' },
-    }
-  const text = pageText(page.html)
-  return {
-    kind: 'kept',
-    read: {
-      ...resultOf(candidate),
-      outcome: 'kept',
-      why: answer.why,
-      backlink: {
-        url: page.url,
-        // A cited page's label in the AI Overview may be its site's name or a quote: its own title names it better.
-        title: (candidate.google.aiOverview === true && pageTitle(page.html)) || candidate.title,
-        host: new URL(page.url).hostname.toLowerCase(),
-        domain: candidate.domain,
-        google: candidate.google,
-        trafficRank: candidate.trafficRank,
-        kind,
-        fit: answer.fit,
-        why: answer.why,
-        where: answer.where,
-        competitorsNamed: answer.competitorsNamed,
-        competitorsOnPage: brief.sponsor.competitors.filter((competitor) => namesWord(text, competitor, true)),
-        namesSponsor: kind === 'mention',
-        updated: answer.updated,
-        earnsCommissions: answer.earnsCommissions,
-        independent: answer.ownerSells === 'nothing',
-        selfServe: answer.selfServe,
-        contacts: contact.routes,
-      },
-    },
-  }
+/** A page that fits, kept as a backlink; passed over when its contact page says the site takes no submissions. */
+async function keptBacklink({ page, answer, kind }: Fit, sponsor: BacklinkSponsor, readPage: ReadPage): Promise<PageKept<ResultRead>> {
+  const made = await backlinkFromPage(page, answer, kind, sponsor, readPage)
+  const result = resultOf(page.candidate)
+  if (made.kind === 'closed') return { kind: 'read', read: { ...result, outcome: 'closed', why: made.why } }
+  return { kind: 'kept', read: { ...result, outcome: 'kept', why: answer.why, backlink: made.backlink } }
 }
 
 function resultOf(candidate: Ranked): Pick<Infer<typeof resultReadValidator>, 'url' | 'host' | 'title'> {
   return { url: candidate.url, host: candidate.host, title: candidate.title }
-}
-
-/**
- * How a kept page's site says it can be reached: what the page itself
- * publishes, then each of up to three of its own pages about contact,
- * writing for it, submitting to it, advertising or about, read politely.
- * One of those that says the site takes no submissions closes it.
- */
-async function contactOf(page: PageForAsk<Ranked>, readPage: ReadPage): Promise<{ routes: ContactRoute[]; closed: boolean }> {
-  // A form on the page itself is a comment form at best: only an address it publishes counts there.
-  const routes: ContactRoute[] = contactRoutesOn(page.html, page.url).filter((route) => route.kind === 'email')
-  for (const linked of contactPagesOf(page.html, page.url)) {
-    const read = await readPage(linked.url)
-    if (read.kind !== 'read') continue
-    if (saysNoSubmissions(pageText(read.html))) return { routes: [], closed: true }
-    routes.push({ kind: 'page', url: linked.url, label: linked.label })
-    for (const route of contactRoutesOn(read.html, read.url)) if (!routes.some((other) => sameRoute(other, route))) routes.push(route)
-  }
-  return { routes, closed: false }
 }

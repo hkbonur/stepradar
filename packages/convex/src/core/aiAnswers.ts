@@ -1,6 +1,7 @@
-import { AI_ANSWER_PASS_EVERY_MS, namedInAnswer, type RequestAnswer } from '@stepradar/shared'
+import { AI_ANSWER_PASS_EVERY_MS, namedInAnswer, type AiCitation, type RequestAnswer } from '@stepradar/shared'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { citationStandings, type CitationStanding } from './citedPages'
 import { passBusy, passViewOf, type PassView } from './googlePasses'
 import { requireWorkspace } from './workspace'
 
@@ -95,16 +96,24 @@ export async function storeAiAnswerPassFailure(ctx: MutationCtx, workspaceId: Id
   await ctx.db.patch(workspaceId, { aiAnswerPass: { kind: 'failed', at: now, error } })
 }
 
-/** How many answers back a question shows: its newest and the one before, so a change since last week reads at a glance. */
-const ANSWERS_SHOWN = 2
+/** How many answers back a question shows: its newest, and the weeks before it for a quarter (ADR 0024, decision 2). */
+const ANSWERS_SHOWN = 12
+
+/** An AI Overview as the page shows it: each page it cites with where that page stands. */
+function overviewView(overview: Doc<'aiAnswers'>['overview'], standingOf: (link: AiCitation['link']) => CitationStanding) {
+  if (overview.kind === 'none') return overview
+  return { ...overview, citations: overview.citations.map((citation) => ({ ...citation, standing: standingOf(citation.link) })) }
+}
 
 /**
  * The AI answers page: each AI question saved now with its newest AI answers,
- * newest first, the last pass and when the next asks.
+ * newest first, each page they cite with where it stands (core/citedPages.ts),
+ * the last pass and when the next asks.
  */
 export async function aiAnswersView(ctx: Reader, now: number) {
   const workspace = await requireWorkspace(ctx)
   const questions = workspace.aiQuestions ?? []
+  const standingOf = await citationStandings(ctx, workspace, now)
   const rows = await Promise.all(
     questions.map(async (question) => {
       const answers = await ctx.db
@@ -112,7 +121,10 @@ export async function aiAnswersView(ctx: Reader, now: number) {
         .withIndex('by_question', (q) => q.eq('question', question))
         .order('desc')
         .take(ANSWERS_SHOWN)
-      return { question, answers: answers.map(({ overview, readAt }) => ({ overview, readAt })) }
+      return {
+        question,
+        answers: answers.map(({ _id, overview, readAt }) => ({ _id, readAt, overview: overviewView(overview, standingOf) })),
+      }
     })
   )
   const pass = await aiAnswerPassView(ctx, workspace, now)

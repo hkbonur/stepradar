@@ -36,10 +36,12 @@ function AiAnswersPage() {
   // The root sends a first run to the setup, so this page never shows without a workspace.
   if (workspace === null) return null
   const tab = search.tab ?? (view !== undefined && view.questions.length === 0 ? 'questions' : 'answers')
+  const itemOpen = tab === 'answers' && view !== undefined && view.questions.some((asked) => asked.question === search.id)
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
       <PageHeader
         title="AI answers"
+        itemOpen={itemOpen}
         tabs={shownTabs(TABS, tab, (entry) => (entry.tab === 'questions' ? null : (view?.questions.length ?? 0))).map((entry) => (
           <Link
             key={entry.tab}

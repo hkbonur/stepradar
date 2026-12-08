@@ -212,7 +212,8 @@ export type ResultRead =
 /**
  * Keeps what a pass read: every result remembered, a backlink for each kept,
  * the domains that said no to submissions closed, and the pass's outcome on
- * the workspace. An address another pass kept meanwhile is not kept twice.
+ * the workspace. An address kept meanwhile is not kept twice, nor a page on a
+ * domain taken meanwhile: the operator may have added one while it ran.
  */
 export async function storeBacklinkPass(
   ctx: MutationCtx,
@@ -222,9 +223,11 @@ export async function storeBacklinkPass(
 ): Promise<{ read: number; kept: number }> {
   let kept = 0
   const closed = new Set(workspace.closedDomains ?? [])
+  const taken = await takenDomains(ctx, workspace, at.now)
   for (const read of pass.reads) {
     const { url, host, title, outcome, why } = read
     if (await rememberedOrKept(ctx, url)) continue
+    if (read.outcome === 'kept' && taken.includes(read.backlink.domain)) continue
     await ctx.db.insert('backlinkResults', { workspaceId: workspace._id, url, host, title, outcome, why, readAt: at.now })
     if (outcome === 'closed') closed.add(registrableDomain(host))
     if (read.outcome !== 'kept') continue

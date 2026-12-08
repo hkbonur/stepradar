@@ -177,21 +177,25 @@ export function SaidLine(props: { said: Said; onUndo?: (id: string) => void }) {
   )
 }
 
+/** Says how something ended in the line under the bar, red where it failed. */
+export type Say = (message: string, outcome: 'done' | 'failed') => void
+
 /**
  * The open item's steps on a page of its own, said in a polite line under
  * the bar, so a step that moves the item to another tab is never silent.
  * Let go goes at once here: only the inbox waits for Undo.
  */
-export function usePageActions(): { actions: ItemActions; line: React.ReactNode } {
+export function usePageActions(): { actions: ItemActions; say: Say; line: React.ReactNode } {
   const [said, setSaid] = React.useState<Said>({ kind: 'none' })
+  const say: Say = (message, outcome) => setSaid({ kind: 'said', message, failed: outcome === 'failed' })
   const actions: ItemActions = {
-    done: (message) => setSaid({ kind: 'said', message, failed: false }),
+    done: (message) => say(message, 'done'),
     later: (message, send) => {
       send().then(
-        () => setSaid({ kind: 'said', message, failed: false }),
-        (caught: unknown) => setSaid({ kind: 'said', message: errorMessage(caught), failed: true })
+        () => say(message, 'done'),
+        (caught: unknown) => say(errorMessage(caught), 'failed')
       )
     },
   }
-  return { actions, line: <SaidLine said={said} /> }
+  return { actions, say, line: <SaidLine said={said} /> }
 }

@@ -1,6 +1,6 @@
 # ADR 0021: Segments researched by several readers and ranked, prospects judged before they are kept
 
-**Status**: accepted, 2026-12-06. Amends ADR 0020 (decision 2: how many segments and how they are proposed; decision 4: how a page is kept; decision 5: one contact) and ADR 0010 (decision 2: an ask may name the model its subagent runs on).
+**Status**: accepted, 2026-12-06. Amends ADR 0020 (decision 2: how many segments and how they are proposed; decision 4: how a page is kept; decision 5: one contact) and ADR 0010 (decision 2: an ask may name the model its subagent runs on). Amended by ADR 0022 and ADR 0024 (decision 6: people without an address).
 
 ## Context
 

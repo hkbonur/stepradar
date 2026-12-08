@@ -37,7 +37,7 @@ export async function ownDomains(ctx: Reader, workspace: Doc<'workspaces'>): Pro
 }
 
 /** Whether a backlink keeps its domain from being kept again: one per site, a year after writing to it, never once live or after a no. */
-function backlinkTakes(backlink: Doc<'backlinks'>, now: number): boolean {
+export function backlinkTakes(backlink: Doc<'backlinks'>, now: number): boolean {
   switch (backlink.status.kind) {
     case 'new':
     case 'contacted':
@@ -51,7 +51,7 @@ function backlinkTakes(backlink: Doc<'backlinks'>, now: number): boolean {
 }
 
 /** Whether a prospect keeps its domain from being kept again: while it waits or was written to within a year, and for good after a no. */
-function prospectTakes(prospect: Doc<'prospects'>, now: number): boolean {
+export function prospectTakes(prospect: Doc<'prospects'>, now: number): boolean {
   switch (prospect.status.kind) {
     case 'new':
     case 'said_no':

@@ -1,6 +1,6 @@
 # ADR 0020: Prospects, the organizations that may need the sponsor, written to once
 
-**Status**: accepted, 2026-12-05. Amends ADR 0008 (decision 1: what Stepradar keeps), ADR 0014 (decision 8: one message per site, a domain that said no) and ADR 0016 (decision 1: the writing guides). The words prospect and lead were under _Avoid_ for customer, switcher and backlink in CONTEXT.md; prospect is now a term of its own, and stays avoided for those three.
+**Status**: accepted, 2026-12-05. Amends ADR 0008 (decision 1: what Stepradar keeps), ADR 0014 (decision 8: one message per site, a domain that said no) and ADR 0016 (decision 1: the writing guides). The words prospect and lead were under _Avoid_ for customer, switcher and backlink in CONTEXT.md; prospect is now a term of its own, and stays avoided for those three. Amended by ADR 0021, ADR 0022 and ADR 0024 (decisions 5 and 8: people without an address, two follow-ups and the budget).
 
 ## Context
 
