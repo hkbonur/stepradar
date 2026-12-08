@@ -68,16 +68,19 @@ const TERMS = /\d\s?%|[$€£]\s?\d|\d\s?(?:usd|eur|gbp)\b|\b\d+[-\s](?:days?|mo
 
 /**
  * What the writer's part of a message breaks that code can see: it says
- * something, within the limit, links only the sponsor's site (and the
- * program's signup page where it names the program), and names the
- * affiliate program as `affiliate` says.
+ * something, within the limit, links only the sponsor's site (with the
+ * program's signup page where it names the program, and the editor's own
+ * page where `pageUrl` gives it), and names the affiliate program as
+ * `affiliate` says.
  */
-export function backlinkMessageProblems(text: string, sponsorUrl: string, affiliate: AffiliateMention): string[] {
+export function backlinkMessageProblems(text: string, sponsorUrl: string, affiliate: AffiliateMention, pageUrl: string | null): string[] {
   if (text.trim() === '') return ['Write the message.']
   const problems: string[] = []
   if (text.length > BACKLINK_MESSAGE_LIMIT)
     problems.push(`A message is at most ${BACKLINK_MESSAGE_LIMIT} characters; this one is ${text.length}.`)
-  const allowed = [sponsorUrl, ...(affiliate.kind === 'mention' ? [affiliate.signupUrl] : [])].map(comparableLink)
+  const allowed = [sponsorUrl, ...(affiliate.kind === 'mention' ? [affiliate.signupUrl] : []), ...(pageUrl === null ? [] : [pageUrl])].map(
+    comparableLink
+  )
   const others = [...text.matchAll(LINKS)].map(([link]) => link).filter((link) => !allowed.includes(comparableLink(link)))
   if (others.length > 0) problems.push(`Link only ${allowed.join(' and ')}; leave out ${others.join(', ')}.`)
   switch (affiliate.kind) {
@@ -101,12 +104,14 @@ function paragraphsOf(text: string): string[] {
 
 /**
  * The paragraphs of a message the writing guide holds word for word (its
- * example's greeting, closing or affiliate line): carried as written, so
- * `tooLikeEarlier` leaves them out.
+ * greeting, closing or affiliate line): carried as written, so
+ * `tooLikeEarlier` leaves them out. A link stands where the guide has its
+ * own or a placeholder ("[link]").
  */
 export function paragraphsFromGuide(text: string, guide: string): string[] {
-  const known = guide.toLowerCase()
-  return paragraphsOf(text).filter((paragraph) => known.includes(paragraph.trim().toLowerCase()))
+  const unlinked = (words: string) => words.toLowerCase().replace(LINKS, '[link]').trim()
+  const known = unlinked(guide)
+  return paragraphsOf(text).filter((paragraph) => known.includes(unlinked(paragraph)))
 }
 
 /** A closing that lets the site say no: not a fit, no worries, no more messages. */

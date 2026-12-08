@@ -64,6 +64,6 @@ export function founderSystem(sponsorName: string): string {
 export function guideInstruction(guide: string): string {
   return [
     `Your operator's writing guide for this kind of draft:\n<writing_guide>\n${guide.trim()}\n</writing_guide>`,
-    'Follow the guide. Where it disagrees with the other instructions here, they win: code checks them. An example in the guide shows a shape and a tone, never words to copy: write this draft for this person alone.',
+    'Follow the guide. Where it disagrees with the other instructions here, they win: code checks them. Copy a line word for word only where the guide says it stays the same. Any other example in it shows a shape and a tone, never words to copy: write this draft for this person alone.',
   ].join('\n')
 }

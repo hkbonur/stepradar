@@ -1,6 +1,6 @@
 # ADR 0016: Writing guides, and messages written as the operator
 
-**Status**: accepted, 2026-12-05. Amends ADR 0011 (decision 4) and ADR 0014 (decisions 5 and 8, and the operator's answers of 2026-12-05).
+**Status**: accepted, 2026-12-05. Amends ADR 0011 (decision 4) and ADR 0014 (decisions 5 and 8, and the operator's answers of 2026-12-05). Amended by ADR 0024 (decision 1: lessons beside the writing guides).
 
 ## Context
 
@@ -23,11 +23,13 @@ An account's rules and facts (CONTEXT.md, "Memory") hold short sentences, up to 
 5. **The affiliate program, named in a first message.** Where one is stored, a first message names it once, in a short line of its own with its signup link, and no commission, rate, amount or window, which code reads for. Its terms, as stored, go only in an answer to a site that asked for money, after the writer's text, as before. A follow-up and asking back say nothing of it. Inclusion never depends on it.
 6. **The writer writes the closing that lets the site say no**, after the guide, on every message written cold; code checks that the closing says so (not a fit, no worries, won't follow up or write again). The fixed line code added is gone. An answer to what the site wrote needs none.
 
+7. **A first message is short** (2026-12-08). The operator got a request for their own list that they liked: who writes, which page with its address, one question, and please forward this. Stepradar's guide for backlink requests now asks for 60 to 100 words in that shape, where it asked for 100 to 160. What that request left out stays: one sentence on the product, where it would sit, which shows the page was read, and the way to say no. A first message may link the editor's own page beside the sponsor's and the signup page.
+
 ## Consequences
 
 - Messages read like one founder writing to one editor about one page, and name what the page says. A page that blocks Stepradar's reader between the pass and the draft gets no message: the operator writes it themselves.
 - The account picker is gone from the backlink card and from a switcher found with no account. Messages drafted before keep the account they were written as; nothing reads it.
 - A reply draft's brief and its draft chat (ADR 0012) do not read the reply guide yet: their variants and revisions keep the account's tone, rules and facts only.
-- Two first messages of a guide's shape share its greeting, closing and affiliate line; the paragraphs a message copies word for word from the guide are left out before it is compared with earlier ones.
+- Two first messages of a guide's shape share its greeting, closing and affiliate line; the paragraphs a message copies word for word from the guide, whatever link they end on, are left out before it is compared with earlier ones. A short message needs this more: its fixed lines are half of it.
 - A guide sits in every reply's prompt, so a long reply or comment guide lengthens every draft's ask. Stepradar's are kept short.
 - The judge fails a message that breaks the operator's guide. Where an operator's guide asks for what code forbids (a second link, say), code wins: the writer is told so, and a draft that keeps the guide over the rule is written again.

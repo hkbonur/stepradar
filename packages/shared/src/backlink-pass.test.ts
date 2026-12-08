@@ -13,6 +13,7 @@ import {
 import { byBacklinkOrder, hostsManySites, registrableDomain, trafficRankWords } from './backlink-pass'
 import { DAY_MS } from './words'
 import { writingTells } from './writing'
+import { DEFAULT_WRITING_GUIDES } from './writing-guides'
 
 describe('backlinks ranked by what was measured (ADR 0014, decision 3)', () => {
   it('ranks the domain a host is registered under, as Tranco does', () => {
@@ -61,23 +62,23 @@ describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8; ADR 001
   ].join('\n\n')
 
   it('passes the operator’s own example, which names the program with its link and closes with a way to say no', () => {
-    expect(backlinkMessageProblems(EXAMPLE, sponsorUrl, mention)).toEqual([])
+    expect(backlinkMessageProblems(EXAMPLE, sponsorUrl, mention, null)).toEqual([])
     expect(closingProblems(EXAMPLE)).toEqual([])
     expect(writingTells(EXAMPLE, [])).toEqual([])
   })
 
   it('links only the sponsor’s site and the signup page, and names the program only where asked, with no terms', () => {
-    expect(backlinkMessageProblems('See https://formstep.io.', sponsorUrl, { kind: 'none' })).toEqual([])
-    expect(backlinkMessageProblems('See https://formstep.io/pricing', sponsorUrl, { kind: 'none' })).toEqual([
+    expect(backlinkMessageProblems('See https://formstep.io.', sponsorUrl, { kind: 'none' }, null)).toEqual([])
+    expect(backlinkMessageProblems('See https://formstep.io/pricing', sponsorUrl, { kind: 'none' }, null)).toEqual([
       'Link only formstep.io; leave out https://formstep.io/pricing.',
     ])
-    expect(backlinkMessageProblems('Our affiliate program pays well.', sponsorUrl, { kind: 'none' })).toEqual([
+    expect(backlinkMessageProblems('Our affiliate program pays well.', sponsorUrl, { kind: 'none' }, null)).toEqual([
       'Leave the affiliate program out of this message.',
     ])
-    expect(backlinkMessageProblems('See https://formstep.io.', sponsorUrl, mention)).toEqual([
+    expect(backlinkMessageProblems('See https://formstep.io.', sponsorUrl, mention, null)).toEqual([
       'Mention the affiliate program once, in a short line of its own with its link: https://formstep.affonso.io',
     ])
-    expect(backlinkMessageProblems('Our affiliate program pays 20%: https://formstep.affonso.io', sponsorUrl, mention)).toEqual([
+    expect(backlinkMessageProblems('Our affiliate program pays 20%: https://formstep.affonso.io', sponsorUrl, mention, null)).toEqual([
       'Name no commission, rate, amount or window: the terms come later, if they ask.',
     ])
   })
@@ -120,9 +121,46 @@ describe('a message to a backlink’s site (ADR 0014, decisions 5 and 8; ADR 001
     expect(tooLikeEarlier(other, [EXAMPLE], carried)).toBe(false)
   })
 
+  // Two first messages as Stepradar's own guide shapes them: short, with its fixed lines word for word.
+  const short = (page: string, pageUrl: string, fits: string) =>
+    [
+      'Hi,',
+      `I'm building Formstep, and I'd like to suggest it for your ${page}: ${pageUrl}`,
+      fits,
+      "Would you be open to adding it? I'm happy to send a short overview: https://formstep.io",
+      "We also have an affiliate program if that's something you're interested in: https://formstep.affonso.io",
+      "If someone else looks after this page, could you forward this to them? And if it's not a fit, just let me know.",
+      'Best,',
+    ].join('\n\n')
+  const intake = short(
+    'list "Client Intake Software for Professional Services"',
+    'https://intake.example/client-intake',
+    'It collects client details, documents and signatures through one link, and follows up until everything is in. I think it fits under "Intake and collection tools", next to Superdocu.'
+  )
+  const documents = short(
+    'comparison "Best Document Collection Tools for Accountants"',
+    'https://documents.example/tools',
+    'It sends each client a personalized form for their W-2s and 1099s, and reminds them until the files are in. It could be the sixth entry in your tool comparison.'
+  )
+
+  it('passes a short message that links the editor’s own page, and no other site’s', () => {
+    expect(backlinkMessageProblems(intake, sponsorUrl, mention, 'https://intake.example/client-intake')).toEqual([])
+    expect(backlinkMessageProblems(intake, sponsorUrl, mention, 'https://documents.example/tools')).toHaveLength(1)
+    expect(closingProblems(intake)).toEqual([])
+    expect(writingTells(intake, [])).toEqual([])
+  })
+
+  it('keeps two short messages apart by what each says of its page, not by the guide’s fixed lines', () => {
+    const guide = DEFAULT_WRITING_GUIDES.backlink_request
+    const carried = paragraphsFromGuide(documents, guide)
+    expect(carried).toHaveLength(3)
+    expect(tooLikeEarlier(documents, [intake], carried)).toBe(false)
+    expect(tooLikeEarlier(intake.replace('Professional Services', 'Law Firms'), [intake], paragraphsFromGuide(intake, guide))).toBe(true)
+  })
+
   it('reads a commission only where the program is named, never a figure from the page', () => {
     const text = `${EXAMPLE.replace('onboarding checklist', '30-day onboarding checklist')}`
-    expect(backlinkMessageProblems(text, sponsorUrl, mention)).toEqual([])
+    expect(backlinkMessageProblems(text, sponsorUrl, mention, null)).toEqual([])
   })
 
   it('opens the next message once the oldest of the week’s budget is seven days old', () => {

@@ -48,41 +48,40 @@ export function writingGuideFor(guides: WritingGuides | undefined, kind: Writing
 
 /** Stepradar's guides, sponsor-free: "the product" is whatever the workspace promotes. */
 export const DEFAULT_WRITING_GUIDES: Record<WritingGuideKind, string> = {
-  backlink_request: `Rules for friendly backlink and partnership emails
+  backlink_request: `Rules for a backlink request
 
-1. Style
-Write like a real person reaching out to another person: friendly, professional without being formal, conversational, confident without pushing, concise. It should sound like a founder who found a relevant page themselves. No corporate language, marketing jargon, exaggerated claims or generic AI phrasing.
+1. Short and to the point
+An editor should know in ten seconds who writes, which page it is about and what is asked. About 60 to 100 words, short paragraphs, no bullet points. Plain and friendly, one person writing to another. Cut every sentence the editor does not need to say yes or no.
 
-2. Personalize every email
-Reference something specific from the actual page: what it is about, the section where the product fits, the problem or recommendation that makes the connection. Never pretend to have read something you have not.
-Never open with "I came across your website", "I hope this email finds you well", "I wanted to reach out regarding a potential collaboration" or "I love your content". Prefer "I was reading your guide about...", "I noticed you recommend...", "Your section about [topic] caught my attention."
+2. Open with who you are and why you write
+The first sentence says you build the product and names their page by its title, with its address: "I'm building [Product], and I'd like to suggest it for your list "[title]": [page address]". No "I hope this email finds you well", "I came across your website", "possible collaboration" or praise.
 
-3. The product, briefly
-One or two sentences: what it does, what problem it solves, why it fits this page. No feature lists. No "revolutionary", "industry-leading", "game-changing", "all-in-one" or "seamlessly".
+3. One sentence on the product, one on where it fits
+What it does for the readers of this page, in plain words, then where it would sit: the section, the list, the entry beside it. That place shows the page was read. Never describe the page back to its editor, and never make up a detail of it. No feature lists, no "all-in-one", "game-changing" or "seamlessly".
 
-4. One specific suggestion
-Say where it could go: an existing tools list, an alternative, a resource in a checklist, a section about the problem. Offer a second placement if another makes more editorial sense. It is an editorial suggestion, never a demand for a backlink.
+4. One easy question
+"Would you be open to adding it?" Then offer the rest instead of writing it: "I'm happy to send a short overview." with the product's link. It is a suggestion, never a demand for a link.
 
-5. One low-pressure question
-"Would you be open to including it?", "Do you think it could be a useful addition?" Never imply the site owes anything.
+5. Lines that stay the same
+Each is a paragraph of its own, word for word:
 
-6. Affiliate program
-If there is one, mention it in one short line, separate from the suggestion, with its link: "We also have an affiliate program if that's something you're interested in: [link]". No commission figures, windows or conditions in a first email. Inclusion never depends on joining.
+We also have an affiliate program if that's something you're interested in: [link]
 
-7. Transparency
-Say you build the product ("I'm building [Product]"). Never pose as a reviewer, a customer or a third party.
+If someone else looks after this page, could you forward this to them? And if it's not a fit, just let me know.
 
-8. Closing
-A friendly line that lets them say no: "No worries if it's not a fit. Just let me know and I won't follow up." Then "Best,". No urgency, no sales close.
+The first only where there is an affiliate program, with no figures or terms. Then "Best,".
 
-9. Structure
-Greeting, a personal opening about the page, a specific observation, the product and why it fits, the suggestion, one question, the product's link, the optional affiliate line, the closing. About 100 to 160 words, short paragraphs, no bullet points.
+6. Honest
+Never pose as a customer, a reviewer or a third party. Claim nothing you cannot show.
 
-10. The follow-up and asking back
-A follow-up is two to four sentences in the same thread: remind them of the page, give one reason it fits, ask once more, close with the way to say no. Asking back thanks them for having listed the product, says plainly what is gone, and asks whether they would put it back.
+7. The subject
+Plain and about their page: "[Product] for your list of intake tools".
 
-11. Final check
-Does it sound like a real person? Does it show the page was read? Is the product relevant, the placement reasonable, the description short and true, the question easy to answer, the affiliate line optional, the tone friendly rather than sales-driven? If not, revise.`,
+8. The follow-up and asking back
+A follow-up is two or three sentences in the same thread: name the page, give one reason it fits, close with the way to say no. Asking back thanks them for having listed the product, says plainly what is gone, and asks whether they would put it back.
+
+9. Final check
+Could this email go to another site with only the title changed? Then say more exactly where it fits. Is there a sentence the editor would skip? Then cut it.`,
 
   site_answer: `Rules for answering a site that wrote back
 

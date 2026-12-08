@@ -49,7 +49,7 @@ export async function draftProspectMessage(ctx: ActionCtx, prospectId: Id<'prosp
   const check = {
     problemsOf: (draft: ProspectMessageDraft) => [
       ...subjectProblems(draft.subject),
-      ...backlinkMessageProblems(draft.text, brief.sponsorUrl, { kind: 'none' }),
+      ...backlinkMessageProblems(draft.text, brief.sponsorUrl, { kind: 'none' }, null),
       ...(english ? messageDisclosureProblems(draft.text, { sponsorName, sender: { kind: 'founder' } }) : []),
       ...(english ? closingProblems(draft.text) : []),
       ...(tooLikeEarlier(draft.text, earlier, paragraphsFromGuide(draft.text, brief.guide))

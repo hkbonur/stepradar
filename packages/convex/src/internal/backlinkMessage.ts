@@ -68,7 +68,7 @@ export async function draftBacklinkMessage(
   const check = {
     problemsOf: (draft: BacklinkMessageDraft) => [
       ...(startsThread(purpose.kind) ? subjectProblems(draft.subject ?? '') : []),
-      ...backlinkMessageProblems(draft.text, brief.sponsorUrl, affiliate),
+      ...backlinkMessageProblems(draft.text, brief.sponsorUrl, affiliate, purpose.kind === 'first' ? brief.page.url : null),
       ...answerOfferProblems(draft.text),
       ...(purpose.kind === 'answer' ? [] : messageDisclosureProblems(draft.text, { sponsorName, sender: { kind: 'founder' } })),
       ...(writtenCold(purpose.kind) ? closingProblems(draft.text) : []),

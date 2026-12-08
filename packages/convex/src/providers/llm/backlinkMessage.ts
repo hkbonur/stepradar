@@ -91,7 +91,7 @@ function purposeAsk(brief: BacklinkMessageBrief): string[] {
     case 'first':
       return [
         `Draft an email to the editor of this page. Your operator writes to each site once, and follows up once at most.`,
-        `Reference something specific the page text says, so the editor knows the page was read: a section, a recommendation, a list. Say only what the page text supports; never make up a detail of the page. Say where ${sponsorName} would sit on it, and that you build it, in your own words.`,
+        `Name the page, and say where on it ${sponsorName} would sit: a section, a list, the entry beside it. That one detail shows the editor the page was read; never describe the page back to them. Say only what the page text supports; never make up a detail of the page. Say that you build ${sponsorName}, in your own words.`,
         affiliateProgram === null
           ? 'There is no affiliate program: say nothing of one, and offer nothing in return.'
           : `Mention the affiliate program once, in a short line of its own after the suggestion, with its signup link ${affiliateProgram.url}. Name no commission, rate or window: the terms come later, if they ask.`,
@@ -136,7 +136,7 @@ export async function writeBacklinkMessage(model: Model, brief: BacklinkMessageB
       ...purposeAsk(brief),
       'Never offer money or a link in return, and never ask for a followed link.',
       `Claim no customers, users, traffic or results. Say nothing against ${brief.page.competitorsNamed.length > 0 ? brief.page.competitorsNamed.join(', ') : 'any other product'}.`,
-      `Link ${brief.sponsorUrl}${purpose.kind === 'first' && brief.affiliateProgram !== null ? ` and the affiliate signup page ${brief.affiliateProgram.url}` : ''}, and nothing else.`,
+      `Link ${brief.sponsorUrl}${purpose.kind === 'first' && brief.affiliateProgram !== null ? ` and the affiliate signup page ${brief.affiliateProgram.url}` : ''}, and nothing else${purpose.kind === 'first' ? `, except that you may give the page's own address once, as it is: ${brief.page.url}` : ''}.`,
       'Write as your operator: never as a customer, a reviewer or someone who happened to find the product.',
       guideInstruction(brief.guide),
       startsThread(purpose.kind)
@@ -162,7 +162,7 @@ const judgmentSchema = z.object({
 const JUDGE_SYSTEM = [
   'You are the editor of a page that names tools. You get many emails asking to be added, and answer few: the ones written for your page by someone who read it.',
   'Read the draft as you would read it in your inbox, and answer:',
-  '- readThePage: for a first email or asking back, it names your page and something specific on it, and every detail it gives of your page is true to the page text; for a follow-up, it names your page; for an answer to what you wrote, it answers what you wrote.',
+  '- readThePage: for a first email or asking back, it names your page and something specific on it (where the product would sit is enough), and every detail it gives of your page is true to the page text; for a follow-up, it names your page; for an answer to what you wrote, it answers what you wrote.',
   '- saysWhatItDoesForReaders: it says in plain words what the product does for your readers in particular; for an answer to a question or a yes, true when it gives what you asked for.',
   '- oneToOne: it reads like one person writing to you, not a template sent to many.',
   '- asksNothingElse: it asks for no link exchange, paid or followed link, and offers no money or link in return.',
